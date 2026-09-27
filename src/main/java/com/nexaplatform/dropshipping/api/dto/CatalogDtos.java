@@ -328,9 +328,10 @@ public final class CatalogDtos {
                     images, variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
                     shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted, metaTitle, metaDescription,
-                    verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
-                    extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
+                    dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
+                    discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
+                    dutyCovered, shippingCovered);
         }
 
         /**
@@ -368,8 +369,8 @@ public final class CatalogDtos {
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
-                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
-                    extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
 
         /**
@@ -395,8 +396,8 @@ public final class CatalogDtos {
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
-                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
-                    extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
 
         /** Los tramos con el recargo fuera: es un importe interno, igual que el resto del desglose. */

@@ -174,9 +174,8 @@ public class ProductMapper {
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
                 priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
                 shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                margenGananciaFormatted, precioBaseFormatted,
-                shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted,
-                tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
+                margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
+                dutyUserFormatted, tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
                 Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p), Boolean.TRUE.equals(p.getHasVideo()),
                 priced.originalFormatted(), priced.discountPercent(), priced.promotionName(),
                 // Cumplimiento del Reglamento (UE) 2023/988. Va en TODAS las fichas, también las del admin:

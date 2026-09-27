@@ -906,8 +906,9 @@ class Cov03StorefrontCatalogControllerTest {
                 "https://detail.1688.com/offer/993114937459.html", null, null, List.of(), List.of(), List.of(),
                 List.of(), new BigDecimal("4.10"), null, null, null, null, "30,11 €", new BigDecimal("150"), "11,43 €",
                 "1,49 €", "2,05 €", new BigDecimal("1.49"), new BigDecimal("8.98"), "8,98 €", "5,00 €",
-                new BigDecimal("3.08"), new BigDecimal("2.00"), "3,08 €", "2,00 €", null, null, false, null, false,
-                null, null, null, null, null, null, null, false,
+                // margen de ganancia y precio base: importes internos, como el resto del desglose
+                "7,78 €", "23,95 €", new BigDecimal("3.08"), new BigDecimal("2.00"), "3,08 €", "2,00 €", null, null,
+                false, null, false, null, null, null, null, null, null, null, false,
                 // La tienda pone parte del porte: es PÚBLICO y tiene que sobrevivir a la limpieza.
                 true);
     }
