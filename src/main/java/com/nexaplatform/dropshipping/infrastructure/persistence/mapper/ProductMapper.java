@@ -151,6 +151,8 @@ public class ProductMapper {
         BigDecimal shippingUserCny = admin ? p.getShippingUserCny() : null;
         BigDecimal dutyUserCny = admin ? p.getDutyUserCny() : null;
         String surchargeFormatted = admin ? priced.surchargeFormatted() : null;
+        // La ganancia es dato interno: no sale nunca del panel.
+        String gananciaFormatted = admin ? priced.gananciaFormatted() : null;
         String shippingUserFormatted = admin ? priced.shippingUserFormatted() : null;
         String dutyUserFormatted = admin ? priced.dutyUserFormatted() : null;
         return new ProductDetailView(p.getId(), p.getSlug(), p.getSource(), p.getExternalId(),
@@ -167,11 +169,11 @@ public class ProductMapper {
                 tiers == null ? Collections.emptyList() : tiers.stream().map(x -> toPriceTierView(x, tiers)).toList(),
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
                 priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, shippingUserCny, dutyUserCny,
-                shippingUserFormatted, dutyUserFormatted, tr != null ? tr.getMetaTitle() : null,
-                tr != null ? tr.getMetaDescription() : null, Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p),
-                Boolean.TRUE.equals(p.getHasVideo()), priced.originalFormatted(), priced.discountPercent(),
-                priced.promotionName(),
+                shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
+                shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted,
+                tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
+                Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p), Boolean.TRUE.equals(p.getHasVideo()),
+                priced.originalFormatted(), priced.discountPercent(), priced.promotionName(),
                 // Cumplimiento del Reglamento (UE) 2023/988. Va en TODAS las fichas, también las del admin:
                 // el art. 19 obliga a mostrarlo en la oferta, y el panel necesita el mismo bloque para saber
                 // qué le falta a cada referencia.

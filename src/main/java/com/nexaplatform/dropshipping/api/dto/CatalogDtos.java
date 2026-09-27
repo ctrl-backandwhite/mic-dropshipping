@@ -273,6 +273,11 @@ public final class CatalogDtos {
             // crudo que edita el admin; surchargeFormatted = el importe que sale de ese porcentaje, ya
             // convertido a la moneda de la petición. Mismo par que el margen interno. SOLO ADMIN.
             BigDecimal surchargePct, String surchargeFormatted,
+            /**
+             * Lo que queda para la casa en esta venta, ya con la rebaja aplicada y sin las bolsas de
+             * subvención, que no son nuestras. SOLO ADMIN. Ver {@code PricedAmount.gananciaFormatted}.
+             */
+            String gananciaFormatted,
             // Bolsas de subvención por producto (1-sep-2026), en CNY y tal como las teclea el admin.
             // Cada una subvenciona una sola cosa: shippingUserCny el porte del pedido, dutyUserCny el
             // arancel. SOLO ADMIN: el cliente ve su efecto en el desglose del checkout, no el importe.
@@ -312,10 +317,10 @@ public final class CatalogDtos {
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
                     images, variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                    shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, shippingUserCny, dutyUserCny,
-                    shippingUserFormatted, dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo,
-                    originalFormatted, discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted,
-                    dutyGroupId, dutyCovered, shippingCovered);
+                    shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
+                    shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted, metaTitle, metaDescription,
+                    verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
+                    extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
 
         /**
@@ -350,8 +355,9 @@ public final class CatalogDtos {
                     titleZh, shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
                     monthlySales, null, trendScore, status, null, null, null, images, variantOptions, variants,
                     tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
-                    // margen aplicado, base, IVA y envio formateados, el IVA crudo y el recargo
-                    null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
+                    // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
+                    // y la GANANCIA: nada de esto sale del panel.
+                    null, null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
                     verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
                     extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
@@ -376,8 +382,9 @@ public final class CatalogDtos {
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
                     images, variantOptions, variants, tramosSinRecargo(), null, null, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted,
-                    // margen aplicado, base, IVA y envio formateados, el IVA crudo y el recargo
-                    null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
+                    // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
+                    // y la GANANCIA: nada de esto sale del panel.
+                    null, null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
                     verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
                     extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
@@ -403,8 +410,8 @@ public final class CatalogDtos {
                     monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
                     variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                    shippingFormatted, null, null, null, null, null, null, null, metaTitle, metaDescription, verified,
-                    videoUrl, hasVideo, null, null, null, null, null, null, null, false, false);
+                    shippingFormatted, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
+                    verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false, false);
         }
     }
 

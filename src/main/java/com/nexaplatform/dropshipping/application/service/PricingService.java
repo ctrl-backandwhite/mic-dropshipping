@@ -76,9 +76,20 @@ public class PricingService {
         // coste del proveedor, así que al subir el coste el recargo se quedaba donde estaba y había que
         // rehacerlo a mano producto a producto.
         BigDecimal recargoDelTramo = aplicable != null ? aplicable.getSurchargePct() : null;
-        // REGLA DEL TITULAR (25-sep-2026): las rebajas son del PRECIO UNITARIO. Sobre un precio de
-        // mayoreo no se descuenta nada. Ver esMayoreo().
-        boolean aplicaRebaja = !esMayoreo(tiers, aplicable);
+        // LA REBAJA ALCANZA TAMBIÉN AL MAYOREO (27-sep-2026, corrección del titular).
+        //
+        // El 25-sep se decidió lo contrario —«el descuento es del precio unitario, no del de mayoreo»—
+        // y la consecuencia se vio en pantalla: con una campaña del 30 % activa, una ficha de botas
+        // mostraba 7,40 € para 1-99 unidades y 10,32 € para 100-299. Comprar más salía más caro, que
+        // es exactamente lo contrario de lo que promete una tabla de cantidades.
+        //
+        // El ahorro que concede el proveedor por volumen (35 → 34 → 32 CNY) no da para compensar un 30
+        // %, así que la regla anterior solo se sostenía sin campañas. Ahora los tres tramos se componen
+        // igual y la escalera vuelve a bajar.
+        //
+        // `esPrecioDeMayoreo` SIGUE en pie y la usan el checkout y el pedido: los CUPONES y el
+        // descuento de referido continúan sin aplicarse a una línea de mayoreo. Son otra cosa —se
+        // aplican al pedido entero, no al precio de la ficha— y esa exclusión no la tocó el titular.
 
         // Sin descuento que aplicar Y sin recargo propio no hay nada que cambiar.
         //
@@ -89,19 +100,19 @@ public class PricingService {
         // error. Y el primer tramo lo tienen TODOS los productos, asi que era justo el caso mas
         // comun del cambio del 23-sep-2026.
         if (factor == null && recargoDelTramo == null) {
-            return priceFor(product, variant, aplicaRebaja);
+            return priceFor(product, variant);
         }
         ProductVariantEntity effective = variant != null ? variant : representativeVariant(product);
         BigDecimal base = effective != null && effective.getPrice() != null
                 ? effective.getPrice()
                 : product.getBasePrice();
         if (base == null) {
-            return priceFor(product, variant, aplicaRebaja);
+            return priceFor(product, variant);
         }
         // Sin proporcion se cobra la base tal cual: el primer escalon no descuenta nada, pero su
         // recargo si cuenta.
         BigDecimal proporcion = factor != null ? factor : BigDecimal.ONE;
-        return priceForSupplierAmount(product, effective, base.multiply(proporcion), recargoDelTramo, aplicaRebaja);
+        return priceForSupplierAmount(product, effective, base.multiply(proporcion), recargoDelTramo);
     }
 
     /**
@@ -186,16 +197,6 @@ public class PricingService {
     }
 
     public PricedAmount priceFor(ProductEntity product, ProductVariantEntity variant) {
-        return priceFor(product, variant, true);
-    }
-
-    /**
-     * Lo mismo, indicando si este precio admite rebaja.
-     *
-     * <p>{@code aplicaRebaja} en false es la regla del titular del 25-sep-2026: un precio de mayoreo no
-     * se rebaja. Ver {@link #esMayoreo}.
-     */
-    private PricedAmount priceFor(ProductEntity product, ProductVariantEntity variant, boolean aplicaRebaja) {
         // DROP-629: the product's headline price must be traceable to a real, purchasable
         // variant — not the disconnected base_price. When no specific variant is requested
         // (catalog list / detail headline) and the product has active variants, derive the
@@ -213,7 +214,7 @@ public class PricingService {
         BigDecimal supplierAmount = effective != null && effective.getPrice() != null
                 ? effective.getPrice()
                 : product.getBasePrice();
-        return priceForSupplierAmount(product, effective, supplierAmount, null, aplicaRebaja);
+        return priceForSupplierAmount(product, effective, supplierAmount, null);
     }
 
     /**
@@ -252,19 +253,6 @@ public class PricingService {
      */
     public PricedAmount priceForSupplierAmount(ProductEntity product, ProductVariantEntity effective,
             BigDecimal supplierAmount, BigDecimal surchargeOverridePct) {
-        return priceForSupplierAmount(product, effective, supplierAmount, surchargeOverridePct, true);
-    }
-
-    /**
-     * Lo mismo, diciendo ademas si este precio admite rebaja.
-     *
-     * <p>{@code aplicaRebaja} en false deja fuera TODA promoción del escaparate —rebajas, campañas y
-     * cualquier otra— porque el importe que se está tarificando es de mayoreo y ya lleva dentro el
-     * descuento por volumen del proveedor. Los cupones se cortan aparte, en el checkout y en el pedido,
-     * porque se aplican al pedido entero y no a un precio suelto.
-     */
-    public PricedAmount priceForSupplierAmount(ProductEntity product, ProductVariantEntity effective,
-            BigDecimal supplierAmount, BigDecimal surchargeOverridePct, boolean aplicaRebaja) {
         if (product == null) {
             return unpriced();
         }
@@ -422,12 +410,24 @@ public class PricingService {
         // se le aplica un descuento: si un partner revende, la promoción es decisión suya, no nuestra, y
         // regalársela le comería el margen que paga por integrarse. Ver [[price-rule-channel]].
         //
-        // Y SEGUNDA REGLA ESTRICTA (25-sep-2026): tampoco se rebaja un precio de MAYOREO. El escalón por
-        // cantidad ya es el descuento que concede el proveedor por volumen; encadenarle encima una
-        // campaña descuenta dos veces sobre el margen más estrecho del catálogo. Ver esMayoreo().
-        PromotionService.Discounted deal = aplicaRebaja && PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
-                ? promotionService.applyAutomatic(product, displayTotal, floorDisplay)
-                : PromotionService.Discounted.none(displayTotal);
+        // (La regla del 25-sep que dejaba el MAYOREO fuera de las rebajas se retiró el 27-sep: producía
+        // tramos más caros que el precio unitario en cuanto había campaña. Ver priceFor con tramos.)
+        //
+        // Y TERCERA REGLA (27-sep-2026, del titular): el porcentaje se calcula sobre el PRECIO BASE DEL
+        // PRODUCTO —base + envío + margen interno + recargo—, nunca sobre las dos BOLSAS DE SUBVENCIÓN.
+        //
+        // Esas bolsas no son margen: son dinero que el comprador adelanta y que se gasta íntegro en el
+        // porte y en el arancel de SU pedido. Rebajarlas es cobrar menos de lo que después hay que
+        // pagar, y eso no adelgaza el beneficio: lo pone en negativo. Con las 28 fichas que hoy llevan
+        // bolsa en preproducción —hasta 40 CNY cada una— una campaña del 30 % se llevaba 12 CNY por
+        // unidad vendida de dinero que no era nuestro.
+        //
+        // Por eso se descuenta el subsidio ANTES de rebajar y se vuelve a sumar DESPUÉS, intacto.
+        BigDecimal subsidios = shippingUserR.add(dutyUserR);
+        BigDecimal rebajable = displayTotal == null ? null : displayTotal.subtract(subsidios);
+        PromotionService.Discounted deal = PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
+                ? promotionService.applyAutomatic(product, rebajable, floorDisplay)
+                : PromotionService.Discounted.none(rebajable);
         String originalFormatted = null;
         Integer discountPercent = null;
         String promotionName = null;
@@ -436,12 +436,15 @@ public class PricingService {
             originalFormatted = currencyService.formatDisplay(displayTotal, displayCode);
             discountPercent = deal.percentOff().intValue();
             promotionName = deal.promotionName();
-            displayTotal = deal.finalAmount();
+            displayTotal = deal.finalAmount().add(subsidios);
             // El cobro real también baja: si solo cambiara el escaparate, se anunciaría una rebaja que
             // el cliente no llega a pagar. Se aplica el MISMO porcentaje al importe en dólares en vez
             // de reconvertir desde la moneda mostrada: ida y vuelta por el tipo de cambio introduce un
             // céntimo de deriva, y ahí es donde el precio anunciado deja de coincidir con el cobrado.
-            BigDecimal factor = deal.finalAmount().divide(deal.original(), 8, RoundingMode.HALF_UP);
+            // El factor se mide sobre el TOTAL, subsidios incluidos: son parte de lo que se cobra
+            // aunque no se rebajen, y medirlo solo sobre lo rebajable haría bajar el importe en dólares
+            // más de lo que baja el precio que se enseña.
+            BigDecimal factor = displayTotal.divide(deal.original().add(subsidios), 8, RoundingMode.HALF_UP);
             retailUsd = retailUsd == null ? null : retailUsd.multiply(factor).setScale(2, RoundingMode.HALF_UP);
         }
         // El string formateado lo produce el BACKEND (locale de la moneda en BD); el frontend solo pinta.
@@ -452,12 +455,22 @@ public class PricingService {
         String surchargeFormatted = currencyService.formatDisplay(surchargeR, displayCode);
         String shippingUserFormatted = currencyService.formatDisplay(shippingUserR, displayCode);
         String dutyUserFormatted = currencyService.formatDisplay(dutyUserR, displayCode);
+        // LA GANANCIA: lo cobrado menos lo que cuesta servirlo. Se compone aquí, que es donde están a
+        // la vez el precio ya rebajado, las bolsas y lo que se le paga al proveedor.
+        String gananciaFormatted = null;
+        if (displayTotal != null && costUsd != null) {
+            BigDecimal costeProveedor = redondea(currencyService.usdToDisplay(costUsd));
+            BigDecimal porteProveedor = redondea(currencyService.usdToDisplay(supplierShippingUsd));
+            BigDecimal ganancia = displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR)
+                    .subtract(dutyUserR).subtract(costeProveedor).subtract(porteProveedor);
+            gananciaFormatted = currencyService.formatDisplay(ganancia, displayCode);
+        }
         return new PricedAmount(costUsd, retailUsd, displayTotal, displayCode, currencyService.symbolOf(displayCode),
                 displayFormatted, withMargin.appliedRule() != null ? withMargin.appliedRule().getId() : null,
                 withMargin.appliedPercentage(), baseUsd, margenInternoUsd, shippingUsd, baseFormatted,
                 margenInternoFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                supplierShippingUsd);
+                supplierShippingUsd, gananciaFormatted);
     }
 
     /**
@@ -490,13 +503,13 @@ public class PricingService {
     public PricedAmount precioYaVisto(BigDecimal importe, String moneda, String formateado) {
         String codigo = moneda != null ? moneda : CurrencyHolder.get();
         return new PricedAmount(null, null, importe, codigo, currencyService.symbolOf(codigo), formateado, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private PricedAmount unpriced() {
         String displayCode = CurrencyHolder.get();
         return new PricedAmount(null, null, null, displayCode, currencyService.symbolOf(displayCode), null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /** Un importe de la moneda mostrada al céntimo. Nulo cuenta como cero: no hay línea que enseñar. */
@@ -583,7 +596,22 @@ public class PricingService {
              * subvención por porte repetido; esa regla se retiró el 1-sep-2026, cuando el envío y el
              * arancel pasaron a salir de dos importes que el admin asigna al producto.
              */
-            BigDecimal supplierShippingUsd) {
+            BigDecimal supplierShippingUsd,
+            /**
+             * Lo que queda para la casa en esta venta: lo cobrado menos lo que cuesta servirla.
+             *
+             * <p>Pedido por el titular el 27-sep-2026. Y se calcula sobre lo que de verdad entra, no
+             * sumando «margen interno + recargo»: esa suma ignora la rebaja. En una ficha con campaña
+             * del 30 % decía 3,05 € cuando lo que quedaba eran 1,77 €.
+             *
+             * <pre>
+             * ganancia = precio cobrado − bolsas de subvención − coste del proveedor − su porte
+             * </pre>
+             *
+             * <p>Las bolsas se restan porque no son nuestras: el comprador las adelanta y se gastan
+             * íntegras en el porte y el arancel de su pedido. SOLO ADMIN.
+             */
+            String gananciaFormatted) {
 
         /**
          * Precio sin promoción.
@@ -599,7 +627,7 @@ public class PricingService {
             this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
                     appliedMarginPercent, baseRetailUsd, margenInternoUsd, shippingUsd, baseFormatted,
                     margenInternoFormatted, shippingFormatted, null, null, null, null, null, null, null, null,
-                    shippingUsd);
+                    shippingUsd, null);
         }
 
         /** ¿Este precio lleva rebaja? Lo pregunta el frontend para tachar el precio anterior. */

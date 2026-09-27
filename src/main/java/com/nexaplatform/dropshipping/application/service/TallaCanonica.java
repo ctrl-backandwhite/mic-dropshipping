@@ -133,10 +133,11 @@ public final class TallaCanonica {
         // sería añadir un dato que su ficha no da.
         Matcher medida = TALLA_CON_MEDIDA.matcher(zh);
         if (medida.matches()) {
-            String concepto = medida.group(2) != null ? p[1] + " " : "";
             String aprox = medida.group(3) != null ? p[2] + " " : "";
-            return Optional.of(
-                    p[0] + " " + medida.group(1) + " : " + concepto + aprox + decimal(medida.group(4), idioma) + " cm");
+            // Mayúscula tras los dos puntos (27-sep-2026, petición del titular): lo que va detrás es
+            // una frase propia —«Largo interior 15,8 cm»—, no la continuación de «Talla 26».
+            return Optional.of(p[0] + " " + medida.group(1) + " : " + mayuscula(p[1]) + " " + aprox
+                    + decimal(medida.group(4), idioma) + " cm");
         }
 
         // TALLA POR PESO, con el formato que pidió el titular el 25-sep-2026: «XS - (45 - 55 KG)».
@@ -181,6 +182,11 @@ public final class TallaCanonica {
      * milímetro que su ficha no da. «15 cm» dice exactamente lo que él dijo. El cero solo se quita
      * cuando hay parte decimal: en «20» el cero es el número.
      */
+    /** La primera letra en mayúscula, respetando los idiomas que ya la traen así ({@code Innenlänge}). */
+    private static String mayuscula(String texto) {
+        return texto.isEmpty() ? texto : Character.toUpperCase(texto.charAt(0)) + texto.substring(1);
+    }
+
     private static String decimal(String medida, String idioma) {
         String limpia = medida.replace(',', '.');
         if (limpia.indexOf('.') >= 0) {

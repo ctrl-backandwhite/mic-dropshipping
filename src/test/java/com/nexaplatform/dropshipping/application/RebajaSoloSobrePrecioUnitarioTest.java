@@ -26,17 +26,21 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Las rebajas son del PRECIO UNITARIO. Sobre un precio de mayoreo no se descuenta nada.
+ * La rebaja del escaparate alcanza a TODOS los tramos, también a los de mayoreo.
  *
- * <p>Regla del titular del 25-sep-2026, y cubre TODA forma de descuento del escaparate: promociones
- * automáticas, rebajas y campañas. Los cupones se cortan por la misma regla en el checkout y en el
- * pedido, que es donde se aplican.
+ * <p><b>Esto estuvo al revés dos días, y así se descubrió.</b> El 25-sep-2026 se decidió que la
+ * rebaja fuera solo del precio unitario: el escalón por cantidad ya es el descuento del proveedor y
+ * encadenarle una campaña parecía descontar dos veces. Con una campaña del 30 % activa, una ficha de
+ * botas mostró <b>7,40 € para 1-99 unidades y 10,32 € para 100-299</b>. Comprar más salía más caro,
+ * que es lo contrario de lo que promete una tabla de cantidades.
  *
- * <p><b>Qué se rompería sin esto.</b> El escalón por cantidad YA es el descuento que concede el
- * proveedor por volumen. Encadenarle encima una campaña del escaparate descuenta dos veces sobre el
- * margen más estrecho del catálogo: un -30 % sobre el tramo de 1.000 unidades no es una campaña, es
- * vender por debajo de coste mil veces en un mismo pedido. Y el fallo no se ve venir, porque el
- * precio unitario de ese mismo producto sí puede rebajarse sin problema.
+ * <p>La cuenta explica por qué la regla no se sostenía: el proveedor baja de 35 a 32 CNY —un 9 %— y
+ * eso no compensa el 30 % que el tramo pierde al quedarse fuera de la campaña. Sin campaña la regla
+ * era invisible; con campaña rompía la escalera entera. El titular la retiró el 27-sep-2026.
+ *
+ * <p><b>Lo que NO cambió:</b> {@link PricingService#esPrecioDeMayoreo} sigue viva y la usan el
+ * checkout y el pedido para dejar los CUPONES y el descuento de referido fuera de una línea de
+ * mayoreo. Eso es otra cosa —se aplica al pedido entero, no al precio de la ficha— y sigue en pie.
  */
 class RebajaSoloSobrePrecioUnitarioTest {
 
@@ -89,7 +93,7 @@ class RebajaSoloSobrePrecioUnitarioTest {
     }
 
     @Test
-    @DisplayName("el precio de un tramo de mayoreo no se rebaja")
+    @DisplayName("el precio de un tramo de mayoreo TAMBIÉN se rebaja")
     void elPrecioDeMayoreoNoSeRebaja() {
         ProductEntity p = producto();
         List<ProductPriceTierEntity> escalera = List.of(tramo(p, 1, new BigDecimal("10.00")),
@@ -98,18 +102,15 @@ class RebajaSoloSobrePrecioUnitarioTest {
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
         // Proporción 8/10 sobre la variante de 10,00 = 8,00, más el margen interno del 40 % sobre ese
-        // coste = 3,20. Total 11,20.
+        // coste = 3,20. Total 11,20 antes de la campaña, y 10,08 con el -10 % aplicado.
         //
         // Antes del 25-sep-2026 salían 12,00: el margen viajaba como importe FIJO de 4,00 y no bajaba
         // con el tramo, así que al comprar por volumen se cobraba el mismo margen absoluto sobre un
         // coste menor. En porcentaje baja con el coste, que es lo que se espera de un porcentaje.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("11.20");
-        assertThat(precio.discounted()).isFalse();
-        assertThat(precio.discountPercent()).isNull();
-        assertThat(precio.promotionName()).isNull();
-        // El tachado también desaparece: enseñar un «antes» sin rebaja detrás es anunciar una promoción
-        // que el cobro no aplica, y es justo lo que el escaparate pintaba.
-        assertThat(precio.originalFormatted()).isNull();
+        assertThat(precio.displayAmount()).isEqualByComparingTo("10.08");
+        assertThat(precio.discounted()).isTrue();
+        assertThat(precio.discountPercent()).isEqualTo(10);
+        assertThat(precio.promotionName()).isEqualTo("Campaña de prueba");
     }
 
     @Test
@@ -144,7 +145,7 @@ class RebajaSoloSobrePrecioUnitarioTest {
     }
 
     @Test
-    @DisplayName("un tramo de mayoreo que solo cambia el recargo tampoco se rebaja")
+    @DisplayName("un tramo que solo cambia el recargo se rebaja igual que los demás")
     void unTramoDeMayoreoSoloConRecargoTampocoSeRebaja() {
         // El borde que se escapa si la regla se escribe sobre la proporción en vez de sobre el escalón:
         // un tramo sin precio propio pero con su recargo sigue siendo una venta al por mayor.
@@ -156,9 +157,10 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
-        // 10,00 de la variante + 4,00 de IVA + 1,00 de recargo del tramo, sin rebajar.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("15.00");
-        assertThat(precio.discounted()).isFalse();
+        // 10,00 de la variante + 4,00 de margen interno + 1,00 de recargo del tramo = 15,00, y el
+        // -10 % de la campaña encima: 13,50.
+        assertThat(precio.displayAmount()).isEqualByComparingTo("13.50");
+        assertThat(precio.discounted()).isTrue();
     }
 
     @Test

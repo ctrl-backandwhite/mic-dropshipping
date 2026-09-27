@@ -63,18 +63,25 @@ Es lo más delicado del sistema y **se calcula aquí, nunca en el cliente**. La 
 precio del proveedor (CNY)  →  coste en USD  →  + margen  →  precio mostrado en la moneda del cliente
 ```
 
-Sobre esa base se aplican, en este orden: el **IVA chino**, el **porte del proveedor**, un
-**recargo fijo** por producto o por tramo de cantidad, y las dos **bolsas de subvención** (envío y
-arancel). `PricingService` es el único sitio donde esto se compone; si necesitas un precio, pásale
-por ahí.
+Sobre esa base se aplican, en este orden: el **margen interno** (un porcentaje del coste; se llamó
+«IVA chino» por error y nunca lo fue), el **porte del proveedor**, un **recargo** por producto o por
+tramo de cantidad —**en porcentaje desde el 25-sep-2026**, igual que el margen interno—, y las dos
+**bolsas de subvención** (envío y arancel). `PricingService` es el único sitio donde esto se compone;
+si necesitas un precio, pásale por ahí.
 
-Tres reglas que ya costaron dinero cuando no se respetaron:
+Cinco reglas que ya costaron dinero cuando no se respetaron:
 
 - El **margen se decide por el país donde el comprador se registró**, nunca por el de envío.
 - Los **tramos por cantidad se cobran de verdad** desde el 23-sep-2026, aplicados como proporción
   sobre el precio de la variante.
 - El **redondeo se hace una sola vez, al final**. Multiplicar un unitario ya redondeado llegó a
   cobrar un 1,45 % de más.
+- Todo **porcentaje —margen y rebaja— se calcula sobre el precio base**: base + envío + margen
+  interno + recargo. Las **dos bolsas de subvención quedan fuera** (27-sep-2026): son dinero que el
+  comprador adelanta y que se gasta entero en el porte y el arancel de su pedido, así que rebajarlas
+  es cobrar menos de lo que después hay que pagar.
+- La **rebaja del escaparate alcanza a todos los tramos**, también al mayoreo (27-sep-2026). Los
+  **cupones y el descuento de referido no**: se aplican al pedido entero y se cortan en el checkout.
 
 ### Aduana
 

@@ -24,13 +24,13 @@ class TallaCanonicaTest {
     @Test
     @DisplayName("una talla con su largo interior se escribe igual en los siete idiomas")
     void tallaConLargoInterior() {
-        assertThat(TallaCanonica.para("26码内长16.7cm", "es")).contains("Talla 26 : largo interior 16,7 cm");
-        assertThat(TallaCanonica.para("26码内长16.7cm", "en")).contains("Size 26 : inner length 16.7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "es")).contains("Talla 26 : Largo interior 16,7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "en")).contains("Size 26 : Inner length 16.7 cm");
         assertThat(TallaCanonica.para("26码内长16.7cm", "de")).contains("Größe 26 : Innenlänge 16,7 cm");
-        assertThat(TallaCanonica.para("26码内长16.7cm", "fr")).contains("Taille 26 : longueur intérieure 16,7 cm");
-        assertThat(TallaCanonica.para("26码内长16.7cm", "it")).contains("Taglia 26 : lunghezza interna 16,7 cm");
-        assertThat(TallaCanonica.para("26码内长16.7cm", "nl")).contains("Maat 26 : binnenlengte 16,7 cm");
-        assertThat(TallaCanonica.para("26码内长16.7cm", "pt")).contains("Tamanho 26 : comprimento interno 16,7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "fr")).contains("Taille 26 : Longueur intérieure 16,7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "it")).contains("Taglia 26 : Lunghezza interna 16,7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "nl")).contains("Maat 26 : Binnenlengte 16,7 cm");
+        assertThat(TallaCanonica.para("26码内长16.7cm", "pt")).contains("Tamanho 26 : Comprimento interno 16,7 cm");
     }
 
     @Test
@@ -38,15 +38,15 @@ class TallaCanonicaTest {
     void conservaElAproximadamente() {
         // 约 significa «aproximadamente» y es un dato, no ruido: una medida aproximada no se puede
         // presentar como exacta a quien compra calzado por internet.
-        assertThat(TallaCanonica.para("34码内长约21.5CM", "es")).contains("Talla 34 : largo interior aprox. 21,5 cm");
+        assertThat(TallaCanonica.para("34码内长约21.5CM", "es")).contains("Talla 34 : Largo interior aprox. 21,5 cm");
         assertThat(TallaCanonica.para("34码内长约21.5CM", "de")).contains("Größe 34 : Innenlänge ca. 21,5 cm");
     }
 
     @Test
     @DisplayName("el 码 y la unidad pueden faltar, y el resultado es el mismo")
     void elCodigoYLaUnidadSonOpcionales() {
-        assertThat(TallaCanonica.para("30内长19", "es")).contains("Talla 30 : largo interior 19 cm");
-        assertThat(TallaCanonica.para("30码内长19厘米", "es")).contains("Talla 30 : largo interior 19 cm");
+        assertThat(TallaCanonica.para("30内长19", "es")).contains("Talla 30 : Largo interior 19 cm");
+        assertThat(TallaCanonica.para("30码内长19厘米", "es")).contains("Talla 30 : Largo interior 19 cm");
     }
 
     @Test
@@ -54,11 +54,11 @@ class TallaCanonicaTest {
     void separadorColgando() {
         // El chino trae medidas como «内长16.» y «内长20,» y la primera versión las convirtió en
         // «16, cm», con la coma suelta. Se coló en 14 filas de preproducción antes de verse.
-        assertThat(TallaCanonica.para("28码内长16.", "es")).contains("Talla 28 : largo interior 16 cm");
-        assertThat(TallaCanonica.para("32码内长20,", "es")).contains("Talla 32 : largo interior 20 cm");
-        assertThat(TallaCanonica.para("31码内长19.5,", "es")).contains("Talla 31 : largo interior 19,5 cm");
+        assertThat(TallaCanonica.para("28码内长16.", "es")).contains("Talla 28 : Largo interior 16 cm");
+        assertThat(TallaCanonica.para("32码内长20,", "es")).contains("Talla 32 : Largo interior 20 cm");
+        assertThat(TallaCanonica.para("31码内长19.5,", "es")).contains("Talla 31 : Largo interior 19,5 cm");
         // Y también colgando por delante: «,29码内长18.5,» llega así de 1688.
-        assertThat(TallaCanonica.para(",29码内长18.5,", "es")).contains("Talla 29 : largo interior 18,5 cm");
+        assertThat(TallaCanonica.para(",29码内长18.5,", "es")).contains("Talla 29 : Largo interior 18,5 cm");
     }
 
     /**
@@ -70,10 +70,10 @@ class TallaCanonicaTest {
     @Test
     @DisplayName("el cero decimal que sobra no se publica")
     void elCeroQueSobra() {
-        assertThat(TallaCanonica.para("24码：15.0cm", "es")).contains("Talla 24 : 15 cm");
-        assertThat(TallaCanonica.para("26码内长约16.0CM", "es")).contains("Talla 26 : largo interior aprox. 16 cm");
-        assertThat(TallaCanonica.para("30码：20cm", "es")).contains("Talla 30 : 20 cm");
-        assertThat(TallaCanonica.para("28码：17.5cm", "es")).contains("Talla 28 : 17,5 cm");
+        assertThat(TallaCanonica.para("24码：15.0cm", "es")).contains("Talla 24 : Largo interior 15 cm");
+        assertThat(TallaCanonica.para("26码内长约16.0CM", "es")).contains("Talla 26 : Largo interior aprox. 16 cm");
+        assertThat(TallaCanonica.para("30码：20cm", "es")).contains("Talla 30 : Largo interior 20 cm");
+        assertThat(TallaCanonica.para("28码：17.5cm", "es")).contains("Talla 28 : Largo interior 17,5 cm");
     }
 
     @Test
@@ -188,18 +188,17 @@ class TallaCanonicaTest {
     @Test
     @DisplayName("las formas chinas de la talla con medida convergen en el mismo texto")
     void lasFormasDeLaMedida() {
-        assertThat(TallaCanonica.para("15内长12.3", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码内长12.3cm", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码：内长12.3cm", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码/内长12.3cm", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码/鞋内长12.3厘米", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码鞋内长约/12.3厘米", "es")).contains("Talla 15 : largo interior aprox. 12,3 cm");
-        assertThat(TallaCanonica.para("15码子12.3厘米", "es")).contains("Talla 15 : 12,3 cm");
-        assertThat(TallaCanonica.para("15鞋内长12.3厘米", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15-内长12.3cm", "es")).contains("Talla 15 : largo interior 12,3 cm");
-        assertThat(TallaCanonica.para("15码/内长12.3厘", "es")).contains("Talla 15 : largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15内长12.3", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码：内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码/内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码/鞋内长12.3厘米", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码鞋内长约/12.3厘米", "es")).contains("Talla 15 : Largo interior aprox. 12,3 cm");
+        assertThat(TallaCanonica.para("15鞋内长12.3厘米", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15-内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码/内长12.3厘", "es")).contains("Talla 15 : Largo interior 12,3 cm");
         // Repetido: «27码内长内长16.6cm» existe en el catálogo y dice lo mismo una vez.
-        assertThat(TallaCanonica.para("15码内长内长12.3cm", "es")).contains("Talla 15 : largo interior 12,3 cm");
+        assertThat(TallaCanonica.para("15码内长内长12.3cm", "es")).contains("Talla 15 : Largo interior 12,3 cm");
     }
 
     /**
@@ -211,23 +210,29 @@ class TallaCanonicaTest {
     @Test
     @DisplayName("la unidad truncada del proveedor sigue siendo centímetros")
     void unidadTruncada() {
-        assertThat(TallaCanonica.para("28码内长约17.0c", "es")).contains("Talla 28 : largo interior aprox. 17 cm");
-        assertThat(TallaCanonica.para("23码：15.1m", "es")).contains("Talla 23 : 15,1 cm");
-        assertThat(TallaCanonica.para("22码：14.2cm，", "es")).contains("Talla 22 : 14,2 cm");
+        assertThat(TallaCanonica.para("28码内长约17.0c", "es")).contains("Talla 28 : Largo interior aprox. 17 cm");
+        assertThat(TallaCanonica.para("23码：15.1m", "es")).contains("Talla 23 : Largo interior 15,1 cm");
+        assertThat(TallaCanonica.para("22码：14.2cm，", "es")).contains("Talla 22 : Largo interior 14,2 cm");
     }
 
     /**
-     * Cuando el chino NO dice 内长, no se escribe «largo interior».
+     * «Largo interior» se escribe SIEMPRE, lo diga el chino o no.
      *
-     * <p>«27码：17cm» da la medida sin decir de qué es. Es casi seguro el largo interior, pero
-     * afirmarlo por el proveedor sería añadir a su ficha un dato que no da.
+     * <p>Se hizo al revés primero —solo con 内长— y el titular lo corrigió el 27-sep-2026 enseñando una
+     * ficha donde el 28 y el 30 decían «largo interior» y el 29 solo «18,5 cm». Dentro de la misma
+     * lista, el mismo dato escrito de dos formas se lee peor que la inferencia.
+     *
+     * <p>Y la ficha del 29 remató el argumento: su chino era {@code 29码内18.5长cm}, o sea 内长 con el
+     * número METIDO EN MEDIO. No era un caso distinto, era una errata del proveedor — y tratarla como
+     * un caso distinto es lo que produjo la incoherencia.
      */
     @Test
-    @DisplayName("sin 内长 en el chino no se nombra el largo interior")
-    void sinConceptoNoSeInventa() {
-        assertThat(TallaCanonica.para("27码：17cm", "es")).contains("Talla 27 : 17 cm");
-        assertThat(TallaCanonica.para("28码：17.5cm", "es")).contains("Talla 28 : 17,5 cm");
-        assertThat(TallaCanonica.para("28码：17.5cm", "en")).contains("Size 28 : 17.5 cm");
+    @DisplayName("el largo interior se nombra también cuando el chino no lo dice")
+    void elConceptoSeEscribeSiempre() {
+        assertThat(TallaCanonica.para("27码：17cm", "es")).contains("Talla 27 : Largo interior 17 cm");
+        assertThat(TallaCanonica.para("28码：17.5cm", "es")).contains("Talla 28 : Largo interior 17,5 cm");
+        assertThat(TallaCanonica.para("28码：17.5cm", "en")).contains("Size 28 : Inner length 17.5 cm");
+        assertThat(TallaCanonica.para("15码子12.3厘米", "es")).contains("Talla 15 : Largo interior 12,3 cm");
     }
 
     /**
