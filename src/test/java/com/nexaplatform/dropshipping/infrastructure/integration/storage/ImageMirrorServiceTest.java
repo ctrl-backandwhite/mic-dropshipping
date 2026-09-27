@@ -195,6 +195,44 @@ class ImageMirrorServiceTest {
         verify(imageRepository, never()).markStatus(eq(present), any());
     }
 
+    /**
+     * El auto-sanado alcanza también a las MUESTRAS DE COLOR y a las FOTOS DE VARIANTE.
+     *
+     * <p>Lo que se rompió en preproducción el 27-sep-2026: el auto-sanado solo miraba
+     * {@code product_image}, y el selector de espejado de variantes solo reencola cuando la URL es nula
+     * o de otro dominio. Una URL NUESTRA pero muerta no entraba en ninguno de los dos y se quedaba rota
+     * para siempre, con la base diciendo que estaba espejada — 13.871 muestras de color y 25.234 fotos
+     * de variante. En la ficha se ven los botones de color con el recuadro roto.
+     */
+    @Test
+    void scheduled_autoHealAlcanzaAMuestrasDeColorYFotosDeVariante() throws Exception {
+        setField("mirrorEnabled", true);
+        setField("mirrorBatch", 50);
+
+        when(storage.isReady()).thenReturn(true);
+        when(storage.publicUrl()).thenReturn("https://cdn.example.com");
+        when(imageRepository.requeueNotMirrored(any())).thenReturn(0);
+        when(storage.listKeys()).thenReturn(Set.of("media/ab/viva.jpg"));
+        when(imageRepository.findByMirrorStatusAndCdnUrlStartingWith(any(), any())).thenReturn(List.of());
+        when(imageRepository.findTop100ByMirrorStatusOrderByCreatedAtDesc(MirrorStatus.PENDING)).thenReturn(List.of());
+        when(variantRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
+        when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
+
+        String viva = "https://cdn.example.com/media/ab/viva.jpg";
+        String muerta = "https://cdn.example.com/media/cd/muerta.jpg";
+        when(variantValueRepository.distinctImageCdnUrls(any())).thenReturn(List.of(viva, muerta));
+        when(variantRepository.distinctImageCdnUrls(any())).thenReturn(List.of(muerta));
+        when(variantValueRepository.desapuntaImagenes(any())).thenReturn(1);
+        when(variantRepository.desapuntaImagenes(any())).thenReturn(1);
+
+        service.mirrorPendingScheduled();
+
+        // Se devuelve a la cola SOLO la muerta, en las dos tablas. La viva no se toca: desapuntarla
+        // dejaría sin foto a un color que se está viendo bien.
+        verify(variantValueRepository).desapuntaImagenes(List.of(muerta));
+        verify(variantRepository).desapuntaImagenes(List.of(muerta));
+    }
+
     @Test
     void scheduled_autoHealRunsOnlyOnce_acrossInvocations() throws Exception {
         setField("mirrorEnabled", true);

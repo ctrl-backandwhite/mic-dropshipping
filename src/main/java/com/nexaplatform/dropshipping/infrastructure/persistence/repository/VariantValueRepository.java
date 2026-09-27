@@ -16,6 +16,29 @@ import java.util.UUID;
 public interface VariantValueRepository extends JpaRepository<VariantValueEntity, UUID> {
 
     /**
+     * Las URLs distintas que sirve nuestro storage, para poder comprobar cuáles ya no existen.
+     *
+     * <p>DISTINTAS y no filas: 27.236 referencias de variante se reparten sobre unos pocos miles de
+     * objetos, porque la clave es el hash del CONTENIDO y la misma foto la comparten muchas. Traer las
+     * filas enteras sería cargar decenas de miles de entidades para comprobar un puñado de claves.
+     */
+    @Query("SELECT DISTINCT v.imageCdnUrl FROM VariantValueEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
+    List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);
+
+    /**
+     * Devuelve a la cola las imágenes que apuntaban a un objeto que ya no existe.
+     *
+     * <p>Se ANULA la URL a propósito: el selector de espejado solo mira si es nula o de otro dominio,
+     * así que una URL nuestra pero muerta no volvería nunca a la cola. Y se limpia la marca de fallo,
+     * o el reintento la daría por descartada.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE VariantValueEntity v SET v.imageCdnUrl = NULL, v.imageMirrorFailedAt = NULL "
+            + "WHERE v.imageCdnUrl IN :urls")
+    int desapuntaImagenes(@Param("urls") java.util.Collection<String> urls);
+
+    /**
      * Valores de eje (color) con imagen de origen pendientes de espejar (sin cdn o con cdn de otro
      * storage) que NO han fallado ya antes. Los más nuevos primero.
      */

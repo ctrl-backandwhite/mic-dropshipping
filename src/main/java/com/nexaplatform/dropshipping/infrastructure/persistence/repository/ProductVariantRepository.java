@@ -14,6 +14,30 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface ProductVariantRepository extends JpaRepository<ProductVariantEntity, UUID> {
+
+    /**
+     * Las URLs distintas que sirve nuestro storage, para poder comprobar cuáles ya no existen.
+     *
+     * <p>DISTINTAS y no filas: 52.522 referencias de variante se reparten sobre unos pocos miles de
+     * objetos, porque la clave es el hash del CONTENIDO y la misma foto la comparten muchas. Traer las
+     * filas enteras sería cargar decenas de miles de entidades para comprobar un puñado de claves.
+     */
+    @Query("SELECT DISTINCT v.imageCdnUrl FROM ProductVariantEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
+    List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);
+
+    /**
+     * Devuelve a la cola las imágenes que apuntaban a un objeto que ya no existe.
+     *
+     * <p>Se ANULA la URL a propósito: el selector de espejado solo mira si es nula o de otro dominio,
+     * así que una URL nuestra pero muerta no volvería nunca a la cola. Y se limpia la marca de fallo,
+     * o el reintento la daría por descartada.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductVariantEntity v SET v.imageCdnUrl = NULL, v.imageMirrorFailedAt = NULL "
+            + "WHERE v.imageCdnUrl IN :urls")
+    int desapuntaImagenes(@Param("urls") java.util.Collection<String> urls);
+
     List<ProductVariantEntity> findByProductId(UUID productId);
 
     Optional<ProductVariantEntity> findByProductIdAndExternalId(UUID productId, String externalId);

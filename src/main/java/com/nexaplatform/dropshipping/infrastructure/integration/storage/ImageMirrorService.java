@@ -346,6 +346,52 @@ public class ImageMirrorService {
         if (missing > 0) {
             log.info("Mirror auto-heal: {} imágenes MIRRORED con objeto inexistente reencoladas", missing);
         }
+        reencolaImagenesDeVarianteSinObjeto(keys, base);
+    }
+
+    /**
+     * Lo mismo para las MUESTRAS DE COLOR y las FOTOS DE VARIANTE, que viven en otras dos tablas.
+     *
+     * <p><b>Por qué hacía falta (27-sep-2026).</b> El auto-sanado solo miraba {@code product_image}, y
+     * el selector de espejado de variantes solo reencola cuando la URL es nula o de otro dominio. Una
+     * URL NUESTRA pero muerta no entraba en ninguno de los dos: se quedaba rota para siempre, con la
+     * base diciendo que estaba espejada. Medido en preproducción: 13.871 muestras de color en 3.172
+     * ejes y 25.234 fotos de variante en 1.718 productos.
+     *
+     * <p>Se comparan URLs DISTINTAS, no filas: 79.758 referencias se reparten sobre unos miles de
+     * objetos —la clave es el hash del contenido y la misma foto la comparten muchas variantes—, así
+     * que traer las filas sería cargar decenas de miles de entidades para comprobar un puñado de
+     * claves.
+     */
+    private void reencolaImagenesDeVarianteSinObjeto(Set<String> keys, String base) {
+        int muestras = desapunta(variantValueRepository.distinctImageCdnUrls(base + "%"), keys, base,
+                variantValueRepository::desapuntaImagenes);
+        int variantes = desapunta(variantRepository.distinctImageCdnUrls(base + "%"), keys, base,
+                variantRepository::desapuntaImagenes);
+        if (muestras > 0 || variantes > 0) {
+            log.info("Mirror auto-heal: {} muestras de color y {} fotos de variante con objeto inexistente"
+                    + " vuelven a la cola", muestras, variantes);
+        }
+    }
+
+    /** Las URLs de la lista cuyo objeto ya no está, devueltas a la cola en tandas. */
+    private int desapunta(List<String> urls, Set<String> keys, String base,
+            Function<List<String>, Integer> desapuntar) {
+        List<String> muertas = new ArrayList<>();
+        for (String url : urls) {
+            if (url != null && url.length() > base.length() && !keys.contains(url.substring(base.length()))) {
+                muertas.add(url);
+            }
+        }
+        if (muertas.isEmpty()) {
+            return 0;
+        }
+        // En tandas: una cláusula IN con miles de valores revienta el límite de parámetros del driver.
+        int tocadas = 0;
+        for (int desde = 0; desde < muertas.size(); desde += 500) {
+            tocadas += desapuntar.apply(muertas.subList(desde, Math.min(desde + 500, muertas.size())));
+        }
+        return tocadas;
     }
 
     /**
