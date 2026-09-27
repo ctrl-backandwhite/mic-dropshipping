@@ -22,6 +22,20 @@ public interface ProductVariantRepository extends JpaRepository<ProductVariantEn
      * objetos, porque la clave es el hash del CONTENIDO y la misma foto la comparten muchas. Traer las
      * filas enteras sería cargar decenas de miles de entidades para comprobar un puñado de claves.
      */
+    /**
+     * Apunta al comprimido las imágenes de variante que compartían el original.
+     *
+     * <p>Mismo caso que en {@code product_image} y la misma causa: el objeto se nombra por el hash de
+     * su CONTENIDO, así que una foto usada a la vez en la galería y como muestra de color es UN objeto
+     * y filas en TRES tablas. Comprimir reapuntaba solo la de la galería y borraba el original, y la
+     * muestra de color se quedaba rota — 149 muestras y 675 fotos de variante en preproducción, todas
+     * aparecidas DESPUÉS de arreglar el caso de la galería.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductVariantEntity v SET v.imageCdnUrl = :nueva WHERE v.imageCdnUrl = :anterior")
+    int reapuntaImagenesQueCompartianElOriginal(@Param("anterior") String anterior, @Param("nueva") String nueva);
+
     @Query("SELECT DISTINCT v.imageCdnUrl FROM ProductVariantEntity v WHERE v.imageCdnUrl LIKE :publicPrefix")
     List<String> distinctImageCdnUrls(@Param("publicPrefix") String publicPrefix);
 

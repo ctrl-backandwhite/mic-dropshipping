@@ -210,6 +210,36 @@ class SoloViveLaImagenComprimidaTest {
         orden.verify(storage).deleteByPublicUrl(ORIGINAL);
     }
 
+    /**
+     * Y las imágenes de VARIANTE, que viven en otras dos tablas sobre el mismo objeto.
+     *
+     * <p>La misma foto puede estar a la vez en la galería y como muestra de color: un objeto, filas en
+     * tres tablas. Reapuntar solo la galería y borrar el original dejaba la muestra de color rota — y
+     * esto apareció DESPUÉS de dar por cerrado el caso de la galería: 149 muestras y 675 fotos de
+     * variante en preproducción. Es el mismo fallo bajando un piso cada vez que se tapa el de arriba.
+     */
+    @Test
+    @DisplayName("comprimir reapunta también las muestras de color y las fotos de variante")
+    void reapuntaLasImagenesDeVariante() {
+        ProductImageEntity img = imagenSinComprimir();
+        when(imageRepository.findPendientesDeComprimir(any())).thenReturn(List.of(img));
+        when(storage.bytesFromPublicUrl(ORIGINAL)).thenReturn(bytes(240_000));
+        when(compresor.comprimir(any(), any()))
+                .thenReturn(new CompresorDeImagen.Comprimida(bytes(90_000), "webp", "image/webp", 800, 800));
+        String comprimida = "https://img.nx036.com/product-images/media/cd/cdef.webp";
+        when(storage.upload(anyString(), any(), anyString())).thenReturn(comprimida);
+
+        service.comprimirPendientesBatch(10);
+
+        // Las TRES tablas, y todas antes del borrado.
+        InOrder orden = inOrder(imageRepository, variantValueRepository, variantRepository, storage);
+        orden.verify(imageRepository).reapuntaLasQueCompartianElOriginal(eq(ORIGINAL), anyString(), anyLong(),
+                anyString(), any(Instant.class));
+        orden.verify(variantValueRepository).reapuntaImagenesQueCompartianElOriginal(ORIGINAL, comprimida);
+        orden.verify(variantRepository).reapuntaImagenesQueCompartianElOriginal(ORIGINAL, comprimida);
+        orden.verify(storage).deleteByPublicUrl(ORIGINAL);
+    }
+
     @Test
     @DisplayName("si la comprimida cae en la misma clave, no se borra: sería borrar la buena")
     void mismaClaveNoSeBorra() {

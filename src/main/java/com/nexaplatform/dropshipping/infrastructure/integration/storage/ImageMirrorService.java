@@ -847,6 +847,10 @@ public class ImageMirrorService {
                     // espejador consulta esa tabla, encuentra la URL vieja y da la foto por espejada sin
                     // bajar ni subir nada. La fila vuelve a MIRRORED apuntando al objeto que se acaba de
                     // borrar, y el auto-sanado la reencola en bucle sin que nada cambie.
+                    // Y las de VARIANTE, que viven en otras dos tablas y comparten el mismo objeto:
+                    // reapuntar solo la galería dejaba la muestra de color apuntando a lo borrado.
+                    variantValueRepository.reapuntaImagenesQueCompartianElOriginal(anterior, url);
+                    variantRepository.reapuntaImagenesQueCompartianElOriginal(anterior, url);
                     origenesEspejados.reapunta(anterior, url);
                     storage.deleteByPublicUrl(anterior);
                 }
