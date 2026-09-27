@@ -153,6 +153,10 @@ public class ProductMapper {
         String surchargeFormatted = admin ? priced.surchargeFormatted() : null;
         // La ganancia es dato interno: no sale nunca del panel.
         String gananciaFormatted = admin ? priced.gananciaFormatted() : null;
+        // El margen de ganancia y el precio base son importes internos, como el resto del desglose:
+        // el precio base dice hasta dónde puede bajar una campaña y el margen, cuánto se gana.
+        String margenGananciaFormatted = admin ? priced.margenGananciaFormatted() : null;
+        String precioBaseFormatted = admin ? priced.precioBaseFormatted() : null;
         String shippingUserFormatted = admin ? priced.shippingUserFormatted() : null;
         String dutyUserFormatted = admin ? priced.dutyUserFormatted() : null;
         return new ProductDetailView(p.getId(), p.getSlug(), p.getSource(), p.getExternalId(),
@@ -170,6 +174,7 @@ public class ProductMapper {
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
                 priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
                 shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
+                margenGananciaFormatted, precioBaseFormatted,
                 shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted,
                 tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
                 Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p), Boolean.TRUE.equals(p.getHasVideo()),

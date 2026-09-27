@@ -429,12 +429,13 @@ class PricingServiceTest {
     /**
      * El desglose que se enseña tiene que SUMAR el total que se cobra.
      *
-     * <p>Son seis importes convertidos y redondeados por separado, y ese redondeo deja un residuo de
-     * céntimos que tiene que ir a alguna parte: si no, el administrador ve seis líneas que no dan la
-     * cifra de abajo y deja de fiarse de las seis. El residuo lo absorbe la BASE, la partida mayor.
+     * <p>Son SIETE importes convertidos y redondeados por separado —el margen de ganancia se abrió como
+     * línea propia el 27-sep-2026—, y ese redondeo deja un residuo de céntimos que tiene que ir a alguna
+     * parte: si no, el administrador ve siete líneas que no dan la cifra de abajo y deja de fiarse de
+     * las siete. El residuo lo absorbe la BASE, la partida mayor.
      *
      * <p>Los importes están elegidos para que la conversión no dé cifras redondas —es justo cuando
-     * aparece el descuadre—: con una tasa de 0,92 y seis componentes, componer en euros y componer en
+     * aparece el descuadre—: con una tasa de 0,92 y siete componentes, componer en euros y componer en
      * dólares difieren en un céntimo.
      */
     @Test
@@ -468,10 +469,18 @@ class PricingServiceTest {
 
         BigDecimal suma = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.margenInternoFormatted()))
                 .add(new BigDecimal(priced.shippingFormatted())).add(new BigDecimal(priced.surchargeFormatted()))
+                .add(new BigDecimal(priced.margenGananciaFormatted()))
                 .add(new BigDecimal(priced.shippingUserFormatted())).add(new BigDecimal(priced.dutyUserFormatted()));
 
-        assertThat(suma).as("las seis líneas del desglose tienen que dar el total que se cobra")
+        assertThat(suma).as("las siete líneas del desglose tienen que dar el total que se cobra")
                 .isEqualByComparingTo(new BigDecimal(priced.displayFormatted()));
+
+        // Y las CUATRO primeras tienen que dar el precio base, que es el suelo de cualquier rebaja: si
+        // esa suma se descuadrara, el administrador vería un suelo que no sale de las líneas que lee.
+        BigDecimal precioBase = new BigDecimal(priced.baseFormatted()).add(new BigDecimal(priced.shippingFormatted()))
+                .add(new BigDecimal(priced.margenInternoFormatted())).add(new BigDecimal(priced.surchargeFormatted()));
+        assertThat(new BigDecimal(priced.precioBaseFormatted()))
+                .as("base + envío + margen interno + recargo = precio base").isEqualByComparingTo(precioBase);
     }
 
     /**

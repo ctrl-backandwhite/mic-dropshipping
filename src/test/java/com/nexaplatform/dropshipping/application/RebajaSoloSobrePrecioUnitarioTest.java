@@ -45,14 +45,14 @@ import static org.mockito.Mockito.when;
 class RebajaSoloSobrePrecioUnitarioTest {
 
     /**
-     * Una campaña viva del 10 %, para que se note si se aplica donde no debe.
+     * Una campaña viva de DIEZ PUNTOS de margen, para que se note si se aplica donde no debe.
      *
-     * <p>Un 10 % y no un 50 %: la rebaja tiene como SUELO el precio base del producto (coste × margen),
-     * y con un producto cuyo precio es casi todo base no queda recorrido para descontar. Con el suelo
-     * tocando, la prueba de control saldría verde sin que la rebaja se hubiera aplicado nunca —que es
-     * como se escribió la primera vez—.
+     * <p>Diez y no cincuenta: desde el 27-sep-2026 el porcentaje son puntos de margen y el suelo es el
+     * precio base, así que una campaña con más puntos que el margen del producto queda recortada al
+     * suelo y todos los tramos darían la misma cifra —y la prueba saldría verde sin haber medido
+     * nada—. Con diez puntos sobre un margen del 40 % queda recorrido de sobra.
      */
-    private static final BigDecimal RESTO_TRAS_LA_REBAJA = new BigDecimal("0.90");
+    private static final BigDecimal PUNTOS = new BigDecimal("10");
 
     private PricingService pricingService;
 
@@ -64,9 +64,14 @@ class RebajaSoloSobrePrecioUnitarioTest {
         lenient().when(currencyService.symbolOf(Mockito.anyString())).thenReturn("$");
         lenient().when(currencyService.localeOf(Mockito.anyString())).thenReturn("en-US");
 
+        // Un 40 % de margen comercial: la campaña resta PUNTOS DE MARGEN, así que sin margen no habría
+        // nada que recortar y estas pruebas no medirían la rebaja que dicen medir.
         MarginService marginService = mock(MarginService.class);
-        when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(
-                i -> new MarginService.PriceWithMargin(i.getArgument(0), i.getArgument(0), null, BigDecimal.ZERO));
+        when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
+            BigDecimal coste = i.getArgument(0);
+            return new MarginService.PriceWithMargin(coste, coste.multiply(new BigDecimal("1.40")), null,
+                    new BigDecimal("40"));
+        });
 
         CustomsValuationService aduanas = mock(CustomsValuationService.class);
         lenient().when(aduanas.perArticleFeeUsdCents(any())).thenReturn(0);
@@ -81,12 +86,19 @@ class RebajaSoloSobrePrecioUnitarioTest {
             if (precio == null) {
                 return PromotionService.Discounted.none(null);
             }
-            BigDecimal rebajado = precio.multiply(RESTO_TRAS_LA_REBAJA).setScale(2, RoundingMode.HALF_UP);
+            // Puntos de margen: se resta el porcentaje del SUELO, igual que PromotionService.
+            BigDecimal puntos = (suelo != null && suelo.signum() > 0 ? suelo : precio).multiply(PUNTOS)
+                    .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
+            BigDecimal rebajado = precio.subtract(puntos).setScale(2, RoundingMode.HALF_UP);
             if (suelo != null && rebajado.compareTo(suelo) < 0) {
                 rebajado = suelo;
             }
-            return new PromotionService.Discounted(precio, rebajado, new BigDecimal("10"), "Campaña de prueba",
-                    UUID.randomUUID());
+            if (rebajado.compareTo(precio) >= 0) {
+                return PromotionService.Discounted.none(precio);
+            }
+            BigDecimal pct = precio.subtract(rebajado).multiply(BigDecimal.valueOf(100)).divide(precio, 0,
+                    RoundingMode.DOWN);
+            return new PromotionService.Discounted(precio, rebajado, pct, "Campaña de prueba", UUID.randomUUID());
         });
 
         pricingService = new PricingService(currencyService, promociones, marginService, aduanas);
@@ -101,15 +113,18 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
-        // Proporción 8/10 sobre la variante de 10,00 = 8,00, más el margen interno del 40 % sobre ese
-        // coste = 3,20. Total 11,20 antes de la campaña, y 10,08 con el -10 % aplicado.
+        // Proporción 8/10 sobre la variante de 10,00 = 8,00 de coste, 3,20 de margen interno: precio
+        // base 11,20. Con el 40 % de margen comercial el precio sale 15,68, y los diez puntos de
+        // campaña sobre el precio base (1,12) lo dejan en 14,56.
         //
-        // Antes del 25-sep-2026 salían 12,00: el margen viajaba como importe FIJO de 4,00 y no bajaba
-        // con el tramo, así que al comprar por volumen se cobraba el mismo margen absoluto sobre un
-        // coste menor. En porcentaje baja con el coste, que es lo que se espera de un porcentaje.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("10.08");
+        // Antes del 25-sep-2026 el margen interno viajaba como importe FIJO y no bajaba con el tramo,
+        // así que al comprar por volumen se cobraba el mismo margen absoluto sobre un coste menor.
+        assertThat(precio.displayAmount()).isEqualByComparingTo("14.56");
         assertThat(precio.discounted()).isTrue();
-        assertThat(precio.discountPercent()).isEqualTo(10);
+        // SIETE y no diez: lo que se anuncia es el AHORRO REAL, y diez PUNTOS de margen sobre este
+        // producto bajan el precio un 7 %. Anunciar los puntos dejaría una etiqueta que no cuadra con
+        // la resta entre el precio tachado y el de al lado.
+        assertThat(precio.discountPercent()).isEqualTo(7);
         assertThat(precio.promotionName()).isEqualTo("Campaña de prueba");
     }
 
@@ -125,10 +140,14 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 1, escalera);
 
-        // 10,00 de la variante + 4,00 de IVA = 14,00, menos el 10 % = 12,60.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("12.60");
+        // Precio base 14,00 (10,00 de coste + 4,00 de margen interno), precio 19,60 con el margen
+        // comercial, y diez puntos sobre el precio base (1,40) lo dejan en 18,20.
+        assertThat(precio.displayAmount()).isEqualByComparingTo("18.20");
         assertThat(precio.discounted()).isTrue();
-        assertThat(precio.discountPercent()).isEqualTo(10);
+        // SIETE y no diez: lo que se anuncia es el AHORRO REAL, y diez PUNTOS de margen sobre este
+        // producto bajan el precio un 7 %. Anunciar los puntos dejaría una etiqueta que no cuadra con
+        // la resta entre el precio tachado y el de al lado.
+        assertThat(precio.discountPercent()).isEqualTo(7);
     }
 
     @Test
@@ -140,7 +159,7 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 500, List.of());
 
-        assertThat(precio.displayAmount()).isEqualByComparingTo("12.60");
+        assertThat(precio.displayAmount()).isEqualByComparingTo("18.20");
         assertThat(precio.discounted()).isTrue();
     }
 
@@ -157,9 +176,9 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
-        // 10,00 de la variante + 4,00 de margen interno + 1,00 de recargo del tramo = 15,00, y el
-        // -10 % de la campaña encima: 13,50.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("13.50");
+        // Precio base 15,00 (10,00 de coste + 4,00 de margen interno + 1,00 del recargo del tramo),
+        // precio 20,60 con el margen comercial, y diez puntos sobre el precio base (1,50): 19,10.
+        assertThat(precio.displayAmount()).isEqualByComparingTo("19.10");
         assertThat(precio.discounted()).isTrue();
     }
 

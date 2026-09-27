@@ -55,8 +55,8 @@ import static org.mockito.Mockito.when;
  */
 class RecargoPorEncimaDeLaRebajaTest {
 
-    /** La campaña global que estaba viva cuando se destapó esto. */
-    private static final BigDecimal REBAJA = new BigDecimal("0.70");
+    /** La campaña global que estaba viva cuando se destapó esto: treinta PUNTOS de margen. */
+    private static final BigDecimal PUNTOS = new BigDecimal("30");
 
     private PricingService conCampana;
     private PricingService sinCampana;
@@ -73,11 +73,14 @@ class RecargoPorEncimaDeLaRebajaTest {
     void elPrecioBaseEsElDeLaHoja() {
         PricingService.PricedAmount precio = sinCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600")));
 
-        assertThat(precio.baseRetailUsd()).isEqualByComparingTo("20.00");
-        assertThat(precio.shippingUsd()).isEqualByComparingTo("1.00");
-        assertThat(precio.margenInternoUsd()).isEqualByComparingTo("5.20");
-        assertThat(precio.surchargeUsd()).isEqualByComparingTo("1.72");
-        assertThat(precio.displayAmount()).isEqualByComparingTo("27.92");
+        // Se leen las LÍNEAS DEL DESGLOSE, que son las que ve el administrador y las que suman el
+        // precio base. Los campos en dólares siguen llevando el margen dentro: son el importe que se
+        // cobra, no la línea que se enseña.
+        assertThat(new BigDecimal(precio.baseFormatted())).isEqualByComparingTo("20.00");
+        assertThat(new BigDecimal(precio.shippingFormatted())).isEqualByComparingTo("1.00");
+        assertThat(new BigDecimal(precio.margenInternoFormatted())).isEqualByComparingTo("5.20");
+        assertThat(new BigDecimal(precio.surchargeFormatted())).isEqualByComparingTo("1.72");
+        assertThat(new BigDecimal(precio.precioBaseFormatted())).isEqualByComparingTo("27.92");
     }
 
     /**
@@ -92,10 +95,12 @@ class RecargoPorEncimaDeLaRebajaTest {
         BigDecimal conOchoComaSeis = conCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600"))).displayAmount();
         BigDecimal conVeinte = conCampana.priceFor(productoDeLaHoja(new BigDecimal("20.000"))).displayAmount();
 
-        // El 30 % sobre 27,92 son 19,54, por debajo del suelo 22,72 (20 + 1 + 1,72): se cobra el suelo.
-        assertThat(conOchoComaSeis).isEqualByComparingTo("22.72");
-        // Con el 20 % el recargo son 4,00 y el suelo sube a 25,00. Antes las dos cifras eran 20,00.
-        assertThat(conVeinte).isEqualByComparingTo("25.00");
+        // Con el 8,6 % el precio base es 27,92 (20 + 1 + 5,20 + 1,72) y la campaña de treinta puntos se
+        // come el margen entero: se cobra el precio base.
+        assertThat(conOchoComaSeis).isEqualByComparingTo("27.92");
+        // Con el 20 % el recargo pasa a 4,00 y el precio base a 30,20. Antes las dos cifras coincidían.
+        assertThat(conVeinte).isEqualByComparingTo("30.20");
+        assertThat(conVeinte.subtract(conOchoComaSeis)).isEqualByComparingTo("2.28");
     }
 
     /** Y lo mismo por TRAMO, que es el caso concreto que reportó. */
@@ -121,17 +126,17 @@ class RecargoPorEncimaDeLaRebajaTest {
      * no existen.
      */
     @Test
-    @DisplayName("la campaña puede llegar a regalar el margen interno entero, pero no más")
-    void laCampanaSoloPuedeRegalarElMargenInterno() {
-        // Un margen interno enorme deja sitio para que el 30 % no toque el suelo.
-        ProductEntity generoso = productoDeLaHoja(new BigDecimal("8.600"));
-        generoso.setMargenInternoPct(new BigDecimal("200.000"));
+    @DisplayName("la campaña regala el margen de ganancia y se para en el precio base")
+    void laCampanaSoloRegalaElMargenDeGanancia() {
+        PricingService.PricedAmount conElla = conCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600")));
+        PricingService.PricedAmount sinElla = sinCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600")));
 
-        PricingService.PricedAmount precio = conCampana.priceFor(generoso);
-
-        // 20 + 1 + 40 + 1,72 = 62,72; el 30 % deja 43,90, muy por encima del suelo de 22,72.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("43.90");
-        assertThat(precio.discountPercent()).isEqualTo(30);
+        // Con campaña se paga el precio base pelado; sin ella, el precio base más el margen.
+        assertThat(conElla.displayAmount()).isEqualByComparingTo("27.92");
+        assertThat(sinElla.displayAmount()).isGreaterThan(conElla.displayAmount());
+        // Y lo regalado es EXACTAMENTE el margen de ganancia que enseña el desglose, ni un céntimo más.
+        assertThat(sinElla.displayAmount().subtract(conElla.displayAmount()))
+                .isEqualByComparingTo(new BigDecimal(sinElla.margenGananciaFormatted()));
     }
 
     /**
@@ -143,8 +148,12 @@ class RecargoPorEncimaDeLaRebajaTest {
     @Test
     @DisplayName("sin campaña el precio no se mueve ni un céntimo")
     void sinCampanaNadaCambia() {
-        assertThat(sinCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600"))).displayAmount())
-                .isEqualByComparingTo("27.92");
+        PricingService.PricedAmount precio = sinCampana.priceFor(productoDeLaHoja(new BigDecimal("8.600")));
+
+        // 20 + 1 + 5,20 + 1,72 = 27,92 de precio base, y el margen de ganancia entero encima.
+        assertThat(new BigDecimal(precio.precioBaseFormatted())).isEqualByComparingTo("27.92");
+        assertThat(precio.displayAmount()).isGreaterThan(new BigDecimal("27.92"));
+        assertThat(precio.discounted()).isFalse();
     }
 
     /**
@@ -177,10 +186,21 @@ class RecargoPorEncimaDeLaRebajaTest {
         when(currencyService.usdToDisplay(Mockito.any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(currencyService.symbolOf(Mockito.anyString())).thenReturn("$");
         lenient().when(currencyService.localeOf(Mockito.anyString())).thenReturn("en-US");
+        // Formateo parseable: estas pruebas comparan importes leyendo las líneas del desglose, que es
+        // como las lee el administrador. Sin esto vuelven null y revientan al construir el BigDecimal.
+        lenient().when(currencyService.formatDisplay(Mockito.any(), Mockito.anyString()))
+                .thenAnswer(i -> i.getArgument(0) == null
+                        ? null
+                        : ((BigDecimal) i.getArgument(0)).setScale(2, RoundingMode.HALF_UP).toPlainString());
 
+        // UN 30 % DE MARGEN COMERCIAL, y hace falta: la campaña resta PUNTOS DE MARGEN, así que sin
+        // margen no hay nada que recortar y estas pruebas medirían un precio que nadie rebaja.
         MarginService marginService = mock(MarginService.class);
-        when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(
-                i -> new MarginService.PriceWithMargin(i.getArgument(0), i.getArgument(0), null, BigDecimal.ZERO));
+        when(marginService.apply(Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
+            BigDecimal coste = i.getArgument(0);
+            return new MarginService.PriceWithMargin(coste, coste.multiply(new BigDecimal("1.30")), null,
+                    new BigDecimal("30"));
+        });
 
         CustomsValuationService aduanas = mock(CustomsValuationService.class);
         lenient().when(aduanas.perArticleFeeUsdCents(any())).thenReturn(0);
@@ -194,7 +214,12 @@ class RecargoPorEncimaDeLaRebajaTest {
             if (!campanaViva || precio == null || precio.signum() <= 0) {
                 return new PromotionService.Discounted(precio, precio, BigDecimal.ZERO, null, null);
             }
-            BigDecimal rebajado = precio.multiply(REBAJA).setScale(2, RoundingMode.HALF_UP);
+            // PUNTOS DE MARGEN, igual que PromotionService desde el 27-sep-2026: se resta el
+            // porcentaje del SUELO, no del precio. Con la fórmula vieja el simulacro dejaba el precio
+            // por debajo del precio base y esta prueba medía algo que ya no ocurre.
+            BigDecimal puntos = (suelo != null && suelo.signum() > 0 ? suelo : precio).multiply(PUNTOS)
+                    .divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP);
+            BigDecimal rebajado = precio.subtract(puntos).setScale(2, RoundingMode.HALF_UP);
             boolean recortada = suelo != null && suelo.signum() > 0 && rebajado.compareTo(suelo) < 0;
             if (recortada) {
                 rebajado = suelo;

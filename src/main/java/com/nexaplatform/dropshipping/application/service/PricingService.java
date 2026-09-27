@@ -353,9 +353,35 @@ public class PricingService {
         // pasar a la moneda mostrada (usdToDisplay, HALF_UP). Así un monto exacto de origen sale exacto
         // (30 CNY → ¥30.00). El TOTAL = suma de los componentes YA redondeados en la moneda mostrada, de
         // modo que el desglose SIEMPRE cuadra (base+IVA+envío+recargo = total) en cualquier divisa.
-        BigDecimal displayBase = currencyService.usdToDisplay(baseUsd);
-        BigDecimal displayIva = currencyService.usdToDisplay(margenInternoUsd);
-        BigDecimal displayShip = currencyService.usdToDisplay(shippingUsd);
+        //
+        // EL DESGLOSE SE ABRE EN CINCO LÍNEAS (27-sep-2026, decisión del titular). Hasta hoy el margen
+        // comercial venía multiplicado DENTRO de la base, del porte y del margen interno, así que no
+        // se veía por ninguna parte: en el vestido de ¥199, la línea «Base» decía 33,67 € cuando al
+        // proveedor se le pagan 25,89 €, y los 7,78 € de diferencia eran el margen, invisible.
+        //
+        // Eso hacía imposible lo que pidió el titular —«de esa línea base partimos para aplicar margen
+        // de ganancia y campañas de promociones, no podemos irnos por debajo de esa línea base»—,
+        // porque el margen que quería poner ENCIMA del precio base ya estaba DENTRO de él. Poner el
+        // suelo en las cuatro líneas dejaba el suelo igual al precio rebajable y ninguna campaña
+        // descontaba nada: el escaparate se quedaba sin rebajas en todo el catálogo.
+        //
+        // Ahora las cuatro primeras líneas van SIN margen —son lo que de verdad cuesta servir el
+        // producto— y el margen sale aparte, en su propia línea, encima del precio base:
+        //
+        //     Base + Envío + Margen interno + Recargo = PRECIO BASE  (el suelo)
+        //                                 + Margen de ganancia
+        //                                 = precio de venta
+        //
+        // EL PRECIO FINAL NO SE MUEVE UN CÉNTIMO: `retailUsd` se compone exactamente igual que antes.
+        // Lo único que cambia es cómo se reparte en el desglose y dónde queda el suelo.
+        BigDecimal margenGananciaUsd = baseUsd == null
+                ? BigDecimal.ZERO
+                : baseUsd.subtract(costUsd).add(shippingUsd.subtract(supplierShippingUsd))
+                        .add(margenInternoUsd.subtract(margenInternoBaseUsd));
+        BigDecimal displayBase = currencyService.usdToDisplay(costUsd);
+        BigDecimal displayIva = currencyService.usdToDisplay(margenInternoBaseUsd);
+        BigDecimal displayShip = currencyService.usdToDisplay(supplierShippingUsd);
+        BigDecimal displayMargen = currencyService.usdToDisplay(margenGananciaUsd);
         BigDecimal displaySurcharge = currencyService.usdToDisplay(surchargeUsd);
         BigDecimal displayShippingUser = currencyService.usdToDisplay(shippingUserUsd);
         BigDecimal displayDutyUser = currencyService.usdToDisplay(dutyUserUsd);
@@ -389,34 +415,33 @@ public class PricingService {
         BigDecimal ivaR = redondea(displayIva);
         BigDecimal shipR = redondea(displayShip);
         BigDecimal surchargeR = redondea(displaySurcharge);
+        BigDecimal margenR = redondea(displayMargen);
         BigDecimal shippingUserR = redondea(displayShippingUser);
         BigDecimal dutyUserR = redondea(displayDutyUser);
         BigDecimal baseR = displayTotal == null
                 ? displayBase
                 : displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(ivaR).subtract(shipR).subtract(surchargeR)
-                        .subtract(shippingUserR).subtract(dutyUserR);
+                        .subtract(margenR).subtract(shippingUserR).subtract(dutyUserR);
         // Rebaja. Se aplica sobre el precio YA compuesto y en la moneda que se enseña, para que el
         // porcentaje anunciado sea el que el cliente ve descontado y no difiera por redondeos.
-        // EL SUELO: base + envío + recargo. Ninguna promoción baja de ahí por mucho que diga su
-        // porcentaje, así que lo único que una campaña puede llegar a regalar es el MARGEN INTERNO.
+        // EL SUELO ES EL PRECIO BASE: base + envío + margen interno + recargo, las cuatro líneas que
+        // NO llevan margen. Regla del titular del 27-sep-2026: «de esa línea base partimos para aplicar
+        // margen de ganancia y campañas de promociones, no podemos irnos por debajo de esa línea base».
         //
-        // Era solo la base (coste × margen) desde el 8-ago-2026, y el 27-sep-2026 se vio lo que eso
-        // costaba. Con la campaña global del 30 %, el descuento caía por debajo de la base en casi
-        // todo el catálogo, el suelo lo recortaba, y el precio quedaba clavado en la base: daba
-        // EXACTAMENTE igual lo que se escribiera en el recargo del producto o en el de un tramo.
-        // Una ficha de ¥199 con el 7 % del producto y tramos al 15 % y al 5 % costaba lo mismo que
-        // sin recargo ninguno. El dueño escribía un porcentaje, veía la etiqueta en la tarjeta del
-        // tramo, y el precio no se movía un céntimo sin que nada lo dijera.
+        // Así, lo único que una campaña puede llegar a regalar es el MARGEN DE GANANCIA, y por debajo
+        // del coste de servir el producto no se baja nunca. De ahí sale la garantía que pidió: ninguna
+        // promoción puede dejar una venta a pérdida, y no hace falta validarlo al crearla —una
+        // validación mira el catálogo de ese instante y no protege de que después entre un producto
+        // con menos margen o suba el coste del proveedor; el suelo protege siempre—.
         //
-        // Metiendo el envío y el recargo en el suelo, las dos cosas vuelven a mandar sobre el precio
-        // aunque haya campaña, que es lo que pidió el titular el 25-sep: «el recargo por tramos debe
-        // aplicar POR ENCIMA DE CUALQUIER REGLA DE PRECIOS». Y de paso deja de poder venderse por
-        // debajo de lo que se desembolsa: el envío del proveedor se paga igual haya rebaja o no, y
-        // con el suelo en la base desnuda la campaña se lo comía.
+        // Antes de hoy el suelo era solo la base, y con la base llevando el margen dentro eso permitía
+        // que una campaña se comiera el porte del proveedor: ahí sí se vendía a pérdida.
         //
-        // Lo que SÍ se rebaja es el margen interno, que es la parte que el titular describió como
-        // ganancia. Ver [[rebaja-no-toca-los-subsidios]].
-        BigDecimal floorDisplay = redondea(displayBase).add(shipR).add(surchargeR);
+        // Se suma `baseR` y no `displayBase` porque `baseR` es el que absorbe el residuo de céntimos
+        // del desglose. Con `displayBase` el suelo no coincidía con las líneas que el administrador ve
+        // —medido en pesos colombianos, treinta pesos de diferencia—, y un desglose que no explica el
+        // precio que hay debajo es lo que hace que se deje de mirar el desglose.
+        BigDecimal floorDisplay = redondea(baseR).add(shipR).add(surchargeR).add(ivaR);
         // REGLA ESTRICTA: las rebajas y promociones son SOLO del escaparate propio (web/app NX036). El
         // canal de integración (Shopify/WooCommerce/API de partners) vende con su propio margen y NUNCA
         // se le aplica un descuento: si un partner revende, la promoción es decisión suya, no nuestra, y
@@ -485,14 +510,25 @@ public class PricingService {
         String surchargeFormatted = currencyService.formatDisplay(surchargeR, displayCode);
         String shippingUserFormatted = currencyService.formatDisplay(shippingUserR, displayCode);
         String dutyUserFormatted = currencyService.formatDisplay(dutyUserR, displayCode);
+        // El margen de ganancia, ya como línea propia: es lo ÚNICO que una campaña puede recortar, así
+        // que verlo aparte dice de un vistazo cuánto recorrido tiene una rebaja en esta ficha.
+        String margenGananciaFormatted = currencyService.formatDisplay(margenR, displayCode);
+        // Y EL PRECIO BASE, la suma de las cuatro líneas que no llevan margen. Se envía compuesto desde
+        // aquí en vez de dejar que el front sume cuatro cifras: sumar en el cliente es la forma clásica
+        // de que el desglose diga una cosa y el cobro otra en cuanto una línea cambie de redondeo.
+        String precioBaseFormatted = currencyService.formatDisplay(redondea(baseR).add(shipR).add(ivaR).add(surchargeR),
+                displayCode);
         // LA GANANCIA: lo cobrado menos lo que cuesta servirlo. Se compone aquí, que es donde están a
         // la vez el precio ya rebajado, las bolsas y lo que se le paga al proveedor.
+        //
+        // Con el desglose abierto en cinco líneas, `baseR` y `shipR` YA son lo que se paga en China
+        // —sin margen—, así que la cuenta sale de las mismas cifras que el administrador está viendo y
+        // no de una conversión aparte. Antes se reconvertían desde USD y podían diferir en un céntimo
+        // de las líneas de encima, que es justo lo que hace dudar de un desglose.
         String gananciaFormatted = null;
         if (displayTotal != null && costUsd != null) {
-            BigDecimal costeProveedor = redondea(currencyService.usdToDisplay(costUsd));
-            BigDecimal porteProveedor = redondea(currencyService.usdToDisplay(supplierShippingUsd));
             BigDecimal ganancia = displayTotal.setScale(2, RoundingMode.HALF_UP).subtract(shippingUserR)
-                    .subtract(dutyUserR).subtract(costeProveedor).subtract(porteProveedor);
+                    .subtract(dutyUserR).subtract(redondea(baseR)).subtract(shipR);
             gananciaFormatted = currencyService.formatDisplay(ganancia, displayCode);
         }
         return new PricedAmount(costUsd, retailUsd, displayTotal, displayCode, currencyService.symbolOf(displayCode),
@@ -500,7 +536,7 @@ public class PricingService {
                 withMargin.appliedPercentage(), baseUsd, margenInternoUsd, shippingUsd, baseFormatted,
                 margenInternoFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                supplierShippingUsd, gananciaFormatted);
+                supplierShippingUsd, gananciaFormatted, margenGananciaFormatted, precioBaseFormatted);
     }
 
     /**
@@ -533,13 +569,15 @@ public class PricingService {
     public PricedAmount precioYaVisto(BigDecimal importe, String moneda, String formateado) {
         String codigo = moneda != null ? moneda : CurrencyHolder.get();
         return new PricedAmount(null, null, importe, codigo, currencyService.symbolOf(codigo), formateado, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null);
     }
 
     private PricedAmount unpriced() {
         String displayCode = CurrencyHolder.get();
         return new PricedAmount(null, null, null, displayCode, currencyService.symbolOf(displayCode), null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null);
     }
 
     /** Un importe de la moneda mostrada al céntimo. Nulo cuenta como cero: no hay línea que enseñar. */
@@ -641,7 +679,26 @@ public class PricingService {
              * <p>Las bolsas se restan porque no son nuestras: el comprador las adelanta y se gastan
              * íntegras en el porte y el arancel de su pedido. SOLO ADMIN.
              */
-            String gananciaFormatted) {
+            String gananciaFormatted,
+
+            /**
+             * El MARGEN DE GANANCIA, como línea propia del desglose (27-sep-2026).
+             *
+             * <p>Hasta hoy venía multiplicado dentro de la base, del porte y del margen interno, y no
+             * se veía: en el vestido de ¥199 la línea «Base» decía 33,67 € cuando al proveedor se le
+             * pagan 25,89 €. Aparte, dice de un vistazo cuánto recorrido tiene una rebaja en esta
+             * ficha, porque es lo ÚNICO que una campaña puede recortar. SOLO ADMIN.
+             */
+            String margenGananciaFormatted,
+
+            /**
+             * El PRECIO BASE: base + envío + margen interno + recargo, las cuatro líneas sin margen.
+             *
+             * <p>Es el SUELO de cualquier rebaja. Se compone en el backend en vez de dejar que el
+             * front sume las cuatro cifras, por la misma razón de siempre: sumar en el cliente es
+             * como se acaba enseñando un total que no es el que se cobra. SOLO ADMIN.
+             */
+            String precioBaseFormatted) {
 
         /**
          * Precio sin promoción.
@@ -657,7 +714,7 @@ public class PricingService {
             this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
                     appliedMarginPercent, baseRetailUsd, margenInternoUsd, shippingUsd, baseFormatted,
                     margenInternoFormatted, shippingFormatted, null, null, null, null, null, null, null, null,
-                    shippingUsd, null);
+                    shippingUsd, null, null, null);
         }
 
         /** ¿Este precio lleva rebaja? Lo pregunta el frontend para tachar el precio anterior. */

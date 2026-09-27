@@ -215,7 +215,7 @@ public class PromotionService {
         PromotionEntity best = null;
         BigDecimal bestPrice = price;
         for (PromotionEntity p : aplicables) {
-            BigDecimal candidate = priceAfter(price, p);
+            BigDecimal candidate = priceAfter(price, floor, p);
             // Mayor descuento = precio más bajo. Empate: manda la prioridad configurada.
             int cmp = candidate.compareTo(bestPrice);
             if (cmp < 0 || (cmp == 0 && best != null && p.getPriority() > best.getPriority())) {
@@ -237,29 +237,57 @@ public class PromotionService {
         if (bestPrice.compareTo(price) >= 0) {
             return none(price); // el suelo se comió la rebaja entera
         }
-        // El porcentaje que se ANUNCIA es el de la regla —el «-30%» que configuró el admin—, no el que
-        // sale de dividir importes ya redondeados al céntimo: con precios pequeños ese cálculo daba
-        // -29% en unos productos y -30% en otros con la MISMA promoción, y el escaparate parecía
-        // aplicar descuentos distintos a cada uno.
+        // EL PORCENTAJE QUE SE ANUNCIA ES EL AHORRO REAL, siempre (27-sep-2026).
         //
-        // La excepción es el suelo: si ha recortado la rebaja, el descuento REAL es menor que el
-        // nominal y hay que decir el real. Anunciar el -90% de la regla cuando solo se aplicó un -35%
-        // sería mentir en el escaparate.
-        BigDecimal percent;
-        if (recortada || best.getPercentOff() == null) {
-            percent = price.subtract(bestPrice).multiply(BigDecimal.valueOf(100)).divide(price, 0, RoundingMode.DOWN);
-        } else {
-            percent = best.getPercentOff().setScale(0, RoundingMode.DOWN);
-        }
+        // Antes se anunciaba el número de la regla salvo que el suelo recortara. Con el modelo nuevo
+        // ese número son PUNTOS DE MARGEN, no un tanto por ciento del precio, así que anunciarlo tal
+        // cual miente: una campaña de 30 puntos sobre un producto con un 30 % de margen baja el precio
+        // un 23 %, no un 30 %. El comprador compara la etiqueta con el precio tachado y la resta no le
+        // cuadra —y tiene razón—.
+        //
+        // El motivo por el que se anunciaba el nominal sigue siendo cierto: con precios pequeños, el
+        // real sale -29 % en unos productos y -30 % en otros con la MISMA campaña. Pero enseñar el
+        // ahorro que cada uno se lleva es exacto, y la alternativa es enseñar un número que no se
+        // corresponde con ninguna de las dos cifras que hay al lado.
+        BigDecimal percent = price.subtract(bestPrice).multiply(BigDecimal.valueOf(100)).divide(price, 0,
+                RoundingMode.DOWN);
         return new Discounted(price, bestPrice, percent, best.getName(), best.getId());
     }
 
-    /** Precio tras aplicar UNA promoción, sin tocar el suelo todavía. */
-    private BigDecimal priceAfter(BigDecimal price, PromotionEntity p) {
+    /**
+     * Precio tras aplicar UNA promoción, sin tocar el suelo todavía.
+     *
+     * <p>EL PORCENTAJE DE UNA CAMPAÑA SON PUNTOS DE MARGEN, no un tanto por ciento del precio
+     * (27-sep-2026, modelo del titular): «tenemos un margen del 30 % y aplicamos una campaña para
+     * quitar ese 30 % y vender al precio base; luego puedo cambiar el margen al 80 % y crear una
+     * campaña del 50 % para que el margen quede en el 30 %».
+     *
+     * <p>La cuenta sale sola con lo que ya se recibe, porque <b>el margen es exactamente
+     * {@code precio − suelo}</b>: el suelo es el precio base y lo que hay por encima es el margen.
+     * Restar X puntos de margen es entonces restar {@code suelo × X / 100}.
+     *
+     * <pre>
+     * margen 30 %, campaña 30 % → suelo 100, precio 130 → 130 − 30 = 100  (el precio base)
+     * margen 80 %, campaña 50 % → suelo 100, precio 180 → 180 − 50 = 130  (margen del 30 %)
+     * </pre>
+     *
+     * <p>Antes se multiplicaba por {@code 1 − X/100}, y eso descontaba sobre el precio YA con margen:
+     * un 30 % sobre 130 deja 91, por debajo del precio base. Por eso una regla que subía un 30 % y una
+     * campaña que bajaba un 30 % no se anulaban, que es lo que el titular venía señalando.
+     *
+     * <p>Una campaña con más puntos que el margen del producto deja el precio por debajo del suelo, y
+     * ahí lo recorta {@code applyBest}: se vende al precio base y nunca por debajo. Un producto SIN
+     * margen no admite campaña —precio y suelo coinciden— y no se le aplica ninguna.
+     *
+     * <p>El importe fijo ({@code amountOffCents}) sigue restándose del precio tal cual: no es un
+     * porcentaje y no tiene puntos de margen que quitar.
+     */
+    private BigDecimal priceAfter(BigDecimal price, BigDecimal floor, PromotionEntity p) {
         if (p.getPercentOff() != null) {
-            BigDecimal factor = BigDecimal.ONE
-                    .subtract(p.getPercentOff().divide(BigDecimal.valueOf(100), 6, RoundingMode.HALF_UP));
-            return price.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+            BigDecimal base = floor != null && floor.signum() > 0 ? floor : price;
+            BigDecimal puntos = base.multiply(p.getPercentOff()).divide(BigDecimal.valueOf(100), 6,
+                    RoundingMode.HALF_UP);
+            return price.subtract(puntos).setScale(2, RoundingMode.HALF_UP);
         }
         if (p.getAmountOffCents() != null) {
             BigDecimal off = BigDecimal.valueOf(p.getAmountOffCents()).movePointLeft(2);

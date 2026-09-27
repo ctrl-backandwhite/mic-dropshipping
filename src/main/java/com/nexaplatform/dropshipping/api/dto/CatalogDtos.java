@@ -278,6 +278,16 @@ public final class CatalogDtos {
              * subvención, que no son nuestras. SOLO ADMIN. Ver {@code PricedAmount.gananciaFormatted}.
              */
             String gananciaFormatted,
+            /**
+             * El MARGEN DE GANANCIA como línea propia, y el PRECIO BASE que suman las cuatro de
+             * encima. SOLO ADMIN.
+             *
+             * <p>El precio base es el SUELO de cualquier rebaja, así que verlo al lado del margen dice
+             * de un vistazo cuánto recorrido tiene una campaña en esta ficha. Lo compone el backend en
+             * vez de dejar que el front sume cuatro cifras: sumar en el cliente es como se acaba
+             * enseñando un total que no es el que se cobra.
+             */
+            String margenGananciaFormatted, String precioBaseFormatted,
             // Bolsas de subvención por producto (1-sep-2026), en CNY y tal como las teclea el admin.
             // Cada una subvenciona una sola cosa: shippingUserCny el porte del pedido, dutyUserCny el
             // arancel. SOLO ADMIN: el cliente ve su efecto en el desglose del checkout, no el importe.
@@ -318,7 +328,7 @@ public final class CatalogDtos {
                     images, variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
                     shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                    shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted, metaTitle, metaDescription,
+                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted, dutyUserFormatted, metaTitle, metaDescription,
                     verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
                     extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
@@ -357,8 +367,8 @@ public final class CatalogDtos {
                     tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
-                    null, null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
-                    verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
+                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
                     extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
 
@@ -384,8 +394,8 @@ public final class CatalogDtos {
                     displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
-                    null, null, null, null, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
-                    verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
+                    null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
+                    metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName, compliance,
                     extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
         }
 
@@ -410,8 +420,9 @@ public final class CatalogDtos {
                     monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
                     variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
-                    shippingFormatted, null, null, null, null, null, null, null, null, metaTitle, metaDescription,
-                    verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false, false);
+                    shippingFormatted, null, null, null, null, null, null, null, null, null, null, metaTitle,
+                    metaDescription, verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false,
+                    false);
         }
     }
 

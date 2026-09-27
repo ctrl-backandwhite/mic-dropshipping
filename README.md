@@ -80,11 +80,22 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   interno + recargo. Las **dos bolsas de subvención quedan fuera** (27-sep-2026): son dinero que el
   comprador adelanta y que se gasta entero en el porte y el arancel de su pedido, así que rebajarlas
   es cobrar menos de lo que después hay que pagar.
-- El **suelo de las rebajas es base + envío + recargo**, así que lo único que una campaña puede
-  llegar a regalar es el margen interno. No confundirlo con lo anterior: el precio base dice sobre
-  QUÉ se calcula el porcentaje, el suelo dice HASTA DÓNDE puede bajar el resultado. Era solo la base
-  hasta el 27-sep-2026, y con una campaña del 30 % eso dejaba el precio clavado en la base: escribir
-  un recargo no movía un céntimo.
+- El **desglose se abre en cinco líneas** (27-sep-2026). Las cuatro primeras NO llevan margen y su
+  suma es el **precio base**; el margen comercial va aparte, encima:
+
+  ```
+  Base + Envío + Margen interno + Recargo  =  PRECIO BASE   ← el suelo
+                             + Margen de ganancia
+                             =  precio de venta
+  ```
+
+- El **porcentaje de una campaña son PUNTOS DE MARGEN**, no un tanto por ciento del precio: margen
+  30 % con campaña de 30 puntos vende al precio base; margen 80 % con campaña de 50 deja el margen en
+  el 30 %. La cuenta sale de que **el margen es exactamente `precio − suelo`**. De aquí salen dos
+  garantías sin validar nada en el formulario: un producto sin margen no admite campaña, y ninguna
+  promoción puede vender a pérdida.
+- La **etiqueta del escaparate anuncia el ahorro REAL**, no los puntos: treinta puntos sobre un 30 %
+  de margen bajan el precio un 23 %.
 - La **rebaja del escaparate alcanza a todos los tramos**, también al mayoreo (27-sep-2026). Los
   **cupones y el descuento de referido no**: se aplican al pedido entero y se cortan en el checkout.
 
