@@ -397,14 +397,26 @@ public class PricingService {
                         .subtract(shippingUserR).subtract(dutyUserR);
         // Rebaja. Se aplica sobre el precio YA compuesto y en la moneda que se enseña, para que el
         // porcentaje anunciado sea el que el cliente ve descontado y no difiera por redondeos.
-        // Suelo: el PRECIO BASE del producto (coste × margen), decisión del usuario del 8-ago-2026.
-        // Ninguna promoción baja de ahí por mucho que diga su porcentaje.
+        // EL SUELO: base + envío + recargo. Ninguna promoción baja de ahí por mucho que diga su
+        // porcentaje, así que lo único que una campaña puede llegar a regalar es el MARGEN INTERNO.
         //
-        // Se eligió la base y no «coste + envío» por dos motivos. Uno, aquel suelo se olvidaba del IVA
-        // —cubría producto y porte pero no el impuesto, así que dejaba vender con pérdida—. Y dos, la
-        // base ya lleva dentro el coste y deja un margen aunque el descuento llegue al tope, mientras
-        // que rozar el coste desnudo convierte cada venta rebajada en trabajo gratis.
-        BigDecimal floorDisplay = displayBase;
+        // Era solo la base (coste × margen) desde el 8-ago-2026, y el 27-sep-2026 se vio lo que eso
+        // costaba. Con la campaña global del 30 %, el descuento caía por debajo de la base en casi
+        // todo el catálogo, el suelo lo recortaba, y el precio quedaba clavado en la base: daba
+        // EXACTAMENTE igual lo que se escribiera en el recargo del producto o en el de un tramo.
+        // Una ficha de ¥199 con el 7 % del producto y tramos al 15 % y al 5 % costaba lo mismo que
+        // sin recargo ninguno. El dueño escribía un porcentaje, veía la etiqueta en la tarjeta del
+        // tramo, y el precio no se movía un céntimo sin que nada lo dijera.
+        //
+        // Metiendo el envío y el recargo en el suelo, las dos cosas vuelven a mandar sobre el precio
+        // aunque haya campaña, que es lo que pidió el titular el 25-sep: «el recargo por tramos debe
+        // aplicar POR ENCIMA DE CUALQUIER REGLA DE PRECIOS». Y de paso deja de poder venderse por
+        // debajo de lo que se desembolsa: el envío del proveedor se paga igual haya rebaja o no, y
+        // con el suelo en la base desnuda la campaña se lo comía.
+        //
+        // Lo que SÍ se rebaja es el margen interno, que es la parte que el titular describió como
+        // ganancia. Ver [[rebaja-no-toca-los-subsidios]].
+        BigDecimal floorDisplay = redondea(displayBase).add(shipR).add(surchargeR);
         // REGLA ESTRICTA: las rebajas y promociones son SOLO del escaparate propio (web/app NX036). El
         // canal de integración (Shopify/WooCommerce/API de partners) vende con su propio margen y NUNCA
         // se le aplica un descuento: si un partner revende, la promoción es decisión suya, no nuestra, y
@@ -414,15 +426,33 @@ public class PricingService {
         // tramos más caros que el precio unitario en cuanto había campaña. Ver priceFor con tramos.)
         //
         // Y TERCERA REGLA (27-sep-2026, del titular): el porcentaje se calcula sobre el PRECIO BASE DEL
-        // PRODUCTO —base + envío + margen interno + recargo—, nunca sobre las dos BOLSAS DE SUBVENCIÓN.
+        // PRODUCTO —base + envío + margen interno—, nunca sobre las dos BOLSAS DE SUBVENCIÓN ni sobre
+        // el RECARGO.
         //
-        // Esas bolsas no son margen: son dinero que el comprador adelanta y que se gasta íntegro en el
+        // Las bolsas no son margen: son dinero que el comprador adelanta y que se gasta íntegro en el
         // porte y en el arancel de SU pedido. Rebajarlas es cobrar menos de lo que después hay que
         // pagar, y eso no adelgaza el beneficio: lo pone en negativo. Con las 28 fichas que hoy llevan
         // bolsa en preproducción —hasta 40 CNY cada una— una campaña del 30 % se llevaba 12 CNY por
         // unidad vendida de dinero que no era nuestro.
         //
-        // Por eso se descuenta el subsidio ANTES de rebajar y se vuelve a sumar DESPUÉS, intacto.
+        // EL RECARGO SÍ ENTRA en el importe sobre el que se calcula el porcentaje. Lo fijó el titular
+        // por escrito el 27-sep-2026, con la cuenta hecha:
+        //
+        //     Base            20,00
+        //     Envío china      1,00
+        //     Margen interno   5,20
+        //     Recargo          1,72
+        //     -------------------------
+        //                     27,92   «precio base al cual aplicar los descuentos, campañas y
+        //                              cualquier rebaja»
+        //
+        // Quien protege al recargo de la campaña es el SUELO, no esta resta: ahí está metido, así que
+        // subir el recargo sube el precio aunque la rebaja llegue al tope. Sacarlo de aquí también lo
+        // habría protegido, pero entonces el porcentaje se calcularía sobre 26,20 y no sobre los 27,92
+        // de la hoja, y el descuento anunciado dejaría de ser el que el titular escribió.
+        //
+        // Consecuencia que hay que conocer: un tramo con recargo propio puede salir MÁS CARO que el
+        // unitario. Es exactamente lo que se pide al escribir un 15 % en el tramo de diez unidades.
         BigDecimal subsidios = shippingUserR.add(dutyUserR);
         BigDecimal rebajable = displayTotal == null ? null : displayTotal.subtract(subsidios);
         PromotionService.Discounted deal = PricingChannelHolder.get() == PriceRuleChannel.STOREFRONT
@@ -441,9 +471,9 @@ public class PricingService {
             // el cliente no llega a pagar. Se aplica el MISMO porcentaje al importe en dólares en vez
             // de reconvertir desde la moneda mostrada: ida y vuelta por el tipo de cambio introduce un
             // céntimo de deriva, y ahí es donde el precio anunciado deja de coincidir con el cobrado.
-            // El factor se mide sobre el TOTAL, subsidios incluidos: son parte de lo que se cobra
-            // aunque no se rebajen, y medirlo solo sobre lo rebajable haría bajar el importe en dólares
-            // más de lo que baja el precio que se enseña.
+            // El factor se mide sobre el TOTAL, bolsas incluidas: son parte de lo que se cobra aunque
+            // no se rebajen, y medirlo solo sobre lo rebajable haría bajar el importe en dólares más de
+            // lo que baja el precio que se enseña.
             BigDecimal factor = displayTotal.divide(deal.original().add(subsidios), 8, RoundingMode.HALF_UP);
             retailUsd = retailUsd == null ? null : retailUsd.multiply(factor).setScale(2, RoundingMode.HALF_UP);
         }
