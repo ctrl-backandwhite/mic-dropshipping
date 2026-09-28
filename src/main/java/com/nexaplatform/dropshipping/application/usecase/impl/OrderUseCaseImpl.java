@@ -204,6 +204,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Gross (precio de tarifa) acumulado POR PRODUCTO: base para acotar un cupón con alcance
         // PRODUCT/CATEGORY solo a las líneas que alcanza (ver applyTotals).
         Map<UUID, Integer> grossByProduct = new HashMap<>();
+        /** Margen de ganancia por producto, en céntimos: el techo de lo que un cupón puede descontar. */
+        Map<UUID, Integer> margenPorProducto = new HashMap<>();
         UUID cuponAplicado = null;
         // EL MARGEN VA POR EL PAÍS DEL COMPRADOR, NO POR EL DEL DESTINO. NO LO CAMBIES SIN LEER ESTO.
         //
@@ -245,8 +247,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // la base del descuento de referido, por la misma regla que deja el cupón fuera del mayoreo.
         int subtotalRebajable = 0;
         for (OrderItemInput itemReq : req.items()) {
-            OrderItem line = buildLine(itemReq, orderLang, parcel, gross, grossByProduct, order.getShippingCountry(),
-                    unidadesPorProducto, escaleras);
+            OrderItem line = buildLine(itemReq, orderLang, parcel, gross, grossByProduct, margenPorProducto,
+                    order.getShippingCountry(), unidadesPorProducto, escaleras);
             order.getItems().add(line);
             subtotal = Math.addExact(subtotal, line.getLineTotalCents());
             if (!pricingService.esPrecioDeMayoreo(escaleras.getOrDefault(itemReq.productId(), List.of()),
@@ -256,7 +258,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         requireMinimumOrderQuantities(order.getItems());
         cuponAplicado = applyTotals(order, userId, subtotal, subtotalRebajable, gross.cents(), parcel, req.couponCode(),
-                grossByProduct, req.shippingOptionCode());
+                grossByProduct, margenPorProducto, req.shippingOptionCode());
 
         Order saved = orderRepository.save(order);
         // El canje se apunta con el pedido ya guardado: si el guardado falla, el cupón no se gasta.
@@ -292,8 +294,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     }
 
     private OrderItem buildLine(OrderItemInput itemReq, String orderLang, ParcelAggregator parcel, GrossSubtotal gross,
-            Map<UUID, Integer> grossByProduct, String shippingCountry, Map<UUID, Integer> unidadesPorProducto,
-            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+            Map<UUID, Integer> grossByProduct, Map<UUID, Integer> margenPorProducto, String shippingCountry,
+            Map<UUID, Integer> unidadesPorProducto, Map<UUID, List<ProductPriceTierEntity>> escaleras) {
         // Cantidad dentro de un rango sano ANTES de calcular importes. Cierra el desbordamiento de
         // enteros del cobro (unitCents * quantity) y rechaza cantidades ≤ 0 aunque el DTO no valide.
         if (itemReq.quantity() <= 0 || itemReq.quantity() > MAX_LINE_QUANTITY) {
@@ -386,6 +388,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (!pricingService.esPrecioDeMayoreo(escaleras.getOrDefault(product.getId(), List.of()),
                 unidadesDelProducto)) {
             grossByProduct.merge(product.getId(), lineGross, Integer::sum);
+            // EL TECHO DEL CUPÓN: el margen de ganancia de esta línea (28-sep-2026). Un cupón no puede
+            // descontar más margen del que hay, o vendería por debajo del precio base —y por debajo de
+            // lo que se paga en China—. Las campañas ya lo tenían resuelto con el suelo; el cupón va
+            // por otro camino y hasta hoy su único tope era «no más que el subtotal», que solo impide
+            // que el pedido quede en negativo.
+            margenPorProducto.merge(product.getId(), margenDeLaLinea(priced, itemReq.quantity()), Integer::sum);
         }
 
         parcel.add(product, variant, itemReq.quantity());
@@ -450,7 +458,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * coincida al céntimo con lo cobrado.
      */
     private UUID applyTotals(Order order, UUID userId, int subtotal, int subtotalRebajable, int grossSubtotal,
-            ParcelAggregator parcel, String couponCode, Map<UUID, Integer> grossByProduct, String shippingOptionCode) {
+            ParcelAggregator parcel, String couponCode, Map<UUID, Integer> grossByProduct,
+            Map<UUID, Integer> margenPorProducto, String shippingOptionCode) {
         // Envío: tarifa por destino del carrier. Si el país no está cubierto, el envío queda en 0 aquí
         // (el checkout del storefront bloquea antes el destino no soportado). El bulto se arma con el
         // MISMO agregador que la vista previa del checkout: peso, medidas del paquete y batería.
@@ -493,7 +502,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 // ALCANCE: un cupón PRODUCT/CATEGORY solo descuenta sobre las líneas que alcanza, no sobre
                 // todo el carrito. reachableGrossCents devuelve el gross completo si el cupón es global.
                 int base = promotionService.reachableGrossCents(check.promotion(), grossByProduct);
-                int cupon = couponDiscountCents(check.promotion(), base);
+                // Y el TECHO: ni un céntimo más que el margen de las líneas que el cupón alcanza. Se
+                // mide con el mismo método que el bruto para que el alcance —global, categoría o
+                // producto— sea idéntico; si los dos se midieran distinto, un cupón de categoría
+                // podría toparse con el margen de productos que no alcanza.
+                int techo = promotionService.reachableGrossCents(check.promotion(), margenPorProducto);
+                int cupon = cuponTopadoAlMargen(couponDiscountCents(check.promotion(), base), techo);
                 int extra = couponExtraDiscountCents(cupon, grossSubtotal, subtotal, discount);
                 if (extra > 0) {
                     discount = extra;
@@ -541,6 +555,41 @@ public class OrderUseCaseImpl implements OrderUseCase {
         order.setTaxCents(totals.taxCents());
         order.setTotalCents(totals.totalCents(discountedSubtotal));
         return cuponAplicado;
+    }
+
+    /**
+     * UN CUPÓN NO PUEDE DESCONTAR MÁS MARGEN DEL QUE HAY (28-sep-2026).
+     *
+     * <p>Las campañas ya no podían vender a pérdida: el suelo del precio base se lo impide. El cupón
+     * iba por otro camino y su único tope era «no más que el subtotal», que solo evita que el pedido
+     * quede en negativo, no que quede por debajo de lo que se paga en China. Un cupón del 99 % —que
+     * el formulario permite crear— se cobraba entero.
+     *
+     * <p>Se resuelve en el COBRO y no validando al crear el cupón, por el mismo motivo que las
+     * campañas: una validación mira el catálogo de ese instante y no protege de que después entre un
+     * producto con menos margen o suba el coste del proveedor.
+     *
+     * <p>Un margen negativo se trata como cero: si una línea ya está en pérdida por otra razón, el
+     * cupón no puede hundirla más.
+     */
+    public static int cuponTopadoAlMargen(int cuponCents, int margenAlcanzableCents) {
+        return Math.min(cuponCents, Math.max(0, margenAlcanzableCents));
+    }
+
+    /**
+     * El margen de ganancia de una línea, en céntimos: lo máximo que un cupón puede descontarle.
+     *
+     * <p>Sin margen —un producto al que no se le aplica ninguna regla— devuelve cero, y entonces el
+     * cupón no descuenta nada en esa línea. Es la misma regla que ya cumplen las campañas: «si no
+     * tiene margen no se puede rebajar».
+     */
+    private static int margenDeLaLinea(PricedAmount priced, int cantidad) {
+        BigDecimal margen = priced.margenGananciaUsd();
+        if (margen == null || margen.signum() <= 0) {
+            return 0;
+        }
+        return margen.multiply(BigDecimal.valueOf(cantidad)).movePointRight(2).setScale(0, RoundingMode.DOWN)
+                .intValue();
     }
 
     /**

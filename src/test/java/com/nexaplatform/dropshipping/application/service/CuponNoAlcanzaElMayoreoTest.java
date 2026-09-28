@@ -26,6 +26,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -95,8 +96,11 @@ class CuponNoAlcanzaElMayoreoTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<UUID, Integer>> alcance = ArgumentCaptor.forClass(Map.class);
-        verify(promociones).reachableGrossCents(any(), alcance.capture());
-        assertThat(alcance.getValue()).containsOnlyKeys(porUnidad).containsEntry(porUnidad, 4_000);
+        // DOS llamadas desde el 28-sep-2026: la primera mide el BRUTO que el cupón alcanza y la
+        // segunda el MARGEN de esas mismas líneas, que es el techo de lo que puede descontar. Aquí
+        // se comprueba la primera, que es la del alcance.
+        verify(promociones, times(2)).reachableGrossCents(any(), alcance.capture());
+        assertThat(alcance.getAllValues().get(0)).containsOnlyKeys(porUnidad).containsEntry(porUnidad, 4_000);
     }
 
     @Test
@@ -112,8 +116,8 @@ class CuponNoAlcanzaElMayoreoTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<UUID, Integer>> alcance = ArgumentCaptor.forClass(Map.class);
-        verify(promociones).reachableGrossCents(any(), alcance.capture());
-        assertThat(alcance.getValue()).containsOnlyKeys(alMayor, porUnidad).containsEntry(alMayor, 100_000);
+        verify(promociones, times(2)).reachableGrossCents(any(), alcance.capture());
+        assertThat(alcance.getAllValues().get(0)).containsOnlyKeys(alMayor, porUnidad).containsEntry(alMayor, 100_000);
     }
 
     @Test

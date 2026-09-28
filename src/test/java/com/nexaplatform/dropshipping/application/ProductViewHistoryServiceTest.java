@@ -195,7 +195,7 @@ class ProductViewHistoryServiceTest {
     /** Un precio ya resuelto, con lo único que el historial necesita: importe, moneda y su formato. */
     private static PricedAmount precioDe(String importe, String moneda, String formateado) {
         return new PricedAmount(null, null, new BigDecimal(importe), moneda, "€", formateado, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
 }

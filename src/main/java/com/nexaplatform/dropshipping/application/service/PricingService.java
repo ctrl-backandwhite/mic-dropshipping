@@ -546,7 +546,8 @@ public class PricingService {
                 withMargin.appliedPercentage(), baseUsd, margenInternoUsd, shippingUsd, baseFormatted,
                 margenInternoFormatted, shippingFormatted, surchargeUsd, surchargeFormatted, shippingUserFormatted,
                 dutyUserFormatted, originalFormatted, discountPercent, promotionName, originalRetailUsd,
-                supplierShippingUsd, gananciaFormatted, margenGananciaFormatted, precioBaseFormatted);
+                supplierShippingUsd, gananciaFormatted, margenGananciaFormatted, margenGananciaUsd,
+                precioBaseFormatted);
     }
 
     /**
@@ -580,14 +581,14 @@ public class PricingService {
         String codigo = moneda != null ? moneda : CurrencyHolder.get();
         return new PricedAmount(null, null, importe, codigo, currencyService.symbolOf(codigo), formateado, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
     }
 
     private PricedAmount unpriced() {
         String displayCode = CurrencyHolder.get();
         return new PricedAmount(null, null, null, displayCode, currencyService.symbolOf(displayCode), null, null, null,
                 null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null,
-                null);
+                null, null);
     }
 
     /** Un importe de la moneda mostrada al céntimo. Nulo cuenta como cero: no hay línea que enseñar. */
@@ -702,6 +703,16 @@ public class PricingService {
             String margenGananciaFormatted,
 
             /**
+             * El mismo margen de ganancia, en DÓLARES y por unidad, para poder operar con él.
+             *
+             * <p>Lo usa el cupón: es el tope de lo que puede descontar sin bajar del precio base. La
+             * versión formateada sirve para PINTAR y no para sumar —viene con símbolo y separadores
+             * del idioma—, y sumar cadenas es como se acaba cobrando otra cosa distinta de la que se
+             * enseña.
+             */
+            BigDecimal margenGananciaUsd,
+
+            /**
              * El PRECIO BASE: base + envío + margen interno + recargo, las cuatro líneas sin margen.
              *
              * <p>Es el SUELO de cualquier rebaja. Se compone en el backend en vez de dejar que el
@@ -724,7 +735,7 @@ public class PricingService {
             this(costUsd, retailUsd, displayAmount, displayCurrency, displaySymbol, displayFormatted, appliedRuleId,
                     appliedMarginPercent, baseRetailUsd, margenInternoUsd, shippingUsd, baseFormatted,
                     margenInternoFormatted, shippingFormatted, null, null, null, null, null, null, null, null,
-                    shippingUsd, null, null, null);
+                    shippingUsd, null, null, null, null);
         }
 
         /** ¿Este precio lleva rebaja? Lo pregunta el frontend para tachar el precio anterior. */

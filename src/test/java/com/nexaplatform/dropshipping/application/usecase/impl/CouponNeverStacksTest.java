@@ -51,4 +51,41 @@ class CouponNeverStacksTest {
     void sinRebajaPreviaSeCobraEntero() {
         assertThat(OrderUseCaseImpl.couponExtraDiscountCents(1_500, TARIFA, TARIFA, 0)).isEqualTo(1_500);
     }
+
+    /**
+     * UN CUPÓN NO PUEDE DESCONTAR MÁS MARGEN DEL QUE HAY (28-sep-2026).
+     *
+     * <p>Era el último agujero del cálculo. Las campañas dejaron de poder vender a pérdida cuando el
+     * suelo pasó a ser el precio base, pero el cupón va por otro camino: su único tope era «no más
+     * que el subtotal», que solo impide que el pedido quede en negativo, no que quede por debajo de
+     * lo que se paga en China. Un cupón del 99 % —que el formulario permite crear— se cobraba entero.
+     */
+    @Test
+    @DisplayName("un cupón no descuenta más margen del que hay en las líneas que alcanza")
+    void elCuponNoPasaDelMargen() {
+        // Cupón del 99 % sobre 100,00 € son 99,00 €, pero en esas líneas solo hay 12,00 € de margen.
+        assertThat(OrderUseCaseImpl.cuponTopadoAlMargen(9_900, 1_200)).isEqualTo(1_200);
+    }
+
+    @Test
+    @DisplayName("si el cupón cabe en el margen, se cobra entero")
+    void siCabeSeCobraEntero() {
+        // EL control. Sin él, la forma fácil de cumplir la regla es topar siempre y dejar los cupones
+        // sin efecto, que es peor que el problema que se quería resolver.
+        assertThat(OrderUseCaseImpl.cuponTopadoAlMargen(500, 1_200)).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("sin margen, el cupón no descuenta nada")
+    void sinMargenNoDescuentaNada() {
+        // Misma regla que ya cumplen las campañas: «si no tiene margen no se puede rebajar».
+        assertThat(OrderUseCaseImpl.cuponTopadoAlMargen(9_900, 0)).isZero();
+    }
+
+    @Test
+    @DisplayName("un margen negativo se trata como cero y el cupón no hunde más la línea")
+    void margenNegativoNoHunde() {
+        // Si una línea ya está en pérdida por otra razón, el cupón no puede empeorarla.
+        assertThat(OrderUseCaseImpl.cuponTopadoAlMargen(9_900, -500)).isZero();
+    }
 }

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
@@ -156,6 +157,8 @@ public class CheckoutPreviewService {
         // Gross por producto: base para acotar un cupón PRODUCT/CATEGORY solo a las líneas que alcanza
         // (igual que en el cobro real, para que preview y cargo coincidan).
         Map<UUID, Integer> grossByProduct = new HashMap<>();
+        /** Margen de ganancia por producto, en céntimos: el techo de lo que el cupón puede descontar. */
+        Map<UUID, Integer> margenPorProducto = new HashMap<>();
         BigDecimal subDispAcc = BigDecimal.ZERO;
         // Unidades de cada producto en TODA la compra, para resolver el tramo por cantidad igual que lo
         // resuelven la cesta y el cobro. Contar por línea daría un precio distinto en cada pantalla.
@@ -200,6 +203,8 @@ public class CheckoutPreviewService {
             }
             if (it.productId() != null && !mayoreo) {
                 grossByProduct.merge(it.productId(), lineGross, Integer::sum);
+                margenPorProducto.merge(it.productId(), margenUsdCents(it, qty, unidadesPorProducto, escaleras),
+                        Integer::sum);
             }
             // REGLA (14-ago-2026): el importe de la línea se obtiene multiplicando en DÓLARES y
             // convirtiendo al final, no multiplicando el unitario ya redondeado. Antes se hacía al revés
@@ -242,7 +247,13 @@ public class CheckoutPreviewService {
                 int alreadyOff = Math.max(0, grossSubtotalUsdCents - subtotalUsdCents);
                 // ALCANCE del cupón: solo descuenta sobre las líneas que alcanza (todo si es global).
                 int base = promotionService.reachableGrossCents(check.promotion(), grossByProduct);
-                int couponCents = couponDiscountCents(check.promotion(), base);
+                // EL TECHO: ni un céntimo más que el margen de las líneas que alcanza (28-sep-2026).
+                // Sin él, un cupón de porcentaje alto vendía por debajo del precio base. El MISMO
+                // cálculo que hace el cobro en OrderUseCaseImpl: si los dos se separan, se enseña un
+                // total y se cobra otro, que es el fallo que esta duplicación existe para evitar.
+                int techo = promotionService.reachableGrossCents(check.promotion(), margenPorProducto);
+                int couponCents = OrderUseCaseImpl.cuponTopadoAlMargen(couponDiscountCents(check.promotion(), base),
+                        techo);
                 if (base == 0) {
                     // El cupón no alcanza NADA de este carrito. Hace falta decirlo con estas palabras y
                     // no dejar que caiga al «ya tienes un descuento mejor» de más abajo, que es lo que
@@ -369,6 +380,37 @@ public class CheckoutPreviewService {
     /** Un importe en dólares a céntimos, con el redondeo de siempre. Nulo cuenta como cero. */
     private static int centimos(BigDecimal usd) {
         return usd == null ? 0 : usd.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact();
+    }
+
+    /**
+     * El MARGEN DE GANANCIA de una línea, en céntimos de dólar: el techo de lo que un cupón puede
+     * descontarle sin bajar del precio base (28-sep-2026).
+     *
+     * <p>Se tarifica por la MISMA puerta que el precio unitario —{@code conTramo}— para que el techo
+     * y el importe salgan del mismo cálculo. Si se midieran por vías distintas, bastaría con que una
+     * cambiara para que el checkout enseñara un descuento que el cobro no aplica.
+     *
+     * <p>Sin margen devuelve cero, y entonces el cupón no descuenta nada en esa línea: es la misma
+     * regla que ya cumplen las campañas —«si no tiene margen no se puede rebajar»—.
+     */
+    private int margenUsdCents(Line it, int cantidad, Map<UUID, Integer> unidadesPorProducto,
+            Map<UUID, List<ProductPriceTierEntity>> escaleras) {
+        if (it == null || it.productId() == null) {
+            return 0;
+        }
+        ProductEntity p = productRepository.findById(it.productId()).orElse(null);
+        if (p == null) {
+            return 0;
+        }
+        ProductVariantEntity v = it.variantId() == null
+                ? null
+                : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
+        BigDecimal margen = conTramo(p, v, it, unidadesPorProducto, escaleras).margenGananciaUsd();
+        if (margen == null || margen.signum() <= 0) {
+            return 0;
+        }
+        return margen.multiply(BigDecimal.valueOf(cantidad)).movePointRight(2).setScale(0, RoundingMode.DOWN)
+                .intValue();
     }
 
     private Integer unitPriceUsdCents(Line it, Map<UUID, Integer> unidadesPorProducto,
