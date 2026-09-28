@@ -1,0 +1,20 @@
+-- El valor de un atributo cabía en 120 caracteres; los colores de un producto, no.
+--
+-- El 2026-09-28, con 1.913 fichas esperando en la cola del subidor, PRE empezó a rechazarlas con
+-- «Un texto supera el largo máximo permitido (120 caracteres). Acórtalo.» —un mensaje que no dice
+-- qué campo—. Era `product_attribute.attr_value`, declarada varchar(120) en la v6 pensando en valores
+-- de faceta cortos (marca, temporada, género).
+--
+-- Lo que de verdad llega ahí es la lista de colores o de tallas del producto en el idioma de la ficha:
+-- «Negro clásico, Blanco roto, Azul marino profundo, ...». Un producto con ocho colores de nombre largo
+-- pasa de 500 caracteres sin esfuerzo. Medido sobre la cola real: 227 de 1.913 fichas (12 %) traían
+-- alguno, con un máximo de 511.
+--
+-- Se ensancha en vez de recortar en origen porque el dato es legítimo y se quiere entero: truncarlo
+-- dejaría al comprador media lista de colores y haría que dos productos distintos acabaran con el
+-- mismo valor. La tabla hermana `product_specification` ya guarda varchar(800) para lo mismo, así que
+-- la columna estrecha era la excepción.
+--
+-- Ensanchar un varchar en PostgreSQL no reescribe la tabla ni toma bloqueo largo: es un cambio de
+-- catálogo. El índice `idx_product_attr_kv` sigue valiendo.
+ALTER TABLE product_attribute ALTER COLUMN attr_value TYPE varchar(800);

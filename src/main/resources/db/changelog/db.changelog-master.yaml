@@ -361,3 +361,5 @@ databaseChangeLog:
       file: db/changelog/schema-v175-tarifa-del-proveedor.sql
   - include:
       file: db/changelog/schema-v176-recargo-en-porcentaje.sql
+  - include:
+      file: db/changelog/schema-v177-atributo-mas-ancho.sql

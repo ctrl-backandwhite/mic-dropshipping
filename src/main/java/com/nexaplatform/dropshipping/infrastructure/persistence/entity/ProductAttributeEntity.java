@@ -34,7 +34,7 @@ public class ProductAttributeEntity {
     @Column(name = "attr_key", nullable = false, length = 60)
     private String attrKey;
 
-    @Column(name = "attr_value", nullable = false, length = 120)
+    @Column(name = "attr_value", nullable = false, length = 800)
     private String attrValue;
 
     /** DROP-672: idioma del valor (es/en/pt/zh). NULL = neutral (facetas/filtrado). */
