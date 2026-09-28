@@ -89,6 +89,10 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
                              =  precio de venta
   ```
 
+- **Manda el porcentaje MÁS INMEDIATO** (28-sep-2026): si un tramo declara el suyo, ese sustituye a
+  los del producto —margen interno y recargo—, no se suma. Antes se sumaban, y un tramo escrito al
+  200 % sobre un producto al 300 % costaba más que comprar una sola unidad. Nulo = hereda; un cero
+  escrito anula todos los porcentajes de ese tramo.
 - El **porcentaje de una campaña son PUNTOS DE MARGEN**, no un tanto por ciento del precio: margen
   30 % con campaña de 30 puntos vende al precio base; margen 80 % con campaña de 50 deja el margen en
   el 30 %. La cuenta sale de que **el margen es exactamente `precio − suelo`**. De aquí salen dos

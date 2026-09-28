@@ -176,9 +176,11 @@ class RebajaSoloSobrePrecioUnitarioTest {
 
         PricingService.PricedAmount precio = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
-        // Precio base 15,00 (10,00 de coste + 4,00 de margen interno + 1,00 del recargo del tramo),
-        // precio 20,60 con el margen comercial, y diez puntos sobre el precio base (1,50): 19,10.
-        assertThat(precio.displayAmount()).isEqualByComparingTo("19.10");
+        // El 10 % del tramo SUSTITUYE al 40 % de margen interno del producto (28-sep-2026, manda el
+        // más inmediato), así que el precio base es 11,00 —10,00 de coste más 1,00 de ese 10 %— y no
+        // 15,00. Con el margen comercial del 40 % y los diez puntos de campaña sobre el precio base
+        // queda en 14,30.
+        assertThat(precio.displayAmount()).isEqualByComparingTo("14.30");
         assertThat(precio.discounted()).isTrue();
     }
 

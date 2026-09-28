@@ -121,7 +121,12 @@ class RecargoEnPorcentajeTest {
         PricingService.PricedAmount cien = pricingService.priceFor(p, p.getVariants().get(0), 100, escalera);
 
         // El 5 % del tramo sobre un coste de 10,00 son 0,50; con el 30 % del producto serían 3,00.
-        assertThat(cien.surchargeUsd()).isEqualByComparingTo("0.50");
+        //
+        // Desde el 28-sep-2026 ese 5 % viaja en el MARGEN INTERNO y no en el recargo: manda el
+        // porcentaje más inmediato, así que el del tramo sustituye a los del producto en vez de
+        // sumarse. La línea de recargo queda a cero y el importe es el mismo 0,50 de siempre.
+        assertThat(cien.surchargeUsd()).isEqualByComparingTo("0");
+        assertThat(cien.displayAmount()).isEqualByComparingTo("10.50");
     }
 
     @Test

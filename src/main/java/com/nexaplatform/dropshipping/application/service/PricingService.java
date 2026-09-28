@@ -240,19 +240,26 @@ public class PricingService {
     }
 
     /**
-     * Lo mismo, pero con el recargo de un TRAMO concreto en vez del del producto (23-sep-2026).
+     * Lo mismo, con el porcentaje propio de un TRAMO concreto.
      *
-     * <p>El recargo cubre un coste que no escala con la cantidad -la gestion de la compra, el
-     * manipulado, la parte fija del despacho-, asi que cobrarlo igual por una unidad que por diez mil
-     * encarece el pedido grande justo donde la tabla de cantidades promete lo contrario. El envio y el
-     * arancel NO se tocan: esos si escalan con el bulto y siguen siendo uno por producto.
+     * <p><b>MANDA EL PORCENTAJE MÁS INMEDIATO</b> (28-sep-2026, regla del titular). Si el tramo trae
+     * el suyo, ese es EL porcentaje de ese tramo y sustituye a los del producto —margen interno y
+     * recargo—; no se acumula a ellos. «En los rangos no es la suma de los dos porcentajes, es el que
+     * yo aplique.»
      *
-     * <p>{@code surchargeOverridePct} nulo significa «este tramo no tiene recargo propio», y entonces
-     * se usa el del producto. Nulo y cero son cosas distintas a proposito: cero es un recargo de cero
-     * que alguien ha escrito, y tiene que poder escribirse.
+     * <p>Antes se sumaba, y el resultado era del revés: una ficha con el margen interno al 300 % y un
+     * tramo escrito al 200 % cobraba los dos, y el tramo de 300 unidades salía a 19,69 € cuando una
+     * sola costaba 14,82 €. Escribir un porcentaje MENOR encarecía el precio.
+     *
+     * <p>{@code porcentajeDelTramo} nulo significa «este tramo no declara el suyo», y entonces se
+     * heredan los del producto. Nulo y cero son cosas distintas a propósito: cero es un porcentaje de
+     * cero que alguien ha escrito, y tiene que poder escribirse.
+     *
+     * <p>El envío y las bolsas de subvención NO se tocan: esos escalan con el bulto y siguen siendo
+     * uno por producto.
      */
     public PricedAmount priceForSupplierAmount(ProductEntity product, ProductVariantEntity effective,
-            BigDecimal supplierAmount, BigDecimal surchargeOverridePct) {
+            BigDecimal supplierAmount, BigDecimal porcentajeDelTramo) {
         if (product == null) {
             return unpriced();
         }
@@ -278,7 +285,8 @@ public class PricingService {
         // porcentaje por defecto: eso encarecería en silencio cualquier producto al que le falte el
         // dato, y la regla de este cambio es que renombrar un concepto no mueva el precio de nadie. La
         // carga masiva exige el campo, así que un producto real siempre lo trae.
-        BigDecimal margenPct = product.getMargenInternoPct();
+        // MANDA EL PORCENTAJE MÁS INMEDIATO: el del tramo sustituye al del producto, no se suma.
+        BigDecimal margenPct = porcentajeDelTramo != null ? porcentajeDelTramo : product.getMargenInternoPct();
         BigDecimal margenInternoBaseUsd = costUsd != null && margenPct != null && margenPct.signum() != 0
                 ? costUsd.multiply(margenPct).divide(CIEN, 10, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;
@@ -313,7 +321,9 @@ public class PricingService {
         // Se calcula sobre `costUsd`, el importe que se está tarificando, así que con la tabla de
         // cantidades el recargo baja con el tramo en la misma proporción que el coste. Nulo aporta CERO:
         // no se inventa un porcentaje por defecto, que encarecería en silencio lo que no traiga el dato.
-        BigDecimal surchargePct = surchargeOverridePct != null ? surchargeOverridePct : product.getSurchargePct();
+        // Y el recargo del producto tampoco se suma cuando el tramo trae su porcentaje: ese es EL
+        // porcentaje del tramo, no uno más que se acumula a los de arriba.
+        BigDecimal surchargePct = porcentajeDelTramo != null ? BigDecimal.ZERO : product.getSurchargePct();
         BigDecimal surchargeUsd = costUsd != null && surchargePct != null && surchargePct.signum() != 0
                 ? costUsd.multiply(surchargePct).divide(CIEN, 10, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO;

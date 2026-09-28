@@ -114,8 +114,14 @@ class RecargoPorEncimaDeLaRebajaTest {
         BigDecimal quince = conCampana.priceFor(p, p.getVariants().get(0), 10, conQuince).displayAmount();
         BigDecimal heredado = conCampana.priceFor(p, p.getVariants().get(0), 10, heredando).displayAmount();
 
-        // El 15 % de 20 son 3,00 y el 8,6 % heredado 1,72: 1,28 de diferencia. Antes era CERO.
-        assertThat(quince.subtract(heredado)).isEqualByComparingTo("1.28");
+        // El tramo con el 15 % propio sale MÁS BARATO que el que hereda, y esa es la regla nueva del
+        // 28-sep-2026: su porcentaje sustituye a los del producto —margen interno del 26 % y recargo
+        // del 8,6 %— en vez de sumarse al recargo. Antes la diferencia era +1,28; ahora es -3,92.
+        //
+        // Lo que importa no es la cifra sino el signo: escribir un porcentaje MENOR abarata. Con la
+        // suma encarecía, y la tabla de cantidades se leía al revés.
+        assertThat(quince.subtract(heredado)).isEqualByComparingTo("-3.92");
+        assertThat(quince).isLessThan(heredado);
     }
 
     /**

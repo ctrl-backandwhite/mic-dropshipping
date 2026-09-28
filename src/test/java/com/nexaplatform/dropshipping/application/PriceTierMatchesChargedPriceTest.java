@@ -173,8 +173,11 @@ class PriceTierMatchesChargedPriceTest {
                 new BigDecimal("9.288"));
 
         assertThat(conElDelTramo.displayAmount()).isLessThan(conElDelProducto.displayAmount());
-        // 6,17 del resto + 0,07 del recargo propio, en vez de los 0,42 del producto.
-        assertThat(conElDelTramo.displayAmount()).isEqualByComparingTo(new BigDecimal("6.24"));
+        // 5,61 desde el 28-sep-2026. El porcentaje del tramo pasó a sustituir a los del producto en
+        // vez de sumarse —manda el más inmediato—, y viaja por la vía del MARGEN INTERNO, que sí
+        // lleva el factor comercial encima; el recargo no lo llevaba. De ahí la diferencia con los
+        // 6,24 de antes: no es que se cobre menos porcentaje, es que se cobra donde toca.
+        assertThat(conElDelTramo.displayAmount()).isEqualByComparingTo(new BigDecimal("5.61"));
     }
 
     /**
@@ -201,7 +204,13 @@ class PriceTierMatchesChargedPriceTest {
 
         PricedAmount sinCargo = pricingService.priceForSupplierAmount(product, null, COSTE_CNY, BigDecimal.ZERO);
 
-        assertThat(sinCargo.displayAmount()).isEqualByComparingTo(new BigDecimal("6.17"));
+        // 5,43 desde el 28-sep-2026, y el cambio es de fondo: un CERO escrito en el tramo ya no anula
+        // solo el recargo del producto, anula TODOS sus porcentajes —también el margen interno—,
+        // porque el del tramo es EL porcentaje de ese tramo. Queda coste más porte y nada encima.
+        //
+        // No se puede vender con pérdida por esta vía: el suelo de las rebajas es exactamente esa
+        // suma, así que el precio se queda ahí y no baja.
+        assertThat(sinCargo.displayAmount()).isEqualByComparingTo(new BigDecimal("5.43"));
     }
 
     /**
