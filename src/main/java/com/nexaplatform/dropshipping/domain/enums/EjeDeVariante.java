@@ -1,0 +1,62 @@
+package com.nexaplatform.dropshipping.domain.enums;
+
+import java.util.Arrays;
+import java.util.Optional;
+
+/**
+ * Los ejes de variante que manda 1688, con su nombre canónico.
+ *
+ * <p><b>Por qué existe.</b> El proveedor manda el eje en chino —{@code 颜色}, {@code 尺码}— y la
+ * ingesta lo guardaba tal cual en {@code name_zh} dejando {@code name} vacío. El escaparate prefiere
+ * {@code name} y solo cae a {@code name_zh} si no hay otra cosa, así que la ficha enseñaba
+ * «颜色: Gris» con el idioma puesto en español. El 29-sep-2026 había 5.377 ejes así en
+ * preproducción, y volvían a aparecer con CADA carga: limpiarlo por base de datos no servía de
+ * nada si la siguiente importación los metía otra vez.
+ *
+ * <p><b>Por qué el nombre canónico va en español y no es una clave de traducción.</b> Porque el
+ * front ya tiene su propio mapa —{@code CLAVES_DE_EJE} en {@code selector-color.ts}— que convierte
+ * «color» en {@code attr.color} y lo pinta en los ocho idiomas. Escribir aquí ese mismo término es
+ * lo que engancha las dos piezas; inventar una clave nueva dejaría el eje sin traducir en pantalla,
+ * que es justo lo que se quería arreglar. El vocabulario está CERRADO: son siete términos y los
+ * siete están en ese mapa.
+ *
+ * <p>Enum y no un Map de constantes, por la norma de estilo del proyecto.
+ */
+public enum EjeDeVariante {
+
+    COLOR("Color", "颜色", "颜色分类"),
+    TALLA("Talla", "尺码", "鞋码"),
+    TAMANO("Tamaño", "尺寸", "规格", "尺寸规格"),
+    LONGITUD("Longitud (cm)", "长度(CM)", "长度（CM）", "长度"),
+    ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),
+    MEDIDAS("Medidas", "尺寸规格表"),
+    ESTAMPADO("Estampado", "花型", "图案");
+
+    private final String canonico;
+    private final String[] enChino;
+
+    EjeDeVariante(String canonico, String... enChino) {
+        this.canonico = canonico;
+        this.enChino = enChino;
+    }
+
+    public String canonico() {
+        return canonico;
+    }
+
+    /**
+     * El nombre canónico del eje que 1688 llama {@code nameZh}, si se reconoce.
+     *
+     * <p>Vacío cuando no está en la lista, y entonces NO se inventa nada: el eje se queda con lo que
+     * mandó el proveedor. Un término desconocido en pantalla es feo; uno traducido a ojo es un
+     * error que nadie detecta.
+     */
+    public static Optional<String> canonicoDe(String nameZh) {
+        if (nameZh == null || nameZh.isBlank()) {
+            return Optional.empty();
+        }
+        String limpio = nameZh.trim();
+        return Arrays.stream(values()).filter(eje -> Arrays.stream(eje.enChino).anyMatch(limpio::equals))
+                .map(EjeDeVariante::canonico).findFirst();
+    }
+}

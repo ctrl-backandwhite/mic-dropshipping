@@ -84,6 +84,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Produ
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductSpecificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
+import com.nexaplatform.dropshipping.domain.enums.EjeDeVariante;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.VariantValueRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.SecurityUtils;
@@ -176,6 +177,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     private final ProductRepository productRepository;
     private final SupplierRepository supplierRepository;
+
+    /** Un solo carácter Han basta para saber que ese texto no se le puede enseñar a quien compra. */
+    private static final java.util.regex.Pattern TIENE_CHINO = java.util.regex.Pattern.compile("[\\p{IsHan}]");
     private final CategoryRepository categoryRepository;
     /**
      * Completa HS code, material, uso, batería y medidas de paquete desde el perfil
@@ -260,13 +264,39 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     /* ============ Suppliers ============ */
 
+    /**
+     * El nombre de fábrica que se le enseña a quien compra: el latino del proveedor si lo hay.
+     *
+     * <p>Se busca por el TEXTO CHINO, no por el proveedor del producto: hay fichas cuya marca es de
+     * una fábrica distinta de la que consta como proveedor —12 medidas en preproducción—, y cruzar
+     * por el identificador les ponía el nombre equivocado.
+     */
+    private String marcaLegible(String marca) {
+        if (marca == null || marca.isBlank() || !TIENE_CHINO.matcher(marca).find()) {
+            return marca;
+        }
+        return supplierRepository.findFirstByNameZh(marca.trim()).map(SupplierEntity::getName)
+                .filter(n -> n != null && !n.isBlank() && !TIENE_CHINO.matcher(n).find()).orElse(marca);
+    }
+
     @Override
     @Transactional
     public SupplierEntity upsertSupplier(IngestSupplierRequest req) {
         SupplierEntity entity = supplierRepository.findBySourceAndExternalId(req.source(), req.externalId())
                 .orElseGet(() -> SupplierEntity.builder().source(req.source()).externalId(req.externalId()).build());
-        entity.setName(req.name());
-        entity.setNameZh(req.nameZh());
+        // El proveedor llega de 1688 con el nombre en chino. Si ya teníamos uno LATINO guardado no
+        // se pisa: la carga vuelve a pasar por aquí cada vez que se reimporta, y sin esto cada
+        // pasada deshacía la romanización y devolvía el chino a la insignia de fabricante. El
+        // original no se pierde: si `name_zh` venía vacío, se queda con él.
+        String entrante = req.name();
+        boolean entranteEnChino = entrante != null && TIENE_CHINO.matcher(entrante).find();
+        boolean guardadoEsLatino = entity.getName() != null && !entity.getName().isBlank()
+                && !TIENE_CHINO.matcher(entity.getName()).find();
+        if (!(entranteEnChino && guardadoEsLatino)) {
+            entity.setName(entrante);
+        }
+        entity.setNameZh(req.nameZh() != null && !req.nameZh().isBlank() ? req.nameZh()
+                : (entranteEnChino ? entrante : entity.getNameZh()));
         entity.setCountry(req.country() != null ? req.country() : "CN");
         entity.setCity(req.city());
         entity.setRating(req.rating());
@@ -366,7 +396,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         product.setTitleZh(req.titleZh());
         product.setShortDescriptionZh(req.shortDescriptionZh());
         product.setDescriptionZh(req.descriptionZh());
-        product.setBrand(req.brand());
+        // La «marca» que manda 1688 es en realidad el nombre de la FÁBRICA, y llega en chino. Es lo
+        // que la ficha enseña como insignia de fabricante, así que se cambia por el nombre latino
+        // del proveedor cuando el texto chino coincide con el suyo. No se traduce a ojo: si no
+        // coincide con ningún proveedor se deja como vino y lo recoge el barrido de mantenimiento
+        // (backend/scripts/limpia_mezcla_idiomas.py).
+        product.setBrand(marcaLegible(req.brand()));
         product.setMoq(req.moq() != null ? req.moq() : 1);
         product.setBasePrice(req.basePrice());
         product.setCurrency(req.currency() != null ? req.currency() : "CNY");
@@ -459,7 +494,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             return;
         }
         for (IngestVariantOption optReq : req.options()) {
+            // El nombre canónico se resuelve AQUÍ, al entrar, y no con un barrido posterior: la
+            // carga vuelve a pasar por este punto cada vez que se reimporta un producto, así que
+            // limpiarlo por base de datos duraba hasta la siguiente importación. Si el eje no se
+            // reconoce se deja como venía: ver EjeDeVariante.
             VariantOptionEntity opt = VariantOptionEntity.builder().product(product).nameZh(optReq.nameZh())
+                    .name(EjeDeVariante.canonicoDe(optReq.nameZh()).orElse(null))
                     .position(optReq.position()).build();
             if (optReq.values() != null) {
                 for (IngestVariantValue v : optReq.values()) {

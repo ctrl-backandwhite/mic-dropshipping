@@ -4,6 +4,8 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestImage;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariant;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantOption;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantValue;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontMapper;
 import com.nexaplatform.dropshipping.api.mapper.ProductBulkExportMapper;
 import com.nexaplatform.dropshipping.application.service.CustomsProfileService;
@@ -477,4 +479,113 @@ class CatalogUseCaseImplTest {
         assertThat(nueva.getMirrorStatus()).isEqualTo(MirrorStatus.PENDING);
         assertThat(nueva.getCdnUrl()).isNull();
     }
+
+    /**
+     * La «marca» que manda 1688 es el nombre de la FÁBRICA, en chino, y es lo que la ficha enseña
+     * como insignia de fabricante. Se cambia al ENTRAR, no con un barrido posterior: la carga
+     * vuelve a pasar por aquí en cada reimportación, así que limpiarlo por base de datos duraba
+     * hasta la siguiente. Medido el 29-sep-2026: 2.901 fichas así en preproducción.
+     */
+    @Test
+    void laMarcaEnChinoSeCambiaPorElNombreLatinoDelProveedor() {
+        when(supplierRepository.findFirstByNameZh("石狮市橙亚成服装厂")).thenReturn(Optional
+                .of(SupplierEntity.builder().name("Shishi Chengyacheng Garment Factory")
+                        .nameZh("石狮市橙亚成服装厂").build()));
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OF-1")).thenReturn(Optional.empty());
+        when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductEntity saved = useCase.upsertProduct(peticion("OF-1", "石狮市橙亚成服装厂", null));
+
+        assertThat(saved.getBrand()).isEqualTo("Shishi Chengyacheng Garment Factory");
+    }
+
+    /**
+     * EL control: si ningún proveedor tiene ese nombre chino, la marca se queda como vino. Un
+     * nombre de fábrica traducido a ojo es un error que nadie detecta; en chino, al menos se ve.
+     * Lo recoge después el barrido de mantenimiento, que sí sabe romanizar.
+     */
+    @Test
+    void siNingunProveedorLaResuelveLaMarcaSeQuedaComoVino() {
+        when(supplierRepository.findFirstByNameZh("未知工厂")).thenReturn(Optional.empty());
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OF-2")).thenReturn(Optional.empty());
+        when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductEntity saved = useCase.upsertProduct(peticion("OF-2", "未知工厂", null));
+
+        assertThat(saved.getBrand()).isEqualTo("未知工厂");
+    }
+
+    /** Una marca que ya venía en latín no se consulta siquiera: no hay nada que resolver. */
+    @Test
+    void laMarcaLatinaNoPasaPorElProveedor() {
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OF-3")).thenReturn(Optional.empty());
+        when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductEntity saved = useCase.upsertProduct(peticion("OF-3", "Yiwu Liyu Footwear Trading", null));
+
+        assertThat(saved.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
+        verify(supplierRepository, never()).findFirstByNameZh(any());
+    }
+
+    /**
+     * El eje entra con su nombre canónico. El escaparate prefiere `name` y solo cae a `name_zh`
+     * cuando el primero está vacío, que era siempre: de ahí el «颜色: Gris» de la ficha.
+     */
+    @Test
+    void elEjeDeVarianteEntraConNombreCanonico() {
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OF-4")).thenReturn(Optional.empty());
+        when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductEntity saved = useCase.upsertProduct(peticion("OF-4", null,
+                List.of(new IngestVariantOption("颜色", 0, List.of(new IngestVariantValue("黑色", 0, null))),
+                        new IngestVariantOption("尺码", 1, List.of(new IngestVariantValue("M", 0, null))),
+                        new IngestVariantOption("材质成分", 2, List.of(new IngestVariantValue("棉", 0, null))))));
+
+        assertThat(saved.getVariantOptions()).extracting("name")
+                // El tercero no está en la lista: se queda a nulo y el escaparate enseña el original.
+                .containsExactly("Color", "Talla", null);
+        assertThat(saved.getVariantOptions()).extracting("nameZh")
+                .containsExactly("颜色", "尺码", "材质成分");
+    }
+
+    /**
+     * Una recarga NO puede deshacer la romanización. Sin esto, cada reimportación devolvía el chino
+     * al nombre del proveedor —y con él a la insignia de fabricante de todas sus fichas—.
+     */
+    @Test
+    void unaRecargaNoPisaConChinoElNombreLatinoYaGuardado() {
+        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S9")
+                .name("Puning Zhengsen Garment Co., Ltd.").nameZh("普宁市正森服装有限公司").build();
+        when(supplierRepository.findBySourceAndExternalId("1688", "S9")).thenReturn(Optional.of(guardado));
+        when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S9", "普宁市正森服装有限公司",
+                null, "CN", "Puning", new BigDecimal("4.5"), 3, true, false, null));
+
+        assertThat(s.getName()).isEqualTo("Puning Zhengsen Garment Co., Ltd.");
+        assertThat(s.getNameZh()).isEqualTo("普宁市正森服装有限公司");
+    }
+
+    /** Pero un nombre latino nuevo SÍ entra: la protección es solo contra el chino. */
+    @Test
+    void unNombreLatinoNuevoSiSustituyeAlAnterior() {
+        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S8").name("Nombre viejo")
+                .build();
+        when(supplierRepository.findBySourceAndExternalId("1688", "S8")).thenReturn(Optional.of(guardado));
+        when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S8", "Nombre nuevo", null, "CN",
+                "Yiwu", null, null, false, false, null));
+
+        assertThat(s.getName()).isEqualTo("Nombre nuevo");
+    }
+
+    /** Una petición de alta mínima, con la marca y los ejes que interesan a cada prueba. */
+    private static IngestProductRequest peticion(String externalId, String brand,
+            List<IngestVariantOption> options) {
+        return new IngestProductRequest("1688", externalId, "Título", null, null, brand, 1,
+                new BigDecimal("10.00"), "CNY", 300, 0, null, null, 0,
+                "https://detail.1688.com/offer/" + externalId + ".html", null, null, List.of(), options, null, null);
+    }
+
 }
