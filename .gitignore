@@ -18,3 +18,6 @@ target/
 
 # El Dockerfile SÍ se versiona: sin él en el repositorio, la cadena de entrega
 # no puede construir la imagen. Estuvo excluido hasta el 27-ago-2026.
+
+# Cachés de los scripts de mantenimiento en Python.
+scripts/__pycache__/

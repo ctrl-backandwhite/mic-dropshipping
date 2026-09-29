@@ -1,0 +1,223 @@
+# -*- coding: utf-8 -*-
+"""Traduce los valores de variante chinos por COMPONENTES.
+
+No es un traductor general: es un diccionario de los términos que de verdad aparecen en estas
+fichas (colores, matices, prendas y coletillas del vendedor), aplicado de más largo a más corto
+para que «藏蓝色» no se parta en «藏» + «蓝色». Lo que no reconoce se deja tal cual y se marca,
+que es mejor que inventar.
+"""
+import re, sys
+from pypinyin import lazy_pinyin
+
+IDIOMAS = ['es', 'en', 'pt', 'fr', 'de', 'it', 'nl']
+
+# token -> (es, en, pt, fr, de, it, nl)
+T = {
+    # ── colores compuestos primero ──────────────────────────────────────────────────────────
+    '藏蓝色': ('azul marino','navy blue','azul-marinho','bleu marine','Marineblau','blu marino','marineblauw'),
+    '藏青色': ('azul marino','navy blue','azul-marinho','bleu marine','Marineblau','blu marino','marineblauw'),
+    '米黄色': ('beige','beige','bege','beige','Beige','beige','beige'),
+    '胭脂红': ('rojo carmín','carmine red','vermelho carmim','rouge carmin','Karminrot','rosso carminio','karmijnrood'),
+    '正绿色': ('verde puro','true green','verde puro','vert franc','Reingrün','verde pieno','zuiver groen'),
+    '粉红色': ('rosa','pink','rosa','rose','Rosa','rosa','roze'),
+    '荧光绿': ('verde flúor','fluorescent green','verde fluorescente','vert fluo','Neongrün','verde fluo','fluorgroen'),
+    '大地黄': ('amarillo tierra','earth yellow','amarelo terra','jaune terre','Erdgelb','giallo terra','aardgeel'),
+    '黑灰色': ('gris oscuro','dark grey','cinza-escuro','gris foncé','Dunkelgrau','grigio scuro','donkergrijs'),
+    '复古蓝': ('azul vintage','vintage blue','azul vintage','bleu vintage','Vintageblau','blu vintage','vintageblauw'),
+    '浅绿': ('verde claro','light green','verde-claro','vert clair','Hellgrün','verde chiaro','lichtgroen'),
+    '深蓝': ('azul oscuro','dark blue','azul-escuro','bleu foncé','Dunkelblau','blu scuro','donkerblauw'),
+    '米白': ('blanco crudo','off-white','branco-cru','blanc cassé','Cremeweiß','bianco crema','gebroken wit'),
+    '玫紫': ('morado rosado','rose purple','roxo rosado','violet rosé','Rosaviolett','viola rosato','roze paars'),
+    '枪色': ('gris metal','gunmetal','cinza-metal','gris métal','Gunmetal','canna di fucile','gunmetal'),
+    '杏色': ('albaricoque','apricot','damasco','abricot','Aprikose','albicocca','abrikoos'),
+    '咖色': ('café','coffee','café','café','Kaffeebraun','caffè','koffiebruin'),
+    '棕色': ('marrón','brown','castanho','marron','Braun','marrone','bruin'),
+    '灰色': ('gris','grey','cinza','gris','Grau','grigio','grijs'),
+    '黑色': ('negro','black','preto','noir','Schwarz','nero','zwart'),
+    '白色': ('blanco','white','branco','blanc','Weiß','bianco','wit'),
+    '蓝色': ('azul','blue','azul','bleu','Blau','blu','blauw'),
+    '绿色': ('verde','green','verde','vert','Grün','verde','groen'),
+    '红色': ('rojo','red','vermelho','rouge','Rot','rosso','rood'),
+    '金色': ('dorado','gold','dourado','doré','Gold','oro','goud'),
+    '银色': ('plateado','silver','prateado','argenté','Silber','argento','zilver'),
+    '紫色': ('morado','purple','roxo','violet','Lila','viola','paars'),
+    '粉色': ('rosa','pink','rosa','rose','Rosa','rosa','roze'),
+    '棕': ('marrón','brown','castanho','marron','Braun','marrone','bruin'),
+    '白': ('blanco','white','branco','blanc','Weiß','bianco','wit'),
+    '黑': ('negro','black','preto','noir','Schwarz','nero','zwart'),
+    '蓝': ('azul','blue','azul','bleu','Blau','blu','blauw'),
+    '绿': ('verde','green','verde','vert','Grün','verde','groen'),
+    '红': ('rojo','red','vermelho','rouge','Rot','rosso','rood'),
+    '咖': ('café','coffee','café','café','Kaffeebraun','caffè','koffiebruin'),
+    # ── prendas y formatos ──────────────────────────────────────────────────────────────────
+    '半身裙': ('falda','skirt','saia','jupe','Rock','gonna','rok'),
+    '外套': ('chaqueta','jacket','casaco','veste','Jacke','giacca','jas'),
+    '短袖': ('manga corta','short sleeve','manga curta','manche courte','Kurzarm','manica corta','korte mouw'),
+    '长袖': ('manga larga','long sleeve','manga comprida','manche longue','Langarm','manica lunga','lange mouw'),
+    '束脚裤': ('pantalón de puño','cuffed trousers','calça com punho','pantalon resserré','Hose mit Bündchen','pantalone con polsino','broek met boord'),
+    '直筒裤': ('pantalón recto','straight trousers','calça reta','pantalon droit','gerade Hose','pantalone dritto','rechte broek'),
+    '棉靴': ('bota de algodón','cotton boot','bota de algodão','botte en coton','Baumwollstiefel','stivale di cotone','katoenen laars'),
+    '披肩': ('chal','shawl','xale','châle','Schal','scialle','omslagdoek'),
+    '网袜': ('medias de rejilla','fishnet stockings','meias arrastão','bas résille','Netzstrümpfe','calze a rete','netkousen'),
+    # ── matices ─────────────────────────────────────────────────────────────────────────────
+    '不含': ('sin','without','sem','sans','ohne','senza','zonder'),
+    '含': ('con','with','com','avec','mit','con','met'),
+    '渐变': ('degradado','gradient','degradê','dégradé','Verlauf','sfumato','kleurverloop'),
+    '发泡': ('espuma','foam','espuma','mousse','Schaum','schiuma','schuim'),
+    '加绒': ('con forro polar','fleece-lined','com forro polar','doublé polaire','mit Fleecefutter','felpato','met fleecevoering'),
+    '常规款': ('modelo estándar','standard model','modelo padrão','modèle standard','Standardmodell','modello standard','standaardmodel'),
+    '优质款': ('modelo premium','premium model','modelo premium','modèle premium','Premiummodell','modello premium','premiummodel'),
+    '纯色': ('liso','solid colour','liso','uni','einfarbig','tinta unita','effen'),
+    '光板': ('liso','plain','liso','uni','glatt','liscio','glad'),
+    '全棉': ('algodón puro','pure cotton','algodão puro','coton pur','reine Baumwolle','puro cotone','puur katoen'),
+    '高跟': ('tacón alto','high heel','salto alto','talon haut','High Heel','tacco alto','hoge hak'),
+    '均码': ('talla única','one size','tamanho único','taille unique','Einheitsgröße','taglia unica','één maat'),
+    '大码': ('talla grande','large size','tamanho grande','grande taille','große Größe','taglia grande','grote maat'),
+    '小码': ('talla pequeña','small size','tamanho pequeno','petite taille','kleine Größe','taglia piccola','kleine maat'),
+    '特大码': ('talla extra grande','extra large size','tamanho extra grande','très grande taille','sehr große Größe','taglia extra large','extra grote maat'),
+    '厚': ('grueso','thick','grosso','épais','dick','spesso','dik'),
+    '花朵': ('flores','floral','flores','fleurs','Blumen','fiori','bloemen'),
+    '蝴蝶': ('mariposa','butterfly','borboleta','papillon','Schmetterling','farfalla','vlinder'),
+    '爱心': ('corazón','heart','coração','cœur','Herz','cuore','hart'),
+    '线条': ('líneas','lines','linhas','lignes','Linien','linee','lijnen'),
+    '图案': ('estampado','print','estampa','imprimé','Muster','stampa','print'),
+    '鱼纹': ('efecto pez','fish pattern','padrão peixe','motif poisson','Fischmuster','motivo pesce','vispatroon'),
+    '贴皮': ('símil piel','faux leather','couro sintético','simili cuir','Kunstleder','similpelle','kunstleer'),
+    '花': ('flor','flower','flor','fleur','Blume','fiore','bloem'),
+    '号色': ('color n.º','colour no.','cor n.º','couleur n°','Farbe Nr.','colore n.','kleur nr.'),
+    '款': ('modelo','model','modelo','modèle','Modell','modello','model'),
+    '正面': ('frontal','front','frente','avant','Vorderseite','fronte','voorkant'),
+    '巴西': ('Brasil','Brazil','Brasil','Brésil','Brasilien','Brasile','Brazilië'),
+    # ── coletillas del vendedor ─────────────────────────────────────────────────────────────
+    '现货': ('en stock','in stock','em stock','en stock','auf Lager','disponibile','op voorraad'),
+    '当天发货': ('envío el mismo día','same-day dispatch','envio no mesmo dia','expédition le jour même','Versand am selben Tag','spedizione in giornata','zelfde dag verzonden'),
+    '需定制': ('bajo pedido','made to order','sob encomenda','sur commande','auf Bestellung','su ordinazione','op bestelling'),
+    '广州货源': ('origen Cantón','Guangzhou stock','origem Cantão','stock Canton','Ware aus Guangzhou','merce da Canton','voorraad Guangzhou'),
+    '袋装': ('en bolsa','bagged','em saco','en sachet','im Beutel','in busta','in zak'),
+    '建议': ('recomendado','recommended','recomendado','recommandé','empfohlen','consigliato','aanbevolen'),
+    '适合平时': ('equivale a la','fits usual','equivale ao','équivaut au','entspricht','equivale alla','komt overeen met'),
+    '适合身高': ('altura recomendada','recommended height','altura recomendada','taille recommandée','empfohlene Körpergröße','altezza consigliata','aanbevolen lengte'),
+    '适合': ('para','for','para','pour','für','per','voor'),
+    '斤': ('jin','jin','jin','jin','Jin','jin','jin'),
+    '五件套豪华大礼包': ('pack de 5 piezas','5-piece gift set','conjunto de 5 peças','coffret 5 pièces','5-teiliges Set','set da 5 pezzi','set van 5 stuks'),
+    '暴力熊': ('oso Gloomy','Gloomy Bear','urso Gloomy','ours Gloomy','Gloomy Bear','orso Gloomy','Gloomy Bear'),
+    '支持分销代发': ('admite dropshipping','dropshipping available','aceita dropshipping','dropshipping accepté','Dropshipping möglich','dropshipping disponibile','dropshipping mogelijk'),
+    '关注店铺 优先发货': ('sigue la tienda para envío prioritario','follow the shop for priority dispatch','siga a loja para envio prioritário','suivez la boutique pour un envoi prioritaire','Shop folgen für bevorzugten Versand','segui il negozio per spedizione prioritaria','volg de winkel voor voorrang'),
+    '此链接为定制链接': ('enlace de personalización','customisation link','link de personalização','lien de personnalisation','Link für Sonderanfertigung','link per personalizzazione','link voor maatwerk'),
+    '代发请拍另外一个链接': ('para dropshipping, usa el otro enlace','for dropshipping use the other link','para dropshipping use o outro link','pour le dropshipping, utilisez l’autre lien','für Dropshipping den anderen Link nutzen','per dropshipping usa l’altro link','gebruik voor dropshipping de andere link'),
+    '详情页链接发货更快优惠更高': ('enlace de la ficha: envío más rápido y mejor precio','product page link: faster dispatch and better price','link da ficha: envio mais rápido e melhor preço','lien de la fiche : envoi plus rapide et meilleur prix','Link der Produktseite: schnellerer Versand, besserer Preis','link della scheda: spedizione più rapida e prezzo migliore','link van de productpagina: sneller en goedkoper'),
+    '素娑': ('Susuo','Susuo','Susuo','Susuo','Susuo','Susuo','Susuo'),
+    '素语': ('Suyu','Suyu','Suyu','Suyu','Suyu','Suyu','Suyu'),
+    '尘安': ('Chenan','Chenan','Chenan','Chenan','Chenan','Chenan','Chenan'),
+    '万凯邦': ('Wankaibang','Wankaibang','Wankaibang','Wankaibang','Wankaibang','Wankaibang','Wankaibang'),
+    '三伊': ('Sanyi','Sanyi','Sanyi','Sanyi','Sanyi','Sanyi','Sanyi'),
+    '休闲单层': ('monocapa casual','casual single layer','camada única casual','monocouche décontracté','einlagig casual','monostrato casual','enkellaags casual'),
+    '版': ('versión','version','versão','version','Version','versione','versie'),
+    # ── añadidos tras la primera pasada ─────────────────────────────────────────────────────
+    '摩卡慕斯': ('mousse de moca','mocha mousse','mousse de moca','mousse moka','Mokka-Mousse','mousse al moka','mokka-mousse'),
+    '蓝白格': ('cuadros azul y blanco','blue and white check','xadrez azul e branco','carreaux bleu et blanc','blau-weiß kariert','quadri blu e bianco','blauw-wit geruit'),
+    '祖母绿': ('esmeralda','emerald','esmeralda','émeraude','Smaragdgrün','smeraldo','smaragdgroen'),
+    '橄榄绿': ('verde oliva','olive green','verde-oliva','vert olive','Olivgrün','verde oliva','olijfgroen'),
+    '海妖绿': ('verde sirena','siren green','verde sereia','vert sirène','Sirenengrün','verde sirena','sirenegroen'),
+    '酒红色': ('rojo vino','wine red','vermelho-vinho','rouge bordeaux','Weinrot','rosso vino','wijnrood'),
+    '锡器灰': ('gris peltre','pewter grey','cinza estanho','gris étain','Zinngrau','grigio peltro','tingrijs'),
+    '巧克力': ('chocolate','chocolate','chocolate','chocolat','Schokolade','cioccolato','chocolade'),
+    '松茶': ('té de pino','pine tea','chá de pinho','thé de pin','Kieferntee','tè di pino','dennenthee'),
+    '米白色': ('blanco crudo','off-white','branco-cru','blanc cassé','Cremeweiß','bianco crema','gebroken wit'),
+    '卡其色': ('caqui','khaki','caqui','kaki','Khaki','kaki','kaki'),
+    '卡其': ('caqui','khaki','caqui','kaki','Khaki','kaki','kaki'),
+    '深棕': ('marrón oscuro','dark brown','castanho-escuro','marron foncé','Dunkelbraun','marrone scuro','donkerbruin'),
+    '藏青': ('azul marino','navy blue','azul-marinho','bleu marine','Marineblau','blu marino','marineblauw'),
+    '磨砂': ('mate','matte','fosco','mat','matt','opaco','mat'),
+    '压胶连体': ('enterizo termosellado','heat-sealed one-piece','peça única termocolada','combinaison thermocollée','verschweißter Einteiler','intero termosaldato','gelast eendelig'),
+    '烫金连体': ('enterizo estampado en dorado','gold-foil one-piece','peça única com dourado','combinaison dorée','Einteiler mit Goldprägung','intero con stampa oro','eendelig met goudopdruk'),
+    '春秋': ('entretiempo','mid-season','meia-estação','mi-saison','Übergangszeit','mezza stagione','tussenseizoen'),
+    '小象': ('elefantito','little elephant','elefantinho','petit éléphant','Elefantchen','elefantino','olifantje'),
+    '小熊': ('osito','little bear','ursinho','petit ours','Bärchen','orsetto','beertje'),
+    '星星': ('estrellas','stars','estrelas','étoiles','Sterne','stelle','sterren'),
+    '直筒': ('recto','straight','reto','droit','gerade','dritto','recht'),
+    '束脚': ('puño elástico','cuffed','com punho','resserré','mit Bündchen','con polsino','met boord'),
+    '速发': ('envío rápido','fast dispatch','envio rápido','expédition rapide','schneller Versand','spedizione rapida','snelle verzending'),
+    '新款': ('modelo nuevo','new model','modelo novo','nouveau modèle','neues Modell','modello nuovo','nieuw model'),
+    '以下': ('o menos','or less','ou menos','ou moins','oder weniger','o meno','of minder'),
+    '黄': ('amarillo','yellow','amarelo','jaune','Gelb','giallo','geel'),
+    '粉': ('rosa','pink','rosa','rose','Rosa','rosa','roze'),
+    '灰': ('gris','grey','cinza','gris','Grau','grigio','grijs'),
+    '深': ('oscuro','dark','escuro','foncé','dunkel','scuro','donker'),
+    '女': ('mujer','women','mulher','femme','Damen','donna','dames'),
+    '格': ('cuadros','check','xadrez','carreaux','kariert','quadri','geruit'),
+    '颜色': ('Color','Colour','Cor','Couleur','Farbe','Colore','Kleur'),
+    '色': ('color','colour','cor','couleur','Farbe','colore','kleur'),
+}
+
+ORDEN = sorted(T, key=len, reverse=True)
+
+NUM_COLOR = {0:'color n.º {n}',1:'colour no. {n}',2:'cor n.º {n}',3:'couleur n° {n}',4:'Farbe Nr. {n}',5:'colore n. {n}',6:'kleur nr. {n}'}
+NUM_MODELO = {0:'modelo {n}',1:'model {n}',2:'modelo {n}',3:'modèle {n}',4:'Modell {n}',5:'modello {n}',6:'model {n}'}
+
+# El JIN es media unidad de kilo (500 g exactos) y es como el proveedor da la talla por peso:
+# «L【110-130斤】». Dejarlo como «jin» es fiel y a la vez inútil para quien compra en Europa, así
+# que se CONVIERTE. La división es exacta y el medio kilo se escribe con el separador decimal de
+# cada idioma.
+DECIMAL = {0:',', 1:'.', 2:',', 3:',', 4:',', 5:',', 6:','}
+MENOS_DE = {0:'menos de {k} kg',1:'under {k} kg',2:'menos de {k} kg',3:'moins de {k} kg',
+            4:'unter {k} kg',5:'meno di {k} kg',6:'minder dan {k} kg'}
+
+def _kg(jin, i):
+    k = int(jin) / 2
+    txt = f'{k:.1f}'.rstrip('0').rstrip('.') if k != int(k) else str(int(k))
+    return txt.replace('.', DECIMAL[i])
+
+def aKilos(texto, i):
+    t = re.sub(r'(\d+)\s*斤\s*[-–]{1,2}\s*(\d+)\s*斤',
+               lambda m: f'\x00{_kg(m.group(1), i)}-{_kg(m.group(2), i)} kg\x00', texto)
+    t = re.sub(r'(\d+)\s*[-–]{1,2}\s*(\d+)\s*斤',
+               lambda m: f'\x00{_kg(m.group(1), i)}-{_kg(m.group(2), i)} kg\x00', t)
+    t = re.sub(r'(\d+)\s*斤以下', lambda m: '\x00' + MENOS_DE[i].format(k=_kg(m.group(1), i)) + '\x00', t)
+    t = re.sub(r'(\d+)\s*斤', lambda m: f'\x00{_kg(m.group(1), i)} kg\x00', t)
+    return t
+
+def traduce(texto, i):
+    texto = aKilos(texto, i)
+    # «10号色» y «1821款» llevan el número delante en chino y detrás en los ocho idiomas: se
+    # resuelven ANTES de trocear, o el token suelto deja el número donde no va.
+    fuera = re.sub(r'(\d+)号色', lambda m: '\x00' + NUM_COLOR[i].format(n=m.group(1)) + '\x00', texto)
+    fuera = re.sub(r'(\d+)款', lambda m: '\x00' + NUM_MODELO[i].format(n=m.group(1)) + '\x00', fuera)
+    for tok in ORDEN:
+        fuera = fuera.replace(tok, '\x00' + T[tok][i] + '\x00')
+    fuera = fuera.replace('\x00', ' ')
+    fuera = fuera.replace('（', ' (').replace('）', ') ').replace('【', ' (').replace('】', ') ')
+    fuera = re.sub(r'\s+', ' ', fuera).strip()
+    fuera = re.sub(r'\s+([)\],.!])', r'\1', fuera)
+    fuera = re.sub(r'([(\[])\s+', r'\1', fuera)
+    fuera = fuera.replace('( ', '(').replace(' )', ')')
+    # Lo que quede en chino es casi siempre un prefijo de marca o serie («荣P04», «陆K656»,
+    # «三伊»): se romaniza con pinyin en vez de dejarlo en caracteres. Va al FINAL para que no
+    # se coma los términos del diccionario, que son los que llevan el significado.
+    fuera = re.sub(r'[\u4e00-\u9fff]+',
+                   lambda m: ''.join(lazy_pinyin(m.group(0))).capitalize() + ' ', fuera)
+    fuera = re.sub(r'\s+', ' ', fuera)
+    fuera = re.sub(r'\s+([)\],.!])', r'\1', fuera)
+    return fuera.strip(' -+/')
+
+CHINO = re.compile(r'[一-鿿]')
+
+# El bloque de abajo solo corre al ejecutar el fichero a mano, con un `valores.txt` al lado.
+# Como MÓDULO lo importa `limpia_mezcla_idiomas.py`, que le pasa los valores leídos de la base.
+if __name__ == '__main__':
+    valores = [l.rstrip('\n') for l in open('valores.txt', encoding='utf-8') if l.strip()]
+    restos, salida = [], []
+    for v in valores:
+        es = traduce(v, 0)
+        if CHINO.search(es):
+            restos.append((v, es))
+        salida.append((v, [traduce(v, i) for i in range(7)]))
+
+    print(f"valores={len(valores)}  con chino sin resolver={len(restos)}")
+    for v, es in restos[:40]:
+        print(f"  RESTO  {v}  ->  {es}")
+    print("\n--- muestra ---")
+    for v, t in salida[:25]:
+        print(f"  {v:<34} -> {t[0]}")
+    import json
+    json.dump(salida, open('traducciones.json','w',encoding='utf-8'), ensure_ascii=False)
