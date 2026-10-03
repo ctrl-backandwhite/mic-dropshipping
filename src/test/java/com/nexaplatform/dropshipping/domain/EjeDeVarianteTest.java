@@ -23,7 +23,8 @@ class EjeDeVarianteTest {
 
     /** Los siete términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
     private static final String[] LOS_QUE_EL_FRONT_TRADUCE = { "Color", "Talla", "Tamaño",
-        "Longitud (cm)", "Altura recomendada", "Medidas", "Estampado" };
+        "Longitud (cm)", "Altura recomendada", "Medidas", "Estampado",
+        "Talla de calcetín infantil" };
 
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")

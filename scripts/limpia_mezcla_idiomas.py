@@ -116,7 +116,8 @@ def paso_marcas(entorno):
 
 EJES = {'颜色': 'Color', '尺码': 'Talla', '尺寸': 'Tamaño', '长度(CM)': 'Longitud (cm)',
         '适合身高': 'Altura recomendada', '尺寸规格': 'Medidas', '花型': 'Estampado',
-        '款式': 'Modelo', '规格': 'Medidas', '型号': 'Modelo'}
+        '款式': 'Modelo', '规格': 'Medidas', '型号': 'Modelo',
+        '童袜尺码': 'Talla de calcetín infantil', '袜码': 'Talla de calcetín infantil'}
 
 
 def paso_ejes(entorno):
@@ -179,11 +180,12 @@ def _unidades(col, idioma_col):
     ramas = []
     for idi in IDIOMAS:
         ramas.append(f"""WHEN {idioma_col} = '{idi}' THEN
-          regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
+          regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(regexp_replace(
             {col}, '(\\d[\\d.,]*)\\s*(千克|公斤)', '\\1 kg', 'g'),
             '(\\d[\\d.,]*)\\s*克', '\\1 g', 'g'),
             '(\\d[\\d.,-]*)\\s*厘米', '\\1 cm', 'g'),
             '(\\d[\\d.,-]*)\\s*毫米', '\\1 mm', 'g'),
+            '(\\d[\\d.,-]*)\\s*米', '\\1 m', 'g'),
             '([0-9-]+)\\s*码', '{TALLA[idi]} \\1', 'g'),
             '([0-9]+)\\s*号', '{NUM[idi]} \\1', 'g')""")
     return "CASE " + " ".join(ramas) + f" ELSE {col} END"

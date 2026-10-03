@@ -30,7 +30,8 @@ public enum EjeDeVariante {
     LONGITUD("Longitud (cm)", "长度(CM)", "长度（CM）", "长度"),
     ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),
     MEDIDAS("Medidas", "尺寸规格表"),
-    ESTAMPADO("Estampado", "花型", "图案");
+    ESTAMPADO("Estampado", "花型", "图案"),
+    TALLA_CALCETIN_INFANTIL("Talla de calcetín infantil", "童袜尺码", "袜码");
 
     private final String canonico;
     private final String[] enChino;
