@@ -22,6 +22,7 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.DeleteProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.Category1688MappingDtoOut;
@@ -253,6 +254,11 @@ public class AdminCatalogController implements AdminCatalogApi {
     public ResponseEntity<Void> deleteProductImage(UUID imageId) {
         catalogUseCase.deleteProductImage(imageId);
         return ResponseEntity.noContent().build();
+    }
+
+    @Override
+    public ResponseEntity<List<UUID>> deleteProductImages(UUID productId, DeleteProductImagesDtoIn req) {
+        return ResponseEntity.ok(catalogUseCase.deleteProductImages(productId, req.getImageIds()));
     }
 
     @Override

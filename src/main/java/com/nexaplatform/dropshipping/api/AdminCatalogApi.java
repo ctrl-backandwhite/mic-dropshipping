@@ -20,6 +20,7 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminSurchargeBulkDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.DeleteProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
@@ -175,6 +176,11 @@ public interface AdminCatalogApi {
     @Operation(summary = "Delete a product image")
     @DeleteMapping("/products/images/{imageId}")
     ResponseEntity<Void> deleteProductImage(@PathVariable UUID imageId);
+
+    @Operation(summary = "Delete several images of a product in one go (one reindex, not one per image)")
+    @PostMapping("/products/{productId}/images/delete")
+    ResponseEntity<List<UUID>> deleteProductImages(@PathVariable UUID productId,
+            @Valid @RequestBody DeleteProductImagesDtoIn req);
 
     @Operation(summary = "Delete the explanation video of a product (clears video_url/has_video)")
     @DeleteMapping("/products/{id}/video")

@@ -1877,6 +1877,31 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional
+    public List<UUID> deleteProductImages(UUID productId, List<UUID> imageIds) {
+        if (imageIds == null || imageIds.isEmpty()) {
+            return List.of();
+        }
+        ProductEntity product = productJpaRepository.findById(productId)
+                .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
+        Set<UUID> pedidas = new HashSet<>(imageIds);
+        // Se quitan de la COLECCIÓN del padre, no por el repositorio: `Product.images` es
+        // @OneToMany(orphanRemoval=true), y borrando por repositorio el producto gestionado sigue
+        // referenciándolas y Hibernate las re-asocia en el flush. Es la misma razón que en el
+        // borrado de una, documentada allí: respondía 204 y las fotos seguían estando.
+        List<UUID> borradas = product.getImages() == null ? List.of()
+                : product.getImages().stream().map(ProductImageEntity::getId).filter(pedidas::contains).toList();
+        if (borradas.isEmpty()) {
+            return List.of();
+        }
+        product.getImages().removeIf(img -> pedidas.contains(img.getId()));
+        imageRepository.flush();
+        // UN solo reindex al final, y ahí está el ahorro: el borrado de una en una lo hacía por foto.
+        productIndexer.indexProduct(productId);
+        return borradas;
+    }
+
+    @Override
+    @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})

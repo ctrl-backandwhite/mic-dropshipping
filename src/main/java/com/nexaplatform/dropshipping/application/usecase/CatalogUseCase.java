@@ -145,6 +145,16 @@ public interface CatalogUseCase {
     /** Removes a product image and reindexes its product. */
     void deleteProductImage(UUID imageId);
 
+    /**
+     * Quita VARIAS imágenes de un producto en una sola pasada; devuelve las que se borraron.
+     *
+     * <p>No es un atajo por comodidad: {@link #deleteProductImage(UUID)} reindexa el producto ENTERO
+     * en cada llamada, así que vaciar una tira de doce fotos eran doce reindexados del mismo
+     * producto —más doce peticiones HTTP, porque el panel las mandaba en serie—. Aquí se vacía la
+     * colección de una vez y se reindexa UNA.
+     */
+    List<UUID> deleteProductImages(UUID productId, List<UUID> imageIds);
+
     /** Clears the explanation video of a product (video_url, has_video, video_urls) — admin only. */
     void deleteProductVideo(UUID id);
 

@@ -51,6 +51,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -243,6 +244,42 @@ class CatalogUseCaseImplTest {
         when(catalogStorefrontMapper.toImageDtos(List.of())).thenReturn(List.of());
 
         assertThat(useCase.listProductImages(id)).isEmpty();
+    }
+
+    /**
+     * Por qué el borrado en lote existe: el de una sola imagen REINDEXA el producto entero, así que
+     * vaciar una tira de doce fotos eran doce reindexados del mismo producto —más doce peticiones
+     * HTTP, porque el panel las mandaba en serie—. Lo que esta prueba fija es el ahorro: UNA.
+     */
+    @Test
+    void deleteProductImages_vaciaDeUnaVezYReindexaUnaSolaVez() {
+        UUID productId = UUID.randomUUID();
+        UUID uno = UUID.randomUUID();
+        UUID dos = UUID.randomUUID();
+        UUID ajena = UUID.randomUUID();
+        ProductEntity p = ProductEntity.builder().build();
+        p.setId(productId);
+        p.setImages(new java.util.ArrayList<>(List.of(imagen(uno), imagen(dos), imagen(ajena))));
+        when(productJpaRepository.findById(productId)).thenReturn(java.util.Optional.of(p));
+
+        List<UUID> borradas = useCase.deleteProductImages(productId, List.of(uno, dos));
+
+        assertThat(borradas).containsExactlyInAnyOrder(uno, dos);
+        assertThat(p.getImages()).extracting(ProductImageEntity::getId).containsExactly(ajena);
+        verify(productIndexer, times(1)).indexProduct(productId);
+    }
+
+    /** Una lista vacía no es un borrado: no toca la base ni gasta un reindex. */
+    @Test
+    void deleteProductImages_sinIdsNoHaceNada() {
+        assertThat(useCase.deleteProductImages(UUID.randomUUID(), List.of())).isEmpty();
+        verify(productIndexer, never()).indexProduct(any());
+    }
+
+    private static ProductImageEntity imagen(UUID id) {
+        ProductImageEntity img = ProductImageEntity.builder().build();
+        img.setId(id);
+        return img;
     }
 
     @Test
