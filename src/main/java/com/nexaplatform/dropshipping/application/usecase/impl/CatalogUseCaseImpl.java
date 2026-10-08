@@ -41,6 +41,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsProfileService;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
 import com.nexaplatform.dropshipping.application.service.SupplierSourceUrl;
 import com.nexaplatform.dropshipping.application.service.TallaCanonica;
+import com.nexaplatform.dropshipping.application.service.TextoDelProveedor;
 import com.nexaplatform.dropshipping.application.service.TextoTraducido;
 import com.nexaplatform.dropshipping.application.service.Texts;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
@@ -558,8 +559,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 } else {
                     ent = ProductVariantEntity.builder().product(product).externalId(v.externalId()).build();
                 }
-                ent.setSku(v.sku());
-                ent.setTitle(v.title());
+                // El SKU de 1688 llega con el separador de opciones ESCAPADO para HTML —«红色&gt;S»— y
+                // guardarlo así lo pinta literal en la cesta y en el pago: la plantilla vuelve a
+                // escapar el ampersand y el «>» no aparece nunca. Se limpia en la frontera, que es
+                // donde se puede: una vez guardado, hay que barrer la base (265 variantes en PRE).
+                ent.setSku(TextoDelProveedor.referenciaDeVariante(v.sku(), v.options()));
+                ent.setTitle(TextoDelProveedor.limpia(v.title()));
                 ent.setPrice(v.price());
                 ent.setStock(v.stock() != null ? v.stock() : 0);
                 ent.setImageSourceUrl(v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl);

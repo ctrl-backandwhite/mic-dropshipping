@@ -63,6 +63,10 @@ UNION ALL SELECT 'product_translation.meta_title', count(*) FROM product_transla
 UNION ALL SELECT 'product.ship_from', count(*) FROM product WHERE ship_from ~ '[一-鿿]'
 UNION ALL SELECT 'product_attribute.attr_value', count(*) FROM product_attribute WHERE attr_value ~ '[一-鿿]' AND locale<>'zh'
 UNION ALL SELECT 'product_specification.spec_value', count(*) FROM product_specification WHERE spec_value ~ '[一-鿿]' AND locale<>'zh'
+-- El SKU se le ENSEÑA a quien compra, así que cuenta por las dos: chino y escapado HTML. Las
+-- columnas del proveedor (supplier_sku_id, external_id) quedan fuera a propósito: son identidad.
+UNION ALL SELECT 'product_variant.sku', count(*) FROM product_variant
+   WHERE sku ~ '[一-鿿]' OR sku ~ '&(gt|lt|amp|quot|#3[49]|nbsp);'
 ORDER BY 2 DESC;
 """
 
@@ -158,6 +162,76 @@ def paso_valores(entorno):
     return len(zh) - len(malos), malos
 
 
+ENTIDADES = {'&gt;': '>', '&lt;': '<', '&quot;': '"', '&#39;': "'", '&#34;': '"',
+             '&nbsp;': ' ', '&amp;': '&'}
+
+
+def limpia_entidades(texto):
+    """Deshace el escapado HTML. `&amp;` va EL ÚLTIMO: si no, `&amp;gt;` quedaría como `>`."""
+    for entidad, signo in ENTIDADES.items():
+        if entidad != '&amp;':
+            texto = texto.replace(entidad, signo)
+    return texto.replace('&amp;', '&').replace('\u00a0', ' ').replace('\u200b', '').strip()
+
+
+def paso_skus(entorno):
+    """El SKU que se le ENSEÑA a quien compra: sin escapar, y sin duplicar la etiqueta.
+
+    <p>En 1688 la variante no trae referencia propia: lo que llega como `sku` es la cadena de
+    opciones —«红色&gt;S»— con el separador escapado para HTML. Se guardaba tal cual y la cesta
+    pintaba «&amp;gt;» literal, porque la plantilla vuelve a escapar el ampersand.
+
+    <p><b>Y entonces se vacía, no se traduce.</b> Medido el 8-oct-2026: de los 530 trozos de PRE y
+    los 32 de PRO, los 562 son un valor de opción de su propia variante. O sea que ese SKU no dice
+    nada que la etiqueta de la línea no diga ya —«Faldón de 180 x 200 cm / Amarillo mostaza»—, con
+    dos diferencias a favor de la etiqueta: se traduce AL VUELO a los ocho idiomas, mientras que el
+    SKU es una columna y solo puede estar en uno; y sale del diccionario de valores de variante, que
+    acierta donde el traductor por componentes inventa pinyin («Dou verde» por 豆绿).
+
+    <p>`supplier_sku_id` y `external_id` NO se tocan: son la identidad del proveedor, con ellas se
+    compra, y con ellas se deshace esto si hiciera falta. Lo mismo que las columnas `*_zh`.
+
+    <p>Un SKU que NO sea pura concatenación de opciones sí es una referencia: ese se queda, solo se
+    le quita el escapado y, si trae chino, se traduce.
+    """
+    filas = psql(entorno, """
+        SELECT v.id::text, coalesce(v.sku,''),
+               (SELECT count(*) FROM unnest(string_to_array(replace(coalesce(v.sku,''),'&gt;','>'),'>')) AS t
+                 WHERE NOT EXISTS (SELECT 1 FROM jsonb_each_text(v.options_json) e WHERE e.value = t))
+          FROM product_variant v
+         WHERE v.sku ~ '[一-鿿]' OR v.sku ~ '&(gt|lt|amp|quot|#3[49]|nbsp);';""", tsv=True).splitlines()
+    aVaciar, pares, malos = [], [], []
+    for linea in filas:
+        if not linea.strip():
+            continue
+        # El separador es «|», y un SKU puede llevarlo dentro: se parte por los bordes, no por todo.
+        vid, resto = linea.split('|', 1)
+        sku, ajenos = resto.rsplit('|', 1)
+        if int(ajenos) == 0:
+            aVaciar.append(vid)
+            continue
+        limpio = limpia_entidades(sku)
+        if CHINO.search(limpio):
+            limpio = '>'.join(traduce_valor(t, 0) if CHINO.search(t) else t for t in limpio.split('>'))
+        if CHINO.search(limpio) or not limpio:
+            malos.append(sku)
+        elif limpio != sku:
+            pares.append((sku, limpio))
+    for i in range(0, len(aVaciar), 2000):
+        lote = ",".join(f"('{x}'::uuid)" for x in aVaciar[i:i + 2000])
+        psql(entorno, f"""
+            WITH t(id) AS (VALUES {lote})
+            UPDATE product_variant v SET sku = NULL, updated_at = now(), updated_by = 'limpia-mezcla-idiomas'
+              FROM t WHERE v.id = t.id;""")
+    for i in range(0, len(pares), 2000):
+        lote = ",".join(f"({q(a)},{q(b)})" for a, b in pares[i:i + 2000])
+        psql(entorno, f"""
+            WITH t(viejo, nuevo) AS (VALUES {lote})
+            UPDATE product_variant v SET sku = t.nuevo, updated_at = now(), updated_by = 'limpia-mezcla-idiomas'
+              FROM t WHERE v.sku = t.viejo;""")
+    return len(aVaciar) + len(pares), malos
+
+
 def paso_lugares(entorno):
     zh = distintos(entorno, "SELECT DISTINCT ship_from FROM product WHERE ship_from ~ '[一-鿿]';")
     if not zh:
@@ -238,6 +312,7 @@ def main():
     malos = paso_ejes(entorno);           print(f"ejes sin mapa: {len(malos)}"); pendientes['ejes'] = malos
     n, malos = paso_valores(entorno);     print(f"valores traducidos: {n}");     pendientes['valores'] = malos
     n, malos = paso_lugares(entorno);     print(f"lugares resueltos: {n}");      pendientes['lugares'] = malos
+    n, malos = paso_skus(entorno);        print(f"skus arreglados: {n}");         pendientes['skus'] = malos
     paso_unidades(entorno);               print("unidades convertidas")
     # El meta_title va DESPUÉS de la marca: se compone con ella.
     paso_meta_title(entorno);             print("meta_title recompuesto")
