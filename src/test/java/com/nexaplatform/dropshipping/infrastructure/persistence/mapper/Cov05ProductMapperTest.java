@@ -253,6 +253,53 @@ class Cov05ProductMapperTest {
         assertThat(view.shippingFormatted()).isEqualTo("2,75 €");
     }
 
+    /**
+     * Por qué el desglose tiene que ser el de la VARIANTE.
+     *
+     * <p>Viajaba solo a nivel de producto, y lo calcula {@code priceFor(product, null)}, que cae en la
+     * variante representativa —la MÁS BARATA—. El precio de arriba, en cambio, es el de la variante
+     * ELEGIDA. En cuanto una ficha tiene variantes a precios distintos, las dos cifras son de
+     * productos distintos: medido en la ficha 888558090941, con la barata a 5 CNY y la elegida a 16,
+     * la caja enseñaba 0,65 + 0,78 + 0,65 = 2,08 € bajo un total de 4,96 €.
+     */
+    @Test
+    @DisplayName("cada variante lleva SU desglose, no el de la más barata")
+    void cadaVarianteLlevaSuDesglose() {
+        authenticateAs("ADMIN");
+        ProductEntity p = product();
+        p.getVariants().add(variant(true, 5));
+        PricedAmount caro = new PricedAmount(null, null, new BigDecimal("16.00"), "EUR", "€", "16,00 €", null, null,
+                null, null, null, "12,00 €", "1,20 €", "1,80 €");
+        when(pricingService.priceFor(any(ProductEntity.class), any(ProductVariantEntity.class))).thenReturn(caro);
+
+        VariantView v = mapper.toDetail(p, "es", List.of()).variants().getFirst();
+
+        assertThat(v.desglose()).isNotNull();
+        assertThat(v.desglose().baseFormatted()).isEqualTo("12,00 €");
+        assertThat(v.desglose().margenInternoFormatted()).isEqualTo("1,20 €");
+        assertThat(v.desglose().shippingFormatted()).isEqualTo("1,80 €");
+    }
+
+    /**
+     * El desglose son importes internos, y una lista ANIDADA no la ve quien repasa la fila de nulos de
+     * {@code sinDatosInternos()}: por eso hay un recorte propio para las variantes.
+     */
+    @Test
+    @DisplayName("el desglose de la variante no sale del panel")
+    void elDesgloseDeLaVarianteNoSaleDelPanel() {
+        ProductEntity p = product();
+        p.getVariants().add(variant(true, 5));
+
+        assertThat(mapper.toDetail(p, "es", List.of()).variants().getFirst().desglose())
+                .as("sin sesión no se calcula siquiera").isNull();
+
+        authenticateAs("ADMIN");
+        ProductDetailView deAdmin = mapper.toDetail(p, "es", List.of());
+        assertThat(deAdmin.variants().getFirst().desglose()).isNotNull();
+        assertThat(deAdmin.sinDatosInternos().variants().getFirst().desglose()).isNull();
+        assertThat(deAdmin.sinImportesInternos().variants().getFirst().desglose()).isNull();
+    }
+
     @Test
     @DisplayName("sin sesión iniciada tampoco se filtra el coste")
     void sinSesionIniciadaTampocoSeFiltraElCoste() {

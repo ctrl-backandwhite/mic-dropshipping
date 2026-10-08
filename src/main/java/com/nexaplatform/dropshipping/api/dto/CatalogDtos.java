@@ -112,6 +112,29 @@ public final class CatalogDtos {
     public record VariantOptionView(UUID id, String nameZh, String name, int position, List<VariantValueView> values) {
     }
 
+    /**
+     * El desglose del precio de UNA variante: las cuatro líneas que suman el suelo, las dos bolsas de
+     * subvención y lo que se gana.
+     *
+     * <p><b>Por qué existe.</b> El desglose viajaba solo a nivel de producto, y lo calculaba
+     * {@code PricingService.priceFor(product, null)}, que cae en la variante representativa — la MÁS
+     * BARATA—. El precio de arriba, en cambio, es el de la variante ELEGIDA. En cuanto una ficha tiene
+     * variantes a precios distintos, las dos cifras son de productos distintos y el desglose no suma
+     * el total: medido en la ficha 888558090941 el 29-sep-2026, con la variante barata a 5 CNY y la
+     * elegida a 16, la caja enseñaba 0,65 + 0,78 + 0,65 = 2,08 € y un total de 4,96 €. Casi tres euros
+     * de diferencia, y seis líneas que el administrador deja de creerse.
+     *
+     * <p>No cuesta cálculo: {@code toVariantView} ya pide el {@link PricingService.PricedAmount} de
+     * cada variante para poder enseñar su precio, y lo que hacía era tirar el resto.
+     *
+     * <p>Es SOLO ADMIN, igual que el del producto: nulo para quien compra.
+     */
+    public record DesgloseView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
+            String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct,
+            String shippingUserFormatted, String dutyUserFormatted, String precioBaseFormatted,
+            String margenGananciaFormatted, String gananciaFormatted) {
+    }
+
     public record VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
             String imageUrl, Map<String, String> options, boolean active,
             // Báscula de peso por variante (peso en gramos, dimensiones en mm). El volumen se calcula en el front.
@@ -124,14 +147,32 @@ public final class CatalogDtos {
             // (6 / 10 / 16) porque una misma ficha tiene tallas que pesan el doble que otras, y con un
             // único importe por producto a la pesada se le cobraba el flete de la ligera.
             // Null = no declara envío propio y manda el del producto; cero = envío gratis.
-            BigDecimal shippingCny) {
+            BigDecimal shippingCny,
+            // El desglose de ESTA variante, por la misma razón que la rebaja de aquí arriba: con varias
+            // variantes a precios distintos, el del producto es el de otra. Solo admin. Ver DesgloseView.
+            DesgloseView desglose) {
 
         /** Sin promoción: atajo para los usos que no la calculan. */
         public VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
                 String imageUrl, Map<String, String> options, boolean active, Integer weightGrams, Integer lengthMm,
                 Integer widthMm, Integer heightMm) {
             this(id, sku, title, price, priceFormatted, stock, imageUrl, options, active, weightGrams, lengthMm,
-                    widthMm, heightMm, null, null, null);
+                    widthMm, heightMm, null, null, null, null);
+        }
+
+        /** La misma variante con el desglose fuera: es importe interno, como el recargo del tramo. */
+        public VariantView sinDesglose() {
+            return new VariantView(id, sku, title, price, priceFormatted, stock, imageUrl, options, active,
+                    weightGrams, lengthMm, widthMm, heightMm, originalFormatted, discountPercent, shippingCny);
+        }
+
+        /** Sin desglose: atajo para el escaparate y para quien no administra. */
+        public VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
+                String imageUrl, Map<String, String> options, boolean active, Integer weightGrams, Integer lengthMm,
+                Integer widthMm, Integer heightMm, String originalFormatted, Integer discountPercent,
+                BigDecimal shippingCny) {
+            this(id, sku, title, price, priceFormatted, stock, imageUrl, options, active, weightGrams, lengthMm,
+                    widthMm, heightMm, originalFormatted, discountPercent, shippingCny, null);
         }
     }
 
@@ -364,8 +405,9 @@ public final class CatalogDtos {
         public ProductDetailView sinDatosInternos() {
             return new ProductDetailView(id, slug, null, null, null, categoryId, title, shortDescription, description,
                     titleZh, shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
-                    monthlySales, null, trendScore, status, null, null, null, images, variantOptions, variants,
-                    tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
+                    monthlySales, null, trendScore, status, null, null, null, images, variantOptions,
+                    variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice, displayCurrency,
+                    displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
@@ -391,13 +433,24 @@ public final class CatalogDtos {
             return new ProductDetailView(id, slug, source, externalId, supplier, categoryId, title, shortDescription,
                     description, titleZh, shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating,
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
-                    images, variantOptions, variants, tramosSinRecargo(), null, null, displayPrice, displayCurrency,
-                    displaySymbol, displayFormatted,
+                    images, variantOptions, variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice,
+                    displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
                     compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+        }
+
+        /**
+         * Las variantes con su desglose fuera.
+         *
+         * <p>Hermana de {@link #tramosSinRecargo()} y por el mismo motivo: desde que el desglose viaja
+         * POR VARIANTE, limpiar solo los campos sueltos de la ficha dejaba las mismas cifras dentro de
+         * cada variante. Una lista anidada no la ve quien repasa la lista de nulos de arriba.
+         */
+        private List<VariantView> variantesSinDesglose() {
+            return variants == null ? null : variants.stream().map(VariantView::sinDesglose).toList();
         }
 
         /** Los tramos con el recargo fuera: es un importe interno, igual que el resto del desglose. */

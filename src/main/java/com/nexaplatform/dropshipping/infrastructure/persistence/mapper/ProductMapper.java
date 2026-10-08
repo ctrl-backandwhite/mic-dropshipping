@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.mapper;
 
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.DesgloseView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.PriceTierView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
@@ -169,7 +170,7 @@ public class ProductMapper {
                 p.getStatus() != null ? p.getStatus().name() : null, p.getSourceUrl(), p.getIngestedAt(),
                 p.getLastSyncedAt(), p.getImages().stream().map(this::toImageView).toList(),
                 p.getVariantOptions().stream().map(o -> toOptionView(o, language)).toList(),
-                p.getVariants().stream().map(v -> toVariantView(p, v, language)).toList(),
+                p.getVariants().stream().map(v -> toVariantView(p, v, language, admin)).toList(),
                 tiers == null ? Collections.emptyList() : tiers.stream().map(x -> toPriceTierView(x, tiers)).toList(),
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
                 priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
@@ -197,9 +198,25 @@ public class ProductMapper {
         return new ProductImageView(img.getId(), img.getPosition(), img.getRole(), img.getSourceUrl(), img.getCdnUrl());
     }
 
+    /** Sin el desglose: el escaparate y los usos que no administran. */
     public VariantView toVariantView(ProductEntity product, ProductVariantEntity v, String language) {
+        return toVariantView(product, v, language, false);
+    }
+
+    public VariantView toVariantView(ProductEntity product, ProductVariantEntity v, String language, boolean admin) {
         // Display variant price converted via PricingService too
         PricedAmount priced = pricingService.priceFor(product, v);
+        // El desglose de ESTA variante. Se arma aquí porque `priced` ya está calculado para poder
+        // enseñar su precio: lo que se hacía era quedarse con el total y tirar las líneas que lo
+        // forman. El del producto sale de priceFor(product, null), que cae en la variante
+        // representativa —la MÁS BARATA—, así que en cuanto una ficha tiene variantes a precios
+        // distintos el desglose y el precio de arriba son de productos distintos y no suman.
+        DesgloseView desglose = admin
+                ? new DesgloseView(priced.baseFormatted(), priced.margenInternoFormatted(),
+                        product.getMargenInternoPct(), priced.shippingFormatted(), priced.surchargeFormatted(),
+                        product.getSurchargePct(), priced.shippingUserFormatted(), priced.dutyUserFormatted(),
+                        priced.precioBaseFormatted(), priced.margenGananciaFormatted(), priced.gananciaFormatted())
+                : null;
         // Peso por variante: usa el del paquete (bruto) si existe, si no el neto. Dimensiones tal cual (mm).
         Integer weight = (v.getPackageWeightGrams() != null && v.getPackageWeightGrams() > 0)
                 ? v.getPackageWeightGrams()
@@ -211,7 +228,7 @@ public class ProductMapper {
                 // El envío de ESTA variante, tal cual: no se sustituye por el del producto cuando
                 // falta. Un null dice "no declara envío propio" y quien pinta decide qué enseñar;
                 // rellenarlo aquí con el del producto borraría esa diferencia.
-                v.getShippingCny());
+                v.getShippingCny(), desglose);
     }
 
     /**
