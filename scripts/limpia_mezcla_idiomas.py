@@ -117,7 +117,10 @@ def paso_marcas(entorno):
 EJES = {'颜色': 'Color', '尺码': 'Talla', '尺寸': 'Tamaño', '长度(CM)': 'Longitud (cm)',
         '适合身高': 'Altura recomendada', '尺寸规格': 'Medidas', '花型': 'Estampado',
         '款式': 'Modelo', '规格': 'Medidas', '型号': 'Modelo',
-        '童袜尺码': 'Talla de calcetín infantil', '袜码': 'Talla de calcetín infantil'}
+        '童袜尺码': 'Talla de calcetín infantil', '袜码': 'Talla de calcetín infantil',
+        '容量': 'Capacidad', '纯度': 'Pureza',
+        '规格（长*宽cm）': 'Medidas (largo x ancho en cm)',
+        '规格(长*宽cm)': 'Medidas (largo x ancho en cm)'}
 
 
 def paso_ejes(entorno):

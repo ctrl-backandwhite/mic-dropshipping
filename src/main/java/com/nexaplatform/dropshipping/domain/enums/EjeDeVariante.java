@@ -31,7 +31,13 @@ public enum EjeDeVariante {
     ALTURA_RECOMENDADA("Altura recomendada", "适合身高", "建议身高"),
     MEDIDAS("Medidas", "尺寸规格表"),
     ESTAMPADO("Estampado", "花型", "图案"),
-    TALLA_CALCETIN_INFANTIL("Talla de calcetín infantil", "童袜尺码", "袜码");
+    TALLA_CALCETIN_INFANTIL("Talla de calcetín infantil", "童袜尺码", "袜码"),
+    // Los tres de abajo se añadieron el 8-oct-2026: eran el único chino que quedaba en los nombres de
+    // eje de PRE y PRO —86, 8 y 1 ejes—. No los traía el importador de ropa; entran con bolsos
+    // (capacidad), ropa de cama (medidas) y bisutería (pureza del metal).
+    CAPACIDAD("Capacidad", "容量"),
+    MEDIDAS_LARGO_ANCHO("Medidas (largo x ancho en cm)", "规格（长*宽cm）", "规格(长*宽cm)"),
+    PUREZA("Pureza", "纯度");
 
     private final String canonico;
     private final String[] enChino;

@@ -21,10 +21,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @DisplayName("El eje de variante llega con nombre canónico")
 class EjeDeVarianteTest {
 
-    /** Los siete términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
+    /** Los términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
     private static final String[] LOS_QUE_EL_FRONT_TRADUCE = { "Color", "Talla", "Tamaño",
         "Longitud (cm)", "Altura recomendada", "Medidas", "Estampado",
-        "Talla de calcetín infantil" };
+        "Talla de calcetín infantil", "Capacidad", "Medidas (largo x ancho en cm)", "Pureza" };
 
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")
@@ -34,6 +34,11 @@ class EjeDeVarianteTest {
         assertThat(EjeDeVariante.canonicoDe("尺寸")).contains("Tamaño");
         assertThat(EjeDeVariante.canonicoDe("适合身高")).contains("Altura recomendada");
         assertThat(EjeDeVariante.canonicoDe("花型")).contains("Estampado");
+        // Los tres que quedaban en chino en la base el 8-oct-2026, con 86, 8 y 1 ejes: no los trae la
+        // ropa, entran con bolsos, ropa de cama y bisutería.
+        assertThat(EjeDeVariante.canonicoDe("容量")).contains("Capacidad");
+        assertThat(EjeDeVariante.canonicoDe("规格（长*宽cm）")).contains("Medidas (largo x ancho en cm)");
+        assertThat(EjeDeVariante.canonicoDe("纯度")).contains("Pureza");
     }
 
     @Test
