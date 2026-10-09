@@ -450,6 +450,17 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     /** Marca el vídeo como espejado: fija la dirección en nuestro almacenamiento y sus metadatos. */
     @Modifying
     @Transactional
+    /**
+     * ¿Hay OTRA ficha con ese mismo vídeo?
+     *
+     * <p>Se mira por las dos urls: {@code videoUrl} es la del origen —lo único que hay mientras el
+     * espejado no ha terminado— y {@code videoCdnUrl} el fichero ya espejado, nombrado por el hash
+     * de su contenido, donde convergen orígenes distintos que resultaron ser el mismo clip.
+     */
+    @Query("SELECT count(p) FROM ProductEntity p WHERE p.id <> :id "
+            + "AND (p.videoUrl = :url OR p.videoCdnUrl = :url)")
+    long contarOtrasFichasConEseVideo(@Param("url") String url, @Param("id") UUID id);
+
     @Query("UPDATE ProductEntity p SET p.videoCdnUrl = :cdnUrl, p.videoBytes = :bytes, p.videoHash = :hash, "
             + "p.videoMirrorStatus = :status, p.videoMirroredAt = :at, p.videoMirrorAttempts = 0 " + "WHERE p.id = :id")
     void markVideoMirrored(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,

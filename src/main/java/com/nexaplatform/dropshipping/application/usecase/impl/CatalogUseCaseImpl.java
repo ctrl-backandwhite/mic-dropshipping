@@ -2642,6 +2642,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         customsProfileService.applyDefaults(p,
                 p.getCategory() != null ? p.getCategory().getSlug() : r.getCategorySlug());
         BulkProductFields.applyCommercialFields(p, r);
+        soltarElVideoSiYaEsDeOtraFicha(p);
         BulkProductFields.applyRatingBreakdown(p, r);
         // supplierSkuId + peso/dimensiones por variante (DROP-675): se emparejan por
         // SKU sobre las
@@ -2666,6 +2667,35 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * dejaría conviviendo el valor viejo y el nuevo, y el filtro devolvería el
      * producto por los dos.
      */
+    /**
+     * Un vídeo que ya es de OTRA ficha no se adjunta a esta.
+     *
+     * <p>El vídeo de un producto es la prueba de ESE artículo: el bulto en el almacén, la etiqueta
+     * con su número de modelo y su cantidad. 1688 lo sirve en la ficha de cada producto del mismo
+     * proveedor, así que una carga de un proveedor prolífico lo pega en decenas de fichas y en todas
+     * menos una enseña mercancía que no es la que se vende.
+     *
+     * <p>Se puso después de tres limpiezas a mano (7 y 9-oct-2026) y de que el MISMO clip volviera
+     * dos veces: la última apareció en 162 fichas, y borrarlo mientras corría una carga era perder
+     * la carrera —se volvía a adjuntar según se limpiaba—. Una limpieza no sostiene lo que el alta
+     * vuelve a escribir.
+     *
+     * <p>Gana el PRIMERO que lo trajo, que es la ficha donde el vídeo se grabó. No se borra nada de
+     * la otra: aquí solo se decide no copiarlo a esta.
+     */
+    private void soltarElVideoSiYaEsDeOtraFicha(ProductEntity p) {
+        String url = Texts.trimToNull(p.getVideoUrl());
+        if (url == null || p.getId() == null) {
+            return;
+        }
+        if (productJpaRepository.contarOtrasFichasConEseVideo(url, p.getId()) > 0) {
+            log.info("Vídeo ya presente en otra ficha, no se adjunta a {}: {}", p.getSlug(), url);
+            p.cambiarVideoUrl(null);
+            p.setVideoUrls(null);
+            p.setHasVideo(false);
+        }
+    }
+
     private void replaceProductAttributes(ProductEntity p, BulkProductDtoIn r) {
         if (r.getAttributes() == null || r.getAttributes().isEmpty()) {
             return;
