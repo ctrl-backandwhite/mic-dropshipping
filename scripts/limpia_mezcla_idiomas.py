@@ -67,6 +67,14 @@ UNION ALL SELECT 'product_specification.spec_value', count(*) FROM product_speci
 -- columnas del proveedor (supplier_sku_id, external_id) quedan fuera a propósito: son identidad.
 UNION ALL SELECT 'product_variant.sku', count(*) FROM product_variant
    WHERE sku ~ '[一-鿿]' OR sku ~ '&(gt|lt|amp|quot|#3[49]|nbsp);'
+-- La fila CHINA al revés: lo que debería llevar ideogramas y no lleva ninguno. El raspado dejó ahí
+-- restos de la página de origen —JSON de widgets, JavaScript suelto, texto de otra tienda—.
+UNION ALL SELECT 'zh.description (sin chino)', count(*) FROM product_translation
+   WHERE language='zh' AND description !~ '[一-鿿]'
+UNION ALL SELECT 'zh.short_description (sin chino)', count(*) FROM product_translation
+   WHERE language='zh' AND coalesce(btrim(short_description),'')<>'' AND short_description !~ '[一-鿿]'
+UNION ALL SELECT 'zh.meta_description (sin chino)', count(*) FROM product_translation
+   WHERE language='zh' AND meta_description !~ '[一-鿿]'
 ORDER BY 2 DESC;
 """
 
@@ -298,6 +306,29 @@ def paso_meta_title(entorno):
            AND t.meta_title ~ '[一-鿿]' AND coalesce(t.title,'') <> '';""")
 
 
+def paso_meta_description(entorno):
+    """La meta en chino se recompone del TÍTULO, que ya está en chino: no hace falta traducir nada.
+
+    <p>`ProductSeoMetadata.metaDescriptionOf` toma el primero no vacío de título, resumen y
+    descripción —y el título nunca está vacío—, colapsa los espacios y recorta a 155 con puntos
+    suspensivos. Aquí se aplica esa misma regla.
+
+    <p>Hacía falta porque 522 filas `zh` de PRE y 60 de PRO tenían la meta sin un solo ideograma: el
+    raspado dejó ahí restos de la página de origen. El título de esas mismas filas sí es correcto en
+    las 9.751 de PRE, así que la meta sale de él y el arreglo es determinista.
+    """
+    psql(entorno, """
+        WITH limpio AS (
+          SELECT t.id, btrim(regexp_replace(t.title, '\\s+', ' ', 'g')) AS titulo
+            FROM product_translation t
+           WHERE t.language = 'zh' AND t.meta_description !~ '[一-鿿]' AND coalesce(t.title,'') <> '')
+        UPDATE product_translation t
+           SET meta_description = CASE WHEN length(l.titulo) > 155
+                 THEN btrim(left(l.titulo, 152)) || '…' ELSE l.titulo END,
+               updated_at = now(), updated_by = 'limpia-mezcla-idiomas'
+          FROM limpio l WHERE l.id = t.id;""")
+
+
 def main():
     if len(sys.argv) < 2 or sys.argv[1] not in ('des', 'pre', 'pro'):
         raise SystemExit(__doc__)
@@ -316,6 +347,7 @@ def main():
     paso_unidades(entorno);               print("unidades convertidas")
     # El meta_title va DESPUÉS de la marca: se compone con ella.
     paso_meta_title(entorno);             print("meta_title recompuesto")
+    paso_meta_description(entorno);       print("meta_description recompuesta")
     print(f"\n=== DESPUÉS ({entorno}) ===")
     audita(entorno)
     sobra = {k: v for k, v in pendientes.items() if v}
