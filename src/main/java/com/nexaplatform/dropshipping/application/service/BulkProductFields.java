@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantVa
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
 
 import java.math.BigDecimal;
+import java.util.regex.Pattern;
 import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
@@ -79,11 +80,32 @@ public final class BulkProductFields {
     }
 
     /** Ficha comercial: certificaciones, origen del envío, plazo, vídeos y datos de dropshipping. */
+    private static final Pattern TIENE_CHINO = Pattern.compile("[\\p{IsHan}]");
+
+    /**
+     * ¿Este valor que llega borraría un texto ya romanizado para poner el chino de vuelta?
+     *
+     * <p>Medido el 10-oct-2026: la procedencia (`ship_from`) volvía al chino una y otra vez, y no
+     * eran altas nuevas. Fichas creadas el 29-sep y el 1-oct, ya barridas, aparecían otra vez con
+     * «浙江省台州市» y con `updated_at` de hace minutos: **cada reimportación la reescribía**. Un
+     * barrido no le gana a un proceso que escribe encima.
+     *
+     * <p>Mismo criterio que el nombre del proveedor, que ya se protegía así: el latino GANA. No se
+     * traduce aquí —el diccionario de topónimos vive en el barrido, con sus provincias y ciudades—,
+     * solo se evita perder lo que ya estaba traducido. Lo que entra en chino sin nada previo se
+     * guarda y lo recoge la siguiente pasada del barrido.
+     */
+    private static boolean pisariaElLatinoConChino(String guardado, String queLlega) {
+        return guardado != null && !guardado.isBlank()
+                && !TIENE_CHINO.matcher(guardado).find()
+                && TIENE_CHINO.matcher(queLlega).find();
+    }
+
     public static void applyCommercialFields(ProductEntity p, BulkProductDtoIn r) {
         if (r.getCertifications() != null && !r.getCertifications().isEmpty()) {
             p.setCertifications(r.getCertifications());
         }
-        if (has(r.getShipFrom())) {
+        if (has(r.getShipFrom()) && !pisariaElLatinoConChino(p.getShipFrom(), r.getShipFrom())) {
             p.setShipFrom(r.getShipFrom());
         }
         if (r.getLeadTimeDays() != null) {
