@@ -24,7 +24,8 @@ class EjeDeVarianteTest {
     /** Los términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
     private static final String[] LOS_QUE_EL_FRONT_TRADUCE = { "Color", "Talla", "Tamaño",
         "Longitud (cm)", "Altura recomendada", "Medidas", "Estampado",
-        "Talla de calcetín infantil", "Capacidad", "Medidas (largo x ancho en cm)", "Pureza" };
+        "Talla de calcetín infantil", "Capacidad", "Medidas (largo x ancho en cm)", "Pureza",
+        "Modelo" };
 
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")
@@ -39,6 +40,11 @@ class EjeDeVarianteTest {
         assertThat(EjeDeVariante.canonicoDe("容量")).contains("Capacidad");
         assertThat(EjeDeVariante.canonicoDe("规格（长*宽cm）")).contains("Medidas (largo x ancho en cm)");
         assertThat(EjeDeVariante.canonicoDe("纯度")).contains("Pureza");
+        // «规格» y «尺寸规格» dan MEDIDAS, no «Tamaño»: estaban en los dos sitios y el mismo eje
+        // salía con un nombre u otro según quién lo tocara (11-oct-2026).
+        assertThat(EjeDeVariante.canonicoDe("规格")).contains("Medidas");
+        assertThat(EjeDeVariante.canonicoDe("尺寸规格")).contains("Medidas");
+        assertThat(EjeDeVariante.canonicoDe("款式")).contains("Modelo");
     }
 
     @Test

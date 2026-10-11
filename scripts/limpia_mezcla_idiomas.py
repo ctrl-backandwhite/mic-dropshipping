@@ -57,6 +57,10 @@ AUDITORIA = """
 SELECT 'product.brand' AS donde, count(*) FROM product WHERE brand ~ '[一-鿿]'
 UNION ALL SELECT 'supplier.name', count(*) FROM supplier WHERE name ~ '[一-鿿]'
 UNION ALL SELECT 'variant_option.name', count(*) FROM variant_option WHERE name_zh ~ '[一-鿿]' AND coalesce(name,'')=''
+-- Las CLAVES de options_json: el encabezado de la báscula. El traductor de lectura solo toca los
+-- valores, así que una clave en chino se pinta en chino.
+UNION ALL SELECT 'options_json (clave)', count(*) FROM product_variant pv
+   WHERE EXISTS (SELECT 1 FROM jsonb_object_keys(pv.options_json) k WHERE k ~ '[一-鿿]')
 UNION ALL SELECT 'variant_value (sin traducir)', count(*) FROM variant_value vv WHERE vv.value_zh ~ '[一-鿿]'
    AND NOT EXISTS (SELECT 1 FROM variant_value_translation t WHERE t.variant_value_id=vv.id AND t.language='es')
 UNION ALL SELECT 'product_translation.meta_title', count(*) FROM product_translation WHERE language<>'zh' AND meta_title ~ '[一-鿿]'
@@ -126,13 +130,28 @@ def paso_marcas(entorno):
     return len(pares) - len(malos), malos
 
 
-EJES = {'颜色': 'Color', '尺码': 'Talla', '尺寸': 'Tamaño', '长度(CM)': 'Longitud (cm)',
-        '适合身高': 'Altura recomendada', '尺寸规格': 'Medidas', '花型': 'Estampado',
-        '款式': 'Modelo', '规格': 'Medidas', '型号': 'Modelo',
-        '童袜尺码': 'Talla de calcetín infantil', '袜码': 'Talla de calcetín infantil',
-        '容量': 'Capacidad', '纯度': 'Pureza',
-        '规格（长*宽cm）': 'Medidas (largo x ancho en cm)',
-        '规格(长*宽cm)': 'Medidas (largo x ancho en cm)'}
+def _ejesDelEnum():
+    """El vocabulario de ejes SE LEE del enum de Java, no se copia aquí.
+
+    <p>Tener dos copias costó caro: el enum decía «Tamaño» para «尺寸规格» y este diccionario decía
+    «Medidas», así que el MISMO eje acababa con un nombre u otro según lo hubiera escrito el alta o
+    el barrido. Medido el 11-oct-2026: 22 fichas con «Medidas» y 20 con «Tamaño», para el mismo
+    término chino. Leyéndolo de un solo sitio no pueden volver a separarse.
+    """
+    java = (RAIZ / 'backend' / 'src' / 'main' / 'java' / 'com' / 'nexaplatform' / 'dropshipping'
+            / 'domain' / 'enums' / 'EjeDeVariante.java').read_text(encoding='utf-8')
+    mapa = {}
+    for linea in java.splitlines():
+        m = re.match(r'\s+[A-Z_]+\("([^"]+)"((?:,\s*"[^"]+")+)\)[,;]', linea)
+        if m:
+            for zh in re.findall(r'"([^"]+)"', m.group(2)):
+                mapa[zh] = m.group(1)
+    if not mapa:
+        raise SystemExit("no se pudo leer EjeDeVariante.java: el barrido no funciona a ciegas")
+    return mapa
+
+
+EJES = _ejesDelEnum()
 
 
 def paso_ejes(entorno):
@@ -142,6 +161,30 @@ def paso_ejes(entorno):
         UPDATE variant_option vo SET name = e.latino, updated_at = now(), updated_by = 'limpia-mezcla-idiomas'
           FROM e WHERE e.zh = vo.name_zh AND coalesce(vo.name,'') = '';""")
     return distintos(entorno, "SELECT DISTINCT name_zh FROM variant_option WHERE name_zh ~ '[一-鿿]' AND coalesce(name,'')='';")
+
+
+def paso_claves_de_opcion(entorno):
+    """Las CLAVES de `options_json`, que son el encabezado de la báscula de pesos.
+
+    <p>`VariantOptionTranslator` traduce los VALORES al leer y deja la clave tal cual —a propósito:
+    la clave casa con el eje y con el diccionario del front, así que tiene que venir ya canónica de
+    la base—. Una clave en chino se pinta en chino, y ahí se vio: «尺码» y «颜色» como encabezados.
+
+    <p>Se limpiaron 179.000 filas el 3-oct-2026 y volvieron: el 11-oct eran 123.368 variantes en PRE
+    y 5.998 en PRO. Lo reescribía la carga en cada pasada; desde el 11-oct el alta las canoniza.
+    """
+    filas = ",".join(f"({q(k)},{q(v)})" for k, v in EJES.items())
+    psql(entorno, f"""
+        WITH e(zh, latino) AS (VALUES {filas})
+        UPDATE product_variant v
+           SET options_json = (SELECT jsonb_object_agg(coalesce(e2.latino, t.k), t.v)
+                                 FROM jsonb_each_text(v.options_json) AS t(k, v)
+                                 LEFT JOIN (SELECT zh, latino FROM e) e2 ON e2.zh = t.k),
+               updated_at = now(), updated_by = 'limpia-mezcla-idiomas'
+         WHERE EXISTS (SELECT 1 FROM jsonb_object_keys(v.options_json) k
+                        WHERE k IN (SELECT zh FROM e));""")
+    return distintos(entorno, """SELECT DISTINCT k FROM product_variant pv, jsonb_object_keys(pv.options_json) k
+          WHERE k ~ '[一-鿿]';""")
 
 
 def paso_valores(entorno):
@@ -341,6 +384,7 @@ def main():
     n, malos = paso_proveedores(entorno); print(f"proveedores romanizados: {n}"); pendientes['proveedores'] = malos
     n, malos = paso_marcas(entorno);      print(f"marcas resueltas: {n}");       pendientes['marcas'] = malos
     malos = paso_ejes(entorno);           print(f"ejes sin mapa: {len(malos)}"); pendientes['ejes'] = malos
+    malos = paso_claves_de_opcion(entorno); print(f"claves de opción sin mapa: {len(malos)}"); pendientes['claves'] = malos
     n, malos = paso_valores(entorno);     print(f"valores traducidos: {n}");     pendientes['valores'] = malos
     n, malos = paso_lugares(entorno);     print(f"lugares resueltos: {n}");      pendientes['lugares'] = malos
     n, malos = paso_skus(entorno);        print(f"skus arreglados: {n}");         pendientes['skus'] = malos

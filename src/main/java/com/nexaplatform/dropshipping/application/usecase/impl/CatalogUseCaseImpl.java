@@ -568,7 +568,11 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 ent.setPrice(v.price());
                 ent.setStock(v.stock() != null ? v.stock() : 0);
                 ent.setImageSourceUrl(v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl);
-                ent.setOptions(v.options());
+                // Las CLAVES del mapa, canónicas, por la misma razón que `variant_option.name`: son el
+                // encabezado que lee la báscula de pesos, y el traductor de lectura solo toca los
+                // VALORES —deja la clave tal cual, a propósito—, así que una clave en chino se pinta
+                // en chino. Ver canonizaLasClaves.
+                ent.setOptions(canonizaLasClaves(v.options()));
                 ent.setActive(true);
                 resultado.add(ent);
             }
@@ -2683,6 +2687,34 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * <p>Gana el PRIMERO que lo trajo, que es la ficha donde el vídeo se grabó. No se borra nada de
      * la otra: aquí solo se decide no copiarlo a esta.
      */
+    /**
+     * El mapa de opciones con las CLAVES en su término canónico.
+     *
+     * <p>`options_json` se guarda como lo manda 1688: `{"尺码": "XL", "颜色": "黑色"}`. El valor lo
+     * traduce {@code VariantOptionTranslator} al leer, pero la clave NO —y es deliberado: la clave
+     * es la que casa con el eje y con el diccionario del front, así que tiene que venir ya canónica
+     * de la base—. Una clave en chino acaba pintada en chino en el encabezado de la báscula de
+     * pesos, que es donde se vio.
+     *
+     * <p>Se limpió en bloque el 3-oct-2026 (169.000 filas de PRE y 10.000 de PRO) y volvió: el
+     * 11-oct eran 123.368 variantes en PRE y 5.998 en PRO. La carga las reescribía en cada pasada,
+     * como el vídeo repetido y como la procedencia. Un barrido no le gana al alta.
+     *
+     * <p>Lo que no está en el vocabulario se QUEDA como vino: perder la clave rompería el
+     * emparejado con el eje, que es peor que enseñarla sin traducir. Esas se las lleva el barrido,
+     * que además avisa de cuáles son para añadirlas al enum.
+     */
+    private static Map<String, String> canonizaLasClaves(Map<String, String> opciones) {
+        if (opciones == null || opciones.isEmpty()) {
+            return opciones;
+        }
+        Map<String, String> canonicas = new LinkedHashMap<>();
+        for (Map.Entry<String, String> e : opciones.entrySet()) {
+            canonicas.put(EjeDeVariante.canonicoDe(e.getKey()).orElse(e.getKey()), e.getValue());
+        }
+        return canonicas;
+    }
+
     private void soltarElVideoSiYaEsDeOtraFicha(ProductEntity p) {
         String url = Texts.trimToNull(p.getVideoUrl());
         if (url == null || p.getId() == null) {
