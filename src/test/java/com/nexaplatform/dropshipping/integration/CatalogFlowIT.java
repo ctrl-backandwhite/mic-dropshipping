@@ -78,21 +78,26 @@ class CatalogFlowIT extends BaseIntegration {
         categoriaMerceria = insertCategory("merceria", "辅料", "Mercería");
 
         // Muestra estable: cuatro productos visibles con valores DISTINTOS en cada eje que se filtra u
-        // ordena (precio, nota, ventas, tendencia, vídeo, envío gratis, origen), para que ningún filtro
-        // pueda "acertar" devolviendo la lista entera.
+        // ordena (precio, nota, ventas, tendencia, vídeo, subvención del porte, origen), para que ningún
+        // filtro pueda "acertar" devolviendo la lista entera.
+        //
+        // La subvención se le da a los DOS que NO tienen envío gratis, y al revés. No es casualidad: así
+        // el filtro de subvención y la marca de envío gratis seleccionan conjuntos OPUESTOS, y si alguien
+        // volviera a cablear el filtro contra `free_shipping` —de donde salió el 12-oct-2026— esta prueba
+        // lo caza en vez de pasar por parecido.
         Instant ahora = Instant.now();
         newProduct(SLUG_BOTAS, "Botas de agua para lluvia", "Rain boots", categoriaRopa).basePrice("10.0000")
                 .rating("4.50").monthlySales(100).trendScore("50").shipFrom("CN").freeShipping(true).hasVideo(false)
-                .inventory(10).createdAt(ahora.minus(30, ChronoUnit.DAYS)).insert();
+                .subsidioDeEnvio("0").inventory(10).createdAt(ahora.minus(30, ChronoUnit.DAYS)).insert();
         newProduct(SLUG_CAMISETA, "Camiseta básica de algodón", "Basic t-shirt", categoriaRopa).basePrice("20.0000")
                 .rating("3.00").monthlySales(500).trendScore("10").shipFrom("ES").freeShipping(false).hasVideo(true)
-                .inventory(5).createdAt(ahora.minus(20, ChronoUnit.DAYS)).insert();
+                .subsidioDeEnvio("16.00").inventory(5).createdAt(ahora.minus(20, ChronoUnit.DAYS)).insert();
         newProduct(SLUG_VESTIDO, "Vestido de verano", "Summer dress", categoriaMerceria).basePrice("30.0000")
                 .rating("5.00").monthlySales(50).trendScore("90").shipFrom("CN").freeShipping(true).hasVideo(false)
-                .inventory(0).createdAt(ahora.minus(10, ChronoUnit.DAYS)).insert();
+                .subsidioDeEnvio("0").inventory(0).createdAt(ahora.minus(10, ChronoUnit.DAYS)).insert();
         newProduct(SLUG_BOTONES, "Botones dorados", "Golden buttons", categoriaMerceria).basePrice("5.0000")
                 .rating("2.00").monthlySales(1).trendScore("1").shipFrom("CN").freeShipping(false).hasVideo(false)
-                .inventory(999).createdAt(ahora.minus(5, ChronoUnit.DAYS)).insert();
+                .subsidioDeEnvio("8.50").inventory(999).createdAt(ahora.minus(5, ChronoUnit.DAYS)).insert();
 
         // Señuelos: NINGUNO debe salir en el escaparate.
         newProduct("borrador-invisible", "Borrador invisible", "Draft", categoriaRopa).basePrice("11.0000")
@@ -174,10 +179,21 @@ class CatalogFlowIT extends BaseIntegration {
         assertThat(slugs(conMaxNegativo)).isEmpty();
     }
 
+    /**
+     * El filtro de porte subvencionado sustituyó al de «envío gratis» el 12-oct-2026.
+     *
+     * <p>Aquel filtraba por {@code free_shipping}, una marca del producto que está a FALSE en las 11.968
+     * referencias de preproducción y en las 1.872 de producción: no podía devolver nada, nunca. Lo que
+     * de verdad abarata el porte al comprador es la bolsa {@code shipping_user_cny}, que sí tienen 324
+     * productos en preproducción y 517 en producción.
+     */
     @Test
-    @DisplayName("Filtro por envío gratis, vídeo, nota mínima y país de origen")
+    @DisplayName("Filtro por porte subvencionado, vídeo, nota mínima y país de origen")
     void filtrosDeFacetas() {
-        assertThat(slugs(getJson(PRODUCTS + "?size=50&freeShipping=true", userToken)))
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&shippingSubsidy=true", userToken)))
+                .containsExactlyInAnyOrder(SLUG_CAMISETA, SLUG_BOTONES);
+        // Y el complementario, que es lo que distingue un filtro ausente de uno aplicado con `false`.
+        assertThat(slugs(getJson(PRODUCTS + "?size=50&shippingSubsidy=false", userToken)))
                 .containsExactlyInAnyOrder(SLUG_BOTAS, SLUG_VESTIDO);
         assertThat(slugs(getJson(PRODUCTS + "?size=50&hasVideo=true", userToken))).containsExactly(SLUG_CAMISETA);
         assertThat(slugs(getJson(PRODUCTS + "?size=50&minRating=4", userToken))).containsExactlyInAnyOrder(SLUG_BOTAS,
@@ -992,6 +1008,8 @@ class CatalogFlowIT extends BaseIntegration {
         private String trendScore = "1";
         private String shipFrom = "CN";
         private boolean freeShipping;
+        /** Bolsa de subvención del PORTE, en CNY. Cero = el cliente paga el envío entero. */
+        private String subsidioDeEnvio = "0";
         private boolean hasVideo;
         private int inventory = 100;
         private String status = "ACTIVE";
@@ -1035,6 +1053,11 @@ class CatalogFlowIT extends BaseIntegration {
             return this;
         }
 
+        private ProductSeed subsidioDeEnvio(String v) {
+            this.subsidioDeEnvio = v;
+            return this;
+        }
+
         private ProductSeed hasVideo(boolean v) {
             this.hasVideo = v;
             return this;
@@ -1065,12 +1088,12 @@ class CatalogFlowIT extends BaseIntegration {
             jdbcTemplate.update("INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, "
                     + "title_zh, status, base_price, currency, rating, review_count, monthly_sales, trend_score, "
                     + "ship_from, free_shipping, self_pickup, has_video, inventory_count, moq, shipping_cny, "
-                    + "iva_cny, created_at, updated_at, ingested_at) "
+                    + "iva_cny, shipping_user_cny, created_at, updated_at, ingested_at) "
                     + "VALUES (?, ?, ?, '1688', ?, ?, ?, ?, ?, 'CNY', ?, 0, ?, ?, ?, ?, false, ?, ?, 1, 5, 1, "
-                    + "?, ?, ?)", id, slug, "EXT-" + slug, proveedor, categoryId, tituloEs, status,
+                    + "?, ?, ?, ?)", id, slug, "EXT-" + slug, proveedor, categoryId, tituloEs, status,
                     new BigDecimal(basePrice), new BigDecimal(rating), monthlySales, new BigDecimal(trendScore),
-                    shipFrom, freeShipping, hasVideo, inventory, Timestamp.from(createdAt), Timestamp.from(createdAt),
-                    Timestamp.from(createdAt));
+                    shipFrom, freeShipping, hasVideo, inventory, new BigDecimal(subsidioDeEnvio),
+                    Timestamp.from(createdAt), Timestamp.from(createdAt), Timestamp.from(createdAt));
             insertImage(id, 0, "MAIN", mirroredImage ? IMG_CDN + slug + ".jpg" : null);
             jdbcTemplate.update("INSERT INTO product_translation (id, product_id, language, title, description) "
                     + "VALUES (gen_random_uuid(), ?, 'es', ?, ?)", id, tituloEs, tituloEs + " — descripción");

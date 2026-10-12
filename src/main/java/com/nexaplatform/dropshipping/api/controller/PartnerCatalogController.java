@@ -43,13 +43,13 @@ public class PartnerCatalogController implements PartnerCatalogApi {
 
     @Override
     public PageResponse<ProductSummaryView> list(int page, int size, String lang, String q, UUID categoryId,
-            UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice, String shipFrom, Boolean freeShipping,
+            UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice, String shipFrom, Boolean shippingSubsidy,
             Boolean selfPickup, Boolean hasVideo, Integer minRating, Integer inventoryMin, String certification,
             String sort) {
         return storefrontRead.productListFull(page, size, lang,
                 // promotionId = null: el canal de integración no filtra por promoción (tampoco recibe sus
                 // descuentos). verified = null: la verificación manual es cosa del admin del escaparate.
-                new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, freeShipping,
+                new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, null, null, null),
                 sort);
     }

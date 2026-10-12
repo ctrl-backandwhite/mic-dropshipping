@@ -105,7 +105,7 @@ public interface StorefrontCatalogApi {
             @RequestParam(required = false) String q, @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) UUID supplierId, @RequestParam(required = false) BigDecimal minPrice,
             @RequestParam(required = false) BigDecimal maxPrice, @RequestParam(required = false) String shipFrom,
-            @RequestParam(required = false) Boolean freeShipping, @RequestParam(required = false) Boolean selfPickup,
+            @RequestParam(required = false) Boolean shippingSubsidy, @RequestParam(required = false) Boolean selfPickup,
             @RequestParam(required = false) Boolean hasVideo, @RequestParam(required = false) Integer minRating,
             @RequestParam(required = false) Integer inventoryMin, @RequestParam(required = false) String certification,
             @RequestParam(required = false, defaultValue = "best_match") String sort,

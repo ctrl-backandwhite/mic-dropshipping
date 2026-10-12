@@ -329,12 +329,16 @@ class ProductRepositoryIT extends PersistenceITBase {
     void searchStorefront_appliesCategoryPriceShippingAndRatingFilters() {
         CategoryEntity cat = persistCategory("cat-filter");
 
+        // Los tres llevan subvención del porte a propósito: así el que se quede fuera lo hará por SU
+        // motivo —precio u origen—, que es lo que esta prueba comprueba, y no por el filtro de
+        // subvención, que desde el 12-oct-2026 ocupa el sitio del antiguo «envío gratis».
+
         // Cumple TODOS los filtros
         ProductEntity match = baseProduct("match", "M1").build();
         match.setCategory(cat);
         match.setBasePrice(new BigDecimal("50.0000"));
         match.setShipFrom("CN");
-        match.setFreeShipping(true);
+        match.setShippingUserCny(new BigDecimal("16.0000"));
         match.setRating(new BigDecimal("4.50"));
         match.setInventoryCount(100);
         addImage(match, "https://cdn/match.jpg");
@@ -345,7 +349,7 @@ class ProductRepositoryIT extends PersistenceITBase {
         tooExpensive.setCategory(cat);
         tooExpensive.setBasePrice(new BigDecimal("500.0000"));
         tooExpensive.setShipFrom("CN");
-        tooExpensive.setFreeShipping(true);
+        tooExpensive.setShippingUserCny(new BigDecimal("16.0000"));
         tooExpensive.setRating(new BigDecimal("4.50"));
         tooExpensive.setInventoryCount(100);
         addImage(tooExpensive, "https://cdn/caro.jpg");
@@ -356,7 +360,7 @@ class ProductRepositoryIT extends PersistenceITBase {
         wrongShip.setCategory(cat);
         wrongShip.setBasePrice(new BigDecimal("50.0000"));
         wrongShip.setShipFrom("US");
-        wrongShip.setFreeShipping(true);
+        wrongShip.setShippingUserCny(new BigDecimal("16.0000"));
         wrongShip.setRating(new BigDecimal("4.50"));
         wrongShip.setInventoryCount(100);
         addImage(wrongShip, "https://cdn/ship.jpg");

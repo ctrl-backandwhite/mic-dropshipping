@@ -41,7 +41,7 @@ public interface PartnerCatalogApi {
             @RequestParam(required = false) UUID categoryId, @RequestParam(required = false) UUID supplierId,
             @RequestParam(required = false) BigDecimal minPrice, @RequestParam(required = false) BigDecimal maxPrice,
             @Parameter(description = "ISO-3166-1 alpha-2 origin country of the supplier") @RequestParam(required = false) String shipFrom,
-            @RequestParam(required = false) Boolean freeShipping, @RequestParam(required = false) Boolean selfPickup,
+            @RequestParam(required = false) Boolean shippingSubsidy, @RequestParam(required = false) Boolean selfPickup,
             @RequestParam(required = false) Boolean hasVideo, @RequestParam(required = false) Integer minRating,
             @RequestParam(required = false) Integer inventoryMin, @RequestParam(required = false) String certification,
             @RequestParam(required = false, defaultValue = "best_match") String sort);

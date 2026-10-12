@@ -209,7 +209,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:minPrice   IS NULL OR p.basePrice >= :minPrice)
               AND (:maxPrice   IS NULL OR p.basePrice <= :maxPrice)
               AND (CAST(:shipFrom AS string) IS NULL OR p.shipFrom = CAST(:shipFrom AS string))
-              AND (:freeShipping IS NULL OR p.freeShipping = :freeShipping)
+              AND (:conSubsidioDeEnvio IS NULL
+                   OR (:conSubsidioDeEnvio = TRUE  AND COALESCE(p.shippingUserCny, 0) > 0)
+                   OR (:conSubsidioDeEnvio = FALSE AND COALESCE(p.shippingUserCny, 0) = 0))
               AND (:selfPickup IS NULL OR p.selfPickup = :selfPickup)
               AND (:hasVideo   IS NULL OR p.hasVideo = :hasVideo)
               AND (:minRating  IS NULL OR p.rating >= :minRating)
@@ -259,7 +261,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     Page<ProductEntity> searchStorefront(@Param("status") ProductStatus status, @Param("needle") String needle,
             @Param("categoryId") UUID categoryId, @Param("supplierId") UUID supplierId,
             @Param("minPrice") BigDecimal minPrice, @Param("maxPrice") BigDecimal maxPrice,
-            @Param("shipFrom") String shipFrom, @Param("freeShipping") Boolean freeShipping,
+            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
             @Param("verified") Boolean verified, @Param("lang") String lang, @Param("wide") boolean wide,
@@ -285,7 +287,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:supplierId IS NULL OR p.supplier.id = :supplierId)
               AND (CAST(:shipFrom AS string) IS NULL OR p.shipFrom = CAST(:shipFrom AS string))
-              AND (:freeShipping IS NULL OR p.freeShipping = :freeShipping)
+              AND (:conSubsidioDeEnvio IS NULL
+                   OR (:conSubsidioDeEnvio = TRUE  AND COALESCE(p.shippingUserCny, 0) > 0)
+                   OR (:conSubsidioDeEnvio = FALSE AND COALESCE(p.shippingUserCny, 0) = 0))
               AND (:selfPickup IS NULL OR p.selfPickup = :selfPickup)
               AND (:hasVideo IS NULL OR p.hasVideo = :hasVideo)
               AND (:minRating IS NULL OR p.rating >= :minRating)
@@ -294,7 +298,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @SuppressWarnings("java:S107")
     List<ProductEntity> searchStorefrontByIds(@Param("status") ProductStatus status, @Param("ids") List<UUID> ids,
             @Param("categoryId") UUID categoryId, @Param("supplierId") UUID supplierId,
-            @Param("shipFrom") String shipFrom, @Param("freeShipping") Boolean freeShipping,
+            @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv);
 

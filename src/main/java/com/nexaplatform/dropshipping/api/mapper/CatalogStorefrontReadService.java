@@ -269,7 +269,7 @@ public class CatalogStorefrontReadService {
         BigDecimal minPrice = filters.minPrice();
         BigDecimal maxPrice = filters.maxPrice();
         String shipFrom = filters.shipFrom();
-        Boolean freeShipping = filters.freeShipping();
+        Boolean conSubsidioDeEnvio = filters.shippingSubsidy();
         Boolean selfPickup = filters.selfPickup();
         Boolean hasVideo = filters.hasVideo();
         Integer minRating = filters.minRating();
@@ -306,8 +306,9 @@ public class CatalogStorefrontReadService {
         // falda cuya descripción dice "combina con botas" no es un resultado de "botas", pero sí es mejor
         // que devolver la página vacía cuando NADA casa por título/atributo/variante.
         BiFunction<Boolean, Pageable, Page<ProductEntity>> search = (wide, pg) -> productRepository.searchStorefront(
-                ProductStatus.ACTIVE, needle, categoryId, supplierId, null, null, shipCc, freeShipping, selfPickup,
-                hasVideo, minRatingBd, inventoryMin, verifiedFilter ? verified : null, langCode, wide, ranked, pg);
+                ProductStatus.ACTIVE, needle, categoryId, supplierId, null, null, shipCc, conSubsidioDeEnvio,
+                selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedFilter ? verified : null, langCode, wide,
+                ranked, pg);
 
         // Los filtros que NO se pueden delegar: promoción, certificación, verificado y precio. Este último
         // porque el número que ve el usuario (displayPrice) sale de la variante representativa → coste en
@@ -336,7 +337,7 @@ public class CatalogStorefrontReadService {
                 List<UUID> ids = delGrupo == null
                         ? relevant.get()
                         : relevant.get().stream().filter(delGrupo::contains).toList();
-                return fromRelevantIds(ids, categoryId, supplierId, shipCc, freeShipping, selfPickup, hasVideo,
+                return fromRelevantIds(ids, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
                         minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
             }
             // Si el buscador no ha podido responder (caído, índice aún sin construir) se sigue por SQL: la
@@ -352,7 +353,7 @@ public class CatalogStorefrontReadService {
             if (needle != null) {
                 log.debug("Filtro por grupo con texto '{}' sin buscador: se ignora el texto", needle);
             }
-            return fromRelevantIds(delGrupo, categoryId, supplierId, shipCc, freeShipping, selfPickup, hasVideo,
+            return fromRelevantIds(delGrupo, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
                     minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
         }
 
@@ -414,14 +415,14 @@ public class CatalogStorefrontReadService {
      */
     @SuppressWarnings("java:S107")
     private PageResponse<ProductSummaryView> fromRelevantIds(List<UUID> ids, UUID categoryId, UUID supplierId,
-            String shipCc, Boolean freeShipping, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
+            String shipCc, Boolean conSubsidioDeEnvio, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
             Integer inventoryMin, String sort, String lang, InMemoryFilters postFilters, int safePage, int safeSize,
             Pageable pageable) {
         if (ids.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
         List<ProductEntity> found = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, categoryId,
-                supplierId, shipCc, freeShipping, selfPickup, hasVideo, minRatingBd, inventoryMin);
+                supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin);
         List<ProductEntity> ordered = orderBy(found, ids, sort);
         return paginate(byDisplayPrice(applyPostFilters(ordered, postFilters, lang), sort), safePage, safeSize,
                 pageable);

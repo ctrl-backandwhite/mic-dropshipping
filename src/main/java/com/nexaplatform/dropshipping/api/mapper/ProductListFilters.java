@@ -7,17 +7,21 @@ import java.util.UUID;
 /**
  * Filtros del listado del escaparate.
  *
- * <p>Antes viajaban como diecisiete parámetros sueltos, con {@code freeShipping}, {@code selfPickup} y
- * {@code hasVideo} seguidos: tres booleanos del mismo tipo donde intercambiar dos al llamar no da error
- * de compilación y el listado devuelve otra cosa sin que nadie se entere. Agrupados, cada filtro se pasa
- * por su nombre.
+ * <p>Antes viajaban como diecisiete parámetros sueltos, con {@code shippingSubsidy}, {@code selfPickup}
+ * y {@code hasVideo} seguidos: tres booleanos del mismo tipo donde intercambiar dos al llamar no da
+ * error de compilación y el listado devuelve otra cosa sin que nadie se entere. Agrupados, cada filtro
+ * se pasa por su nombre.
  *
  * <p>Un campo a {@code null} significa «este filtro no se aplica», que no es lo mismo que aplicarlo con
  * un valor falso: {@code hasVideo = null} devuelve todos los productos y {@code hasVideo = false} sólo
  * los que NO tienen vídeo.
  */
 public record ProductListFilters(String q, UUID categoryId, UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice,
-        String shipFrom, Boolean freeShipping, Boolean selfPickup, Boolean hasVideo, Integer minRating,
+        // Productos con BOLSA DE SUBVENCIÓN DEL PORTE (`shipping_user_cny > 0`), que es lo que de
+        // verdad abarata el envío al comprador. Sustituyó a `freeShipping` el 12-oct-2026: aquel
+        // filtraba por una marca del producto que está a FALSE en las 11.968 referencias de
+        // preproducción y en las 1.872 de producción, así que no podía devolver nada nunca.
+        String shipFrom, Boolean shippingSubsidy, Boolean selfPickup, Boolean hasVideo, Integer minRating,
         Integer inventoryMin, String certification, Boolean verified, UUID promotionId,
         // Grupos de declaración: «ver los que no suman arancel». Filtra por la TERNA de cada grupo
         // (partida, material y uso), que es lo que de verdad hace que dos productos compartan línea de
