@@ -94,6 +94,7 @@ public class ProductIndexSchema {
     public boolean createIfMissing(String logicalName) throws IOException {
         String index = indexName(logicalName);
         if (exists(index)) {
+            avisaSiNoLoCreamosNosotros(index);
             return false;
         }
         String body = new ClassPathResource(DEFINITION).getContentAsString(StandardCharsets.UTF_8);
@@ -107,6 +108,38 @@ public class ProductIndexSchema {
         }
         log.info("::> [SEARCH] índice '{}' creado con analizadores multilingües — pendiente de reindexar", index);
         return true;
+    }
+
+    /**
+     * Avisa, y muy fuerte, si el índice que hay NO lo creó esta plantilla.
+     *
+     * <p><b>Por qué hace falta (12-oct-2026).</b> OpenSearch CREA un índice solo en cuanto alguien
+     * escribe un documento en uno que no existe, y lo crea deduciendo los tipos. Si una indexación se
+     * adelanta a este arranque, el índice nace sin analizadores y con {@code status} como {@code text}
+     * en vez de {@code keyword}. Entonces el filtro {@code term status=ACTIVE} de toda búsqueda no casa
+     * con NADA y el buscador devuelve cero siempre.
+     *
+     * <p>Eso es exactamente lo que pasó en producción, y lo peor no es el fallo: es que nadie se
+     * enteró. {@code createIfMissing} veía el índice, decía «ya estaba» y seguía; el catálogo funcionaba
+     * porque el listado va por SQL; y la búsqueda devolvía vacío sin un solo error en el registro. Se
+     * descubrió porque un comprador lo reportó.
+     *
+     * <p>No se borra ni se recrea solo a propósito: eso purgaría un índice de producción en un arranque.
+     * Se AVISA con lo que hay que hacer, que es borrarlo y reiniciar para que nazca de la plantilla.
+     */
+    private void avisaSiNoLoCreamosNosotros(String index) {
+        try (Response r = client.generic()
+                .execute(Requests.builder().endpoint("/" + index + "/_mapping/field/status").method("GET").build())) {
+            String cuerpo = r.getBody().map(Body::bodyAsString).orElse("");
+            if (!cuerpo.contains("\"type\":\"keyword\"")) {
+                log.error("::> [SEARCH] el índice '{}' NO nació de la plantilla: 'status' no es keyword, así que "
+                        + "el filtro de visibilidad no casa y la búsqueda devolverá CERO siempre. Lo habrá creado "
+                        + "una indexación adelantada. Se arregla borrando el índice y reiniciando, para que se "
+                        + "cree con sus analizadores y se repueble.", index);
+            }
+        } catch (Exception e) {
+            log.warn("No se pudo comprobar el mapping de '{}': {}", index, e.getMessage());
+        }
     }
 
     /** ¿Existe ya el índice? Se pregunta con HEAD para no traerse el mapping entero. */
