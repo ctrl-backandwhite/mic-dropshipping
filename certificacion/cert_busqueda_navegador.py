@@ -118,9 +118,15 @@ def main():
                    CERT_NOMBRE=(nombre[0] if nombre else ""))
     print(f"== Certificación en el navegador contra {ENTORNO.upper()} ==")
     print(f"   nombre completo de referencia: {entorno['CERT_NOMBRE'][:60]}\n")
-    r = subprocess.run(["npx", "playwright", "test", "e2e/certificacion/busqueda.spec.ts",
-                        "--reporter=list", "--workers=2"],
-                       cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
+    # `--solo <patron>` certifica solo los casos que encajan. Hace falta porque un entorno puede tener
+    # el código al día y una parte del índice sin aplicar —los analizadores de sinónimos se añaden a
+    # mano, con el índice cerrado unos segundos—, y entonces certificar el resto es más útil que una
+    # certificación en rojo por algo que todavía no está puesto.
+    orden = ["npx", "playwright", "test", "e2e/certificacion/busqueda.spec.ts", "--reporter=list",
+             "--workers=2"]
+    if "--solo" in sys.argv:
+        orden += ["-g", sys.argv[sys.argv.index("--solo") + 1]]
+    r = subprocess.run(orden, cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
     if "--conserva" not in sys.argv:
         sql(f"DELETE FROM users WHERE email='{correo}'")
         GUARDADO.unlink(missing_ok=True)
