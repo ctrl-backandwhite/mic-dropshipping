@@ -5,6 +5,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -13,6 +14,9 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.ShardStatistics;
+import org.opensearch.client.opensearch._types.query_dsl.BoolQuery;
+import org.opensearch.client.opensearch._types.query_dsl.Query;
+import java.util.stream.Stream;
 import org.opensearch.client.opensearch.core.SearchRequest;
 import org.opensearch.client.opensearch.core.SearchResponse;
 import org.opensearch.client.opensearch.core.search.Hit;
@@ -97,4 +101,79 @@ class Cov05ProductSearchServiceTest {
         assertThat(capturedRequest().size()).isEqualTo(expected);
     }
 
+
+    /**
+     * Cuántas cláusulas de PREFIJO lleva la consulta, recorriendo el árbol.
+     *
+     * <p>Se mira el árbol y no {@code toString()}: {@code SearchRequest} no serializa su consulta ahí
+     * —devuelve la referencia del objeto—, así que una aserción sobre ese texto pasa o falla por
+     * motivos que no tienen que ver con la pregunta que se le hace al motor.
+     */
+    private static int clausulasDePrefijo(SearchRequest peticion) {
+        return cuentaPrefijos(peticion.query());
+    }
+
+    private static int cuentaPrefijos(Query q) {
+        if (q == null) {
+            return 0;
+        }
+        if (q.isMatchPhrasePrefix()) {
+            return 1;
+        }
+        if (!q.isBool()) {
+            return 0;
+        }
+        BoolQuery b = q.bool();
+        return Stream.of(b.must(), b.should(), b.filter(), b.mustNot()).flatMap(List::stream)
+                .mapToInt(Cov05ProductSearchServiceTest::cuentaPrefijos).sum();
+    }
+
+    /* ===================== búsqueda mientras se escribe ===================== */
+
+    /**
+     * Lo que se vino a arreglar (12-oct-2026): {@code match} exige la palabra ENTERA. Medido contra
+     * preproducción, «zapatilla» devolvía 1.591 productos y «zapatil» CERO. Como el escaparate consulta
+     * en cada tecla, quien busca ve «ningún producto coincide» durante todo el tecleo y se rinde antes
+     * de terminar la palabra — que es exactamente lo que se reportó.
+     *
+     * <p>Se comprueba sobre la consulta que SALE hacia el motor, no sobre resultados simulados: lo que
+     * falló es la forma de la pregunta.
+     */
+    @Test
+    @DisplayName("una palabra a medias se pregunta también como PREFIJO")
+    void laPalabraAMediasVaComoPrefijo() throws IOException {
+        // UN acierto, no cero: con cero el servicio lanza la segunda pasada (la amplia) y entonces
+        // hay dos llamadas al motor, no una. Lo que se mira aquí es la forma de la PRIMERA.
+        stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
+
+        service.searchRelevantIds("zapatil", "es");
+
+        assertThat(clausulasDePrefijo(capturedRequest())).isPositive();
+    }
+
+    /**
+     * Con una o dos letras el prefijo casa con casi todo —«za» traía medio catálogo— y el resultado
+     * deja de significar nada. Por debajo del umbral la cláusula no se añade.
+     */
+    @Test
+    @DisplayName("con una o dos letras NO se pregunta por prefijo")
+    void conDosLetrasNoHayPrefijo() throws IOException {
+        stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
+
+        service.searchRelevantIds("za", "es");
+
+        assertThat(clausulasDePrefijo(capturedRequest())).isZero();
+    }
+
+    /**
+     * El umbral mira la ÚLTIMA palabra, que es la que se está tecleando: en «botas de ago» lo corto va
+     * al final y aun así merece prefijo, mientras que «botas de a» no.
+     */
+    @Test
+    @DisplayName("el umbral se aplica a la última palabra, que es la que se escribe")
+    void elUmbralMiraLaUltimaPalabra() throws IOException {
+        stubSearch(response(1L, List.of(hit("11111111-1111-1111-1111-111111111111", 1.0, Map.of()))));
+        service.searchRelevantIds("botas de ago", "es");
+        assertThat(clausulasDePrefijo(capturedRequest())).isPositive();
+    }
 }

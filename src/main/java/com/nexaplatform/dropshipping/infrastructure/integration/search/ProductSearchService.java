@@ -54,6 +54,14 @@ public class ProductSearchService {
     public static final int MAX_IDS = 1000;
 
     /**
+     * A partir de cuántas letras la última palabra cuenta como PREFIJO de algo.
+     *
+     * <p>Con menos, «za» traería medio catálogo y el buscador diría cualquier cosa mientras se teclea.
+     * Con tres ya acota: «zap» son zapatos y zapatillas, no un vestido.
+     */
+    private static final int LETRAS_MINIMAS_DE_PREFIJO = 3;
+
+    /**
      * Idiomas con campo propio en el índice; para cualquier otro se usa el genérico multilingüe.
      *
      * <p>El chino ESTÁ en la lista: {@code titleZh} existe y se analiza con {@code cjk}. Al faltar,
@@ -158,6 +166,17 @@ public class ProductSearchService {
                     m -> m.field("variants").query(FieldValue.of(needle)).minimumShouldMatch(MOST_TERMS).boost(1.5f)));
             b.should(s -> s.match(m -> m.field("categoryName").query(FieldValue.of(needle))
                     .minimumShouldMatch(MOST_TERMS).boost(1f)));
+            // MIENTRAS SE ESCRIBE. `match` exige la palabra ENTERA: medido el 12-oct-2026, «zapatilla»
+            // devolvía 1.591 productos y «zapatil» CERO. El escaparate consulta en cada tecla, así que
+            // quien busca ve «ningún producto coincide» durante todo el tecleo y se para antes de
+            // terminar la palabra — que es exactamente lo que se reportó.
+            //
+            // Puntúa POR DEBAJO de la palabra completa a propósito: cuando el término ya está escrito,
+            // quien lo tiene entero manda sobre quien solo lo tiene empezado.
+            if (esPrefijoUtil(needle)) {
+                b.should(s -> s.matchPhrasePrefix(m -> m.field(titleField).query(needle).boost(4f)));
+                b.should(s -> s.matchPhrasePrefix(m -> m.field("titleAll").query(needle).boost(1.5f)));
+            }
             if (wide) {
                 b.should(s -> s.match(m -> m.field("descAll").query(FieldValue.of(needle))
                         .minimumShouldMatch(MOST_TERMS).boost(0.5f)));
@@ -191,13 +210,37 @@ public class ProductSearchService {
      * por muchos atributos que casen.
      */
     private static Query anclaEnTitulo(String needle, String titleField) {
-        return Query.of(q -> q.bool(b -> b.should(s -> s.match(m -> m.field(titleField).query(FieldValue.of(needle))))
-                .should(s -> s.match(m -> m.field("titleAll").query(FieldValue.of(needle))))
-                .should(s -> s.match(m -> m.field("titleZh").query(FieldValue.of(needle))))
-                // La categoría cuenta como título a estos efectos: buscar «vestidos» debe traer lo que
-                // vive en la categoría Vestido aunque su título diga «Prenda de tirantes».
-                .should(s -> s.match(m -> m.field("categoryName").query(FieldValue.of(needle))))
-                .minimumShouldMatch("1")));
+        return Query.of(q -> q.bool(b -> {
+            b.should(s -> s.match(m -> m.field(titleField).query(FieldValue.of(needle))));
+            b.should(s -> s.match(m -> m.field("titleAll").query(FieldValue.of(needle))));
+            b.should(s -> s.match(m -> m.field("titleZh").query(FieldValue.of(needle))));
+            // La categoría cuenta como título a estos efectos: buscar «vestidos» debe traer lo que
+            // vive en la categoría Vestido aunque su título diga «Prenda de tirantes».
+            b.should(s -> s.match(m -> m.field("categoryName").query(FieldValue.of(needle))));
+            // El prefijo va AQUÍ además de en la puntuación. El ancla decide quién ENTRA: sin esto,
+            // «zapatil» puntuaba por la cláusula de prefijo y se quedaba fuera igual, porque ningún
+            // título casaba por palabra completa — que es el fallo que se vino a arreglar.
+            if (esPrefijoUtil(needle)) {
+                b.should(s -> s.matchPhrasePrefix(m -> m.field(titleField).query(needle)));
+                b.should(s -> s.matchPhrasePrefix(m -> m.field("titleAll").query(needle)));
+            }
+            return b.minimumShouldMatch("1");
+        }));
+    }
+
+    /**
+     * ¿Merece la pena tratar lo tecleado como el PRINCIPIO de una palabra?
+     *
+     * <p>Solo si la última palabra —la que se está escribiendo— tiene cuerpo suficiente. Con una o dos
+     * letras el prefijo casa con casi todo y el resultado deja de significar nada: «za» traía medio
+     * catálogo. Con tres ya acota.
+     */
+    private static boolean esPrefijoUtil(String needle) {
+        if (needle == null || needle.isBlank()) {
+            return false;
+        }
+        String[] palabras = needle.trim().split("\\s+");
+        return palabras[palabras.length - 1].length() >= LETRAS_MINIMAS_DE_PREFIJO;
     }
 
     /**
