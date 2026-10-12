@@ -14,17 +14,16 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.opensearch.client.opensearch.OpenSearchClient;
-import org.opensearch.client.opensearch._types.OpenSearchException;
 import org.opensearch.client.opensearch._types.ErrorResponse;
+import org.opensearch.client.opensearch._types.OpenSearchException;
 import org.opensearch.client.opensearch.core.DeleteByQueryRequest;
 import org.opensearch.client.opensearch.core.IndexRequest;
-import org.opensearch.client.opensearch.core.SearchRequest;
 import org.opensearch.client.opensearch.core.SearchResponse;
 import org.opensearch.client.opensearch.core.search.Hit;
 import org.opensearch.client.opensearch.core.search.HitsMetadata;
 import org.opensearch.client.opensearch.core.search.TotalHitsRelation;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.lang.reflect.Field;
 import java.util.ArrayList;
@@ -167,8 +166,7 @@ class ProductIndexerCompletaTest {
         enElCatalogo(catalogo.toArray(UUID[]::new));
 
         // Dos páginas: la primera llena (hay más), la segunda con el resto.
-        when(client.search(any(Function.class), eq(Map.class)))
-                .thenReturn(respuestaCon(enIndice.subList(0, PAGINA)))
+        when(client.search(any(Function.class), eq(Map.class))).thenReturn(respuestaCon(enIndice.subList(0, PAGINA)))
                 .thenReturn(respuestaCon(enIndice.subList(PAGINA, enIndice.size())));
 
         int puestos = indexer.completaLosQueFaltan();
@@ -199,10 +197,10 @@ class ProductIndexerCompletaTest {
             // El `sort` es el cursor de search_after: sin él la segunda página no sabría por dónde seguir.
             hits.add(Hit.of(h -> h.index(INDEX).id(id.toString()).sort(List.of(id.toString()))));
         }
-        HitsMetadata<Map> meta = HitsMetadata.of(m -> m.hits(hits)
-                .total(t -> t.value(hits.size()).relation(TotalHitsRelation.Eq)));
-        return SearchResponse.searchResponseOf(r -> r.took(1).timedOut(false)
-                .shards(s -> s.total(1).successful(1).failed(0)).hits(meta));
+        HitsMetadata<Map> meta = HitsMetadata
+                .of(m -> m.hits(hits).total(t -> t.value(hits.size()).relation(TotalHitsRelation.Eq)));
+        return SearchResponse.searchResponseOf(
+                r -> r.took(1).timedOut(false).shards(s -> s.total(1).successful(1).failed(0)).hits(meta));
     }
 
     private List<String> idsIndexados() throws Exception {

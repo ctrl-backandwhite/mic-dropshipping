@@ -12,6 +12,7 @@ import org.springframework.stereotype.Component;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 /**
  * Esquema del índice de productos: analizadores por idioma y mapping de campos.
@@ -77,6 +78,9 @@ public class ProductIndexSchema {
 
     private static final String DEFINITION = "opensearch/products-index.json";
 
+    /** Los que llevan diccionario de sinónimos. El chino no: su campo usa el analizador {@code cjk}. */
+    private static final List<String> IDIOMAS_CON_SINONIMOS = List.of("es", "en", "pt", "fr", "it", "de", "nl");
+
     private final OpenSearchClient client;
 
     /** Nombre físico versionado a partir del nombre lógico configurado ({@code products} → {@code products-v2}). */
@@ -95,6 +99,7 @@ public class ProductIndexSchema {
         String index = indexName(logicalName);
         if (exists(index)) {
             avisaSiNoLoCreamosNosotros(index);
+            avisaSiFaltanLosSinonimos(index);
             return false;
         }
         String body = new ClassPathResource(DEFINITION).getContentAsString(StandardCharsets.UTF_8);
@@ -127,6 +132,34 @@ public class ProductIndexSchema {
      * <p>No se borra ni se recrea solo a propósito: eso purgaría un índice de producción en un arranque.
      * Se AVISA con lo que hay que hacer, que es borrarlo y reiniciar para que nazca de la plantilla.
      */
+    /**
+     * Avisa si al índice que hay le faltan los analizadores de búsqueda con sinónimos.
+     *
+     * <p>Los sinónimos de los siete idiomas latinos se aplican AL BUSCAR, no al indexar, así que
+     * añadirlos a un índice que ya existe no obliga a reindexar: basta actualizar sus ajustes. Pero eso
+     * no se puede hacer desde aquí —añadir un analizador exige CERRAR el índice, y en producción hay
+     * varias réplicas que lo intentarían a la vez mientras el escaparate busca—, de modo que se aplica
+     * con {@code scripts/aplica_sinonimos_idiomas.sh} y esto solo delata que falta.
+     *
+     * <p>Sin el aviso la carencia es invisible: teclear «trainers», «baskets» o «turnschuhe» devuelve
+     * cero, que es indistinguible de «no hay ese producto».
+     */
+    private void avisaSiFaltanLosSinonimos(String index) {
+        try (Response r = client.generic()
+                .execute(Requests.builder().endpoint("/" + index + "/_settings").method("GET").build())) {
+            String cuerpo = r.getBody().map(Body::bodyAsString).orElse("");
+            List<String> faltan = IDIOMAS_CON_SINONIMOS.stream()
+                    .filter(idioma -> !cuerpo.contains("nx_" + idioma + "_search")).toList();
+            if (!faltan.isEmpty()) {
+                log.warn("::> [SEARCH] al índice '{}' le faltan los analizadores de sinónimos de {}: en esos "
+                        + "idiomas un sinónimo devolverá CERO. Se aplican sin reindexar con "
+                        + "scripts/aplica_sinonimos_idiomas.sh", index, faltan);
+            }
+        } catch (Exception e) {
+            log.warn("No se pudieron comprobar los analizadores de '{}': {}", index, e.getMessage());
+        }
+    }
+
     private void avisaSiNoLoCreamosNosotros(String index) {
         try (Response r = client.generic()
                 .execute(Requests.builder().endpoint("/" + index + "/_mapping/field/status").method("GET").build())) {

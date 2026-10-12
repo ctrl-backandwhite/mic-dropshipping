@@ -7,26 +7,89 @@
     },
     "analysis": {
       "filter": {
-        "nx_stop_es": { "type": "stop", "stopwords": "_spanish_" },
-        "nx_stem_es": { "type": "stemmer", "language": "spanish" },
-        "nx_stop_en": { "type": "stop", "stopwords": "_english_" },
-        "nx_stem_en": { "type": "stemmer", "language": "english" },
-        "nx_stop_pt": { "type": "stop", "stopwords": "_portuguese_" },
-        "nx_stem_pt": { "type": "stemmer", "language": "portuguese" },
-        "nx_stop_fr": { "type": "stop", "stopwords": "_french_" },
-        "nx_stem_fr": { "type": "stemmer", "language": "french" },
-        "nx_stop_it": { "type": "stop", "stopwords": "_italian_" },
-        "nx_stem_it": { "type": "stemmer", "language": "italian" },
-        "nx_stop_de": { "type": "stop", "stopwords": "_german_" },
-        "nx_stem_de": { "type": "stemmer", "language": "german" },
-        "nx_stop_nl": { "type": "stop", "stopwords": "_dutch_" },
-        "nx_stem_nl": { "type": "stemmer", "language": "dutch" },
+        "nx_stop_es": {
+          "type": "stop",
+          "stopwords": "_spanish_"
+        },
+        "nx_stem_es": {
+          "type": "stemmer",
+          "language": "spanish"
+        },
+        "nx_stop_en": {
+          "type": "stop",
+          "stopwords": "_english_"
+        },
+        "nx_stem_en": {
+          "type": "stemmer",
+          "language": "english"
+        },
+        "nx_stop_pt": {
+          "type": "stop",
+          "stopwords": "_portuguese_"
+        },
+        "nx_stem_pt": {
+          "type": "stemmer",
+          "language": "portuguese"
+        },
+        "nx_stop_fr": {
+          "type": "stop",
+          "stopwords": "_french_"
+        },
+        "nx_stem_fr": {
+          "type": "stemmer",
+          "language": "french"
+        },
+        "nx_stop_it": {
+          "type": "stop",
+          "stopwords": "_italian_"
+        },
+        "nx_stem_it": {
+          "type": "stemmer",
+          "language": "italian"
+        },
+        "nx_stop_de": {
+          "type": "stop",
+          "stopwords": "_german_"
+        },
+        "nx_stem_de": {
+          "type": "stemmer",
+          "language": "german"
+        },
+        "nx_stop_nl": {
+          "type": "stop",
+          "stopwords": "_dutch_"
+        },
+        "nx_stem_nl": {
+          "type": "stemmer",
+          "language": "dutch"
+        },
         "nx_elision_it": {
           "type": "elision",
           "articles_case": true,
-          "articles": ["c", "l", "all", "dall", "dell", "nell", "sull", "coll", "pell", "gl", "agl", "dagl", "degl", "negl", "sugl", "un", "m", "t", "s", "v", "d"]
+          "articles": [
+            "c",
+            "l",
+            "all",
+            "dall",
+            "dell",
+            "nell",
+            "sull",
+            "coll",
+            "pell",
+            "gl",
+            "agl",
+            "dagl",
+            "degl",
+            "negl",
+            "sugl",
+            "un",
+            "m",
+            "t",
+            "s",
+            "v",
+            "d"
+          ]
         },
-
         "nx_foreign": {
           "type": "stemmer_override",
           "rules": [
@@ -50,7 +113,6 @@
             "tanks => tank"
           ]
         },
-
         "nx_syn_es": {
           "type": "synonym_graph",
           "lenient": true,
@@ -73,22 +135,316 @@
             "botas, bota, botines, botin",
             "movil, celular, telefono"
           ]
+        },
+        "nx_syn_en": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "underwear, lingerie, undergarments",
+            "bra, brassiere",
+            "panties, knickers, briefs",
+            "t-shirt, tshirt, tee, tees",
+            "sweatshirt, hoodie, hoody",
+            "jacket, jackets, blazer",
+            "sneakers, sneaker, trainers, athletic shoes",
+            "shorts, bermudas, bermuda",
+            "sweater, jumper, pullover, jersey",
+            "glasses, eyeglasses, spectacles",
+            "bag, bags, handbag, purse",
+            "skirt, skirts",
+            "coat, coats, overcoat",
+            "jeans, denim trousers",
+            "swimsuit, swimwear, bathing suit, bikini",
+            "boots, boot, booties, ankle boots",
+            "mobile, cellphone, cell phone, telephone"
+          ]
+        },
+        "nx_syn_pt": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "roupa intima, roupa interior, lingerie",
+            "sutia, sutias, bra",
+            "calcinha, calcinhas, cuecas",
+            "camiseta, camisetas, camisola",
+            "moletom, blusao, hoodie, sweatshirt",
+            "jaqueta, jaquetas, casaco leve",
+            "tenis, sapatilhas, sneakers",
+            "bermuda, bermudas, short, shorts, calcao",
+            "sueter, pulover, pullover",
+            "oculos, oculo",
+            "bolsa, bolsas, mala, carteira",
+            "saia, saias",
+            "casaco, casacos, sobretudo",
+            "jeans, ganga, calca jeans",
+            "fato de banho, maio, biquini, roupa de banho",
+            "botas, bota, botins, botim",
+            "celular, telemovel, telefone"
+          ]
+        },
+        "nx_syn_fr": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "sous vetements, sous vetement, lingerie",
+            "soutien gorge, brassiere",
+            "culotte, culottes, slip, slips",
+            "tee shirt, t-shirt, tshirt, maillot",
+            "sweat, sweatshirt, hoodie, sweat a capuche",
+            "veste, vestes, blouson",
+            "baskets, basket, sneakers, chaussures de sport",
+            "short, shorts, bermuda, bermudas",
+            "pull, pulls, pull over, chandail, tricot",
+            "lunettes, lunette",
+            "sac, sacs, sac a main",
+            "jupe, jupes",
+            "manteau, manteaux, pardessus",
+            "jean, jeans, denim",
+            "maillot de bain, maillots de bain, bikini",
+            "bottes, botte, bottines, bottine",
+            "portable, telephone, mobile"
+          ]
+        },
+        "nx_syn_it": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "intimo, biancheria intima, lingerie",
+            "reggiseno, reggiseni",
+            "mutande, slip, culotte",
+            "maglietta, magliette, t-shirt, tshirt",
+            "felpa, felpe, hoodie",
+            "giacca, giacche, giubbotto",
+            "scarpe da ginnastica, sneakers, scarpe sportive",
+            "pantaloncini, shorts, bermuda",
+            "maglione, maglioni, pullover, golf",
+            "occhiali, occhiale",
+            "borsa, borse, borsetta",
+            "gonna, gonne",
+            "cappotto, cappotti, soprabito",
+            "jeans, denim",
+            "costume da bagno, costumi da bagno, bikini",
+            "stivali, stivale, stivaletti, stivaletto",
+            "cellulare, telefonino, telefono"
+          ]
+        },
+        "nx_syn_de": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "unterwasche, dessous, unterkleidung",
+            "bh, bustenhalter, bustier",
+            "unterhose, slip, panty",
+            "t-shirt, tshirt, shirt",
+            "sweatshirt, hoodie, kapuzenpullover",
+            "jacke, jacken, blouson",
+            "turnschuhe, sneaker, sneakers, sportschuhe",
+            "shorts, kurze hose, bermudas",
+            "pullover, pulli, sweater, strickpullover",
+            "brille, brillen",
+            "tasche, taschen, handtasche",
+            "rock, rocke",
+            "mantel, uberzieher",
+            "jeans, denim, jeanshose",
+            "badeanzug, badebekleidung, bikini, badehose",
+            "stiefel, stiefeletten, boots",
+            "handy, mobiltelefon, telefon"
+          ]
+        },
+        "nx_syn_nl": {
+          "type": "synonym_graph",
+          "lenient": true,
+          "synonyms": [
+            "ondergoed, lingerie",
+            "beha, bh, bustehouder",
+            "onderbroek, slipje",
+            "t-shirt, tshirt, shirt",
+            "sweatshirt, hoodie, capuchontrui",
+            "jas, jassen, jack, mantel, overjas",
+            "sneakers, sneaker, gympen, sportschoenen",
+            "korte broek, shorts, bermuda",
+            "trui, truien, pullover, sweater",
+            "bril, brillen",
+            "tas, tassen, handtas",
+            "rok, rokken",
+            "jeans, spijkerbroek, denim",
+            "badpak, zwemkleding, bikini, zwembroek",
+            "laarzen, laars, enkellaarsjes",
+            "mobiel, mobiele telefoon, gsm"
+          ]
         }
       },
       "analyzer": {
-        "nx_es": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_foreign", "nx_stop_es", "nx_stem_es"] },
-        "nx_es_search": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_syn_es", "nx_foreign", "nx_stop_es", "nx_stem_es"] },
-        "nx_en": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_stop_en", "nx_stem_en"] },
-        "nx_pt": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_foreign", "nx_stop_pt", "nx_stem_pt"] },
-        "nx_fr": { "tokenizer": "standard", "filter": ["elision", "lowercase", "asciifolding", "nx_foreign", "nx_stop_fr", "nx_stem_fr"] },
-        "nx_it": { "tokenizer": "standard", "filter": ["nx_elision_it", "lowercase", "asciifolding", "nx_foreign", "nx_stop_it", "nx_stem_it"] },
-        "nx_de": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_foreign", "nx_stop_de", "nx_stem_de"] },
-        "nx_nl": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding", "nx_foreign", "nx_stop_nl", "nx_stem_nl"] },
-        "nx_plain": { "tokenizer": "standard", "filter": ["lowercase", "asciifolding"] },
+        "nx_es": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_es",
+            "nx_stem_es"
+          ]
+        },
+        "nx_es_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_syn_es",
+            "nx_foreign",
+            "nx_stop_es",
+            "nx_stem_es"
+          ]
+        },
+        "nx_en": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_stop_en",
+            "nx_stem_en"
+          ]
+        },
+        "nx_pt": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_pt",
+            "nx_stem_pt"
+          ]
+        },
+        "nx_fr": {
+          "tokenizer": "standard",
+          "filter": [
+            "elision",
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_fr",
+            "nx_stem_fr"
+          ]
+        },
+        "nx_it": {
+          "tokenizer": "standard",
+          "filter": [
+            "nx_elision_it",
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_it",
+            "nx_stem_it"
+          ]
+        },
+        "nx_de": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_de",
+            "nx_stem_de"
+          ]
+        },
+        "nx_nl": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_nl",
+            "nx_stem_nl"
+          ]
+        },
+        "nx_plain": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding"
+          ]
+        },
         "nx_all": {
           "tokenizer": "standard",
-          "filter": ["lowercase", "asciifolding", "nx_foreign",
-            "nx_stop_es", "nx_stop_en", "nx_stop_pt", "nx_stop_fr", "nx_stop_it", "nx_stop_de", "nx_stop_nl"]
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_foreign",
+            "nx_stop_es",
+            "nx_stop_en",
+            "nx_stop_pt",
+            "nx_stop_fr",
+            "nx_stop_it",
+            "nx_stop_de",
+            "nx_stop_nl"
+          ]
+        },
+        "nx_en_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_syn_en",
+            "nx_stop_en",
+            "nx_stem_en"
+          ]
+        },
+        "nx_pt_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_syn_pt",
+            "nx_foreign",
+            "nx_stop_pt",
+            "nx_stem_pt"
+          ]
+        },
+        "nx_fr_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "elision",
+            "lowercase",
+            "asciifolding",
+            "nx_syn_fr",
+            "nx_foreign",
+            "nx_stop_fr",
+            "nx_stem_fr"
+          ]
+        },
+        "nx_it_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "nx_elision_it",
+            "lowercase",
+            "asciifolding",
+            "nx_syn_it",
+            "nx_foreign",
+            "nx_stop_it",
+            "nx_stem_it"
+          ]
+        },
+        "nx_de_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_syn_de",
+            "nx_foreign",
+            "nx_stop_de",
+            "nx_stem_de"
+          ]
+        },
+        "nx_nl_search": {
+          "tokenizer": "standard",
+          "filter": [
+            "lowercase",
+            "asciifolding",
+            "nx_syn_nl",
+            "nx_foreign",
+            "nx_stop_nl",
+            "nx_stem_nl"
+          ]
         }
       }
     }
@@ -96,43 +452,142 @@
   "mappings": {
     "dynamic": false,
     "properties": {
-      "id": { "type": "keyword" },
-      "slug": { "type": "keyword", "fields": { "text": { "type": "text", "analyzer": "nx_plain" } } },
-      "externalId": { "type": "keyword" },
-      "source": { "type": "keyword" },
-      "status": { "type": "keyword" },
-      "categoryId": { "type": "keyword" },
-      "supplierId": { "type": "keyword" },
-      "shipFrom": { "type": "keyword" },
-      "mainImage": { "type": "keyword", "index": false },
-
-      "hasImage": { "type": "boolean" },
-      "hasVideo": { "type": "boolean" },
-      "freeShipping": { "type": "boolean" },
-      "selfPickup": { "type": "boolean" },
-      "verified": { "type": "boolean" },
-
-      "basePrice": { "type": "scaled_float", "scaling_factor": 10000 },
-      "trendScore": { "type": "float" },
-      "monthlySales": { "type": "integer" },
-      "rating": { "type": "float" },
-      "inventoryCount": { "type": "integer" },
-      "ingestedAt": { "type": "date" },
-
-      "titleZh": { "type": "text", "analyzer": "cjk" },
-      "titleEs": { "type": "text", "analyzer": "nx_es", "search_analyzer": "nx_es_search", "copy_to": "titleAll" },
-      "titleEn": { "type": "text", "analyzer": "nx_en", "copy_to": "titleAll" },
-      "titlePt": { "type": "text", "analyzer": "nx_pt", "copy_to": "titleAll" },
-      "titleFr": { "type": "text", "analyzer": "nx_fr", "copy_to": "titleAll" },
-      "titleIt": { "type": "text", "analyzer": "nx_it", "copy_to": "titleAll" },
-      "titleDe": { "type": "text", "analyzer": "nx_de", "copy_to": "titleAll" },
-      "titleNl": { "type": "text", "analyzer": "nx_nl", "copy_to": "titleAll" },
-      "titleAll": { "type": "text", "analyzer": "nx_all" },
-
-      "attrs": { "type": "text", "analyzer": "nx_es", "search_analyzer": "nx_es_search" },
-      "variants": { "type": "text", "analyzer": "nx_plain" },
-      "categoryName": { "type": "text", "analyzer": "nx_es", "search_analyzer": "nx_es_search" },
-      "descAll": { "type": "text", "analyzer": "nx_plain" }
+      "id": {
+        "type": "keyword"
+      },
+      "slug": {
+        "type": "keyword",
+        "fields": {
+          "text": {
+            "type": "text",
+            "analyzer": "nx_plain"
+          }
+        }
+      },
+      "externalId": {
+        "type": "keyword"
+      },
+      "source": {
+        "type": "keyword"
+      },
+      "status": {
+        "type": "keyword"
+      },
+      "categoryId": {
+        "type": "keyword"
+      },
+      "supplierId": {
+        "type": "keyword"
+      },
+      "shipFrom": {
+        "type": "keyword"
+      },
+      "mainImage": {
+        "type": "keyword",
+        "index": false
+      },
+      "hasImage": {
+        "type": "boolean"
+      },
+      "hasVideo": {
+        "type": "boolean"
+      },
+      "freeShipping": {
+        "type": "boolean"
+      },
+      "selfPickup": {
+        "type": "boolean"
+      },
+      "verified": {
+        "type": "boolean"
+      },
+      "basePrice": {
+        "type": "scaled_float",
+        "scaling_factor": 10000
+      },
+      "trendScore": {
+        "type": "float"
+      },
+      "monthlySales": {
+        "type": "integer"
+      },
+      "rating": {
+        "type": "float"
+      },
+      "inventoryCount": {
+        "type": "integer"
+      },
+      "ingestedAt": {
+        "type": "date"
+      },
+      "titleZh": {
+        "type": "text",
+        "analyzer": "cjk"
+      },
+      "titleEs": {
+        "type": "text",
+        "analyzer": "nx_es",
+        "search_analyzer": "nx_es_search",
+        "copy_to": "titleAll"
+      },
+      "titleEn": {
+        "type": "text",
+        "analyzer": "nx_en",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_en_search"
+      },
+      "titlePt": {
+        "type": "text",
+        "analyzer": "nx_pt",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_pt_search"
+      },
+      "titleFr": {
+        "type": "text",
+        "analyzer": "nx_fr",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_fr_search"
+      },
+      "titleIt": {
+        "type": "text",
+        "analyzer": "nx_it",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_it_search"
+      },
+      "titleDe": {
+        "type": "text",
+        "analyzer": "nx_de",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_de_search"
+      },
+      "titleNl": {
+        "type": "text",
+        "analyzer": "nx_nl",
+        "copy_to": "titleAll",
+        "search_analyzer": "nx_nl_search"
+      },
+      "titleAll": {
+        "type": "text",
+        "analyzer": "nx_all"
+      },
+      "attrs": {
+        "type": "text",
+        "analyzer": "nx_es",
+        "search_analyzer": "nx_es_search"
+      },
+      "variants": {
+        "type": "text",
+        "analyzer": "nx_plain"
+      },
+      "categoryName": {
+        "type": "text",
+        "analyzer": "nx_es",
+        "search_analyzer": "nx_es_search"
+      },
+      "descAll": {
+        "type": "text",
+        "analyzer": "nx_plain"
+      }
     }
   }
 }
