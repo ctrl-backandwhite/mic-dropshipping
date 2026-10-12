@@ -9,7 +9,9 @@ puerta pública, como cualquier comprador, y se borra al terminar. No se toca ni
 
 Uso:  python3 cert_busqueda_navegador.py [pre|pro]
 """
+import json
 import os
+import pathlib
 import subprocess
 import sys
 import time
@@ -46,15 +48,65 @@ def sql(consulta):
 harness.sql = sql
 
 
-def main():
+# Las credenciales viven FUERA del repositorio: una contraseña commiteada es una contraseña
+# publicada, aunque sea de una cuenta de usar y tirar.
+#
+# Y fuera de /tmp, que es compartido y escribible por todos: allí el fichero nacía legible por
+# cualquier usuario de la máquina y expuesto a que otro dejara un enlace simbólico en su sitio. Va al
+# caché del propio usuario, con el directorio y el fichero cerrados a su dueño.
+BASE_ESTADO = pathlib.Path(os.environ.get("CERT_ESTADO", pathlib.Path.home() / ".cache" / "cert-busqueda"))
+GUARDADO = BASE_ESTADO / f"{ENTORNO}.json"
+
+
+def guardaCredenciales(correo, clave):
+    BASE_ESTADO.mkdir(parents=True, exist_ok=True, mode=0o700)
+    os.chmod(BASE_ESTADO, 0o700)
+    # O_NOFOLLOW para que un enlace simbólico puesto en medio no desvíe la escritura a otro sitio.
+    fd = os.open(GUARDADO, os.O_WRONLY | os.O_CREAT | os.O_TRUNC | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as f:
+        json.dump({"correo": correo, "clave": clave}, f)
+
+
+def credencialesGuardadas():
+    """Lo guardado, solo si el directorio es NUESTRO: si no, se ignora y se da de alta otra cuenta."""
+    if not GUARDADO.exists():
+        return None
+    if BASE_ESTADO.stat().st_uid != os.getuid() or GUARDADO.stat().st_uid != os.getuid():
+        print("   (aviso: el estado guardado no es de este usuario — se ignora)")
+        return None
+    return json.loads(GUARDADO.read_text())
+
+
+def compradorDeCertificacion():
+    """Una sola cuenta para toda la certificación, reutilizada entre ejecuciones.
+
+    <p>El alta real está limitada por IP con una ventana de UNA HORA —y es correcto que lo esté—, así
+    que dar de alta una cuenta por ejecución agota el cupo a la tercera y deja la certificación sin
+    poder correr. Se crea una, se guarda y se reutiliza mientras siga activa.
+    """
+    datos = credencialesGuardadas()
+    if datos:
+        if harness.token_of(datos["correo"], datos["clave"]):
+            print(f"   (reutilizando el comprador {datos['correo']})")
+            return datos["correo"], datos["clave"], False
     correo = f"cert.navegador.{int(time.time())}@nx036.test"
-    clave = "Certifica-" + str(int(time.time()))
-    if harness.register(correo, clave).status not in (200, 201):
-        raise SystemExit("no se pudo dar de alta el comprador de certificación")
+    # Con dígitos: la política los exige y sin ellos el alta responde 422 sin decir cuál es el campo.
+    clave = f"Certifica-{int(time.time())}ab"
+    r = harness.register(correo, clave)
+    if r.status == 429:
+        raise SystemExit("cupo de altas agotado (429): espera a que pase la ventana de una hora")
+    if r.status not in (200, 201):
+        raise SystemExit(f"no se pudo dar de alta el comprador: {r.status} {r.body[:160]}")
     harness.activate(correo)
     if not harness.token_of(correo, clave):
         sql(f"DELETE FROM users WHERE email='{correo}'")
         raise SystemExit("alta hecha pero sin sesión")
+    guardaCredenciales(correo, clave)
+    return correo, clave, True
+
+
+def main():
+    correo, clave, _ = compradorDeCertificacion()
 
     # Un título REAL del entorno: el caso de «nombre completo» no vale con uno inventado, y los
     # títulos difieren entre PRE y PRO.
@@ -66,14 +118,14 @@ def main():
                    CERT_NOMBRE=(nombre[0] if nombre else ""))
     print(f"== Certificación en el navegador contra {ENTORNO.upper()} ==")
     print(f"   nombre completo de referencia: {entorno['CERT_NOMBRE'][:60]}\n")
-    try:
-        r = subprocess.run(["npx", "playwright", "test", "e2e/certificacion/busqueda.spec.ts",
-                            "--reporter=list", "--workers=2"],
-                           cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
-        return r.returncode
-    finally:
+    r = subprocess.run(["npx", "playwright", "test", "e2e/certificacion/busqueda.spec.ts",
+                        "--reporter=list", "--workers=2"],
+                       cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
+    if "--conserva" not in sys.argv:
         sql(f"DELETE FROM users WHERE email='{correo}'")
+        GUARDADO.unlink(missing_ok=True)
         print("\n  (comprador de certificación eliminado)")
+    return r.returncode
 
 
 if __name__ == "__main__":

@@ -526,8 +526,7 @@ class CatalogUseCaseImplTest {
     @Test
     void laMarcaEnChinoSeCambiaPorElNombreLatinoDelProveedor() {
         when(supplierRepository.findFirstByNameZh("石狮市橙亚成服装厂")).thenReturn(Optional
-                .of(SupplierEntity.builder().name("Shishi Chengyacheng Garment Factory")
-                        .nameZh("石狮市橙亚成服装厂").build()));
+                .of(SupplierEntity.builder().name("Shishi Chengyacheng Garment Factory").nameZh("石狮市橙亚成服装厂").build()));
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-1")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -581,8 +580,7 @@ class CatalogUseCaseImplTest {
         assertThat(saved.getVariantOptions()).extracting("name")
                 // El tercero no está en la lista: se queda a nulo y el escaparate enseña el original.
                 .containsExactly("Color", "Talla", null);
-        assertThat(saved.getVariantOptions()).extracting("nameZh")
-                .containsExactly("颜色", "尺码", "材质成分");
+        assertThat(saved.getVariantOptions()).extracting("nameZh").containsExactly("颜色", "尺码", "材质成分");
     }
 
     /**
@@ -596,8 +594,8 @@ class CatalogUseCaseImplTest {
         when(supplierRepository.findBySourceAndExternalId("1688", "S9")).thenReturn(Optional.of(guardado));
         when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S9", "普宁市正森服装有限公司",
-                null, "CN", "Puning", new BigDecimal("4.5"), 3, true, false, null));
+        SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S9", "普宁市正森服装有限公司", null, "CN",
+                "Puning", new BigDecimal("4.5"), 3, true, false, null));
 
         assertThat(s.getName()).isEqualTo("Puning Zhengsen Garment Co., Ltd.");
         assertThat(s.getNameZh()).isEqualTo("普宁市正森服装有限公司");
@@ -606,8 +604,7 @@ class CatalogUseCaseImplTest {
     /** Pero un nombre latino nuevo SÍ entra: la protección es solo contra el chino. */
     @Test
     void unNombreLatinoNuevoSiSustituyeAlAnterior() {
-        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S8").name("Nombre viejo")
-                .build();
+        SupplierEntity guardado = SupplierEntity.builder().source("1688").externalId("S8").name("Nombre viejo").build();
         when(supplierRepository.findBySourceAndExternalId("1688", "S8")).thenReturn(Optional.of(guardado));
         when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -618,11 +615,10 @@ class CatalogUseCaseImplTest {
     }
 
     /** Una petición de alta mínima, con la marca y los ejes que interesan a cada prueba. */
-    private static IngestProductRequest peticion(String externalId, String brand,
-            List<IngestVariantOption> options) {
-        return new IngestProductRequest("1688", externalId, "Título", null, null, brand, 1,
-                new BigDecimal("10.00"), "CNY", 300, 0, null, null, 0,
-                "https://detail.1688.com/offer/" + externalId + ".html", null, null, List.of(), options, null, null);
+    private static IngestProductRequest peticion(String externalId, String brand, List<IngestVariantOption> options) {
+        return new IngestProductRequest("1688", externalId, "Título", null, null, brand, 1, new BigDecimal("10.00"),
+                "CNY", 300, 0, null, null, 0, "https://detail.1688.com/offer/" + externalId + ".html", null, null,
+                List.of(), options, null, null);
     }
 
 }

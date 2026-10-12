@@ -9,10 +9,10 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantVa
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
 
 import java.math.BigDecimal;
-import java.util.regex.Pattern;
 import java.math.RoundingMode;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.regex.Pattern;
 
 /**
  * Volcado de los campos de una fila de carga sobre el producto ya persistido.
@@ -96,8 +96,7 @@ public final class BulkProductFields {
      * guarda y lo recoge la siguiente pasada del barrido.
      */
     private static boolean pisariaElLatinoConChino(String guardado, String queLlega) {
-        return guardado != null && !guardado.isBlank()
-                && !TIENE_CHINO.matcher(guardado).find()
+        return guardado != null && !guardado.isBlank() && !TIENE_CHINO.matcher(guardado).find()
                 && TIENE_CHINO.matcher(queLlega).find();
     }
 

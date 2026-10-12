@@ -52,10 +52,8 @@ class TextoDelProveedorTest {
     @DisplayName("una referencia de verdad sobrevive, solo desescapada")
     void laReferenciaDeVerdadSeQueda() {
         Map<String, String> opciones = Map.of("Color", "红色", "Talla", "S");
-        assertThat(TextoDelProveedor.referenciaDeVariante("ST138&gt;红色&gt;S", opciones))
-                .isEqualTo("ST138>红色>S");
-        assertThat(TextoDelProveedor.referenciaDeVariante("5860383858710", opciones))
-                .isEqualTo("5860383858710");
+        assertThat(TextoDelProveedor.referenciaDeVariante("ST138&gt;红色&gt;S", opciones)).isEqualTo("ST138>红色>S");
+        assertThat(TextoDelProveedor.referenciaDeVariante("5860383858710", opciones)).isEqualTo("5860383858710");
     }
 
     /** Sin opciones no hay con qué comparar, y se devuelve lo que haya: nunca se pierde un dato. */

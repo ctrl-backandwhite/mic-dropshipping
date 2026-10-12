@@ -22,10 +22,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 class EjeDeVarianteTest {
 
     /** Los términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
-    private static final String[] LOS_QUE_EL_FRONT_TRADUCE = { "Color", "Talla", "Tamaño",
-        "Longitud (cm)", "Altura recomendada", "Medidas", "Estampado",
-        "Talla de calcetín infantil", "Capacidad", "Medidas (largo x ancho en cm)", "Pureza",
-        "Modelo" };
+    private static final String[] LOS_QUE_EL_FRONT_TRADUCE = {"Color", "Talla", "Tamaño", "Longitud (cm)",
+            "Altura recomendada", "Medidas", "Estampado", "Talla de calcetín infantil", "Capacidad",
+            "Medidas (largo x ancho en cm)", "Pureza", "Modelo"};
 
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")

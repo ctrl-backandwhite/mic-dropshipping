@@ -76,10 +76,10 @@ public final class TextoDelProveedor {
         if (limpio == null || opciones == null || opciones.isEmpty()) {
             return limpio;
         }
-        Set<String> valores = opciones.values().stream().map(TextoDelProveedor::limpia)
-                .filter(Objects::nonNull).collect(Collectors.toSet());
-        boolean todoSonOpciones = Arrays.stream(limpio.split(">")).map(String::strip)
-                .filter(t -> !t.isEmpty()).allMatch(valores::contains);
+        Set<String> valores = opciones.values().stream().map(TextoDelProveedor::limpia).filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        boolean todoSonOpciones = Arrays.stream(limpio.split(">")).map(String::strip).filter(t -> !t.isEmpty())
+                .allMatch(valores::contains);
         return todoSonOpciones ? null : limpio;
     }
 }

@@ -46,6 +46,7 @@ import com.nexaplatform.dropshipping.application.service.TextoTraducido;
 import com.nexaplatform.dropshipping.application.service.Texts;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nexaplatform.dropshipping.domain.enums.EjeDeVariante;
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
@@ -85,7 +86,6 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Produ
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductSpecificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
-import com.nexaplatform.dropshipping.domain.enums.EjeDeVariante;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.VariantValueRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.SecurityUtils;
@@ -296,7 +296,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (!(entranteEnChino && guardadoEsLatino)) {
             entity.setName(entrante);
         }
-        entity.setNameZh(req.nameZh() != null && !req.nameZh().isBlank() ? req.nameZh()
+        entity.setNameZh(req.nameZh() != null && !req.nameZh().isBlank()
+                ? req.nameZh()
                 : (entranteEnChino ? entrante : entity.getNameZh()));
         entity.setCountry(req.country() != null ? req.country() : "CN");
         entity.setCity(req.city());
@@ -500,8 +501,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             // limpiarlo por base de datos duraba hasta la siguiente importación. Si el eje no se
             // reconoce se deja como venía: ver EjeDeVariante.
             VariantOptionEntity opt = VariantOptionEntity.builder().product(product).nameZh(optReq.nameZh())
-                    .name(EjeDeVariante.canonicoDe(optReq.nameZh()).orElse(null))
-                    .position(optReq.position()).build();
+                    .name(EjeDeVariante.canonicoDe(optReq.nameZh()).orElse(null)).position(optReq.position()).build();
             if (optReq.values() != null) {
                 for (IngestVariantValue v : optReq.values()) {
                     // Un lote al por mayor no es una talla: no entra en el selector (ver TallaCanonica).
@@ -1897,7 +1897,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // @OneToMany(orphanRemoval=true), y borrando por repositorio el producto gestionado sigue
         // referenciándolas y Hibernate las re-asocia en el flush. Es la misma razón que en el
         // borrado de una, documentada allí: respondía 204 y las fotos seguían estando.
-        List<UUID> borradas = product.getImages() == null ? List.of()
+        List<UUID> borradas = product.getImages() == null
+                ? List.of()
                 : product.getImages().stream().map(ProductImageEntity::getId).filter(pedidas::contains).toList();
         if (borradas.isEmpty()) {
             return List.of();

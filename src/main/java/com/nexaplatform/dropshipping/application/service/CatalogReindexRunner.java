@@ -51,6 +51,27 @@ public class CatalogReindexRunner {
     }
 
     /**
+     * Rellena en background los productos que falten en el índice, SIN purgarlo.
+     *
+     * <p>Mismas condiciones que {@link #runAsync()}: se llama desde otro bean y tras un
+     * {@link #tryAcquire()} con éxito, para no solaparse con un reindexado completo —que sí purga, y
+     * mientras purga «lo que falta» es todo—.
+     */
+    @Async
+    public void completaAsync() {
+        try {
+            int n = productIndexer.completaLosQueFaltan();
+            if (n > 0) {
+                log.info("::> [COMPLETAR] índice reparado en background: {} productos añadidos", n);
+            }
+        } catch (RuntimeException e) {
+            log.error("::> [COMPLETAR] Falló el relleno del índice: {}", e.getMessage(), e);
+        } finally {
+            running.set(false);
+        }
+    }
+
+    /**
      * Reindexado completo en background. Libera el flag {@code running} pase lo que pase (incluso si
      * revienta), para que un fallo no deje bloqueada la función de sincronizar.
      */

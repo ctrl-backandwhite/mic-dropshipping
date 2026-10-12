@@ -47,7 +47,7 @@ public class SearchIndexBootstrap {
             return;
         }
         if (!productIndexer.isFreshlyCreated()) {
-            avisaSiElIndiceEstaIncompleto();
+            completaElIndiceSiEstaIncompleto();
             return;
         }
         if (!reindexRunner.tryAcquire()) {
@@ -60,22 +60,23 @@ public class SearchIndexBootstrap {
     }
 
     /**
-     * Avisa cuando el índice tiene MENOS productos de los que hay en el catálogo.
+     * Completa el índice cuando tiene MENOS productos de los que hay en el catálogo.
      *
      * <p>El reindexado automático de arriba corre UNA vez: en el arranque que crea el índice. Si esa pasada
-     * se corta a medias —un despliegue, un reinicio, el buscador que se cae— nadie la reintenta nunca y el
-     * índice se queda incompleto PARA SIEMPRE, sin un solo error en el registro. Pasó de verdad: en
-     * preproducción el índice se quedó con 2.499 de 7.646 productos, y el síntoma que llegó no fue una
-     * alarma sino «el buscador no funciona» — porque dos de cada tres productos no se podían encontrar,
-     * aunque el listado sí los enseñaba (ese no pasa por el índice).
+     * se corta a medias —un despliegue, un reinicio, el buscador que se cae— el índice se queda incompleto
+     * sin un solo error en el registro. Pasó dos veces en preproducción: 2.499 de 7.646 productos en
+     * septiembre, y 6.734 de 11.968 el 12-oct-2026, cortado por el despliegue de otro cambio. El síntoma
+     * que llega no es una alarma sino «el buscador no funciona» — porque los productos que faltan no se
+     * pueden encontrar, aunque el listado sí los enseñe (ese no pasa por el índice).
      *
-     * <p><b>Avisa pero NO lo arregla solo, y es deliberado.</b> Reconstruir PURGA el índice antes de
-     * repoblarlo, y en producción hay varias réplicas: todas verían la misma carencia al arrancar y todas
-     * purgarían a la vez, dejando el buscador vacío mientras compiten. Repararlo sin riesgo necesita un
-     * cerrojo compartido entre réplicas, y el que hay es por proceso. Con esto deja de ser invisible, que
-     * es lo que de verdad costaba: la reconstrucción se lanza desde el panel, que ya la tiene.
+     * <p><b>Antes solo avisaba, y no bastaba.</b> El aviso pedía reconstruir desde el panel, y eso es una
+     * persona leyendo una línea de registro: la primera vez nadie la leyó y el índice siguió incompleto
+     * hasta que el usuario dijo que la búsqueda no devolvía nada. Lo que no se podía hacer solo era
+     * RECONSTRUIR, porque {@code reindexAll} purga antes de repoblar y, con varias réplicas, todas
+     * purgarían al arrancar y el buscador se quedaría vacío mientras compiten. Rellenar solo lo que falta
+     * no purga y es idempotente, así que sí puede correr sin cerrojo entre réplicas.
      */
-    private void avisaSiElIndiceEstaIncompleto() {
+    private void completaElIndiceSiEstaIncompleto() {
         long enElIndice = productIndexer.documentCount();
         if (enElIndice < 0) {
             return;
@@ -85,9 +86,13 @@ public class SearchIndexBootstrap {
             return;
         }
         log.warn(
-                "::> [SEARCH] el índice '{}' está INCOMPLETO: {} documentos para {} productos del catálogo. "
-                        + "La búsqueda no encontrará los que faltan aunque el listado sí los enseñe. "
-                        + "Reconstrúyelo desde el panel (Catálogo → Sincronizar).",
+                "::> [SEARCH] el índice '{}' está INCOMPLETO: {} documentos para {} productos del catálogo "
+                        + "— completando en segundo plano los que faltan",
                 productIndexer.indexName(), enElIndice, enElCatalogo);
+        if (!reindexRunner.tryAcquire()) {
+            log.info("::> [SEARCH] índice incompleto, pero ya hay un reindexado en curso que lo repoblará");
+            return;
+        }
+        reindexRunner.completaAsync();
     }
 }

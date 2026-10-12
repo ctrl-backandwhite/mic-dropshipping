@@ -46,8 +46,7 @@ class AtributoLargoEntraIT extends BaseIntegration {
         // y el test estaria probando otra cosa.
         jdbcTemplate.update("INSERT INTO supplier (id, external_id, source, name, country, rating, "
                 + "years_active, verified, trust_pass) "
-                + "VALUES (?, 'SUP-ATTR', '1688', 'Fábrica Uno', 'CN', 4.8, 5, true, true)",
-                UUID.randomUUID());
+                + "VALUES (?, 'SUP-ATTR', '1688', 'Fábrica Uno', 'CN', 4.8, 5, true, true)", UUID.randomUUID());
     }
 
     /** 511 caracteres, el máximo real medido en la cola del subidor el 2026-09-28. */
@@ -70,9 +69,7 @@ class AtributoLargoEntraIT extends BaseIntegration {
                   "attributes":[{"key":"Color","value":"%s"}]}]
                 """.formatted(LISTA_DE_COLORES));
 
-        assertThat(res.get("created").asInt())
-                .as("la ficha no entró; el backend respondió %s", res)
-                .isEqualTo(1);
+        assertThat(res.get("created").asInt()).as("la ficha no entró; el backend respondió %s", res).isEqualTo(1);
     }
 
     @Test
@@ -85,10 +82,9 @@ class AtributoLargoEntraIT extends BaseIntegration {
                   "attributes":[{"key":"Color","value":"%s"}]}]
                 """.formatted(LISTA_DE_COLORES));
 
-        String guardado = jdbcTemplate.queryForObject(
-                "SELECT a.attr_value FROM product_attribute a JOIN product p ON p.id = a.product_id "
-                        + "WHERE p.external_id = 'BULK-ATTR-INTEGRO'",
-                String.class);
+        String guardado = jdbcTemplate
+                .queryForObject("SELECT a.attr_value FROM product_attribute a JOIN product p ON p.id = a.product_id "
+                        + "WHERE p.external_id = 'BULK-ATTR-INTEGRO'", String.class);
 
         assertThat(guardado).isEqualTo(LISTA_DE_COLORES);
     }

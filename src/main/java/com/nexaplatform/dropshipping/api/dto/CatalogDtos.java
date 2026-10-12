@@ -130,9 +130,9 @@ public final class CatalogDtos {
      * <p>Es SOLO ADMIN, igual que el del producto: nulo para quien compra.
      */
     public record DesgloseView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
-            String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct,
-            String shippingUserFormatted, String dutyUserFormatted, String precioBaseFormatted,
-            String margenGananciaFormatted, String gananciaFormatted) {
+            String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct, String shippingUserFormatted,
+            String dutyUserFormatted, String precioBaseFormatted, String margenGananciaFormatted,
+            String gananciaFormatted) {
     }
 
     public record VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
@@ -162,8 +162,8 @@ public final class CatalogDtos {
 
         /** La misma variante con el desglose fuera: es importe interno, como el recargo del tramo. */
         public VariantView sinDesglose() {
-            return new VariantView(id, sku, title, price, priceFormatted, stock, imageUrl, options, active,
-                    weightGrams, lengthMm, widthMm, heightMm, originalFormatted, discountPercent, shippingCny);
+            return new VariantView(id, sku, title, price, priceFormatted, stock, imageUrl, options, active, weightGrams,
+                    lengthMm, widthMm, heightMm, originalFormatted, discountPercent, shippingCny);
         }
 
         /** Sin desglose: atajo para el escaparate y para quien no administra. */

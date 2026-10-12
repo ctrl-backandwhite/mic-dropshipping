@@ -30,7 +30,6 @@ class ClavesDeOpcionCanonicasTest {
     @DisplayName("lo desconocido no se pierde, se devuelve vacío para que quien llama lo conserve")
     void loDesconocidoNoSePierde() {
         assertThat(EjeDeVariante.canonicoDe("材质成分")).isEmpty();
-        assertThat(EjeDeVariante.canonicoDe("Talla")).as("un término ya canónico no se recanoniza")
-                .isEmpty();
+        assertThat(EjeDeVariante.canonicoDe("Talla")).as("un término ya canónico no se recanoniza").isEmpty();
     }
 }

@@ -15,7 +15,10 @@ import lombok.Getter;
 import lombok.extern.slf4j.Slf4j;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch._types.OpenSearchException;
+import org.opensearch.client.opensearch._types.SortOrder;
 import org.opensearch.client.opensearch.core.IndexRequest;
+import org.opensearch.client.opensearch.core.SearchResponse;
+import org.opensearch.client.opensearch.core.search.Hit;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.kafka.annotation.KafkaListener;
 import org.springframework.stereotype.Service;
@@ -24,6 +27,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.io.IOException;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -38,6 +42,9 @@ public class ProductIndexer {
 
     /** Idiomas con analizador propio en el índice. El chino se indexa aparte, en {@code titleZh} (analizador cjk). */
     private static final Set<String> INDEXED_LANGS = Set.of("es", "en", "pt", "fr", "it", "de", "nl");
+
+    /** Ids por viaje al leer qué hay en el índice: ni una petición por producto, ni 12.000 de golpe. */
+    private static final int PAGINA_DE_IDS = 2_000;
 
     private final OpenSearchClient client;
     private final ProductRepository productRepository;
@@ -178,6 +185,97 @@ public class ProductIndexer {
         log.info("::> [REINDEX] reindexed {} products into '{}' (índice purgado antes de reconstruir)", counters[0],
                 index);
         return counters[0];
+    }
+
+    /**
+     * Indexa SOLO los productos que faltan en el índice. NO purga.
+     *
+     * <p>Es la reparación de un índice que se quedó a medias, y existe porque eso pasa de verdad y no
+     * se arreglaba solo: la repoblación corre DENTRO del proceso, así que un despliegue —o un
+     * reinicio del pod— la corta por donde vaya y nadie la reintenta nunca. Preproducción se quedó
+     * así dos veces: 2.499 de 7.646 en septiembre, y 6.734 de 11.968 el 12-oct-2026, esta segunda
+     * con el reindexado cortado a mitad por el despliegue de otro cambio. El síntoma que llega no es
+     * una alarma, es «el buscador no funciona», porque el listado sí enseña los productos que el
+     * índice no tiene.
+     *
+     * <p><b>Por qué esta pasada SÍ puede correr sola y {@link #reindexAll()} no.</b> Reindexar purga
+     * antes de reconstruir: con varias réplicas, todas verían la carencia al arrancar y purgarían a la
+     * vez, dejando el buscador vacío mientras compiten. Esto solo escribe lo que falta, y escribir dos
+     * veces el mismo documento —el id es el UUID del producto— da el mismo resultado que escribirlo
+     * una. No hay ventana con el índice a cero, así que no necesita un cerrojo entre réplicas.
+     *
+     * @return cuántos productos entraron, o -1 si no se pudo leer qué había ya en el índice (sin esa
+     *         lista, «lo que falta» sería todo el catálogo y esto se convertiría en un reindexado).
+     */
+    public int completaLosQueFaltan() {
+        Set<String> yaEstaban = idsEnElIndice();
+        if (yaEstaban == null) {
+            return -1;
+        }
+        List<UUID> ids = lectura.execute(estado -> productRepository.findAllIds());
+        int puestos = 0;
+        int fallados = 0;
+        for (UUID id : Objects.requireNonNullElse(ids, List.<UUID>of())) {
+            if (yaEstaban.contains(id.toString())) {
+                continue;
+            }
+            if (indexaProducto(id)) {
+                puestos++;
+            } else {
+                fallados++;
+            }
+        }
+        if (fallados > 0) {
+            log.error("::> [COMPLETAR] {} productos NO se pudieron indexar en '{}' (ver errores arriba)", fallados,
+                    index);
+        }
+        log.info("::> [COMPLETAR] {} productos añadidos a '{}' ({} ya estaban; sin purgar)", puestos, index,
+                yaEstaban.size());
+        return puestos;
+    }
+
+    /**
+     * Los ids que YA están en el índice, paginando con {@code search_after}.
+     *
+     * <p>Se pagina y no se pide todo de una porque {@code max_result_window} corta en 20.000 y el
+     * catálogo crece; y se ordena por {@code id} —que es {@code keyword}— porque {@code search_after}
+     * necesita un orden total y estable, que el peso de relevancia no da.
+     *
+     * @return los ids, o {@code null} si el índice no se pudo leer (que no es lo mismo que vacío).
+     */
+    private Set<String> idsEnElIndice() {
+        Set<String> ids = new HashSet<>();
+        List<String> desde = null;
+        try {
+            while (true) {
+                final List<String> cursor = desde;
+                SearchResponse<Map> pagina = client.search(s -> {
+                    s.index(index).size(PAGINA_DE_IDS).query(q -> q.matchAll(m -> m)).source(src -> src.fetch(false))
+                            .sort(srt -> srt.field(f -> f.field("id").order(SortOrder.Asc)));
+                    if (cursor != null) {
+                        s.searchAfter(cursor);
+                    }
+                    return s;
+                }, Map.class);
+                List<Hit<Map>> hits = pagina.hits().hits();
+                if (hits.isEmpty()) {
+                    break;
+                }
+                for (Hit<Map> h : hits) {
+                    ids.add(h.id());
+                }
+                desde = hits.get(hits.size() - 1).sort();
+                // Sin esto haría una vuelta más para descubrir que no hay nada, y con el índice vacío
+                // de sort() no saldría cursor con el que seguir.
+                if (hits.size() < PAGINA_DE_IDS || desde == null || desde.isEmpty()) {
+                    break;
+                }
+            }
+            return ids;
+        } catch (OpenSearchException | IOException e) {
+            log.warn("No se pudo leer qué hay en '{}': {} — no se completa el índice", index, e.getMessage());
+            return null;
+        }
     }
 
     /** Elimina TODOS los documentos del índice de productos (match_all), conservando el índice y su mapping. */

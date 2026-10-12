@@ -107,24 +107,48 @@ class SearchIndexBootstrapTest {
     /* ── El índice que se quedó a medias ──────────────────────────────────────────────────────── */
 
     /**
-     * El caso real: en preproducción el índice se quedó con 2.499 de 7.646 productos porque la pasada que
-     * lo puebla se cortó, y nadie la reintenta jamás. No hubo ni un error en el registro; el síntoma llegó
-     * como «el buscador no funciona», meses después, porque dos de cada tres productos no se encontraban
-     * aunque el listado —que no pasa por el índice— sí los enseñaba.
+     * El caso real, dos veces: en preproducción el índice se quedó con 2.499 de 7.646 productos en
+     * septiembre, y con 6.734 de 11.968 el 12-oct-2026 porque la pasada que lo puebla se cortó —corre
+     * dentro del proceso y un despliegue se lleva el pod por delante—. No hubo ni un error en el
+     * registro; el síntoma llegó como «el buscador no funciona», porque los que faltan no se encuentran
+     * aunque el listado —que no pasa por el índice— sí los enseñe.
+     *
+     * <p>La primera vez esto solo AVISABA, y el aviso no lo leyó nadie. Ahora rellena lo que falta.
      */
     @Test
-    void unIndiceAMediasSeAvisaEnElArranque() {
+    void unIndiceAMediasSeCompletaEnElArranque() {
         activar(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
         when(productIndexer.indexName()).thenReturn("products-v6");
         when(productIndexer.documentCount()).thenReturn(2_499L);
         when(productRepository.count()).thenReturn(7_646L);
+        when(reindexRunner.tryAcquire()).thenReturn(true);
 
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).anyMatch(m -> m.contains("INCOMPLETO"));
-        // Avisa, pero no reconstruye: purgaría el índice en todas las réplicas a la vez.
+        verify(reindexRunner).completaAsync();
+        // Rellena, pero NO reconstruye: reconstruir purga, y con varias réplicas todas purgarían a la
+        // vez dejando el buscador vacío mientras compiten.
         verify(reindexRunner, never()).runAsync();
+    }
+
+    /**
+     * Con un reindexado completo ya en curso no se rellena encima: ese sí purga, y mientras purga «lo
+     * que falta» es el catálogo entero, así que las dos pasadas se pelearían por el mismo índice.
+     */
+    @Test
+    void noSeCompletaSiYaHayUnReindexadoEnCurso() {
+        activar(true);
+        when(productIndexer.isFreshlyCreated()).thenReturn(false);
+        when(productIndexer.indexName()).thenReturn("products-v6");
+        when(productIndexer.documentCount()).thenReturn(2_499L);
+        when(productRepository.count()).thenReturn(7_646L);
+        when(reindexRunner.tryAcquire()).thenReturn(false);
+
+        bootstrap.reindexWhenIndexIsNew();
+
+        verify(reindexRunner, never()).completaAsync();
     }
 
     /** Un índice completo no dice nada: una alarma que salta siempre deja de leerse. */
@@ -138,6 +162,7 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
+        verify(reindexRunner, never()).completaAsync();
     }
 
     /**
@@ -153,6 +178,7 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
+        verify(reindexRunner, never()).completaAsync();
         verify(productRepository, never()).count();
     }
 
@@ -167,6 +193,7 @@ class SearchIndexBootstrapTest {
         bootstrap.reindexWhenIndexIsNew();
 
         assertThat(avisos()).isEmpty();
+        verify(reindexRunner, never()).completaAsync();
     }
 
     private List<String> avisos() {
