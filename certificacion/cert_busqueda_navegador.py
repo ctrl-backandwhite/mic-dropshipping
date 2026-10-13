@@ -122,8 +122,13 @@ def main():
     # el código al día y una parte del índice sin aplicar —los analizadores de sinónimos se añaden a
     # mano, con el índice cerrado unos segundos—, y entonces certificar el resto es más útil que una
     # certificación en rojo por algo que todavía no está puesto.
-    orden = ["npx", "playwright", "test", "e2e/certificacion/busqueda.spec.ts", "--reporter=list",
-             "--workers=2"]
+    # `--spec <ruta>` elige qué certificar; por defecto, la búsqueda. El alta del comprador, el
+    # idioma de referencia y el borrado de la cuenta son los mismos para cualquier certificación que
+    # entre como un comprador real, así que no merecen un lanzador propio por cada una.
+    spec = "e2e/certificacion/busqueda.spec.ts"
+    if "--spec" in sys.argv:
+        spec = sys.argv[sys.argv.index("--spec") + 1]
+    orden = ["npx", "playwright", "test", spec, "--reporter=list", "--workers=2"]
     if "--solo" in sys.argv:
         orden += ["-g", sys.argv[sys.argv.index("--solo") + 1]]
     r = subprocess.run(orden, cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
