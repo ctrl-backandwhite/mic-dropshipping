@@ -21,3 +21,4 @@ target/
 
 # Cachés de los scripts de mantenimiento en Python.
 scripts/__pycache__/
+.claude/settings.local.json
