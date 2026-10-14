@@ -1,0 +1,452 @@
+# NexaDrop — Guía de integración para partners
+
+> Última actualización: 2026-08-12. Versión API: `1.1.0`. Token TTL: 12 h.
+
+NexaDrop expone una API B2B (server-to-server) para que tu plataforma de e‑commerce:
+
+1. Lea el catálogo (productos, categorías, variantes, proveedores) con **precio por país de mercado** (cabecera `X-Country`).
+2. Cree pedidos dropship por **API directa (JWT)** o por **webhook inbound firmado (HMAC)**.
+3. Pague esos pedidos desde su plataforma con **wallet / tarjeta / PayPal / USDT**.
+4. Reciba notificaciones de cambios de estado (webhooks salientes).
+
+> **Precios y aduana (importante para la UE):** el precio del catálogo depende del país de mercado
+> (canal INTEGRATION, con reglas de margen por país) y los pedidos con destino UE llevan el recargo de
+> aduana DDP (arancel por artículo + prepago de IVA) plegado en el importe de envío. Ver §4 y §5.4.
+
+Todo el contrato vive en `/swagger-ui.html` (protegido por sesión admin/operator) y `/v3/api-docs/{partner|storefront|admin}`.
+
+---
+
+## 1. Modelo de identidades
+
+| Identidad | Cómo se obtiene | Para qué sirve | TTL |
+|---|---|---|---|
+| **Cookie de sesión** | `POST /api/auth/login` con email + password | UI admin, gestionar shops/API keys/perfil | sesión |
+| **JWT bearer** | `POST /oauth2/token` con `client_credentials` | Toda llamada a `/api/v1/partner/**` | **12 h** |
+| **HMAC shop secret** | `POST /api/me/shops/{id}/inbound-secret/rotate` | Firmar webhooks inbound desde tu tienda | hasta rotación |
+
+El JWT lleva 3 claims relevantes:
+
+```jsonc
+{
+  "sub": "<client_id>",
+  "scope": "catalog.read orders.write shop.sync",
+  "plan": "sandbox | paid",           // tier de rate limit
+  "plan_code": "FREE | STARTER | PRO | ENTERPRISE | OVERRIDE",
+  "owner_user_id": "<uuid>"           // dueño del client si vino del self-service
+}
+```
+
+---
+
+## 2. Crear credenciales OAuth desde tu cuenta
+
+Como partner logueado, generas tus propias credenciales sin pedírselas al admin:
+
+```http
+POST /api/me/api-keys
+Cookie: SESSION=...
+X-XSRF-TOKEN: ...
+Content-Type: application/json
+
+{
+  "name": "Mi backend de Shopify",
+  "scopes": ["catalog.read", "orders.write", "shop.sync"]
+}
+```
+
+Respuesta (201):
+
+```json
+{
+  "clientId":     "pk_a1b2c3d4_R8tK2pXq",
+  "clientSecret": "sk_8z…(40 chars)",
+  "name":         "Mi backend de Shopify",
+  "scopes":       ["catalog.read","orders.write","shop.sync"],
+  "createdAt":    "2026-05-21T18:00:00Z",
+  "message":      "Store the clientSecret now — it will not be shown again."
+}
+```
+
+- Límite: 5 keys activas por usuario.
+- `GET /api/me/api-keys` → lista (sin secrets).
+- `DELETE /api/me/api-keys/{clientId}` → revocación.
+
+---
+
+## 3. Obtener el JWT
+
+```bash
+curl -X POST https://api.tu-host/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d "grant_type=client_credentials&scope=catalog.read orders.write shop.sync"
+```
+
+```json
+{ "access_token": "eyJ…", "token_type": "Bearer", "expires_in": 43200 }
+```
+
+---
+
+## 4. Catálogo: productos, categorías, variantes (todo con filtros)
+
+Endpoints bajo `/api/v1/partner/catalog/**` (scope `catalog.read`):
+
+| Verbo | Path | Qué hace |
+|---|---|---|
+| GET | `/products` | Listado con filtros: `q`, `categoryId`, `supplierId`, `minPrice`, `maxPrice`, `shipFrom`, `shippingSubsidy`, `selfPickup`, `hasVideo`, `minRating`, `inventoryMin`, `certification`, `sort` |
+
+`shippingSubsidy=true` devuelve solo los productos con **bolsa de subvención del porte**
+(`shipping_user_cny > 0`), que es lo que abarata el envío al comprador. Sustituyó el 12-oct-2026 a
+`freeShipping`, que filtraba por una marca del producto que está a falso en todo el catálogo.
+| GET | `/products/{slug}` | Detalle (incluye variants, priceTiers, imágenes, video) |
+| GET | `/products/by-id/{uuid}` | Detalle por UUID |
+| GET | `/products/by-external/{source}/{externalId}` | Detalle por SKU externo (e.g. 1688) |
+| GET | `/products/{productId}/variants` | Variantes de un producto (sku, price, stock, options) |
+| GET | `/variants/{id}` | Detalle de una variante |
+| GET | `/products/{productId}/variants/by-sku/{sku}` | Resolver variante por SKU del partner |
+| GET | `/bestsellers?categoryId=…` | Trending por categoría |
+| GET | `/categories` | Lista plana |
+| GET | `/categories/tree` | Árbol parent→hijos |
+| GET | `/categories/{idOrSlug}` | Detalle |
+| GET | `/categories/{idOrSlug}/children` | Hijos un nivel |
+| GET | `/categories/{idOrSlug}/breadcrumb` | Ruta breadcrumb |
+| GET | `/categories/{idOrSlug}/products` | Productos en la categoría |
+| GET | `/suppliers` | Listado de proveedores |
+| GET | `/suppliers/{id}` | Detalle |
+| GET | `/suppliers/{id}/products` | Productos del proveedor |
+
+### Stock en cada respuesta
+
+`ProductSummaryView` (listados) ahora incluye:
+
+```jsonc
+{
+  "inventoryCount": 3620,   // rollup del proveedor
+  "availableUnits": 3620    // suma de stock por variantes activas
+}
+```
+
+`ProductDetailView.variants[i].stock` da el stock granular por variante (color/size).
+
+### Sort soportados
+
+`best_match` (default), `price_asc`, `price_desc`, `newest`, `sales`, `rating`, `inventory`, `lists`
+(`lists` es alias de `sales`).
+
+### Precio por país de mercado (cabecera `X-Country`)
+
+Los precios del catálogo partner se calculan en el canal **INTEGRATION** y **dependen del país de mercado**:
+si existe una regla de margen con `country_code` para ese país, gana sobre la regla global del canal.
+
+- Envía **`X-Currency: <ISO-3>`** (p. ej. `X-Currency: EUR`) para elegir en qué moneda quieres los
+  importes. Los campos `displayPrice` y `displayFormatted` salen ya convertidos y formateados con esa
+  moneda; sin la cabecera se usa la de por defecto. **Es tan determinante como el país y hasta el
+  25-sep-2026 no estaba documentada.**
+- Envía **`X-Country: <ISO-2>`** (p. ej. `X-Country: ES`) en las llamadas de catálogo para intentar
+  fijar el mercado al que vendes.
+- **Pero no siempre gana.** Desde el 26-ago-2026 el orden real es: (1) el país de registro del usuario
+  identificado, (2) la cabecera del CDN (`CF-IPCountry`), y (3) `X-Country`, **solo para invitados y solo
+  si el CDN no dijo nada**. En producción, detrás de Cloudflare, el CDN manda y tu `X-Country` se
+  descarta.
+- Consecuencia práctica para un integrador: el precio **no es determinista** por mucho que mandes la
+  cabecera, porque la geolocalización del CDN gana. Si necesitas un mercado fijo, píde­lo al abrir la
+  cuenta en vez de confiar en `X-Country`.
+- La razón del cambio es de seguridad: `X-Country` lo pone quien llama, así que era falsificable y el
+  margen depende del país.
+- Sin país resuelto, se aplican las reglas de margen sin país (comportamiento base del canal INTEGRATION).
+
+> El recargo de **aduana UE** (arancel por artículo + prepago de IVA) NO se aplica en el catálogo: se calcula
+> al crear el pedido, según el **país de envío** del pedido (no `X-Country`). Ver §5.4.
+
+---
+
+## 5. Conectar tu shop + sync inverso (HMAC)
+
+```http
+# 1) Conectar
+POST /api/me/shops
+{ "platform": "shopify", "shopHandle": "mi-tienda", "accessToken": "shpat_…" }
+
+# El accessToken se cifra con AES-256-GCM antes de guardarse.
+
+# 2) Generar secret HMAC (una sola vez)
+POST /api/me/shops/{shopId}/inbound-secret/rotate
+→ { "inboundSecret": "<43 chars>", "inboundUrl": "/api/v1/integrations/shops/{shopId}/orders" }
+```
+
+### Recibir pedidos desde tu tienda → crea orden NexaDrop
+
+```http
+POST /api/v1/integrations/shops/{shopId}/orders
+X-NX-Signature: <hex_hmac_sha256(body, inboundSecret)>
+Idempotency-Key: <tu_order_id>
+
+# acepta shape canónico NexaDrop:
+{
+  "externalOrderId": "shop-1234",
+  "items": [{"productId":"uuid","quantity":2}],
+  "shippingAddress": {"fullName":"Ada","line1":"…","city":"London","country":"GB"}
+}
+
+# o shape Shopify-like:
+{
+  "id": "shop-1234",
+  "line_items": [{"sku":"NX-001","quantity":2}],
+  "shipping_address": {"name":"Ada","address1":"…","zip":"EC1A1","country_code":"GB"}
+}
+```
+
+Resolución de productos del payload:
+1. `productId` UUID explícito si lo mandas
+2. `sku/remoteProductId/product_id` → busca en `shop_product_listing.remote_product_id`
+3. Fallback: `Product.externalId` global
+
+Respuesta: `201 + OrderView` (asociado a tu user). Firma inválida → `401`. SKU sin match → `422`.
+
+### 5.4 Crear y consultar pedidos por API directa (JWT, sin webhook)
+
+Alternativa al inbound HMAC: crea el pedido directamente con tu **JWT** (scope `orders.write`). Endpoints bajo
+`/api/v1/partner/orders`:
+
+| Verbo | Path | Qué hace |
+|---|---|---|
+| POST | `/api/v1/partner/orders` | Crea un pedido dropship (scope `orders.write`) |
+| GET | `/api/v1/partner/orders` | Lista tus pedidos |
+| GET | `/api/v1/partner/orders/{id}` | Detalle de un pedido |
+
+> ⚠️ **`Idempotency-Key` NO se lee en esta ruta.** El controlador de pedidos de socio no declara esa
+> cabecera, así que mandarla no protege de nada: **un reintento crea un segundo pedido**. Sí funciona en
+> el pago (`/api/v1/partner/payments`) y en el webhook de entrada. Hasta que se corrija, protege tú el
+> reintento con `externalOrderId`, que sí es tuyo y se guarda.
+
+```http
+POST /api/v1/partner/orders
+Authorization: Bearer <JWT>
+
+{
+  "externalOrderId": "shop-1234",
+  "items": [{ "productId": "uuid", "quantity": 2 }],
+  "shippingAddress": { "fullName": "Ada", "line1": "…", "city": "Madrid", "country": "ES" }
+}
+```
+
+**Aduana UE (DDP) al crear el pedido.** El total se calcula con el **país de envío** (`shippingAddress.country`),
+no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **por artículo** = producto distinto,
++ prepago de IVA + handling DDP) que se **pliega dentro del importe de envío** del pedido. El DTO de pedido
+(`subtotal / shipping / tax / total`) **no** desglosa la aduana como línea aparte: la verás como mayor `shipping`/`total`.
+
+**Errores relevantes:**
+
+| Situación | Respuesta |
+|---|---|
+| Valor declarado supera el umbral de minimis del país y su política es `BLOCK` | `422 CUSTOMS_THRESHOLD_EXCEEDED` (se rechaza **antes** de cobrar) |
+| Producto/variante sin match | `422` |
+| Falta scope `orders.write` | `403` |
+
+> El desglose de aduana es información interna: no viaja en el detalle de producto de un JWT partner
+> (`catalog.read`). Lo que sí recibes es el arancel ya resuelto del pedido.
+
+---
+
+## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)
+
+```http
+POST /api/v1/partner/orders/{orderId}/payment-intent
+Authorization: Bearer <JWT>
+Idempotency-Key: <único>
+
+{ "method": "WALLET" | "CARD" | "PAYPAL" | "USDT" }
+```
+
+Respuesta 201 según método:
+
+| Método | Campos relevantes en la respuesta | Order termina en |
+|---|---|---|
+| `WALLET` | — | **PAID** inmediatamente (débito atómico) |
+| `CARD` | **`approveUrl`** (**Stripe Checkout hospedado**, no Elements) | PAID tras webhook de Stripe |
+| `PAYPAL` | `approveUrl` (redirige al merchant) | PAID tras `CHECKOUT.ORDER.APPROVED` capture |
+| `USDT` | `cryptoAddress`, `cryptoChain`, `qrUrl`, `cryptoExpiresAt` (30 min) | PAID tras confirmación on-chain |
+
+> **CARD** usa **Stripe Checkout hospedado** (redirección), no Stripe Elements: la respuesta trae la URL de
+> Checkout a la que rediriges al comprador.
+>
+> **Ojo con el nombre del campo.** Esa URL llega en **`approveUrl`**, el mismo campo que usa PayPal, aunque
+> el DTO lo comente como «PayPal only». No hay ningún campo `redirectUrl`: hasta el 25-sep-2026 este
+> documento decía que sí, y quien lo siguiera no encontraba nada. `clientSecret` llega a `null` con
+> Checkout hospedado —solo tendría valor con Elements, que no se usa—.
+>
+> **USDT** funciona hoy en **modo manual**: `initiate` devuelve una dirección **TRC-20 estática** y un QR
+> (`api.qrserver.com`); NO crea un charge hospedado de Coinbase Commerce (Coinbase solo está cableado como
+> **webhook** entrante para confirmar). El campo `providerName` pasa a `coinbase` si hay API key, pero el
+> flujo de creación sigue siendo la dirección manual.
+
+Auxiliares:
+- `GET /api/v1/partner/orders/{orderId}/payments` — lista de pagos del pedido
+- `GET /api/v1/partner/orders/{orderId}/payments/{paymentId}` — poll de estado
+
+### Metadata enviada a cada proveedor
+
+Cuando varias plataformas comparten la misma cuenta Stripe/PayPal, los pagos llevan tags que te permiten filtrar en el dashboard:
+
+**Stripe** (metadata real que envía el gateway):
+```jsonc
+{
+  "platform":  "nexadrop-dropshipping",
+  "env":       "dev|staging|production",
+  "paymentId": "<uuid>",
+  "orderId":   "<uuid>",             // solo en pago de pedido
+  "purpose":   "WALLET_RECHARGE"     // solo en recarga de wallet; en pago de pedido NO se envía purpose
+}
+// también: description
+```
+> Nota: en pago de pedido el gateway envía `orderId` pero **no** `purpose`; `userId` y
+> `statement_descriptor_suffix` **no** se incluyen actualmente.
+
+**PayPal** (en `purchase_units[0]`):
+```jsonc
+{
+  "custom_id":  "nexadrop-dropshipping:order:<uuid>",
+  "invoice_id": "<orderId>",
+  "description": "nexadrop-dropshipping · order <uuid>"
+}
+```
+
+Configurable via env vars: `STRIPE_PLATFORM_ID`, `STRIPE_PLATFORM_ENV` (mapeadas en `application.yml`). El
+platform id de PayPal se lee de la propiedad `nexadrop.paypal.platform-id` (env `NEXADROP_PAYPAL_PLATFORM_ID`);
+hoy NO está mapeada en el `application.yml`, así que usa su valor por defecto salvo que la añadas.
+
+---
+
+## 7. Rate limits por plan
+
+Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):
+
+| Plan | Quota | Origen |
+|---|---|---|
+| `sandbox` (FREE) | **1 req/min** | `customer_subscription` con plan FREE, o usuario sin suscripción activa |
+| `paid` (STARTER/PRO/ENTERPRISE) | **5 req/min** | `customer_subscription` ACTIVE/TRIALING con plan STARTER, PRO o ENTERPRISE |
+
+Las cuotas aplican a estos buckets independientes:
+- `partner.catalog.read` (`/api/v1/partner/catalog/**`)
+- `partner.orders.write` (`/api/v1/partner/orders/**`, incluye crear/pagar pedido)
+- `partner.shop.sync` (`/api/v1/partner/shop/**`) — política **declarada pero sin ruta servida** hoy: la
+  conexión/sync de tienda va por `/api/me/shops/**` (sesión) y el inbound por
+  `/api/v1/integrations/shops/{shopId}/orders` (bucket propio `inbound.shop`).
+
+Cada respuesta incluye:
+
+```http
+RateLimit-Limit:      5
+RateLimit-Remaining:  4
+RateLimit-Reset:      37
+X-RateLimit-Policy:   partner.catalog.read
+```
+
+En `429`:
+```http
+Retry-After: 22
+{"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
+```
+
+Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`.
+
+### Cómo cambia el plan
+
+El plan se resuelve en cada emisión de JWT (a través del token customizer):
+
+1. Si el RegisteredClient tiene `nexadrop.plan` setting → override directo.
+2. Si tiene `nexadrop.owner_user_id` → mira `customer_subscription.findActiveByUserId(...)` y deriva el tier.
+3. Si nada → `sandbox`.
+
+**Cambios de suscripción se aplican automáticamente** vía webhook de Stripe (`customer.subscription.created/updated/deleted`) → `PartnerPlanSyncService.syncForUser` reescribe el setting en `oauth2_registered_client.client_settings`. Además, al reescribir el plan se **revocan de inmediato los JWT ya emitidos** de ese client (`RevocationService.revokeAllForClients`), de modo que el nuevo plan surte efecto sin esperar a la expiración: el partner debe pedir un token nuevo con `client_credentials`.
+
+---
+
+## 8. Cifrado de secretos at-rest (AES-256-GCM)
+
+Los `accessToken` de las shops conectadas se cifran con AES-256-GCM antes de tocar la BD. Formato del valor guardado:
+
+```
+gcm:<base64( version(1) | keyId(1) | iv(12) | ciphertext | tag(16) )>
+```
+
+Rotación de KEK soportada: la lista en `nexadrop.crypto.token-keks` permite múltiples keys; el índice se guarda por registro. Generar key:
+
+```bash
+openssl rand -base64 32
+```
+
+Si está vacía en dev, se genera una efímera al inicio y se loguea un WARN (no usar en producción).
+
+---
+
+## 9. OpenAPI / Swagger UI
+
+- JSON spec: `GET /v3/api-docs/partner` (también `/storefront`, `/admin`)
+- UI navegable: `https://api.tu-host/swagger-ui.html` (requiere sesión ADMIN u OPERATOR)
+- Grupos visibles: **Partner** (OAuth2), **Storefront** (anon), **Admin** (cookie)
+
+---
+
+## 10. Quick start (curl real)
+
+```bash
+# 0) Tu user con plan PRO (suscripción ACTIVE) ya emite tokens "paid"
+# 1) Generar credentials
+COOKIE_JAR=/tmp/cookies.txt
+curl -c $COOKIE_JAR -X POST $HOST/api/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"partner@mi.com","password":"…"}'
+# Priming CSRF
+curl -b $COOKIE_JAR -X POST $HOST/api/me/shops/__prime_csrf__ -d '{}'
+XSRF=$(grep XSRF-TOKEN $COOKIE_JAR | awk '{print $NF}')
+# Crear API key
+CRED=$(curl -b $COOKIE_JAR -H "X-XSRF-TOKEN: $XSRF" -X POST $HOST/api/me/api-keys \
+  -H 'Content-Type: application/json' \
+  -d '{"name":"prod","scopes":["catalog.read","orders.write","shop.sync"]}')
+CLIENT_ID=$(echo "$CRED" | jq -r .clientId)
+CLIENT_SECRET=$(echo "$CRED" | jq -r .clientSecret)
+
+# 2) Token (12h)
+TOKEN=$(curl -s -X POST $HOST/oauth2/token \
+  -u "$CLIENT_ID:$CLIENT_SECRET" \
+  -d "grant_type=client_credentials&scope=catalog.read orders.write shop.sync" | jq -r .access_token)
+
+# 3) Catálogo por categoría
+curl -H "Authorization: Bearer $TOKEN" \
+  "$HOST/api/v1/partner/catalog/categories/electronics/products?size=10&sort=price_asc"
+
+# 4) Pagar pedido con tarjeta
+curl -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: ord-99-card" \
+  -X POST -H 'Content-Type: application/json' \
+  -d '{"method":"CARD"}' \
+  $HOST/api/v1/partner/orders/$ORDER_ID/payment-intent
+```
+
+---
+
+## 11. Estado de la integración (qué SÍ y qué NO está)
+
+| Pieza | Estado |
+|---|---|
+| OAuth2 client_credentials + JWT 12h | ✅ |
+| Plan claim dinámico desde suscripción | ✅ |
+| Self-service /api/me/api-keys | ✅ |
+| Stripe webhook sync de plan | ✅ |
+| Catálogo con filtros + categorías + variantes + proveedores | ✅ |
+| Precio por país de mercado (`X-Country`, canal INTEGRATION) | ✅ |
+| Stock visible en listado y por variante | ✅ |
+| API directa de pedidos (`POST/GET /api/v1/partner/orders`) | ✅ |
+| Aduana UE en pedidos (arancel/artículo + IVA prepago, DDP, plegado en envío) | ✅ |
+| Bloqueo por umbral de aduana (`CUSTOMS_THRESHOLD_EXCEEDED`) | ✅ |
+| AES-256-GCM en accessToken de shops | ✅ |
+| Inbound webhook HMAC (sync inverso) | ✅ |
+| Pago de pedido: WALLET / CARD / PAYPAL / USDT | ✅ (CARD = Checkout hospedado; USDT = dirección manual, Coinbase solo webhook) |
+| Metadata de plataforma en Stripe/PayPal | ✅ (Stripe sin `userId`/`purpose` en pago de pedido) |
+| Rate limit por plan + headers RFC-9239 | ✅ |
+| Idempotency-Key | ✅ — dedupe mientras exista la fila (sin ventana temporal de 24 h) |
+| Adapter push real a Shopify / WooCommerce | ✅ (DROP-701; otras 10 plataformas "coming soon") |
+| Revocación de JWT (por cambio de plan / logout) | ✅ vía `RevocationService` |
+| OpenAPI spec exportable a Postman | ⚠️ via `/v3/api-docs/partner` JSON |

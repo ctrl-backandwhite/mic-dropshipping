@@ -137,7 +137,7 @@ producto ya cargado, SQL directo; para cambiar la ficha, se reenvía entera.
 | Qué | Dónde |
 |---|---|
 | Normas para escribir código aquí | [`CLAUDE.md`](CLAUDE.md) |
-| Contrato de la API para socios | [`../docs/api/INTEGRATION.md`](../docs/api/INTEGRATION.md) |
+| Contrato de la API para socios | [`docs/api/INTEGRATION.md`](docs/api/INTEGRATION.md) |
 | Seguridad y pentest | [`certificacion/`](certificacion/) |
 | Por qué se decidió algo | `../docs/superpowers/specs/` |
 | Averías con post mortem | [`docs/rendimiento/`](docs/rendimiento/) |

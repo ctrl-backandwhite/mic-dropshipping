@@ -6,7 +6,7 @@ APIs que devuelvan bastante información, con pruebas y evidencia»*.
 
 Autorización expresa del titular para acceder al VPS de producción y a PRE, y para
 que el clasificador no bloquee las lecturas necesarias:
-`backend/docs/autorizaciones/2026-09-05-rendimiento-y-cortafuegos.md`.
+quedó registrada en el hilo de trabajo de aquel día; no se versionó ningún fichero con ella.
 
 ## Cómo se midió
 

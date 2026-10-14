@@ -1,0 +1,60 @@
+# Despliegue del backend
+
+GitOps sobre k3s con Argo CD: **nadie ejecuta `docker build` ni `kubectl apply` a mano**. Se empuja
+a una rama y el resto lo hace el CI (`.github/workflows/imagen.yml`).
+
+## La rama decide el entorno
+
+| Rama | Entorno | Overlay en `nexadrop-deploy` |
+|---|---|---|
+| `features` | desarrollo | `overlays/des/` |
+| `develop` | preproducción | `overlays/pre/` |
+| `main` | producción | `overlays/pro/` |
+
+Una rama sin entorno asignado **falla a propósito**: el workflow corta con «la rama no tiene entorno
+asignado» en vez de desplegar a un sitio cualquiera.
+
+## Qué hace el CI
+
+1. **Puerta de calidad**: `mvn -B test`. En rojo, no se publica imagen.
+2. **Construye y publica** `registry.nx036.com/nexadrop/backend:sha-<commit>`. El tag es **siempre el
+   SHA**, nunca `latest` ni un número de versión: así se sabe exactamente qué código corre dónde.
+3. **Escribe el tag** en `nexadrop-deploy`, reescribiendo el `newTag` del overlay que toca.
+4. **Argo CD** sincroniza el clúster en unos minutos.
+
+Se construye con **Java 25**. Secretos del CI: `HARBOR_USUARIO`, `HARBOR_SECRETO`, `DESPLIEGUE_SSH`.
+
+Además hay `snyk-security.yml` y `sonarcloud.yml`: **no despliegan**, pero fallan en el mismo push y
+conviene no confundir su rojo con el del despliegue.
+
+## Empujar NO es desplegar
+
+Dos averías reales lo demuestran: una imagen se publicó **sin que se escribiera el tag** y el
+entorno siguió sirviendo lo anterior sin que nada lo dijera; y el CI murió **a los dos segundos**
+durante días por un problema de facturación de GitHub, mientras en el repositorio todo se veía
+verde.
+
+Después de cada push:
+
+```bash
+gh run list --limit 3                      # ¿arrancó y terminó bien?
+```
+
+Inspeccionar el clúster necesita acceso SSH al VPS, que **no forma parte de este repositorio**: se
+configura aparte y no todo el mundo lo tiene. Con un clon suelto se construye, se prueba y se
+despliega; comprobar los pods requiere ese acceso. Cuando lo tengas:
+
+```bash
+kubectl -n nexadrop-pro get deploy -o \
+  custom-columns=D:.metadata.name,IMAGEN:.spec.template.spec.containers[0].image,LISTOS:.status.readyReplicas
+```
+
+**Una conexión SSH por comando hace que fail2ban banee la IP**: agrupa todo en una sola llamada.
+
+## Dos trampas del despliegue
+
+- **Un despliegue corta la repoblación del índice de búsqueda.** Corre dentro del proceso, así que
+  el pod se la lleva por delante. Desde el 12-oct-2026 el arranque siguiente la reanuda solo, pero
+  la pasada entera se pierde: no despliegues mientras se está repoblando.
+- **Las bases de datos no van en k3s**: corren en Compose sobre el host, así que un despliegue no
+  las toca — y tampoco las repara.
