@@ -9,6 +9,7 @@ copias de una norma divergen, y entonces no hay ninguna fiable. Léelo antes de 
 | Qué necesitas | Dónde está |
 |---|---|
 | Arrancar, construir, probar | [`README.md`](README.md) |
+| Qué hay dónde: capas, integraciones, con qué habla | [`docs/ARQUITECTURA.md`](docs/ARQUITECTURA.md) |
 | Las normas (pruebas, código muerto, estilo, documentación) | [`CLAUDE.md`](CLAUDE.md) |
 | Contrato de la API | [`docs/api/INTEGRATION.md`](docs/api/INTEGRATION.md) |
 | Desplegar y comprobar que se desplegó | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) |
