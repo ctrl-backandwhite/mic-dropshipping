@@ -1,0 +1,50 @@
+---
+description: Convenciones y trampas del catálogo — alta masiva, imágenes, traducciones y stock
+globs: ["src/main/java/**/usecase/impl/*Catalog*", "src/main/java/**/*Product*", "src/main/java/**/*Image*", "src/main/java/**/*Translation*", "src/main/java/**/*Review*", "scripts/**"]
+---
+
+# Catálogo
+
+## El alta masiva es DESTRUCTIVA
+
+El bulk hace *upsert* por `external_id`, pero **reconstruye**: borra y recrea variantes, imágenes,
+opciones, atributos, fichas técnicas y tramos, y **los escalares que no mandes quedan a NULL**.
+
+- **Va la ficha ENTERA o no va.** Mandar «solo un campo» borra el resto.
+- Recrear las variantes **les cambia el identificador**, y con él cualquier línea de carrito
+  guardada que apuntara a ellas.
+- Para tocar unas pocas columnas de un producto ya cargado, **SQL directo**: más seguro y mucho más
+  barato.
+- **NORMA: el export/import masivo y su JSON de ejemplo tienen que funcionar y estar al día
+  siempre.** Es la vía por la que entra el catálogo; si se rompe, no entra nada.
+
+## Imágenes: el objeto lo nombra el HASH DEL CONTENIDO
+
+De ahí salen dos trampas que no son evidentes:
+
+- **Varias filas comparten el mismo objeto.** Borrarlo porque una ficha ya no lo usa deja a las
+  otras apuntando a un objeto que no existe: la foto no falta, falta el puntero.
+- **Las fotos repetidas de una ficha NO coinciden por `source_url`**: las unifica el espejado al
+  nombrarlas por el hash. Buscar duplicados por URL no encuentra nada.
+- **Reordenar imágenes reasigna el ROL por posición.** Reutilizar ese endpoint para otra galería
+  convierte una foto de detalle en principal sin que nadie lo pida.
+- Lo mismo con los vídeos: **el mismo vídeo en decenas de fichas lo reparte la carga**, porque 1688
+  lo sirve por proveedor. Limpiarlo no sostiene nada; se rechaza al dar de alta.
+
+## Traducciones
+
+- **Toda traducción que entra se normaliza** a su forma canónica. Si el chino coincide con un patrón
+  conocido, se escribe la forma canónica en vez de dejar el original.
+- **`product_review` tiene una fila POR IDIOMA.** Un `UPDATE` sin filtrar por `language` mete el
+  texto español en la ficha de los ocho idiomas.
+- El título chino de origen (`title_zh`) **no es una traducción**: es el título del proveedor y
+  sirve de reserva. En la mayoría de las referencias activas lleva español.
+
+## Convenciones que sorprenden
+
+- **El stock NO se agota.** Es dropshipping: `StockService` es no-op y no hay comprobación de
+  existencias al hacer un pedido. Un «fallo» de stock agotado es casi siempre otra cosa.
+- **`verified` lo controla SOLO el titular** desde su cola de revisión. Ningún proceso automático lo
+  pone a `true`.
+- **El país de origen es obligatorio y siempre `CN`.** Vacío no vale: un producto sin origen abre su
+  propia línea de aduana y cuesta 3 EUR más.

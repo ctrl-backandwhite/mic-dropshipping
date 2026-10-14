@@ -47,7 +47,7 @@ Los tests de integración terminan en `*IT` y **solo corren con `mvn verify`**, 
 mvn formatter:format impsort:sort      # formatea Y ordena imports
 ```
 
-Son dos plugins y hacen falta los dos: el primero recoloca código pero no toca los imports.
+Son dos plugins y hacen falta los dos; el porqué, en [`CLAUDE.md`](CLAUDE.md#formateo).
 **Aviso:** el repositorio no está formateado del todo, así que una pasada global mueve cientos de
 ficheros ajenos a tu cambio. Formatea solo lo tuyo.
 
@@ -144,5 +144,5 @@ producto ya cargado, SQL directo; para cambiar la ficha, se reenvía entera.
 
 ## Configuración
 
-Los secretos van con el prefijo **`nexadrop`**; un `@Value` sin él aborta el arranque a propósito.
+Los secretos van con el prefijo **`nexadrop`**; el porqué, en [`CLAUDE.md`](CLAUDE.md).
 En local se leen de `../infra/docker/.env`; en el clúster, de External Secrets.

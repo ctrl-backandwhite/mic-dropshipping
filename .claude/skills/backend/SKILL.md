@@ -5,38 +5,20 @@ description: Trabajo en el backend NX036 (Spring Boot, Maven, un solo módulo). 
 
 # Backend NX036
 
-Las NORMAS (pruebas obligatorias, código muerto, documentación en el mismo commit) están en
-`CLAUDE.md`, que se carga solo. Esto es lo PROCEDIMENTAL: qué comando se lanza, y qué falla de forma
+Las NORMAS están en `CLAUDE.md` y las reglas de cada área en `.claude/rules/`. Esto es lo
+PROCEDIMENTAL y lo que **no está en ningún otro sitio**: qué comando se lanza, y qué falla de forma
 que no apunta a su causa.
 
 ## Comandos
 
-```bash
-mvn test                              # unitarias (surefire) — ~4.300 pruebas, 2-3 min
-mvn verify                            # añade los *IT (failsafe, Testcontainers) y genera JaCoCo
-mvn formatter:format impsort:sort     # formatea Y ordena imports
-mvn formatter:validate impsort:check  # comprueba sin tocar
-```
-
-**No existe `./mvnw`**: se usa el `mvn` del sistema.
-
-**Son DOS plugins de formato y hacen falta los dos.** `formatter` recoloca código pero no toca los
-imports, así que un import huérfano sobrevive a cualquier pasada por muchas veces que se repita; de
-eso se encarga `impsort`. Ejecutar solo el primero deja el trabajo a medias.
-
-**Un IT suelto** — los `*IT` NO corren con `-Dtest=`:
+Los de uso diario (`mvn test`, `mvn verify`, el formateo) están en `README.md` y **no se repiten
+aquí**. Lo que allí no está:
 
 ```bash
+# Un IT suelto. El README avisa de que los *IT no corren con -Dtest=, pero no da la forma de
+# lanzar uno solo sin esperar a la batería entera:
 mvn verify -Dit.test=MiClaseIT -Dtest=ZZZSinTests -Dsurefire.failIfNoSpecifiedTests=false
 ```
-
-## Antes de dar un cambio por terminado
-
-- La cobertura de código nuevo **no baja del 80 %** (quality gate sobre código nuevo).
-- Un fallo corregido lleva su prueba **en rojo primero**: escrita después del arreglo pasa a la
-  primera y no demuestra nada.
-- Los casos no evidentes llevan un comentario de **qué se rompería en producción** si esa prueba
-  fallara. Varias pruebas de este repositorio documentan así averías que costaron dinero.
 
 ## Trampas medidas
 

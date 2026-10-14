@@ -1,25 +1,22 @@
-# Backend NX036 — guía de trabajo
+# Backend NX036
 
-Este fichero existe para las herramientas que no leen `CLAUDE.md` (Codex, Cursor, Copilot). **Las
-normas no se duplican aquí**: están en [`CLAUDE.md`](CLAUDE.md), y dos copias de una norma divergen.
+Microservicio único de Spring Boot con Maven: catálogo, precios, pedidos, aduana y envíos de la
+plataforma NX036.
 
-## Arranque
+**Las normas de este repositorio están en [`CLAUDE.md`](CLAUDE.md), y no se repiten aquí**: dos
+copias de una norma divergen, y entonces no hay ninguna fiable. Léelo antes de tocar código.
 
-```bash
-mvn test        # batería unitaria — ~4.300 pruebas, 2-3 min
-mvn verify      # añade los *IT (Testcontainers) y genera la cobertura
-```
+| Qué necesitas | Dónde está |
+|---|---|
+| Arrancar, construir, probar | [`README.md`](README.md) |
+| Las normas (pruebas, código muerto, estilo, documentación) | [`CLAUDE.md`](CLAUDE.md) |
+| Contrato de la API | [`docs/api/INTEGRATION.md`](docs/api/INTEGRATION.md) |
+| Desplegar y comprobar que se desplegó | [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md) |
+| Cómo se forma un precio (modelo de negocio) | [`.claude/rules/precio-y-margen.md`](.claude/rules/precio-y-margen.md) |
+| Catálogo: alta masiva, imágenes, traducciones | [`.claude/rules/catalogo.md`](.claude/rules/catalogo.md) |
+| Migraciones | [`.claude/rules/migraciones.md`](.claude/rules/migraciones.md) |
+| Trampas al trabajar aquí | [`.claude/skills/backend/SKILL.md`](.claude/skills/backend/SKILL.md) |
 
-No existe `./mvnw`: se usa el `mvn` del sistema.
-
-## Lo imprescindible antes de tocar nada
-
-- **Todo cambio lleva sus pruebas en el mismo trabajo**, y un fallo corregido lleva una que lo
-  reproduzca en rojo primero.
-- **Antes de commitear**: `mvn formatter:format impsort:sort` — son dos plugins y hacen falta los
-  dos; `formatter` no toca los imports.
-- **La documentación se actualiza en el mismo commit**, no en uno posterior.
-- **El código muerto se borra** al pasar por él, comprobando antes que nadie lo usa.
-
-El detalle de cada una, con el motivo y lo que costó aprenderlas, está en `CLAUDE.md` y en
-`.claude/skills/backend/SKILL.md`.
+Las tres reglas que más tiempo ahorran, si solo vas a leer una cosa: el margen grava el **desembolso
+completo** al proveedor y va por el **país de registro** del comprador; el alta masiva **borra lo que
+no mandas**; y el **stock no se agota**, porque es dropshipping.
