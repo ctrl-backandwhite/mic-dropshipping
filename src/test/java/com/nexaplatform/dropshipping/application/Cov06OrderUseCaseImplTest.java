@@ -215,9 +215,10 @@ class Cov06OrderUseCaseImplTest {
         assertThat(pedido.getStatus()).isEqualTo(OrderStatus.PENDING);
         verify(walletUseCase, never()).charge(any(), anyLong(), any(), anyString(), anyString());
         verify(orderEmailService, never()).paymentConfirmed(any(), anyString(), anyString(), anyString());
-        // El pago externo puede tardar o abandonarse: se avisa «hemos recibido tu pedido» para que el
-        // cliente tenga constancia escrita antes de la factura.
-        verify(orderEmailService).placedAwaitingPayment(any(Order.class), eq("comprador@x.com"), eq("es"));
+        // NO se avisa de nada todavía (15-oct-2026). Decirle «hemos recibido tu pedido» a quien aún no
+        // ha pagado anuncia algo que no ha ocurrido: el correo le llegaba mientras seguía en la
+        // pantalla de pago, y si abandonaba se quedaba con un aviso de un pedido que nunca existió.
+        verify(orderEmailService, never()).placedAwaitingPayment(any(), anyString(), anyString());
         // Y NO se planifican compras todavía: aún no hay dinero cobrado.
         verify(supplierPurchaseService, never()).planPurchases(any());
     }

@@ -77,10 +77,18 @@ public class OrderEmailService {
         }
     }
 
-    /** Pedido despachado / en camino → email con el nº de seguimiento. */
     /**
-     * Pedido registrado y pendiente de pago (tarjeta/PayPal/USDT). El pago con saldo no pasa por aquí:
-     * cobra en el acto y su primer correo ya es la factura.
+     * Pedido registrado y pendiente de pago.
+     *
+     * <p><b>NO LO LLAMA NADIE desde el 15-oct-2026, y es deliberado.</b> Salía al CREAR el pedido, que
+     * es antes de que el comprador haya elegido método: el correo le llegaba mientras seguía en la
+     * pantalla de pago, diciéndole «hemos recibido tu pedido» por algo que todavía no había hecho y
+     * que podía abandonar. Hoy el primer correo es el de pago confirmado.
+     *
+     * <p>Se conserva, con sus ocho traducciones, porque hay un hueco real al que encaja: el pago en
+     * USDT puede tardar en confirmarse en la cadena, y ahí sí tiene sentido avisar de que el pago se
+     * ha recibido y está pendiente de confirmación. Ese momento no está modelado todavía —solo se
+     * trata {@code payment_intent.succeeded}—, así que el día que se añada, este es el correo.
      */
     public void placedAwaitingPayment(Order o, String email, String locale) {
         if (blank(email)) {

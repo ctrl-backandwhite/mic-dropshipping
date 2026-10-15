@@ -1117,12 +1117,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
             o.setStatus(OrderStatus.PENDING);
         }
         o = orderRepository.save(o);
-        if (!WALLET.equals(method) && !reused) {
-            // «Hemos recibido tu pedido»: el pago externo puede tardar (o abandonarse) y sin este correo
-            // el cliente no tenía ninguna constancia escrita hasta la factura. Con saldo no hace falta:
-            // se cobra en el acto y su primer correo ya es la factura. Solo la 1ª vez (no en reuso idem).
-            sendOrderEmail(o, "placed");
-        }
+        // AQUÍ NO SE AVISA A NADIE (15-oct-2026). Antes salía «Hemos recibido tu pedido» en cuanto se
+        // creaba el pedido, y eso es antes de que el comprador haya elegido siquiera el método: el
+        // correo le llegaba mientras seguía en la pantalla de pago. Decirle «hemos recibido tu pedido»
+        // a quien todavía no ha pagado —y puede no llegar a hacerlo— anuncia algo que no ha ocurrido.
+        // El primer correo es ahora el de pago confirmado, que lo manda PaymentUseCaseImpl y ya dice
+        // lo que hay que decir: que el pago llegó y que el pedido se está preparando.
 
         // Sella el idem en la orden para que un reintento del MISMO carrito la reutilice
         // (se hace al final: save() de dominio hace update parcial y no toca esta columna).
@@ -1300,7 +1300,6 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         userRepository.findById(o.getUserId()).ifPresent(u -> {
             switch (kind) {
-                case "placed" -> orderEmailService.placedAwaitingPayment(o, u.getEmail(), u.getLanguage());
                 case "shipped" -> orderEmailService.shipped(o, u.getEmail(), u.getLanguage());
                 case "delivered" -> orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
                 case "refunded" -> orderEmailService.refunded(o, u.getEmail(), u.getLanguage());
