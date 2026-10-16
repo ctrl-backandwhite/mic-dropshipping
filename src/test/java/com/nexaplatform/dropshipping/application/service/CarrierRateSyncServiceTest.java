@@ -46,7 +46,8 @@ class CarrierRateSyncServiceTest {
 
     /** Los mismos pesos que sondea el servicio. */
     private static final int[] SONDEOS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
-            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_250, 1_300, 1_500, 1_750, 1_850, 2_000};
+            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
+            1_900, 2_000};
 
     private YunExpressFulfillmentService transportista;
     private CarrierRateRepository rateRepository;
@@ -86,13 +87,19 @@ class CarrierRateSyncServiceTest {
         return captor.getAllValues();
     }
 
-    /** Lo que cobraría la tabla guardada por ese peso, eligiendo el tramo como hace el servicio. */
+    /**
+     * Lo que cobraría la tabla guardada por ese peso, calculado como lo hace {@link CarrierRateService}:
+     * primero se sube el peso a su peldaño —si el canal escalona— y después se aplica la recta del
+     * tramo. El orden importa: al revés, un canal en escalera se cotiza por debajo.
+     */
     private BigDecimal segunLaTabla(List<CarrierRateEntity> tramos, int gramos) {
         CarrierRateEntity tramo = tramos.stream().sorted(Comparator.comparingInt(CarrierRateEntity::getHastaGramos))
                 .filter(t -> gramos <= t.getHastaGramos()).findFirst().orElseThrow();
+        int escalon = tramo.getEscalonGramos();
+        int facturables = escalon > 0 ? ((gramos + escalon - 1) / escalon) * escalon : gramos;
         return tramo.getRegistroRmb()
-                .add(tramo.getPrecioRmbKg()
-                        .multiply(BigDecimal.valueOf(gramos).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)))
+                .add(tramo.getPrecioRmbKg().multiply(
+                        BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)))
                 .setScale(2, RoundingMode.HALF_UP);
     }
 
@@ -157,6 +164,28 @@ class CarrierRateSyncServiceTest {
         assertThat(primero.getHastaGramos()).isEqualTo(SONDEOS[0]);
         assertThat(primero.getPrecioRmbKg()).isEqualByComparingTo("0.00");
         assertThat(primero.getRegistroRmb()).isEqualByComparingTo("18.07");
+    }
+
+    @Test
+    @DisplayName("en un canal que ESCALONA, la tabla reproduce cualquier peldaño")
+    void reproduceLaEscalera() {
+        // Emiratos: 22 RMB y 7,30 por cada peldaño de 100 g, con el peso redondeado hacia arriba. Lo
+        // delicado es que un sondeo de 1.250 g devuelve el precio de 1.300 —miente sobre su propio
+        // peso—, y si ese punto entra en el ajuste la recta del tramo sale torcida: 1.100 g pasaba a
+        // cotizarse en 103,76 cuando el carrier cobra 102,30.
+        IntFunction<Double> escalera = g -> 22 + 7.30 * Math.ceil(g / 100.0);
+        cotiza("FZZXR", escalera);
+        when(transportista.sondeaTarifaRmb("ES", 101)).thenReturn(Map.of("FZZXR",
+                new Sondeo(BigDecimal.valueOf(escalera.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        List<CarrierRateEntity> tramos = loGuardado();
+        assertThat(tramos).allSatisfy(t -> assertThat(t.getEscalonGramos()).isEqualTo(100));
+        for (int g : new int[]{100, 1_000, 1_100, 1_200, 1_900, 2_000}) {
+            assertThat(segunLaTabla(tramos, g)).as("a %d g", g)
+                    .isEqualByComparingTo(BigDecimal.valueOf(escalera.apply(g)).setScale(2, RoundingMode.HALF_UP));
+        }
     }
 
     // ------------------------------------------------------------- forma de lo guardado

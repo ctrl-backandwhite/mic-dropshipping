@@ -62,7 +62,8 @@ public class CarrierRateSyncService {
      * intermedios, de hasta 1,75 RMB por envío.
      */
     private static final int[] SONDEOS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
-            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_250, 1_300, 1_500, 1_750, 1_850, 2_000};
+            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
+            1_900, 2_000};
 
     /**
      * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.
@@ -141,8 +142,8 @@ public class CarrierRateSyncService {
         Map<String, Integer> escalones = detectaEscalones(pais, porCanal);
         int escritas = 0;
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
-            List<Tramo> tramos = ajusta(e.getValue().puntos());
             int escalon = escalones.getOrDefault(e.getKey(), 0);
+            List<Tramo> tramos = ajusta(e.getValue().puntos(), escalon);
             for (Tramo tramo : tramos) {
                 guarda(e.getKey(), pais, tramo, e.getValue(), escalon);
                 escritas++;
@@ -206,8 +207,15 @@ public class CarrierRateSyncService {
      * es su mínimo facturable, y modelarlo como una recta que arranca en cero cobraría de menos los
      * bultos muy ligeros.
      */
-    private List<Tramo> ajusta(Map<Integer, BigDecimal> puntos) {
+    private List<Tramo> ajusta(Map<Integer, BigDecimal> puntos, int escalon) {
+        // Un canal que escalona cobra por el peldaño, no por el peso: sondear 1.250 g en uno que
+        // redondea a 100 devuelve el precio de 1.300, así que ese punto MIENTE sobre su propio peso.
+        // Dejarlo dentro tuerce la recta del tramo y hace que 1.100 salga a 103,76 cuando el carrier
+        // pasa 102,30. Se queda solo con los pesos que caen justo en un peldaño.
         List<Integer> pesos = new ArrayList<>(puntos.keySet());
+        if (escalon > 0) {
+            pesos = new ArrayList<>(pesos.stream().filter(g -> g % escalon == 0).toList());
+        }
         pesos.sort(Integer::compareTo);
         if (pesos.size() < 2) {
             return List.of();
