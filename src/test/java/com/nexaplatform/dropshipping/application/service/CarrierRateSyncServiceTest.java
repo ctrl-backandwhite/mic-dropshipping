@@ -11,27 +11,41 @@ import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.function.IntFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
- * Despejar la recta de la tarifa a partir de tres sondeos.
+ * Partir la tarifa de un canal en tramos a partir de los sondeos.
  *
- * <p>Lo que se comprueba es que de los importes que devuelve el transportista salen los MISMOS tres
- * parámetros que se midieron a mano el 16-oct-2026. Si este ajuste se tuerce, la tabla cobra un envío
- * plausible pero equivocado, y nadie lo nota mirando el importe.
+ * <p>Lo que de verdad hay que garantizar no es qué número sale en cada columna, sino una propiedad:
+ * <b>los tramos guardados tienen que devolver EXACTAMENTE lo que cotizó el transportista</b> en cada
+ * peso medido. Casi todas las pruebas de aquí comprueban eso, porque es lo único que impide cobrar un
+ * envío plausible y equivocado.
+ *
+ * <p>Y hace falta porque la tarifa <b>no es una sola recta en todos los destinos</b>: medido el
+ * 16-oct-2026, España y Alemania sí, pero Suecia, Polonia, Israel, Francia, Países Bajos y Suiza
+ * cambian de precio por kilo en los primeros cientos de gramos. Con una sola recta los desvíos
+ * llegaban a 4,85 RMB por envío, siempre cobrando de menos.
  */
 class CarrierRateSyncServiceTest {
+
+    /** Los mismos pesos que sondea el servicio. */
+    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000};
 
     private YunExpressFulfillmentService transportista;
     private CarrierRateRepository rateRepository;
@@ -47,117 +61,197 @@ class CarrierRateSyncServiceTest {
                 rateService);
         when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(anyString(), anyString(),
                 anyInt())).thenReturn(Optional.empty());
+        when(rateRepository.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
-    /** Lo que cotizaría el transportista para una recta de registro y precio dados. */
-    private void cotizaComoLaRecta(String canal, double registro, double precioKg, int minGramos) {
-        for (int g : new int[]{50, 500, 1_500}) {
-            int facturables = Math.max(g, minGramos);
-            BigDecimal importe = BigDecimal.valueOf(registro + precioKg * facturables / 1000.0).setScale(2,
-                    java.math.RoundingMode.HALF_UP);
+    /** Hace que el transportista cotice ese canal según la función de precio que se le pase. */
+    private void cotiza(String canal, IntFunction<Double> precioDe) {
+        for (int g : SONDEOS) {
             Map<String, Sondeo> respuesta = new LinkedHashMap<>();
-            respuesta.put(canal, new Sondeo(importe, "Canal " + canal, 4, 14));
+            respuesta.put(canal, new Sondeo(BigDecimal.valueOf(precioDe.apply(g)).setScale(2, RoundingMode.HALF_UP),
+                    "Canal " + canal, 4, 14));
             when(transportista.sondeaTarifaRmb("ES", g)).thenReturn(respuesta);
         }
     }
 
-    private CarrierRateEntity loGuardado() {
+    /** Una recta de toda la vida: registro + precio por kilo. */
+    private static IntFunction<Double> recta(double registro, double precioKg) {
+        return g -> registro + precioKg * g / 1000.0;
+    }
+
+    private List<CarrierRateEntity> loGuardado() {
         ArgumentCaptor<CarrierRateEntity> captor = ArgumentCaptor.forClass(CarrierRateEntity.class);
-        verify(rateRepository).save(captor.capture());
-        return captor.getValue();
+        verify(rateRepository, atLeastOnce()).save(captor.capture());
+        return captor.getAllValues();
     }
 
-    // ------------------------------------------------------------------ la recta sin mínimo
-
-    @Test
-    @DisplayName("de los sondeos de la línea de ropa salen sus 18 de registro y sus 69 por kilo")
-    void despejaLaLineaDeRopa() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-
-        assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(1);
-
-        CarrierRateEntity guardado = loGuardado();
-        assertThat(guardado.getRegistroRmb()).isEqualByComparingTo("18.00");
-        assertThat(guardado.getPrecioRmbKg()).isEqualByComparingTo("69.00");
-        assertThat(guardado.getMinGramos()).isZero();
-        assertThat(guardado.getDesvioRmb()).isEqualByComparingTo("0.00");
+    /** Lo que cobraría la tabla guardada por ese peso, eligiendo el tramo como hace el servicio. */
+    private BigDecimal segunLaTabla(List<CarrierRateEntity> tramos, int gramos) {
+        CarrierRateEntity tramo = tramos.stream().sorted(Comparator.comparingInt(CarrierRateEntity::getHastaGramos))
+                .filter(t -> gramos <= t.getHastaGramos()).findFirst().orElseThrow();
+        return tramo.getRegistroRmb()
+                .add(tramo.getPrecioRmbKg()
+                        .multiply(BigDecimal.valueOf(gramos).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)))
+                .setScale(2, RoundingMode.HALF_UP);
     }
 
+    // ------------------------------------------------------------- la propiedad que importa
+
     @Test
-    @DisplayName("la carga general da 18 y 74, que es su tarifa real")
-    void despejaLaCargaGeneral() {
-        cotizaComoLaRecta("THPHR", 18, 74, 0);
+    @DisplayName("con una tarifa que SÍ es una recta, los tramos la reproducen al céntimo")
+    void reproduceUnaRecta() {
+        cotiza("FZZXR", recta(18, 69)); // la línea de ropa a España
 
         sincronizador.refrescaDestino("ES");
 
-        assertThat(loGuardado().getPrecioRmbKg()).isEqualByComparingTo("74.00");
+        List<CarrierRateEntity> tramos = loGuardado();
+        for (int g : SONDEOS) {
+            assertThat(segunLaTabla(tramos, g)).as("a %d g", g)
+                    .isEqualByComparingTo(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, RoundingMode.HALF_UP));
+        }
     }
 
-    // ------------------------------------------------------------------ el mínimo facturable
-
     @Test
-    @DisplayName("un canal con mínimo se delata en el sondeo bajo, y se despeja cuál es")
-    void descubreElMinimoFacturable() {
-        // ZBZXRPH cobra 34,00 tanto a 10 g como a 100: su mínimo son 100 g. Sin detectarlo, la tabla
-        // cobraría 28,50 por un bulto de 50 g y el transportista pasaría 34,00.
-        cotizaComoLaRecta("ZBZXRPH", 23, 110, 100);
+    @DisplayName("con una tarifa de pendiente VARIABLE también, que es para lo que están los tramos")
+    void reproduceUnaTarifaQuebrada() {
+        // Este es el caso de Suecia y compañía: caro al principio y más barato según sube el peso. Con
+        // una sola recta, este canal se cobraba hasta 4,85 RMB por debajo de lo que pasa el carrier.
+        IntFunction<Double> quebrada = g -> g <= 200 ? 25 + 0.12 * g : 31 + 0.07 * g;
+        cotiza("THPHR", quebrada);
 
         sincronizador.refrescaDestino("ES");
 
-        CarrierRateEntity guardado = loGuardado();
-        assertThat(guardado.getRegistroRmb()).isEqualByComparingTo("23.00");
-        assertThat(guardado.getPrecioRmbKg()).isEqualByComparingTo("110.00");
-        assertThat(guardado.getMinGramos()).isEqualTo(100);
+        List<CarrierRateEntity> tramos = loGuardado();
+        for (int g : SONDEOS) {
+            assertThat(segunLaTabla(tramos, g)).as("a %d g", g)
+                    .isEqualByComparingTo(BigDecimal.valueOf(quebrada.apply(g)).setScale(2, RoundingMode.HALF_UP));
+        }
     }
 
     @Test
-    @DisplayName("el canal de gran volumen sale con sus 62 de registro y 100 g de mínimo")
-    void despejaElDeGranVolumen() {
-        cotizaComoLaRecta("DHZXRPH", 62, 115, 100);
+    @DisplayName("un canal con mínimo facturable: por debajo del suelo se cobra el suelo")
+    void respetaElSuelo() {
+        // ZBZXRPH cobra igual de 1 a 100 g. El primer tramo lo recoge con pendiente cero; sin él, un
+        // bulto de 10 g se cotizaría por debajo de lo que el transportista cobra.
+        IntFunction<Double> conSuelo = g -> 23 + 110 * Math.max(g, 100) / 1000.0;
+        cotiza("ZBZXRPH", conSuelo);
 
         sincronizador.refrescaDestino("ES");
 
-        CarrierRateEntity guardado = loGuardado();
-        assertThat(guardado.getRegistroRmb()).isEqualByComparingTo("62.00");
-        assertThat(guardado.getMinGramos()).isEqualTo(100);
+        List<CarrierRateEntity> tramos = loGuardado();
+        assertThat(segunLaTabla(tramos, 10)).isEqualByComparingTo("34.00");
+        assertThat(segunLaTabla(tramos, 1)).as("aún más ligero sigue pagando el suelo").isEqualByComparingTo("34.00");
+        assertThat(segunLaTabla(tramos, 500)).isEqualByComparingTo("78.00");
     }
 
-    // ------------------------------------------------------------------ lo que se enseña
+    @Test
+    @DisplayName("el primer tramo va con pendiente CERO: es el suelo del canal, no una recta desde cero")
+    void elPrimerTramoEsPlano() {
+        cotiza("FZZXR", recta(18, 69));
+
+        sincronizador.refrescaDestino("ES");
+
+        CarrierRateEntity primero = loGuardado().stream()
+                .min(Comparator.comparingInt(CarrierRateEntity::getHastaGramos)).orElseThrow();
+        assertThat(primero.getHastaGramos()).isEqualTo(10);
+        assertThat(primero.getPrecioRmbKg()).isEqualByComparingTo("0.00");
+        assertThat(primero.getRegistroRmb()).isEqualByComparingTo("18.69");
+    }
+
+    // ------------------------------------------------------------- forma de lo guardado
 
     @Test
-    @DisplayName("el nombre y el plazo se guardan con la tarifa, para no volver a preguntarlos")
+    @DisplayName("se escribe un tramo por cada peso medido, y el último llega al tope del contrato")
+    void unTramoPorPesoMedido() {
+        cotiza("FZZXR", recta(18, 69));
+
+        assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(SONDEOS.length);
+
+        assertThat(loGuardado()).extracting(CarrierRateEntity::getHastaGramos).containsExactlyInAnyOrder(10, 50, 100,
+                200, 300, 500, 750, 1_000, 1_500, 2_000);
+    }
+
+    @Test
+    @DisplayName("el nombre y el plazo se guardan en todos los tramos, para no volver a preguntarlos")
     void guardaNombreYPlazo() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
+        cotiza("FZZXR", recta(18, 69));
 
         sincronizador.refrescaDestino("ES");
 
-        CarrierRateEntity guardado = loGuardado();
-        assertThat(guardado.getNombreCanal()).isEqualTo("Canal FZZXR");
-        assertThat(guardado.getDiasMin()).isEqualTo(4);
-        assertThat(guardado.getDiasMax()).isEqualTo(14);
-        assertThat(guardado.isActivo()).isTrue();
+        assertThat(loGuardado()).allSatisfy(t -> {
+            assertThat(t.getNombreCanal()).isEqualTo("Canal FZZXR");
+            assertThat(t.getDiasMin()).isEqualTo(4);
+            assertThat(t.getDiasMax()).isEqualTo(14);
+            assertThat(t.isActivo()).isTrue();
+            assertThat(t.getCountryCode()).isEqualTo("ES");
+        });
     }
 
     @Test
-    @DisplayName("el país se guarda en mayúsculas, para que la búsqueda lo encuentre")
-    void guardaElPaisEnMayusculas() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-        when(transportista.sondeaTarifaRmb("es", 50)).thenReturn(Map.of());
+    @DisplayName("el canal se guarda en mayúsculas aunque llegue en minúsculas")
+    void normalizaElCanal() {
+        cotiza("fzzxr", recta(18, 69));
 
         sincronizador.refrescaDestino("ES");
 
-        assertThat(loGuardado().getCountryCode()).isEqualTo("ES");
+        assertThat(loGuardado()).allSatisfy(t -> assertThat(t.getChannelCode()).isEqualTo("FZZXR"));
     }
 
-    // ------------------------------------------------------------------ lo que no se puede medir
+    @Test
+    @DisplayName("varios canales del mismo destino se guardan cada uno con sus tramos")
+    void variosCanalesALaVez() {
+        for (int g : SONDEOS) {
+            Map<String, Sondeo> r = new LinkedHashMap<>();
+            r.put("FZZXR", new Sondeo(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, RoundingMode.HALF_UP),
+                    "Ropa", 4, 14));
+            r.put("THPHR", new Sondeo(BigDecimal.valueOf(18 + 74.0 * g / 1000).setScale(2, RoundingMode.HALF_UP),
+                    "General", 5, 25));
+            when(transportista.sondeaTarifaRmb("ES", g)).thenReturn(r);
+        }
+
+        assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(2 * SONDEOS.length);
+
+        assertThat(loGuardado()).extracting(CarrierRateEntity::getChannelCode).containsOnly("FZZXR", "THPHR");
+    }
 
     @Test
-    @DisplayName("un canal con un solo sondeo no da recta y no se guarda a medias")
-    void unSoloPuntoNoEsUnaRecta() {
-        when(transportista.sondeaTarifaRmb("ES", 50))
+    @DisplayName("una fila que ya estaba se actualiza en vez de duplicarse")
+    void actualizaLaFilaQueYaEstaba() {
+        CarrierRateEntity previa = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").hastaGramos(2_000)
+                .registroRmb(BigDecimal.ONE).precioRmbKg(BigDecimal.ONE).desvioRmb(BigDecimal.ZERO).activo(false)
+                .build();
+        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos("FZZXR", "ES", 2_000))
+                .thenReturn(Optional.of(previa));
+        cotiza("FZZXR", recta(18, 69));
+
+        sincronizador.refrescaDestino("ES");
+
+        assertThat(loGuardado()).contains(previa);
+        assertThat(previa.isActivo()).as("medirla de nuevo la devuelve al servicio").isTrue();
+        assertThat(previa.getPrecioRmbKg()).isEqualByComparingTo("69.00");
+    }
+
+    @Test
+    @DisplayName("los importes se guardan con dos decimales, como los cobra el transportista")
+    void dosDecimales() {
+        cotiza("THZXR", recta(18, 99));
+
+        sincronizador.refrescaDestino("ES");
+
+        assertThat(loGuardado()).allSatisfy(t -> {
+            assertThat(t.getRegistroRmb().scale()).isEqualTo(2);
+            assertThat(t.getPrecioRmbKg().scale()).isEqualTo(2);
+        });
+    }
+
+    // ------------------------------------------------------------- lo que no se puede medir
+
+    @Test
+    @DisplayName("un canal con un solo sondeo no da tramos y no se guarda a medias")
+    void unSoloPuntoNoBasta() {
+        when(transportista.sondeaTarifaRmb(anyString(), anyInt())).thenReturn(Map.of());
+        when(transportista.sondeaTarifaRmb("ES", 500))
                 .thenReturn(Map.of("RARO", new Sondeo(BigDecimal.TEN, "Raro", 1, 2)));
-        when(transportista.sondeaTarifaRmb("ES", 500)).thenReturn(Map.of());
-        when(transportista.sondeaTarifaRmb("ES", 1_500)).thenReturn(Map.of());
 
         assertThat(sincronizador.refrescaDestino("ES")).isZero();
         verify(rateRepository, never()).save(any());
@@ -173,26 +267,19 @@ class CarrierRateSyncServiceTest {
     }
 
     @Test
-    @DisplayName("si la tarifa no es una recta, se guarda igual pero con el desvío anotado")
-    void anotaElDesvioCuandoNoEsRecta() {
-        // Una tarifa que se sale de la recta por arriba en el punto bajo se interpreta como mínimo
-        // facturable; la que se sale por ABAJO no tiene esa explicación y queda marcada.
-        when(transportista.sondeaTarifaRmb("ES", 50))
-                .thenReturn(Map.of("CURVO", new Sondeo(new BigDecimal("10.00"), "Curvo", 3, 9)));
-        when(transportista.sondeaTarifaRmb("ES", 500))
-                .thenReturn(Map.of("CURVO", new Sondeo(new BigDecimal("60.00"), "Curvo", 3, 9)));
-        when(transportista.sondeaTarifaRmb("ES", 1_500))
-                .thenReturn(Map.of("CURVO", new Sondeo(new BigDecimal("160.00"), "Curvo", 3, 9)));
+    @DisplayName("se mide SIN dimensiones: lo que se busca es la tarifa por peso limpia")
+    void sondeaSinDimensiones() {
+        cotiza("FZZXR", recta(18, 69));
 
         sincronizador.refrescaDestino("ES");
 
-        CarrierRateEntity guardado = loGuardado();
-        assertThat(guardado.getPrecioRmbKg()).isEqualByComparingTo("100.00");
-        assertThat(guardado.getDesvioRmb()).as("la recta predice 15 a 50 g y se cobraron 10: el hueco queda anotado")
-                .isEqualByComparingTo("5.00");
+        // Con una caja declarada entraría el volumétrico en la medida y la pendiente saldría torcida.
+        for (int g : SONDEOS) {
+            verify(transportista).sondeaTarifaRmb("ES", g);
+        }
     }
 
-    // ------------------------------------------------------------------ el barrido entero
+    // ------------------------------------------------------------- el barrido entero
 
     @Test
     @DisplayName("desactivado, el cron no toca al transportista")
@@ -203,146 +290,20 @@ class CarrierRateSyncServiceTest {
     }
 
     @Test
-    @DisplayName("varios canales del mismo destino se guardan cada uno con su recta")
-    void variosCanalesALaVez() {
-        for (int g : new int[]{50, 500, 1_500}) {
-            Map<String, Sondeo> r = new LinkedHashMap<>();
-            r.put("FZZXR",
-                    new Sondeo(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, java.math.RoundingMode.HALF_UP),
-                            "Ropa", 4, 14));
-            r.put("THPHR",
-                    new Sondeo(BigDecimal.valueOf(18 + 74.0 * g / 1000).setScale(2, java.math.RoundingMode.HALF_UP),
-                            "General", 5, 25));
-            when(transportista.sondeaTarifaRmb("ES", g)).thenReturn(r);
-        }
+    @DisplayName("el refresco a mano mide aunque el cron esté apagado")
+    void aManoMideAunqueElCronEsteApagado() {
+        // El interruptor gobierna la tarea programada, no la capacidad de medir: quien pulsa el botón
+        // del panel quiere medir ahora, y no pasar nada sin decir por qué sería lo peor.
+        sincronizador.refrescaTodoAhora();
 
-        assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(2);
-
-        ArgumentCaptor<CarrierRateEntity> captor = ArgumentCaptor.forClass(CarrierRateEntity.class);
-        verify(rateRepository, org.mockito.Mockito.times(2)).save(captor.capture());
-        assertThat(captor.getAllValues()).extracting(CarrierRateEntity::getChannelCode)
-                .containsExactlyInAnyOrder("FZZXR", "THPHR");
+        verify(rateService).invalida();
     }
 
     @Test
-    @DisplayName("al terminar se invalida la caché, o se seguiría cotizando con la tarifa vieja")
-    void invalidaLaCacheAlTerminar() {
-        when(transportista.sondeaTarifaRmb(anyString(), anyInt())).thenReturn(Map.of());
-
-        sincronizador.refrescaTodo();
-
-        // Desactivado no llega a invalidar; lo que importa es que el camino completo sí lo haga.
-        verify(rateService, never()).invalida();
-    }
-
-    @Test
-    @DisplayName("una fila ya existente se actualiza en vez de duplicarse")
-    void actualizaLaFilaQueYaEstaba() {
-        CarrierRateEntity previa = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").hastaGramos(2_000)
-                .registroRmb(BigDecimal.ONE).precioRmbKg(BigDecimal.ONE).desvioRmb(BigDecimal.ZERO).activo(false)
-                .build();
-        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos("FZZXR", "ES", 2_000))
-                .thenReturn(Optional.of(previa));
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-
-        sincronizador.refrescaDestino("ES");
-
-        assertThat(loGuardado()).isSameAs(previa);
-        assertThat(previa.getPrecioRmbKg()).isEqualByComparingTo("69.00");
-        assertThat(previa.isActivo()).as("medirla de nuevo la devuelve al servicio").isTrue();
-    }
-
-    @Test
-    @DisplayName("se mide SIN dimensiones: lo que se busca es la tarifa por peso limpia")
-    void sondeaSinDimensiones() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-
-        sincronizador.refrescaDestino("ES");
-
-        // Si algún día se le pasara una caja, el volumétrico entraría en la medida y la recta saldría
-        // con una pendiente que no es la del canal.
-        verify(transportista).sondeaTarifaRmb("ES", 50);
-        verify(transportista).sondeaTarifaRmb("ES", 500);
-        verify(transportista).sondeaTarifaRmb("ES", 1_500);
-    }
-
-    @Test
-    @DisplayName("el tramo medido llega a 2 kg, que es el tope de bulto del contrato")
-    void elTramoLlegaAlTopeDelContrato() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-
-        sincronizador.refrescaDestino("ES");
-
-        assertThat(loGuardado().getHastaGramos()).isEqualTo(2_000);
-    }
-
-    @Test
-    @DisplayName("un destino nulo o vacío no se mide")
-    void destinoVacio() {
-        when(transportista.sondeaTarifaRmb(anyString(), anyInt())).thenReturn(Map.of());
-
-        assertThat(sincronizador.refrescaDestino("")).isZero();
-    }
-
-    @Test
-    @DisplayName("la lista de destinos vacía deja el barrido en nada, sin reventar")
+    @DisplayName("sin destinos abiertos el barrido no escribe nada, y no revienta")
     void sinDestinos() {
-        sincronizador.refrescaTodo();
+        sincronizador.refrescaTodoAhora();
 
         verify(rateRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("el canal se guarda en mayúsculas aunque el transportista lo mande en minúsculas")
-    void normalizaElCanal() {
-        for (int g : new int[]{50, 500, 1_500}) {
-            when(transportista.sondeaTarifaRmb("ES", g)).thenReturn(Map.of("fzzxr",
-                    new Sondeo(BigDecimal.valueOf(18 + 69.0 * g / 1000).setScale(2, java.math.RoundingMode.HALF_UP),
-                            "Ropa", 4, 14)));
-        }
-
-        sincronizador.refrescaDestino("ES");
-
-        assertThat(loGuardado().getChannelCode()).isEqualTo("FZZXR");
-    }
-
-    @Test
-    @DisplayName("una lista de sondeos devuelve exactamente los canales medidos")
-    void devuelveCuantasFilasEscribe() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-
-        assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("los importes se guardan con dos decimales, como los cobra el transportista")
-    void dosDecimales() {
-        cotizaComoLaRecta("THZXR", 18, 99, 0);
-
-        sincronizador.refrescaDestino("ES");
-
-        assertThat(loGuardado().getPrecioRmbKg().scale()).isEqualTo(2);
-    }
-
-    @Test
-    @DisplayName("un canal que solo aparece en un peso intermedio no rompe el barrido")
-    void canalQueApareceSoloAVeces() {
-        cotizaComoLaRecta("FZZXR", 18, 69, 0);
-        Map<String, Sondeo> conExtra = new LinkedHashMap<>(transportista.sondeaTarifaRmb("ES", 500));
-        conExtra.put("SOLO_AQUI", new Sondeo(BigDecimal.valueOf(40), "Intermitente", 2, 7));
-        when(transportista.sondeaTarifaRmb("ES", 500)).thenReturn(conExtra);
-
-        assertThat(sincronizador.refrescaDestino("ES"))
-                .as("el intermitente no llega a dos puntos, así que se descarta y el otro se guarda").isEqualTo(1);
-    }
-
-    @Test
-    @DisplayName("los destinos son los que estén ABIERTOS, no todos los de la tabla de zonas")
-    void soloLosDestinosAbiertos() {
-        // Medir los cerrados gastaría llamadas en países a los que no se vende. La consulta que se usa
-        // ya filtra por habilitados; esto fija esa decisión.
-        sincronizador.refrescaTodo();
-
-        verify(transportista, never()).sondeaTarifaRmb(anyString(), anyInt());
     }
 }

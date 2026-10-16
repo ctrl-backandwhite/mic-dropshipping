@@ -48,14 +48,19 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class CarrierRateSyncService {
 
-    /** Pesos con los que se sondea cada destino, en gramos. */
-    private static final int[] SONDEOS = {50, 500, 1_500};
-
-    /** Techo del tramo que se mide. Es el tope de bulto del contrato: por encima no se envía. */
-    private static final int TRAMO_HASTA_GRAMOS = 2_000;
-
-    /** Un desvío mayor que esto en RMB significa que la tarifa ya no es una recta. */
-    private static final BigDecimal DESVIO_QUE_PREOCUPA = BigDecimal.valueOf(1);
+    /**
+     * Pesos con los que se sondea cada destino, en gramos.
+     *
+     * <p>Diez y no tres, y la razón se midió: <b>la tarifa NO es una sola recta en todos los
+     * destinos</b>. España y Alemania sí lo son, pero Suecia, Polonia, Israel, Francia, Países Bajos
+     * y Suiza cambian de precio por kilo en los primeros cientos de gramos, igual que publica la hoja
+     * de tarifas del transportista con sus tramos de 0,1 kg. Ajustar una recta a todo el rango dejaba
+     * desvíos de hasta 4,85 RMB por envío, siempre cobrando DE MENOS.
+     *
+     * <p>La rejilla se concentra abajo porque es donde están los quiebres y donde está el catálogo:
+     * los diez pesos más repetidos van de 200 g a 1 kg.
+     */
+    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000};
 
     private final YunExpressFulfillmentService transportista;
     private final CainiaoZoneRepository zoneRepository;
@@ -120,12 +125,11 @@ public class CarrierRateSyncService {
         Map<String, Medida> porCanal = sondea(pais);
         int escritas = 0;
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
-            Recta recta = ajusta(e.getValue().puntos());
-            if (recta == null) {
-                continue;
+            List<Tramo> tramos = ajusta(e.getValue().puntos());
+            for (Tramo tramo : tramos) {
+                guarda(e.getKey(), pais, tramo, e.getValue());
+                escritas++;
             }
-            guarda(e.getKey(), pais, recta, e.getValue());
-            escritas++;
         }
         return escritas;
     }
@@ -147,70 +151,68 @@ public class CarrierRateSyncService {
     private record Medida(Map<Integer, BigDecimal> puntos, String nombre, int diasMin, int diasMax) {
     }
 
-    /** Los tres parámetros de la recta de un canal, o nulo si no hay puntos suficientes. */
-    private Recta ajusta(Map<Integer, BigDecimal> puntos) {
+    /**
+     * La tarifa de un canal partida en TRAMOS, uno entre cada dos pesos medidos.
+     *
+     * <p>Se hace así porque <b>la tarifa no es una sola recta en todos los destinos</b>: medido el
+     * 16-oct-2026, España y Alemania sí lo son, pero Suecia, Polonia, Israel, Francia, Países Bajos y
+     * Suiza cambian de precio por kilo en los primeros cientos de gramos. Una sola recta dejaba
+     * desvíos de hasta 4,85 RMB por envío, y siempre cobrando de menos.
+     *
+     * <p>Con un tramo entre cada par de puntos medidos, la recta de cada tramo pasa <b>exactamente</b>
+     * por sus dos extremos, así que dentro de él la interpolación no puede equivocarse mientras la
+     * tarifa sea lineal a tramos — que es como la publica el transportista en su hoja.
+     *
+     * <p>El primer tramo, de cero al peso más bajo, va con pendiente cero: ahí lo que cobra el canal
+     * es su mínimo facturable, y modelarlo como una recta que arranca en cero cobraría de menos los
+     * bultos muy ligeros.
+     */
+    private List<Tramo> ajusta(Map<Integer, BigDecimal> puntos) {
         List<Integer> pesos = new ArrayList<>(puntos.keySet());
         pesos.sort(Integer::compareTo);
         if (pesos.size() < 2) {
-            return null;
+            return List.of();
         }
-        // La pendiente se saca de los DOS PESOS MÁS ALTOS, que es donde ya no manda el mínimo
-        // facturable: tomarla desde el punto bajo daría una pendiente plana y un registro inflado.
-        int bajo = pesos.get(pesos.size() - 2);
-        int alto = pesos.get(pesos.size() - 1);
-        BigDecimal kgs = BigDecimal.valueOf(alto - bajo).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
-        if (kgs.signum() == 0) {
-            return null;
-        }
-        BigDecimal precioKg = puntos.get(alto).subtract(puntos.get(bajo)).divide(kgs, 4, RoundingMode.HALF_UP);
-        BigDecimal registro = puntos.get(alto).subtract(
-                precioKg.multiply(BigDecimal.valueOf(alto).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)));
-
-        // El mínimo facturable se delata en el punto bajo: si allí se cobró MÁS de lo que predice la
-        // recta, es que el canal no baja de cierto peso. Se despeja cuál es.
-        int minGramos = 0;
-        BigDecimal desvio = BigDecimal.ZERO;
-        if (pesos.size() >= 3) {
-            int menor = pesos.get(0);
-            BigDecimal predicho = predice(registro, precioKg, menor);
-            BigDecimal real = puntos.get(menor);
-            BigDecimal exceso = real.subtract(predicho);
-            if (exceso.compareTo(DESVIO_QUE_PREOCUPA) > 0 && precioKg.signum() > 0) {
-                minGramos = real.subtract(registro).divide(precioKg, 6, RoundingMode.HALF_UP)
-                        .multiply(BigDecimal.valueOf(1000)).setScale(0, RoundingMode.HALF_UP).intValue();
-            } else {
-                desvio = exceso.abs();
+        List<Tramo> tramos = new ArrayList<>();
+        // De 0 al primer peso medido: lo que cobre ahí es el suelo del canal.
+        int primero = pesos.get(0);
+        tramos.add(
+                new Tramo(primero, puntos.get(primero).setScale(2, RoundingMode.HALF_UP), BigDecimal.ZERO.setScale(2)));
+        for (int i = 1; i < pesos.size(); i++) {
+            int desde = pesos.get(i - 1);
+            int hasta = pesos.get(i);
+            BigDecimal kgs = BigDecimal.valueOf(hasta - desde).divide(BigDecimal.valueOf(1000), 6,
+                    RoundingMode.HALF_UP);
+            if (kgs.signum() == 0) {
+                continue;
             }
+            BigDecimal precioKg = puntos.get(hasta).subtract(puntos.get(desde)).divide(kgs, 4, RoundingMode.HALF_UP);
+            BigDecimal registro = puntos.get(hasta).subtract(precioKg
+                    .multiply(BigDecimal.valueOf(hasta).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)));
+            tramos.add(new Tramo(hasta, registro.setScale(2, RoundingMode.HALF_UP),
+                    precioKg.setScale(2, RoundingMode.HALF_UP)));
         }
-        return new Recta(registro.setScale(2, RoundingMode.HALF_UP), precioKg.setScale(2, RoundingMode.HALF_UP),
-                Math.max(0, minGramos), desvio.setScale(2, RoundingMode.HALF_UP));
+        return tramos;
     }
 
-    private static BigDecimal predice(BigDecimal registro, BigDecimal precioKg, int gramos) {
-        return registro.add(precioKg
-                .multiply(BigDecimal.valueOf(gramos).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP)));
-    }
-
-    private void guarda(String canal, String pais, Recta recta, Medida medida) {
+    private void guarda(String canal, String pais, Tramo tramo, Medida medida) {
         CarrierRateEntity fila = rateRepository
-                .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(canal, pais, TRAMO_HASTA_GRAMOS)
+                .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(canal, pais, tramo.hastaGramos())
                 .orElseGet(() -> CarrierRateEntity.builder().channelCode(canal)
-                        .countryCode(pais.toUpperCase(Locale.ROOT)).hastaGramos(TRAMO_HASTA_GRAMOS).build());
-        fila.setRegistroRmb(recta.registro());
-        fila.setPrecioRmbKg(recta.precioKg());
-        fila.setMinGramos(recta.minGramos());
-        fila.setDesvioRmb(recta.desvio());
+                        .countryCode(pais.toUpperCase(Locale.ROOT)).hastaGramos(tramo.hastaGramos()).build());
+        fila.setRegistroRmb(tramo.registro());
+        fila.setPrecioRmbKg(tramo.precioKg());
+        // El suelo del canal ya lo representa el primer tramo, con su pendiente a cero.
+        fila.setMinGramos(0);
+        fila.setDesvioRmb(BigDecimal.ZERO);
         fila.setNombreCanal(medida.nombre());
         fila.setDiasMin(medida.diasMin());
         fila.setDiasMax(medida.diasMax());
         fila.setActivo(true);
-        if (recta.desvio().compareTo(DESVIO_QUE_PREOCUPA) > 0) {
-            log.warn("La tarifa de {} a {} no encaja en una recta: desvío {} RMB", canal, pais, recta.desvio());
-        }
         rateRepository.save(fila);
     }
 
-    /** Los tres parámetros de la tarifa de un canal, más lo que falló el ajuste. */
-    private record Recta(BigDecimal registro, BigDecimal precioKg, int minGramos, BigDecimal desvio) {
+    /** Un tramo de la tarifa: hasta qué peso llega y qué recta lo describe. */
+    private record Tramo(int hastaGramos, BigDecimal registro, BigDecimal precioKg) {
     }
 }
