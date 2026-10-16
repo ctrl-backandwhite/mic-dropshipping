@@ -66,6 +66,17 @@ def calcula(t, gramos):
     return (t["registro"] + t["precioKg"] * Decimal(facturables) / Decimal(1000)).quantize(Decimal("0.01"))
 
 
+def tramoQueAplica(tarifas, canal, gramos):
+    """El tramo que el backend usaría: el PRIMERO cuyo techo alcanza ese peso.
+
+    Hace falta desde que la tarifa se guarda partida en tramos. Comparar contra todos los tramos que
+    cubren el peso —y no solo contra el que manda— acusaba de desviados a canales que estaban bien, y
+    encima repetía cada línea tantas veces como tramos hubiera.
+    """
+    candidatos = [t for t in tarifas if t["canal"] == canal and gramos <= t["hastaGramos"]]
+    return min(candidatos, key=lambda t: t["hastaGramos"]) if candidatos else None
+
+
 _token = [None]
 _llamadas = [0]
 
@@ -121,18 +132,19 @@ def main():
         print(f"-- {pais} ({len(delPais)} canales)", flush=True)
         for gramos in PESOS:
             reales = cotizaReal(pais, gramos)
-            for t in delPais:
-                if gramos > t["hastaGramos"]:
-                    continue
-                real = reales.get(t["canal"])
+            for canal in sorted({t["canal"] for t in delPais}):
+                t = tramoQueAplica(delPais, canal, gramos)
+                if t is None:
+                    continue           # por encima del último tramo medido: nada que comparar
+                real = reales.get(canal)
                 if real is None:
                     continue           # ese canal no cotiza ese peso: nada que comparar
                 esperado = calcula(t, gramos)
                 comprobaciones += 1
                 desvio = abs(esperado - real)
                 if desvio > tolerancia:
-                    fallos.append((pais, t["canal"], gramos, esperado, real, desvio))
-                    print(f"   ✘ {t['canal']:9} {gramos:5} g  tabla {esperado:8} != real {real:8} "
+                    fallos.append((pais, canal, gramos, esperado, real, desvio))
+                    print(f"   ✘ {canal:9} {gramos:5} g  tabla {esperado:8} != real {real:8} "
                           f"(desvío {desvio})", flush=True)
         hechos = sum(1 for f in fallos if f[0] == pais)
         print(f"   {'✘ ' + str(hechos) + ' desvíos' if hechos else '✓ todo cuadra'}\n", flush=True)
