@@ -51,6 +51,25 @@ producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente 
 - El arancel se calcula **íntegro** y la subvención se descuenta después: **lo declarado no baja
   nunca** con la subvención. Abarata lo que el cliente paga, no lo que se declara.
 
+## Qué canal puede llevar el pedido
+
+**No todas las líneas admiten de todo, y la que sobra cuesta dinero.** `FZZXR` —la línea de ropa— es
+la más barata donde llega, y se decide por la **partida arancelaria**, no por la categoría del
+catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y **65** (sombrerería).
+
+- **El pedido manda sobre el producto**: basta una línea fuera de esos capítulos para que la bolsa
+  entera tenga que irse por otro canal.
+- **El calzado entró el 16-oct-2026** y faltaba desde el principio: unas zapatillas se cobraban por
+  `THPHR` a 96,14 RMB cuando `FZZXR` cotizaba 82,58 para el mismo bulto. 1,81 EUR de más por par,
+  sobre 3.497 referencias.
+- **El divisor volumétrico sale de la pareja `(canal, país)`** en `carrier_channel_limit`, y un canal
+  sin fila cae al global de 6000, que no es el de ninguno. Hoy: `FZZXR` ninguno, `THPHR` y `THZXR`
+  8000, `ZBZXRPH` 12000, `DHZXRPH` 18000. Añadir un canal a
+  `YUNEXPRESS_ALLOWED_PRODUCT_CODES` **sin sembrar su fila** deja el peso facturable inflado.
+- Eso sí, **el precio cotizado no depende de ese divisor**: a `price-trial` se le mandan también las
+  dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
+  reparto en bultos — y cada bulto son 3 EUR de arancel en la UE.
+
 ## Dos cosas que sorprenden
 
 - **Las 30 reglas de margen están DESACTIVADAS** desde el 30-ago-2026. Quien cobra el margen es el

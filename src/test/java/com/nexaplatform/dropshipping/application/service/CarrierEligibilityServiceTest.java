@@ -19,10 +19,15 @@ import static org.assertj.core.api.Assertions.assertThat;
  * revés cuesta lo mismo: si un pedido no puede ir por ahí y no se le ofrece ninguna alternativa, no hay
  * venta.
  *
- * <p><b>Ropa se decide por la partida arancelaria</b> (decisión del dueño, 18-ago-2026): capítulos 61
- * (prendas de punto), 62 (prendas excepto punto) y 65 (sombrerería). Se usa el arancel y no la categoría
- * del catálogo porque ya es obligatorio en cada ficha —un producto sin él no se puede ni activar—, es el
- * mismo criterio que aplica el transportista en aduana, y no añade un dato más que mantener al día.
+ * <p><b>Lo que admite se decide por la partida arancelaria</b> (decisión del dueño, 18-ago-2026,
+ * ampliada el 16-oct-2026): capítulos 61 (prendas de punto), 62 (prendas excepto punto), 64 (calzado) y
+ * 65 (sombrerería). Se usa el arancel y no la categoría del catálogo porque ya es obligatorio en cada
+ * ficha —un producto sin él no se puede ni activar—, es el mismo criterio que aplica el transportista en
+ * aduana, y no añade un dato más que mantener al día.
+ *
+ * <p>El calzado entró porque costaba dinero no tenerlo: unas zapatillas se iban por {@code THPHR} a
+ * 96,14 RMB cuando {@code FZZXR} cotizaba 82,58 para el mismo bulto. 1,81 EUR de más por par, sobre
+ * 3.497 referencias.
  */
 class CarrierEligibilityServiceTest {
 
@@ -45,9 +50,12 @@ class CarrierEligibilityServiceTest {
             "620342, true", "620423, true",
             // Capítulo 65: sombrerería.
             "650500, true",
-            // Y lo que no es ropa, por mucho que se le parezca.
-            "640399, false", "691200, false", "711719, false", "900410, false", "910211, false",})
-    @DisplayName("la línea de ropa solo admite las partidas de prendas y sombrerería")
+            // Capítulo 64: calzado, entero. 6403 es cuero natural, 6404 textil, 6405 los demás, y
+            // 640520 es justo el de las zapatillas que destaparon que faltaba.
+            "640399, true", "640411, true", "640520, true", "640299, true", "640319, true",
+            // Y lo que la línea no admite, por mucho que se le parezca.
+            "691200, false", "711719, false", "900410, false", "910211, false", "420222, false",})
+    @DisplayName("la línea de ropa admite prendas, sombrerería y calzado, y nada más")
     void laLineaDeRopaSoloAdmiteRopa(String hs, boolean admitida) {
         assertThat(servicio.admiteLaLineaDeRopa(List.of(con(hs)))).isEqualTo(admitida);
     }
@@ -65,6 +73,13 @@ class CarrierEligibilityServiceTest {
     @DisplayName("varias prendas distintas siguen siendo ropa")
     void variasPrendasSiguenSiendoRopa() {
         assertThat(servicio.admiteLaLineaDeRopa(List.of(con("610910"), con("620342"), con("650500")))).isTrue();
+    }
+
+    @Test
+    @DisplayName("un pedido de prendas y zapatos va entero por la línea de ropa")
+    void laRopaYElCalzadoViajanJuntos() {
+        assertThat(servicio.admiteLaLineaDeRopa(List.of(con("610910"), con("640520"))))
+                .as("la línea acepta las dos cosas, así que la bolsa mixta no obliga a cambiar de canal").isTrue();
     }
 
     // ------------------------------------------------------------------ datos que faltan o vienen sucios
@@ -116,7 +131,7 @@ class CarrierEligibilityServiceTest {
         List<ProductEntity> taza = List.of(con("691200"));
 
         assertThat(servicio.admiteCanal("FZZXR-AMZ", taza))
-                .as("es la misma línea de ropa con otro nombre: admite lo mismo, textil y nada más").isFalse();
+                .as("es la misma línea con otro nombre: admite lo mismo, y una taza no entra").isFalse();
         assertThat(servicio.admiteCanal("FZZXR-AMZ", List.of(con("610910")))).isTrue();
     }
 
