@@ -7,7 +7,8 @@ manda. Si alguna fila se desvía, el escaparate está cobrando un envío que el 
 
 Qué se compara, por cada destino y canal guardados:
 
-  * una batería de pesos —10 g a 2 kg— calculados con la fórmula contra lo que cotiza price-trial;
+  * una batería de pesos —25 g a 2 kg— calculados con la fórmula contra lo que cotiza price-trial,
+    y la mitad de ellos a propósito ENTRE dos sondeos, que es donde la tabla puede fallar;
   * el mínimo facturable, pidiendo justo por debajo y justo por encima de su umbral;
   * que la fila esté fresca, o sea que el cron la haya tocado hace menos de diez horas.
 
@@ -32,9 +33,13 @@ SSH = f"{RAIZ}/infra/vps/ssh.sh"
 sys.path.insert(0, f"{RAIZ}/docs/yunexpress")
 import yun  # noqa: E402
 
-# Pesos de comprobación. Mezclan los extremos del tramo con los que de verdad tiene el catálogo: 300,
-# 500 y 1000 g son los tres más repetidos, y entre los tres son medio catálogo.
-PESOS = [10, 50, 100, 150, 200, 300, 500, 750, 1000, 1500, 2000]
+# Pesos de comprobación. La mitad son pesos que el refresco SÍ sondea —ahí la tabla tiene que dar
+# exacto— y la otra mitad caen justo ENTRE dos sondeos, que es donde se mide si la interpolación
+# aguanta. Esa segunda mitad es la que importa: si solo se comprobaran los pesos medidos, la
+# certificación daría cero siempre sin demostrar nada.
+PESOS_SONDEADOS = [100, 250, 500, 1_000, 2_000]
+PESOS_INTERMEDIOS = [25, 75, 135, 175, 275, 375, 475, 675, 875, 1_100, 1_400, 1_900]
+PESOS = sorted(PESOS_SONDEADOS + PESOS_INTERMEDIOS)
 
 
 def sql(entorno, consulta):

@@ -45,8 +45,8 @@ import static org.mockito.Mockito.when;
 class CarrierRateSyncServiceTest {
 
     /** Los mismos pesos que sondea el servicio. */
-    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500,
-            1_750, 2_000};
+    private static final int[] SONDEOS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
+            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_250, 1_300, 1_500, 1_750, 1_850, 2_000};
 
     private YunExpressFulfillmentService transportista;
     private CarrierRateRepository rateRepository;
@@ -154,9 +154,9 @@ class CarrierRateSyncServiceTest {
 
         CarrierRateEntity primero = loGuardado().stream()
                 .min(Comparator.comparingInt(CarrierRateEntity::getHastaGramos)).orElseThrow();
-        assertThat(primero.getHastaGramos()).isEqualTo(10);
+        assertThat(primero.getHastaGramos()).isEqualTo(SONDEOS[0]);
         assertThat(primero.getPrecioRmbKg()).isEqualByComparingTo("0.00");
-        assertThat(primero.getRegistroRmb()).isEqualByComparingTo("18.69");
+        assertThat(primero.getRegistroRmb()).isEqualByComparingTo("18.07");
     }
 
     // ------------------------------------------------------------- forma de lo guardado
@@ -168,8 +168,8 @@ class CarrierRateSyncServiceTest {
 
         assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(SONDEOS.length);
 
-        assertThat(loGuardado()).extracting(CarrierRateEntity::getHastaGramos).containsExactlyInAnyOrder(10, 50, 100,
-                200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500, 1_750, 2_000);
+        assertThat(loGuardado()).extracting(CarrierRateEntity::getHastaGramos)
+                .containsExactlyInAnyOrderElementsOf(java.util.Arrays.stream(SONDEOS).boxed().toList());
     }
 
     @Test

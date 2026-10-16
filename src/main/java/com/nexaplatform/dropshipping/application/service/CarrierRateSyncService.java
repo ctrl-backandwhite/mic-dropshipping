@@ -52,17 +52,17 @@ public class CarrierRateSyncService {
     /**
      * Pesos con los que se sondea cada destino, en gramos.
      *
-     * <p>Diez y no tres, y la razón se midió: <b>la tarifa NO es una sola recta en todos los
-     * destinos</b>. España y Alemania sí lo son, pero Suecia, Polonia, Israel, Francia, Países Bajos
-     * y Suiza cambian de precio por kilo en los primeros cientos de gramos, igual que publica la hoja
-     * de tarifas del transportista con sus tramos de 0,1 kg. Ajustar una recta a todo el rango dejaba
-     * desvíos de hasta 4,85 RMB por envío, siempre cobrando DE MENOS.
+     * <p>No es una rejilla redonda: son <b>los pesos que de verdad tiene el catálogo</b>, más los
+     * extremos del tramo. En los pesos medidos la tarifa sale exacta y entre ellos se interpola, así
+     * que medir donde están los productos es lo que hace que un pedido real no pague un céntimo de
+     * más ni de menos. Los veinticinco más repetidos cubren el 75,7 % de las 38.326 variantes
+     * activas, y de ahí salen el 120, el 150, el 210 o el 460 que a primera vista sobran.
      *
-     * <p>La rejilla se concentra abajo porque es donde están los quiebres y donde está el catálogo:
-     * los diez pesos más repetidos van de 200 g a 1 kg.
+     * <p>Esto nació de medir: con una rejilla redonda quedaban 22 desvíos, todos en pesos
+     * intermedios, de hasta 1,75 RMB por envío.
      */
-    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500,
-            1_750, 2_000};
+    private static final int[] SONDEOS = {1, 10, 50, 100, 120, 150, 160, 200, 210, 220, 240, 250, 300, 350, 400, 450,
+            460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_250, 1_300, 1_500, 1_750, 1_850, 2_000};
 
     /**
      * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.

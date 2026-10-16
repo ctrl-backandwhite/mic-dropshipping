@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.CarrierRateService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
@@ -12,6 +13,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.Fulf
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.RateOption;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -190,6 +193,37 @@ class Cov04YunExpressQuoteTest {
 
         // 4,132 USD → 413 céntimos (redondeo al alza en el medio punto)
         assertThat(quote.amountUsdCents()).isEqualTo(413);
+    }
+
+    @Test
+    void laTarifaGuardadaSeConvierteDesdeCnyYNoDesdeRmb() {
+        // El transportista dice «RMB» en sus respuestas —el nombre coloquial del yuan— pero la tabla
+        // de cambios guarda el código ISO. Pedirle la tasa de «RMB» la dejaba sin encontrar, la
+        // cotización se quedaba sin ninguna opción y el checkout contestaba que no se envía a España
+        // con el carrito lleno. Pasó en preproducción el 16-oct-2026.
+        zonaEspana();
+        CarrierRateService tarifas = mock(CarrierRateService.class);
+        CarrierRateEntity fila = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").hastaGramos(2_000)
+                .registroRmb(new BigDecimal("18.00")).precioRmbKg(new BigDecimal("69.00")).minGramos(0).escalonGramos(0)
+                .desvioRmb(BigDecimal.ZERO).nombreCanal("Ropa").diasMin(4).diasMax(14).activo(true).build();
+        when(tarifas.canalesDe("ES")).thenReturn(List.of("FZZXR"));
+        when(tarifas.tarifaPara("FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
+        when(tarifas.fleteRmb("FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
+        YunExpressFulfillmentService conTabla = new YunExpressFulfillmentService(zoneRepository, client,
+                customsValuation, new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(),
+                null, tarifas);
+        ReflectionTestUtils.setField(conTabla, "enabled", true);
+        when(client.hasCredentials()).thenReturn(true);
+        ReflectionTestUtils.setField(conTabla, "volumetricDivisor", 6000.0);
+        ReflectionTestUtils.setField(conTabla, "volumetricMinCm3", 6000.0);
+        ReflectionTestUtils.setField(conTabla, "productCode", "");
+        when(currencyRateService.toUsd(any(BigDecimal.class), eq("CNY"))).thenReturn(new BigDecimal("5.00"));
+
+        ShippingQuote quote = conTabla.quote("ES", ParcelSpec.ofWeight(250));
+
+        assertThat(quote.supported()).as("España se envía: decir que no es el síntoma de la divisa mal").isTrue();
+        assertThat(quote.amountUsdCents()).isEqualTo(500);
+        verify(currencyRateService).toUsd(new BigDecimal("35.25"), "CNY");
     }
 
     @Test

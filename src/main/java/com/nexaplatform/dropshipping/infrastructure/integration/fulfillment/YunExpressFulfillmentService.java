@@ -103,8 +103,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** Nombre de cara al cliente (sin exponer marca del carrier), igual que hacía Cainiao. */
     private static final String CARRIER_NAME = "Standard Shipping";
-    /** La divisa en la que tarifa YunExpress; la tabla guarda los importes tal cual. */
-    private static final String MONEDA_DEL_TRANSPORTISTA = "RMB";
+    /**
+     * La divisa en la que tarifa YunExpress, con el código que entiende la tabla de cambios.
+     *
+     * <p><b>Es CNY y no «RMB».</b> El transportista devuelve «RMB» en sus respuestas —el nombre
+     * coloquial del yuan— pero {@code currency_rate} guarda el código ISO. Pasarle «RMB» hacía que
+     * la conversión fallara con «Falta la tasa de cambio de la divisa de origen», la cotización se
+     * quedara sin ninguna opción y el checkout dijera que no se envía a España.
+     */
+    private static final String MONEDA_DEL_TRANSPORTISTA = "CNY";
 
     /** Etiqueta del servicio de prepago tal y como la nombra el transportista en su documentación. */
     private static final String PREPAID_VAT_LABEL = "云途预缴";
