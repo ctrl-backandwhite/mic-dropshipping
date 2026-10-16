@@ -11,6 +11,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -160,5 +161,52 @@ class CarrierRateServiceTest {
     @DisplayName("de destino devuelve todos los canales de ese país, para cotizarlos de una vez")
     void deDestinoDevuelveTodosLosCanales() {
         assertThat(servicio.deDestino("ES")).hasSize(5);
+    }
+
+    // ------------------------------------------------------------------ un canal, una opción
+
+    @Test
+    @DisplayName("un canal con muchos TRAMOS sigue siendo UN canal")
+    void losTramosNoMultiplicanElCanal() {
+        // Cada canal tiene dieciséis tramos guardados. Quien cotiza recorre los CANALES, no las
+        // filas: confundirlos ofrecería el mismo envío dieciséis veces en el checkout.
+        List<CarrierRateEntity> tramos = new ArrayList<>();
+        for (int hasta : new int[]{10, 50, 100, 200, 500, 1_000, 2_000}) {
+            CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
+            t.setHastaGramos(hasta);
+            tramos.add(t);
+        }
+        when(repository.findByActivoTrue()).thenReturn(tramos);
+        servicio.invalida();
+
+        assertThat(servicio.canalesDe("ES")).containsExactly("FZZXR");
+        assertThat(servicio.tramosDe("ES", "FZZXR")).hasSize(7);
+    }
+
+    @Test
+    @DisplayName("los tramos salen ORDENADOS por techo, aunque la base los devuelva barajados")
+    void losTramosSalenOrdenados() {
+        List<CarrierRateEntity> desordenados = new ArrayList<>();
+        for (int hasta : new int[]{2_000, 10, 500, 100}) {
+            CarrierRateEntity t = tarifa("FZZXR", 18, 69, 0);
+            t.setHastaGramos(hasta);
+            desordenados.add(t);
+        }
+        when(repository.findByActivoTrue()).thenReturn(desordenados);
+        servicio.invalida();
+
+        // Se ordenan al cargar y no al consultar: la tabla son miles de filas y se lee miles de veces
+        // entre refresco y refresco. Si llegaran sin ordenar, «el primero que cubre el peso» sería
+        // cualquiera, y se cobraría el tramo equivocado.
+        assertThat(servicio.tramosDe("ES", "FZZXR")).extracting(CarrierRateEntity::getHastaGramos).containsExactly(10,
+                100, 500, 2_000);
+    }
+
+    @Test
+    @DisplayName("sin canal o sin país, no hay tramos y no se revienta")
+    void tramosSinCanalOSinPais() {
+        assertThat(servicio.tramosDe("ES", "")).isEmpty();
+        assertThat(servicio.tramosDe("", "FZZXR")).isEmpty();
+        assertThat(servicio.canalesDe(null)).isEmpty();
     }
 }

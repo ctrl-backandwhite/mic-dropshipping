@@ -58,7 +58,16 @@ public class CarrierRateService {
     /** Lo leído, y cuándo se leyó. Una sola referencia para que el cambio sea atómico. */
     private final AtomicReference<Cache> cache = new AtomicReference<>(Cache.vacia());
 
-    private record Cache(Map<String, List<CarrierRateEntity>> porDestino, Instant leidoEn) {
+    /**
+     * Lo leído, indexado por {@code PAÍS} y dentro por canal, y con los tramos de cada canal YA
+     * ORDENADOS por su techo.
+     *
+     * <p>Se indexa al cargar y no al consultar porque la tabla son casi tres mil filas y se lee miles
+     * de veces entre refresco y refresco: ordenar en cada consulta sería repetir el mismo trabajo para
+     * responder siempre lo mismo. Así, dar con el tramo de un peso es recorrer los dieciséis de su
+     * canal, no filtrar la tabla entera.
+     */
+    private record Cache(Map<String, Map<String, List<CarrierRateEntity>>> porDestino, Instant leidoEn) {
 
         static Cache vacia() {
             return new Cache(Map.of(), Instant.EPOCH);
@@ -79,23 +88,45 @@ public class CarrierRateService {
         return tarifaPara(canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
     }
 
-    /** La fila que aplica a ese peso: el primer tramo cuyo techo lo alcanza. */
+    /**
+     * La fila que aplica a ese peso: el primer tramo cuyo techo lo alcanza.
+     *
+     * <p>Vacío si el peso pasa del último tramo medido. Devolver ahí la recta del último extrapolada
+     * sería inventarse una tarifa que el transportista no ha dado.
+     */
     public Optional<CarrierRateEntity> tarifaPara(String canal, String pais, int gramos) {
         if (canal == null || canal.isBlank() || pais == null || pais.isBlank()) {
             return Optional.empty();
         }
-        String buscado = canal.trim().toUpperCase(Locale.ROOT);
-        return deDestino(pais).stream().filter(t -> t.getChannelCode().equalsIgnoreCase(buscado))
-                .sorted(Comparator.comparingInt(CarrierRateEntity::getHastaGramos))
-                .filter(t -> gramos <= t.getHastaGramos()).findFirst();
+        // Los tramos vienen ordenados de la caché, así que el primero que cubre el peso es el suyo.
+        return tramosDe(pais, canal).stream().filter(t -> gramos <= t.getHastaGramos()).findFirst();
     }
 
-    /** Todas las tarifas vigentes de un destino, para cotizar de una vez todos sus canales. */
+    /** Los canales con tarifa medida a ese destino. */
+    public List<String> canalesDe(String pais) {
+        if (pais == null || pais.isBlank()) {
+            return List.of();
+        }
+        return List
+                .copyOf(vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of()).keySet());
+    }
+
+    /** Los tramos de un canal en un destino, ordenados por techo. */
+    public List<CarrierRateEntity> tramosDe(String pais, String canal) {
+        if (pais == null || pais.isBlank() || canal == null || canal.isBlank()) {
+            return List.of();
+        }
+        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of())
+                .getOrDefault(canal.trim().toUpperCase(Locale.ROOT), List.of());
+    }
+
+    /** Todas las tarifas vigentes de un destino, tramos incluidos. */
     public List<CarrierRateEntity> deDestino(String pais) {
         if (pais == null || pais.isBlank()) {
             return List.of();
         }
-        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), List.of());
+        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of()).values().stream()
+                .flatMap(List::stream).toList();
     }
 
     /**
@@ -158,8 +189,13 @@ public class CarrierRateService {
             log.warn("No se pudieron leer las tarifas del transportista: {}", e.getMessage());
             return cache.get();
         }
-        Map<String, List<CarrierRateEntity>> porDestino = filas.stream().collect(Collectors
-                .groupingBy(t -> t.getCountryCode().toUpperCase(Locale.ROOT), Collectors.toCollection(ArrayList::new)));
+        Map<String, Map<String, List<CarrierRateEntity>>> porDestino = filas.stream()
+                .collect(Collectors.groupingBy(t -> t.getCountryCode().toUpperCase(Locale.ROOT),
+                        Collectors.groupingBy(t -> t.getChannelCode().toUpperCase(Locale.ROOT),
+                                Collectors.collectingAndThen(Collectors.toCollection(ArrayList::new), l -> {
+                                    l.sort(Comparator.comparingInt(CarrierRateEntity::getHastaGramos));
+                                    return List.copyOf(l);
+                                }))));
         log.debug("Tarifas del transportista en memoria: {} filas, {} destinos", filas.size(), porDestino.size());
         return new Cache(porDestino, Instant.now());
     }

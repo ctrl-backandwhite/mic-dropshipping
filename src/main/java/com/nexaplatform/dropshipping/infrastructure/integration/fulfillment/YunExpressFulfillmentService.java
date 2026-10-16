@@ -403,10 +403,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             return List.of();
         }
         List<ShippingOption> out = new ArrayList<>();
-        for (CarrierRateEntity tarifa : carrierRateService.deDestino(countryCode)) {
-            int facturables = chargeableWeightGrams(parcel, tarifa.getChannelCode(), countryCode);
-            BigDecimal rmb = carrierRateService.fleteRmb(tarifa.getChannelCode(), countryCode, facturables)
-                    .orElse(null);
+        // UNA opción por canal, no una por fila: cada canal tiene dieciséis tramos guardados y
+        // recorrerlos todos ofrecería el mismo canal dieciséis veces en el checkout.
+        for (String canal : carrierRateService.canalesDe(countryCode)) {
+            int facturables = chargeableWeightGrams(parcel, canal, countryCode);
+            CarrierRateEntity tarifa = carrierRateService.tarifaPara(canal, countryCode, facturables).orElse(null);
+            if (tarifa == null) {
+                continue;
+            }
+            BigDecimal rmb = carrierRateService.fleteRmb(canal, countryCode, facturables).orElse(null);
             if (rmb == null) {
                 continue;
             }
@@ -416,7 +421,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 continue;
             }
             int cents = usd.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).intValue();
-            out.add(new ShippingOption(tarifa.getChannelCode(), tarifa.getNombreCanal(), cents, tarifa.getDiasMin(),
+            out.add(new ShippingOption(canal, tarifa.getNombreCanal(), cents, tarifa.getDiasMin(),
                     tarifa.getDiasMax()));
         }
         out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));

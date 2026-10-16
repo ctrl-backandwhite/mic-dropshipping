@@ -70,19 +70,24 @@ catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y
   dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
   reparto en bultos — y cada bulto son 3 EUR de arancel en la UE.
 
-## La tarifa es una RECTA, y está guardada
+## La tarifa está GUARDADA, y no es una recta en todas partes
 
 Desde el 16-oct-2026 el flete no se pregunta en cada cotización: sale de `carrier_rate`, que un cron
-refresca **cada tres horas**. Funciona porque la tarifa del transportista es lineal:
+refresca **cada tres horas**. Funciona porque la tarifa del transportista es lineal **a tramos**:
 
 ```
-flete = registro + precio_por_kg x max(peso_facturable, mínimo)
+flete = registro + precio_por_kg x max(redondeaArriba(peso, escalón), mínimo)
 ```
 
-- **La tabla guarda los tres parámetros, no precios por peso.** Son ~260 filas (52 destinos × 5
-  canales) que caben en memoria; tabular por peso serían 203.000 para el mismo resultado. De ahí sale
-  cualquier peso sin error, y por eso se puede enseñar el porte en un listado sin una llamada por
-  producto.
+- **La tabla guarda los parámetros de cada tramo, no precios por peso.** De ahí sale cualquier peso,
+  y por eso se puede enseñar el porte en un listado sin una llamada por producto.
+- **No supongas que lo medido en un país vale para los demás.** Costó dos vueltas: el modelo de una
+  sola recta encajaba al céntimo en España y fallaba en 27 de los 52 destinos. Se sondean dieciséis
+  pesos por destino y se guarda un tramo entre cada par.
+- **Hay destinos que tarifan en ESCALERA**: Emiratos cobra lo mismo de 110 a 200 g porque redondea a
+  100. Interpolar ahí cotizaba 3,65 RMB por debajo de lo que pasa el carrier. El escalón es una
+  columna por canal y país, porque de siete destinos medidos solo uno escalona — ponerlo a todos
+  cobraría de más donde hoy se cobra bien.
 - **Sin fila medida se cotiza en vivo**, como siempre. La tabla nunca deja al checkout sin respuesta.
 - **Lo que se edita a mano en el panel se pisa en el siguiente refresco.** La fuente de verdad es el
   transportista; para que un valor sobreviva hay que desactivar la fila, no editarla.
@@ -93,7 +98,9 @@ flete = registro + precio_por_kg x max(peso_facturable, mínimo)
   bulto no pasa de 2 kg.
 
 Certificarla es `backend/certificacion/cert_tarifa_guardada.py`, que compara la fórmula contra la
-cotización real punto por punto.
+cotización real punto por punto. **Comprueba a propósito un peso que NO se sondea** —150 g—: si la
+rejilla que se mide y la que se comprueba coincidieran, daría cero siempre sin demostrar nada. Ese
+peso es el que delató las dos veces que el modelo se quedaba corto.
 
 ## Dos cosas que sorprenden
 

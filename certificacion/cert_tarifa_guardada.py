@@ -49,20 +49,34 @@ def tarifasGuardadas(entorno, pais=None):
     filtro = f" AND upper(country_code)='{pais.upper()}'" if pais else ""
     filas = sql(entorno, "SELECT channel_code||'|'||country_code||'|'||registro_rmb||'|'"
                          "||precio_rmb_kg||'|'||min_gramos||'|'||hasta_gramos||'|'"
+                         "||escalon_gramos||'|'"
                          "||extract(epoch from (now()-updated_at))::int "
                          f"FROM carrier_rate WHERE activo{filtro} ORDER BY country_code, channel_code")
     out = []
     for f in filas:
-        canal, p, registro, precioKg, minG, hastaG, antiguedad = f.split("|")
+        canal, p, registro, precioKg, minG, hastaG, escalon, antiguedad = f.split("|")
         out.append({"canal": canal, "pais": p, "registro": Decimal(registro),
                     "precioKg": Decimal(precioKg), "minGramos": int(minG),
-                    "hastaGramos": int(hastaG), "horas": int(antiguedad) / 3600})
+                    "hastaGramos": int(hastaG), "escalon": int(escalon),
+                    "horas": int(antiguedad) / 3600})
     return out
 
 
+def subeAlEscalon(gramos, escalon):
+    """El peso que de verdad se factura cuando el canal redondea. 0 = se cobra lo que pesa."""
+    if escalon <= 0 or gramos <= 0:
+        return gramos
+    return ((gramos + escalon - 1) // escalon) * escalon
+
+
 def calcula(t, gramos):
-    """La fórmula de la tabla, igual que la calcula el backend."""
-    facturables = max(max(gramos, 1), t["minGramos"])
+    """La fórmula de la tabla, igual que la calcula el backend.
+
+    El redondeo al escalón va PRIMERO, como en CarrierRateService: hay canales que no tarifan en
+    rampa sino en escalera —Emiratos cobra lo mismo de 110 a 200 g— y aplicar la recta al peso sin
+    redondear da por desviado un canal que está bien.
+    """
+    facturables = max(max(subeAlEscalon(gramos, t["escalon"]), 1), t["minGramos"])
     return (t["registro"] + t["precioKg"] * Decimal(facturables) / Decimal(1000)).quantize(Decimal("0.01"))
 
 
