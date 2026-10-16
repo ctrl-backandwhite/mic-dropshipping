@@ -99,15 +99,29 @@ public class CarrierRateService {
     }
 
     /**
-     * El importe de la recta: {@code registro + precio_kg x max(peso, mínimo)}.
+     * El importe de la recta: {@code registro + precio_kg x max(peso redondeado, mínimo)}.
+     *
+     * <p><b>El redondeo va PRIMERO</b> y no es un detalle. Hay canales que no tarifan en rampa sino
+     * en escalera: Emiratos con la línea de ropa cobra 36,60 por cualquier bulto de 110 a 200 g.
+     * Aplicar la recta al peso sin redondear cotizaba 3,65 RMB por debajo de lo que pasa el
+     * transportista, y la diferencia la ponía el margen.
      *
      * <p>Se redondea a dos decimales HALF_UP, que es lo que devuelve el transportista. Sin redondear
      * aquí, la suma de varios bultos se separaría del importe real por acumulación de decimales.
      */
     private BigDecimal calcula(CarrierRateEntity tarifa, int gramos) {
-        int facturables = Math.max(Math.max(gramos, 1), tarifa.getMinGramos());
+        int facturables = Math.max(Math.max(subeAlEscalon(gramos, tarifa.getEscalonGramos()), 1),
+                tarifa.getMinGramos());
         BigDecimal kg = BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
         return tarifa.getRegistroRmb().add(tarifa.getPrecioRmbKg().multiply(kg)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** El peso que de verdad se factura cuando el canal redondea. Escalón 0 = se cobra lo que pesa. */
+    private static int subeAlEscalon(int gramos, int escalon) {
+        if (escalon <= 0 || gramos <= 0) {
+            return gramos;
+        }
+        return ((gramos + escalon - 1) / escalon) * escalon;
     }
 
     /** Las tarifas que se consideran demasiado viejas para fiarse. Vacío es la respuesta sana. */

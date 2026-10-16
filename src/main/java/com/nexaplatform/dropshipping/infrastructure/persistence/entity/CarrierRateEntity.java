@@ -61,6 +61,17 @@ public class CarrierRateEntity extends BaseEntity {
     @Column(name = "min_gramos", nullable = false)
     private int minGramos;
 
+    /**
+     * Múltiplo al que el canal redondea el peso hacia arriba antes de tarifar. 0 = no redondea.
+     *
+     * <p>Emiratos con la línea de ropa cobra 36,60 por cualquier bulto de 110 a 200 g: no es una
+     * rampa, es una escalera de 100 en 100. Interpolar ahí cotizaba 3,65 RMB por debajo de lo que
+     * pasa el transportista. La mayoría de destinos NO escalonan, de ahí que el valor por defecto
+     * sea cero.
+     */
+    @Column(name = "escalon_gramos", nullable = false)
+    private int escalonGramos;
+
     /** Nombre comercial del canal, el que se le enseña al comprador junto al precio. */
     @Column(name = "nombre_canal", length = 160)
     private String nombreCanal;

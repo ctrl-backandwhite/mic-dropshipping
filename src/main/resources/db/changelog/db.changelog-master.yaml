@@ -365,3 +365,5 @@ databaseChangeLog:
       file: db/changelog/schema-v177-atributo-mas-ancho.sql
   - include:
       file: db/changelog/schema-v178-tarifa-del-transportista.sql
+  - include:
+      file: db/changelog/schema-v179-escalon-de-peso.sql

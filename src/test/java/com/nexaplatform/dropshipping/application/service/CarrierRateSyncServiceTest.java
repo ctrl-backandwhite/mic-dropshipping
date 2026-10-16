@@ -45,7 +45,8 @@ import static org.mockito.Mockito.when;
 class CarrierRateSyncServiceTest {
 
     /** Los mismos pesos que sondea el servicio. */
-    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000};
+    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500,
+            1_750, 2_000};
 
     private YunExpressFulfillmentService transportista;
     private CarrierRateRepository rateRepository;
@@ -168,7 +169,7 @@ class CarrierRateSyncServiceTest {
         assertThat(sincronizador.refrescaDestino("ES")).isEqualTo(SONDEOS.length);
 
         assertThat(loGuardado()).extracting(CarrierRateEntity::getHastaGramos).containsExactlyInAnyOrder(10, 50, 100,
-                200, 300, 500, 750, 1_000, 1_500, 2_000);
+                200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500, 1_750, 2_000);
     }
 
     @Test
@@ -242,6 +243,38 @@ class CarrierRateSyncServiceTest {
             assertThat(t.getRegistroRmb().scale()).isEqualTo(2);
             assertThat(t.getPrecioRmbKg().scale()).isEqualTo(2);
         });
+    }
+
+    // ------------------------------------------------------------- el escalón
+
+    @Test
+    @DisplayName("un canal que tarifa en ESCALERA se detecta y se guarda su escalón")
+    void detectaElEscalon() {
+        // Emiratos con la línea de ropa: 110 y 200 g cuestan lo mismo porque redondea a 100 g. Sin
+        // detectarlo, un bulto de 150 g se cotizaba 3,65 RMB por debajo de lo que pasa el carrier.
+        cotiza("FZZXR", recta(22, 73));
+        when(transportista.sondeaTarifaRmb("ES", 101))
+                .thenReturn(Map.of("FZZXR", new Sondeo(new BigDecimal("36.60"), "Ropa", 4, 14)));
+        when(transportista.sondeaTarifaRmb("ES", 200))
+                .thenReturn(Map.of("FZZXR", new Sondeo(new BigDecimal("36.60"), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        assertThat(loGuardado()).allSatisfy(t -> assertThat(t.getEscalonGramos()).isEqualTo(100));
+    }
+
+    @Test
+    @DisplayName("un canal que cotiza de forma continua se queda SIN escalón")
+    void sinEscalonCuandoEsContinuo() {
+        // Es el caso de la mayoría —España, Alemania, Suecia, Francia, EE.UU.—, y por eso inventarle
+        // un escalón a todos habría cobrado de más justo donde ahora se cobra bien.
+        cotiza("FZZXR", recta(18, 69));
+        when(transportista.sondeaTarifaRmb("ES", 101))
+                .thenReturn(Map.of("FZZXR", new Sondeo(new BigDecimal("24.97"), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        assertThat(loGuardado()).allSatisfy(t -> assertThat(t.getEscalonGramos()).isZero());
     }
 
     // ------------------------------------------------------------- lo que no se puede medir

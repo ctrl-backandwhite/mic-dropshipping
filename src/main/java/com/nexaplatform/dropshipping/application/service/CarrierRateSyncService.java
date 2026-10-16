@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.Sondeo;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
@@ -60,7 +61,21 @@ public class CarrierRateSyncService {
      * <p>La rejilla se concentra abajo porque es donde están los quiebres y donde está el catálogo:
      * los diez pesos más repetidos van de 200 g a 1 kg.
      */
-    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 500, 750, 1_000, 1_500, 2_000};
+    private static final int[] SONDEOS = {10, 50, 100, 200, 300, 400, 500, 600, 700, 800, 900, 1_000, 1_250, 1_500,
+            1_750, 2_000};
+
+    /**
+     * Dos pesos que delatan si el canal redondea: caen en el mismo escalón de 100 g.
+     *
+     * <p>Si cuestan lo mismo, el transportista no está tarifando el peso real sino el del escalón —
+     * medido en Emiratos, donde cualquier bulto de 110 a 200 g cuesta 36,60. Y si cuestan distinto,
+     * cotiza de forma continua, que es lo que hacen España, Alemania, Suecia, Francia y EE.UU.
+     */
+    private static final int ESCALON_SOSPECHA_BAJA = 101;
+    private static final int ESCALON_SOSPECHA_ALTA = 200;
+
+    /** El escalón que se asigna al detectarlo. Es el que publica el transportista en su hoja. */
+    private static final int ESCALON_DETECTADO = 100;
 
     private final YunExpressFulfillmentService transportista;
     private final CainiaoZoneRepository zoneRepository;
@@ -123,15 +138,39 @@ public class CarrierRateSyncService {
     @Transactional
     public int refrescaDestino(String pais) {
         Map<String, Medida> porCanal = sondea(pais);
+        Map<String, Integer> escalones = detectaEscalones(pais, porCanal);
         int escritas = 0;
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             List<Tramo> tramos = ajusta(e.getValue().puntos());
+            int escalon = escalones.getOrDefault(e.getKey(), 0);
             for (Tramo tramo : tramos) {
-                guarda(e.getKey(), pais, tramo, e.getValue());
+                guarda(e.getKey(), pais, tramo, e.getValue(), escalon);
                 escritas++;
             }
         }
         return escritas;
+    }
+
+    /**
+     * Qué canales de ese destino redondean el peso, y a cuánto.
+     *
+     * <p>Cuesta UNA llamada por destino, no una por canal: la respuesta ya trae lo que cotizan todos.
+     * Y solo una porque el otro extremo de la comparación —los 200 g— ya está en la rejilla de
+     * sondeo; pedirlo de nuevo sería pagar dos veces por el mismo dato.
+     */
+    private Map<String, Integer> detectaEscalones(String pais, Map<String, Medida> porCanal) {
+        Map<String, Sondeo> baja = transportista.sondeaTarifaRmb(pais, ESCALON_SOSPECHA_BAJA);
+        Map<String, Integer> out = new LinkedHashMap<>();
+        for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
+            Sondeo b = baja.get(e.getKey());
+            BigDecimal alta = e.getValue().puntos().get(ESCALON_SOSPECHA_ALTA);
+            boolean escalona = b != null && alta != null && b.importeRmb().compareTo(alta) == 0;
+            if (escalona) {
+                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, ESCALON_DETECTADO);
+            }
+            out.put(e.getKey(), escalona ? ESCALON_DETECTADO : 0);
+        }
+        return out;
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */
@@ -195,7 +234,7 @@ public class CarrierRateSyncService {
         return tramos;
     }
 
-    private void guarda(String canal, String pais, Tramo tramo, Medida medida) {
+    private void guarda(String canal, String pais, Tramo tramo, Medida medida, int escalonGramos) {
         CarrierRateEntity fila = rateRepository
                 .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(canal, pais, tramo.hastaGramos())
                 .orElseGet(() -> CarrierRateEntity.builder().channelCode(canal)
@@ -204,6 +243,7 @@ public class CarrierRateSyncService {
         fila.setPrecioRmbKg(tramo.precioKg());
         // El suelo del canal ya lo representa el primer tramo, con su pendiente a cero.
         fila.setMinGramos(0);
+        fila.setEscalonGramos(escalonGramos);
         fila.setDesvioRmb(BigDecimal.ZERO);
         fila.setNombreCanal(medida.nombre());
         fila.setDiasMin(medida.diasMin());
