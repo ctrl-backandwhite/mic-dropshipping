@@ -96,7 +96,7 @@ class YunExpressLimitePorCanalTest {
     /** El servicio con el reparto activo pero SIN topes globales de peso: el peso lo pone la tabla. */
     private YunExpressFulfillmentService service() {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
-                new CustomsDutyLinesService(limites), productRepository, null, null, limites);
+                new CustomsDutyLinesService(limites), productRepository, null, null, limites, null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", 0);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", 0);
         ReflectionTestUtils.setField(s, "maxParcelUnits", 0);

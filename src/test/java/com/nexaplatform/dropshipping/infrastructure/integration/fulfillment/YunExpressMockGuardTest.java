@@ -51,7 +51,7 @@ class YunExpressMockGuardTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(activeProfiles);
         YunExpressFulfillmentService service = new YunExpressFulfillmentService(zones, client, customs,
-                new CustomsDutyLinesService(null), null, null, environment, null);
+                new CustomsDutyLinesService(null), null, null, environment, null, null);
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "mockStageMinutes", 2L);
         return service;

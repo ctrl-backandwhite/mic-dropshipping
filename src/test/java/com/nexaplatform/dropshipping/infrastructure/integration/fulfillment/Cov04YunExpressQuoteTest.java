@@ -69,7 +69,7 @@ class Cov04YunExpressQuoteTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
-                new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null);
+                new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null, null);
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "quoteTimeoutSeconds", 5L);
         ReflectionTestUtils.setField(service, "volumetricDivisor", 6000.0);

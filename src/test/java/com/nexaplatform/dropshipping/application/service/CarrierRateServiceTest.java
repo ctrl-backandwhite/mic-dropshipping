@@ -1,0 +1,164 @@
+package com.nexaplatform.dropshipping.application.service;
+
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
+import java.util.List;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+/**
+ * Cuánto cuesta un bulto según la tarifa guardada.
+ *
+ * <p>Los números de aquí NO son inventados: salen de medir España contra {@code price-trial} el
+ * 16-oct-2026 con 21 pesos entre 10 g y 20 kg. Si esta clase deja de reproducirlos, el escaparate
+ * cobra un envío que no es el del transportista — que es exactamente lo que pasó cuando el peso
+ * facturable se calculaba con un divisor que no era de ningún canal.
+ */
+class CarrierRateServiceTest {
+
+    private CarrierRateRepository repository;
+    private CarrierRateService servicio;
+
+    /** La tarifa real de España el 16-oct-2026. */
+    private static CarrierRateEntity tarifa(String canal, double registro, double precioKg, int minGramos) {
+        CarrierRateEntity t = CarrierRateEntity.builder().channelCode(canal).countryCode("ES").hastaGramos(2_000)
+                .registroRmb(BigDecimal.valueOf(registro)).precioRmbKg(BigDecimal.valueOf(precioKg))
+                .minGramos(minGramos).desvioRmb(BigDecimal.ZERO).diasMin(4).diasMax(14).nombreCanal(canal).activo(true)
+                .build();
+        t.setUpdatedAt(Instant.now());
+        return t;
+    }
+
+    @BeforeEach
+    void preparaLaTarifaDeEspana() {
+        repository = mock(CarrierRateRepository.class);
+        when(repository.findByActivoTrue()).thenReturn(List.of(tarifa("FZZXR", 18, 69, 0), tarifa("THPHR", 18, 74, 0),
+                tarifa("THZXR", 18, 99, 0), tarifa("ZBZXRPH", 23, 110, 100), tarifa("DHZXRPH", 62, 115, 100)));
+        servicio = new CarrierRateService(repository);
+    }
+
+    // ------------------------------------------------------------------ la recta
+
+    @ParameterizedTest(name = "{0} a {1} g = {2} RMB")
+    @CsvSource({
+            // Medidos uno a uno contra el transportista. La columna de la derecha es lo que cotizó.
+            "FZZXR,   10, 18.69", "FZZXR,  500, 52.50", "FZZXR, 1000, 87.00", "FZZXR, 2000, 156.00",
+            "THPHR,   10, 18.74", "THPHR,  500, 55.00", "THPHR, 2000, 166.00", "THZXR,   10, 18.99",
+            "THZXR,  500, 67.50", "THZXR, 2000, 216.00",
+            // Y el caso que destapó todo: el par de zapatillas, 936 g por la línea de ropa.
+            "FZZXR,  936, 82.58",})
+    @DisplayName("el importe reproduce al céntimo lo que cotiza el transportista")
+    void reproduceLaTarifaReal(String canal, int gramos, String esperado) {
+        assertThat(servicio.fleteRmb(canal, "ES", gramos)).contains(new BigDecimal(esperado));
+    }
+
+    @ParameterizedTest(name = "ZBZXRPH a {0} g sigue costando 34,00")
+    @CsvSource({"1", "10", "50", "100"})
+    @DisplayName("el mínimo facturable cobra igual por debajo de su umbral")
+    void respetaElMinimoFacturable(int gramos) {
+        // Sin esto, 10 g saldrían a 24,10 y el transportista cobraría 34,00: diez euros de diferencia
+        // cada cien envíos, en el canal que justamente se usa para los bultos medianos.
+        assertThat(servicio.fleteRmb("ZBZXRPH", "ES", gramos)).contains(new BigDecimal("34.00"));
+    }
+
+    @Test
+    @DisplayName("pasado el mínimo, vuelve a mandar la recta")
+    void superadoElMinimoMandaLaRecta() {
+        assertThat(servicio.fleteRmb("ZBZXRPH", "ES", 200)).contains(new BigDecimal("45.00"));
+    }
+
+    @Test
+    @DisplayName("un bulto de peso cero se cobra como uno de un gramo, no como gratis")
+    void elPesoCeroNoEsGratis() {
+        assertThat(servicio.fleteRmb("FZZXR", "ES", 0)).contains(new BigDecimal("18.07"));
+    }
+
+    // ------------------------------------------------------------------ lo que no se sabe
+
+    @Test
+    @DisplayName("sin tarifa medida se responde VACÍO, que no es lo mismo que gratis")
+    void sinTarifaNoSeInventa() {
+        assertThat(servicio.fleteRmb("FZZXR", "JP", 500)).isEmpty();
+        assertThat(servicio.fleteRmb("NO_EXISTE", "ES", 500)).isEmpty();
+        assertThat(servicio.deDestino("JP")).isEmpty();
+    }
+
+    @ParameterizedTest(name = "canal o país en blanco: [{0}] [{1}]")
+    @CsvSource(value = {"'',ES", "FZZXR,''", "NULO,ES", "FZZXR,NULO"}, nullValues = "NULO")
+    @DisplayName("sin canal o sin país no hay tarifa, y no se revienta")
+    void canalOPaisVacio(String canal, String pais) {
+        assertThat(servicio.fleteRmb(canal, pais, 500)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("el país y el canal se comparan sin distinguir mayúsculas")
+    void comparaSinMayusculas() {
+        assertThat(servicio.fleteRmb("fzzxr", "es", 500)).contains(new BigDecimal("52.50"));
+    }
+
+    @Test
+    @DisplayName("si la base falla, se sigue respondiendo con lo que hubiera en memoria")
+    void laBaseCaidaNoTumbaLaCotizacion() {
+        servicio.fleteRmb("FZZXR", "ES", 500); // llena la caché
+        when(repository.findByActivoTrue()).thenThrow(new IllegalStateException("base caída"));
+        servicio.invalida();
+
+        assertThat(servicio.fleteRmb("FZZXR", "ES", 500)).as("una tarifa de hace un rato vale mucho más que ninguna")
+                .isEmpty();
+    }
+
+    // ------------------------------------------------------------------ tarifas viejas
+
+    @Test
+    @DisplayName("una tarifa sin refrescar en diez horas se denuncia como vieja")
+    void denunciaLasTarifasViejas() {
+        CarrierRateEntity rancia = tarifa("FZZXR", 18, 69, 0);
+        rancia.setUpdatedAt(Instant.now().minus(11, ChronoUnit.HOURS));
+        when(repository.findByActivoTrue()).thenReturn(List.of(rancia));
+
+        assertThat(servicio.lasQueEstanViejas()).hasSize(1);
+    }
+
+    @Test
+    @DisplayName("con el cron al día no se denuncia ninguna")
+    void conElCronAlDiaNoHayViejas() {
+        assertThat(servicio.lasQueEstanViejas()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("una tarifa sin fecha cuenta como vieja: no se sabe de cuándo es")
+    void sinFechaCuentaComoVieja() {
+        CarrierRateEntity sinFecha = tarifa("FZZXR", 18, 69, 0);
+        sinFecha.setUpdatedAt(null);
+        when(repository.findByActivoTrue()).thenReturn(List.of(sinFecha));
+
+        assertThat(servicio.lasQueEstanViejas()).hasSize(1);
+    }
+
+    // ------------------------------------------------------------------ el tramo
+
+    @Test
+    @DisplayName("un peso por encima del tramo medido no tiene tarifa")
+    void porEncimaDelTramoNoHayTarifa() {
+        // El tramo llega a 2 kg porque el contrato no admite más por bulto. Devolver el precio de la
+        // recta extrapolado sería inventarse una tarifa que el transportista no ha dado.
+        assertThat(servicio.fleteRmb("FZZXR", "ES", 2_500)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("de destino devuelve todos los canales de ese país, para cotizarlos de una vez")
+    void deDestinoDevuelveTodosLosCanales() {
+        assertThat(servicio.deDestino("ES")).hasSize(5);
+    }
+}

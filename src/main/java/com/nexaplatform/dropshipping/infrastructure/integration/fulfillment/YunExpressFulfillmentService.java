@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
+import com.nexaplatform.dropshipping.application.service.CarrierRateService;
 import com.nexaplatform.dropshipping.application.service.CustomsDataCheck;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
@@ -17,6 +18,7 @@ import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -101,6 +103,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** Nombre de cara al cliente (sin exponer marca del carrier), igual que hacía Cainiao. */
     private static final String CARRIER_NAME = "Standard Shipping";
+    /** La divisa en la que tarifa YunExpress; la tabla guarda los importes tal cual. */
+    private static final String MONEDA_DEL_TRANSPORTISTA = "RMB";
 
     /** Etiqueta del servicio de prepago tal y como la nombra el transportista en su documentación. */
     private static final String PREPAID_VAT_LABEL = "云途预缴";
@@ -125,6 +129,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * está sembrado.
      */
     private final CarrierChannelLimitService channelLimits;
+    /**
+     * La tarifa guardada, con la que se cotiza sin llamar al transportista. Como {@link #channelLimits},
+     * puede llegar nula en pruebas unitarias que no tocan la tabla; entonces se cotiza en vivo, que es
+     * lo que se hacía antes de que esta tabla existiera.
+     */
+    private final CarrierRateService carrierRateService;
 
     @Value("${nexadrop.yunexpress.enabled:false}")
     private boolean enabled;
@@ -281,6 +291,33 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 .map(z -> new SupportedCountry(z.getCountryCode(), z.getCountryName())).toList();
     }
 
+    /**
+     * Lo que cotiza cada canal utilizable para un peso limpio, en RMB: {@code canal -> importe}.
+     *
+     * <p>Existe para que el refresco de tarifas pueda medir sin conocer los tipos internos de esta
+     * clase. Se pide SIN dimensiones a propósito: lo que se mide es la tarifa por peso, y el
+     * volumétrico lo aplica después quien cotiza con el divisor de cada canal.
+     *
+     * <p>Devuelve ya filtrado por lo que el contrato permite y por lo que puede cumplir el DDP, que es
+     * exactamente el conjunto de canales que se le pueden ofrecer a un comprador.
+     *
+     * @see com.nexaplatform.dropshipping.application.service.CarrierRateSyncService
+     */
+    public Map<String, Sondeo> sondeaTarifaRmb(String countryCode, int gramos) {
+        Map<String, Sondeo> out = new LinkedHashMap<>();
+        for (RateOption r : rateOptions(countryCode, ParcelSpec.ofWeight(gramos), gramos)) {
+            out.put(r.productCode(), new Sondeo(r.amount(), r.productName(), r.etaMinDays(), r.etaMaxDays()));
+        }
+        return out;
+    }
+
+    /**
+     * Lo que hace falta saber de un canal para poder ofrecerlo sin volver a preguntar: cuánto cobra,
+     * cómo se llama y cuánto tarda.
+     */
+    public record Sondeo(BigDecimal importeRmb, String nombre, int diasMin, int diasMax) {
+    }
+
     private Optional<CainiaoZoneEntity> zone(String countryCode) {
         if (countryCode == null || countryCode.isBlank()) {
             return Optional.empty();
@@ -328,6 +365,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * excepción: la cotización no puede tumbar el checkout, y el llamante cae a la tabla de zonas.
      */
     List<ShippingOption> shippingOptions(CainiaoZoneEntity zone, ParcelSpec parcel, int chargeableGrams) {
+        List<ShippingOption> deLaTabla = opcionesDeLaTarifaGuardada(zone.getCountryCode(), parcel);
+        if (!deLaTabla.isEmpty()) {
+            return deLaTabla;
+        }
         List<RateOption> rates = rateOptions(zone.getCountryCode(), parcel, chargeableGrams);
         List<ShippingOption> out = new ArrayList<>();
         for (RateOption rate : rates) {
@@ -341,6 +382,44 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             out.add(new ShippingOption(rate.productCode(), rate.productName(), cents, rate.etaMinDays(),
                     rate.etaMaxDays()));
         }
+        return out;
+    }
+
+    /**
+     * Las mismas opciones, pero calculadas con la tarifa guardada en vez de preguntándoselas al
+     * transportista. Lista vacía si todavía no se ha medido ese destino, y entonces manda la llamada.
+     *
+     * <p>Esto es lo que permite enseñar el porte en un listado: cuesta una multiplicación por canal y
+     * no una llamada por producto. La tarifa la refresca un cron cada tres horas, y lo que se cobra
+     * de verdad se contrasta en vivo al confirmar el pedido.
+     *
+     * <p><b>Aquí el peso facturable se calcula POR CANAL</b>, con el divisor de cada uno, y no con uno
+     * solo para todos como hace la llamada. Es más fiel: la línea de ropa no cobra volumétrico y la de
+     * carga general divide entre 8000, así que un bulto voluminoso cuesta lo mismo por la primera y
+     * bastante más por la segunda.
+     */
+    private List<ShippingOption> opcionesDeLaTarifaGuardada(String countryCode, ParcelSpec parcel) {
+        if (carrierRateService == null) {
+            return List.of();
+        }
+        List<ShippingOption> out = new ArrayList<>();
+        for (CarrierRateEntity tarifa : carrierRateService.deDestino(countryCode)) {
+            int facturables = chargeableWeightGrams(parcel, tarifa.getChannelCode(), countryCode);
+            BigDecimal rmb = carrierRateService.fleteRmb(tarifa.getChannelCode(), countryCode, facturables)
+                    .orElse(null);
+            if (rmb == null) {
+                continue;
+            }
+            BigDecimal usd = currencyRateService.toUsd(rmb, MONEDA_DEL_TRANSPORTISTA);
+            if (usd == null) {
+                log.warn("YunExpress: no se pudo convertir {} RMB a USD para {}", rmb, countryCode);
+                continue;
+            }
+            int cents = usd.multiply(BigDecimal.valueOf(100)).setScale(0, RoundingMode.HALF_UP).intValue();
+            out.add(new ShippingOption(tarifa.getChannelCode(), tarifa.getNombreCanal(), cents, tarifa.getDiasMin(),
+                    tarifa.getDiasMax()));
+        }
+        out.sort(Comparator.comparingInt(ShippingOption::amountUsdCents));
         return out;
     }
 

@@ -80,7 +80,8 @@ class Cov04YunExpressShipmentTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
-                new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(), null);
+                new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(), null,
+                null);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "productCode", "BPA");
         ReflectionTestUtils.setField(service, "productGroupCode", "");

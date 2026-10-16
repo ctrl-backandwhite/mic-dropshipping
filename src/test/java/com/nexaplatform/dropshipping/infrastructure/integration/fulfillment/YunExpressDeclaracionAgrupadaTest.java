@@ -35,7 +35,7 @@ class YunExpressDeclaracionAgrupadaTest {
 
     /** Solo se ejercita la declaración: el resto de colaboradores no participan en este cálculo. */
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null, null,
-            products, null, null, null);
+            products, null, null, null, null);
 
     @Test
     void fusionaLasLineasQueSeDeclaranIgualYConservaElValorTotal() {

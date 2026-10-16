@@ -1,0 +1,152 @@
+package com.nexaplatform.dropshipping.application.service;
+
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
+
+/**
+ * Cuánto cuesta un bulto por un canal a un destino, SIN preguntárselo al transportista.
+ *
+ * <p>La tarifa de YunExpress es una recta —{@code registro + precio_por_kg x max(peso, mínimo)}—, así
+ * que basta guardar sus tres parámetros por canal, país y tramo y calcular aquí. Son unas 260 filas:
+ * se tienen enteras en memoria y responder cuesta una multiplicación, lo que permite enseñar el porte
+ * en un listado de 24 productos sin 24 llamadas ni 24 consultas. Quien lo refresca es
+ * {@link CarrierRateSyncService}.
+ *
+ * <p><b>La caché se refresca sola al leerla.</b> No hay invalidación por eventos a propósito: el dato
+ * cambia tres veces al día y varias réplicas lo refrescan cada una por su cuenta, que es más simple
+ * que coordinarlas y cuesta una consulta cada pocos minutos.
+ *
+ * <p><b>Lo que esta clase NO hace es decidir el peso.</b> El peso facturable —real contra volumétrico,
+ * con el divisor de cada canal— lo calcula quien cotiza; aquí llega ya resuelto. Mezclar las dos cosas
+ * fue justo lo que hizo que un canal vacío cobrara un 39 % de más.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class CarrierRateService {
+
+    /** Cada cuánto se releen las filas. Corto: la tabla es diminuta y la consulta, trivial. */
+    private static final Duration VIGENCIA_CACHE = Duration.ofMinutes(5);
+
+    /**
+     * A partir de cuándo una tarifa se considera vieja.
+     *
+     * <p>El refresco va cada tres horas. Con diez se han perdido tres pasadas seguidas y eso ya no es
+     * un tropiezo puntual: el cron no está corriendo.
+     */
+    private static final Duration DEMASIADO_VIEJA = Duration.ofHours(10);
+
+    private final CarrierRateRepository repository;
+
+    /** Lo leído, y cuándo se leyó. Una sola referencia para que el cambio sea atómico. */
+    private final AtomicReference<Cache> cache = new AtomicReference<>(Cache.vacia());
+
+    private record Cache(Map<String, List<CarrierRateEntity>> porDestino, Instant leidoEn) {
+
+        static Cache vacia() {
+            return new Cache(Map.of(), Instant.EPOCH);
+        }
+
+        boolean caducada() {
+            return Duration.between(leidoEn, Instant.now()).compareTo(VIGENCIA_CACHE) > 0;
+        }
+    }
+
+    /**
+     * Lo que cuesta ese peso facturable por ese canal a ese país, en RMB.
+     *
+     * <p>Vacío cuando no hay tarifa medida para esa pareja, que es distinto de que cueste cero: el
+     * llamante debe tratarlo como «no sé», no como «gratis».
+     */
+    public Optional<BigDecimal> fleteRmb(String canal, String pais, int gramosFacturables) {
+        return tarifaPara(canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
+    }
+
+    /** La fila que aplica a ese peso: el primer tramo cuyo techo lo alcanza. */
+    public Optional<CarrierRateEntity> tarifaPara(String canal, String pais, int gramos) {
+        if (canal == null || canal.isBlank() || pais == null || pais.isBlank()) {
+            return Optional.empty();
+        }
+        String buscado = canal.trim().toUpperCase(Locale.ROOT);
+        return deDestino(pais).stream().filter(t -> t.getChannelCode().equalsIgnoreCase(buscado))
+                .sorted(Comparator.comparingInt(CarrierRateEntity::getHastaGramos))
+                .filter(t -> gramos <= t.getHastaGramos()).findFirst();
+    }
+
+    /** Todas las tarifas vigentes de un destino, para cotizar de una vez todos sus canales. */
+    public List<CarrierRateEntity> deDestino(String pais) {
+        if (pais == null || pais.isBlank()) {
+            return List.of();
+        }
+        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), List.of());
+    }
+
+    /**
+     * El importe de la recta: {@code registro + precio_kg x max(peso, mínimo)}.
+     *
+     * <p>Se redondea a dos decimales HALF_UP, que es lo que devuelve el transportista. Sin redondear
+     * aquí, la suma de varios bultos se separaría del importe real por acumulación de decimales.
+     */
+    private BigDecimal calcula(CarrierRateEntity tarifa, int gramos) {
+        int facturables = Math.max(Math.max(gramos, 1), tarifa.getMinGramos());
+        BigDecimal kg = BigDecimal.valueOf(facturables).divide(BigDecimal.valueOf(1000), 6, RoundingMode.HALF_UP);
+        return tarifa.getRegistroRmb().add(tarifa.getPrecioRmbKg().multiply(kg)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    /** Las tarifas que se consideran demasiado viejas para fiarse. Vacío es la respuesta sana. */
+    @Transactional(readOnly = true)
+    public List<CarrierRateEntity> lasQueEstanViejas() {
+        Instant limite = Instant.now().minus(DEMASIADO_VIEJA);
+        return repository.findByActivoTrue().stream()
+                .filter(t -> t.getUpdatedAt() == null || t.getUpdatedAt().isBefore(limite)).toList();
+    }
+
+    /** Obliga a releer en la próxima consulta. La usa el sincronizador al terminar. */
+    public void invalida() {
+        cache.set(Cache.vacia());
+    }
+
+    private Cache vigente() {
+        Cache actual = cache.get();
+        if (!actual.caducada()) {
+            return actual;
+        }
+        Cache recien = lee();
+        cache.set(recien);
+        return recien;
+    }
+
+    @Transactional(readOnly = true)
+    protected Cache lee() {
+        List<CarrierRateEntity> filas;
+        try {
+            filas = repository.findByActivoTrue();
+        } catch (RuntimeException e) {
+            // Si la base falla, se conserva lo que hubiera: una tarifa de hace un rato sirve mucho más
+            // que ninguna, y el llamante ya sabe caer a la cotización en vivo si no hay nada.
+            log.warn("No se pudieron leer las tarifas del transportista: {}", e.getMessage());
+            return cache.get();
+        }
+        Map<String, List<CarrierRateEntity>> porDestino = filas.stream().collect(Collectors
+                .groupingBy(t -> t.getCountryCode().toUpperCase(Locale.ROOT), Collectors.toCollection(ArrayList::new)));
+        log.debug("Tarifas del transportista en memoria: {} filas, {} destinos", filas.size(), porDestino.size());
+        return new Cache(porDestino, Instant.now());
+    }
+}

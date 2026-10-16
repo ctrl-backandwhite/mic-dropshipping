@@ -44,7 +44,7 @@ class YunExpressCustomsBloqueoTest {
 
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null);
+                null, null, null, null);
     }
 
     /** Producto con todo lo obligatorio; cada test le quita justo el dato que quiere provocar. */

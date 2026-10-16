@@ -544,6 +544,14 @@ nexadrop:
     # envío que el almacén no puede despachar. Vacío = sin filtro: lo necesita el sandbox, cuyo canal BPA no
     # existe en producción. En PRE/PRO: YUNEXPRESS_ALLOWED_PRODUCT_CODES=FZZXR,THPHR
     allowed-product-codes: ${YUNEXPRESS_ALLOWED_PRODUCT_CODES:}
+    # Refresco de la tarifa guardada (tabla carrier_rate). Apagado por defecto: en local y en pruebas no
+    # hay por qué llamar al transportista, y sin tarifa medida la cotización sigue yendo en vivo como
+    # siempre. En PRE/PRO: YUNEXPRESS_RATE_SYNC_ENABLED=true
+    rate-sync-enabled: ${YUNEXPRESS_RATE_SYNC_ENABLED:false}
+    # Cada tres horas, al minuto 10. Son ~156 llamadas por pasada (tres por destino, y cada una ya
+    # devuelve todos los canales), y acota a tres horas lo que puede desfasarse un cambio de tarifas.
+    # El contenedor va en UTC, sin TZ: estas son horas UTC.
+    rate-sync-cron: ${YUNEXPRESS_RATE_SYNC_CRON:0 10 */3 * * *}
     # Formato de etiqueta pedido al crear el envío: PDF, ZPL o PNG.
     label-type: ${YUNEXPRESS_LABEL_TYPE:PDF}
     # Suscribir cada guía al push de trazabilidad al crearla (requiere el webhook registrado en 事件管理).
