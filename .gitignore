@@ -22,3 +22,8 @@ target/
 # Cachés de los scripts de mantenimiento en Python.
 scripts/__pycache__/
 .claude/settings.local.json
+
+# La clave del transportista que usa cert_tarifa_guardada.py. Se saca del contenedor cada vez que se
+# certifica y no se guarda: una clave commiteada es una clave publicada.
+certificacion/.yun
+certificacion/__pycache__/

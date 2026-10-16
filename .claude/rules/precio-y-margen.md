@@ -70,6 +70,31 @@ catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y
   dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
   reparto en bultos — y cada bulto son 3 EUR de arancel en la UE.
 
+## La tarifa es una RECTA, y está guardada
+
+Desde el 16-oct-2026 el flete no se pregunta en cada cotización: sale de `carrier_rate`, que un cron
+refresca **cada tres horas**. Funciona porque la tarifa del transportista es lineal:
+
+```
+flete = registro + precio_por_kg x max(peso_facturable, mínimo)
+```
+
+- **La tabla guarda los tres parámetros, no precios por peso.** Son ~260 filas (52 destinos × 5
+  canales) que caben en memoria; tabular por peso serían 203.000 para el mismo resultado. De ahí sale
+  cualquier peso sin error, y por eso se puede enseñar el porte en un listado sin una llamada por
+  producto.
+- **Sin fila medida se cotiza en vivo**, como siempre. La tabla nunca deja al checkout sin respuesta.
+- **Lo que se edita a mano en el panel se pisa en el siguiente refresco.** La fuente de verdad es el
+  transportista; para que un valor sobreviva hay que desactivar la fila, no editarla.
+- `YUNEXPRESS_RATE_SYNC_ENABLED` gobierna el **cron**, no la capacidad de medir: el botón del panel
+  mide aunque esté apagado.
+- La recta se quiebra en algún canal —`THZXR` a los 2 kg, `DHZXRPH` a los 5, donde su registro sube
+  de 62 a 75—, y por eso la clave lleva el techo del tramo. Hoy casi todo cae en el primero porque el
+  bulto no pasa de 2 kg.
+
+Certificarla es `backend/certificacion/cert_tarifa_guardada.py`, que compara la fórmula contra la
+cotización real punto por punto.
+
 ## Dos cosas que sorprenden
 
 - **Las 30 reglas de margen están DESACTIVADAS** desde el 30-ago-2026. Quien cobra el margen es el
