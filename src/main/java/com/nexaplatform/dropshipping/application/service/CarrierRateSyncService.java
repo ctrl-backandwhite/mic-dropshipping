@@ -6,12 +6,12 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZo
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
-import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -47,7 +47,6 @@ import java.util.Map;
  */
 @Slf4j
 @Service
-@RequiredArgsConstructor
 public class CarrierRateSyncService {
 
     /**
@@ -83,6 +82,28 @@ public class CarrierRateSyncService {
     private final CainiaoZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
     private final CarrierRateService rateService;
+
+    /**
+     * La transacción de ESCRITURA, abierta a mano y lo más tarde posible.
+     *
+     * <p>Antes el método entero iba anotado, y eso mantenía una conexión de la base tomada durante los
+     * treinta y seis sondeos al transportista — entre treinta y sesenta segundos por destino sin
+     * ejecutar una sola consulta. Hikari lo denunciaba en producción como fuga («Apparent connection
+     * leak detected», umbral de 30 s) y tenía razón: no es una fuga, pero es una conexión del pool
+     * retenida durante entrada y salida de red ajena. Con 52 destinos por pasada y una pasada cada tres
+     * horas, eso es media hora larga de conexión ocupada para nada.
+     */
+    private final TransactionTemplate transaccion;
+
+    public CarrierRateSyncService(YunExpressFulfillmentService transportista, CainiaoZoneRepository zoneRepository,
+            CarrierRateRepository rateRepository, CarrierRateService rateService,
+            PlatformTransactionManager gestorDeTransacciones) {
+        this.transportista = transportista;
+        this.zoneRepository = zoneRepository;
+        this.rateRepository = rateRepository;
+        this.rateService = rateService;
+        this.transaccion = new TransactionTemplate(gestorDeTransacciones);
+    }
 
     @Value("${nexadrop.yunexpress.rate-sync-enabled:false}")
     private boolean habilitado;
@@ -135,12 +156,26 @@ public class CarrierRateSyncService {
     /**
      * Mide un destino y deja sus filas al día.
      *
+     * <p><b>Primero se mide y después se escribe, y no al revés.</b> La medición son treinta y seis
+     * llamadas al transportista y no toca la base ni una vez; la escritura son unas pocas decenas de
+     * filas y no sale de la máquina. Mezclarlas en una sola transacción —como estaba— ataba una
+     * conexión del pool al tiempo de respuesta de YunExpress.
+     *
+     * <p>La transacción sigue envolviendo el destino ENTERO porque sus tramos se leen juntos: un corte
+     * a mitad dejaría los primeros cien gramos con la tarifa nueva y el resto con la vieja, que es
+     * justo la mezcla que hace cotizar un importe plausible y falso.
+     *
      * @return cuántas filas se escribieron
      */
-    @Transactional
     public int refrescaDestino(String pais) {
         Map<String, Medida> porCanal = sondea(pais);
         Map<String, Integer> escalones = detectaEscalones(pais, porCanal);
+        Integer escritas = transaccion.execute(estado -> persiste(pais, porCanal, escalones));
+        return escritas == null ? 0 : escritas;
+    }
+
+    /** Vuelca a la base lo ya medido. Dentro de la transacción, y sin hablar con nadie de fuera. */
+    private int persiste(String pais, Map<String, Medida> porCanal, Map<String, Integer> escalones) {
         int escritas = 0;
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             int escalon = escalones.getOrDefault(e.getKey(), 0);

@@ -93,6 +93,11 @@ flete = registro + precio_por_kg x max(redondeaArriba(peso, escalón), mínimo)
   transportista; para que un valor sobreviva hay que desactivar la fila, no editarla.
 - `YUNEXPRESS_RATE_SYNC_ENABLED` gobierna el **cron**, no la capacidad de medir: el botón del panel
   mide aunque esté apagado.
+- **Se mide fuera de la transacción y se escribe dentro.** Un destino son 36 llamadas al
+  transportista —de 30 a 60 s— y después unas decenas de filas. Con el método entero anotado
+  `@Transactional`, la conexión del pool quedaba tomada durante toda esa espera de red: Hikari lo
+  denunciaba en PRO como fuga aparente a los 30 s. La transacción sigue envolviendo el destino
+  COMPLETO, porque sus tramos se leen juntos y una escritura a medias cotiza plausible y falso.
 - La recta se quiebra en algún canal —`THZXR` a los 2 kg, `DHZXRPH` a los 5, donde su registro sube
   de 62 a 75—, y por eso la clave lleva el techo del tramo. Hoy casi todo cae en el primero porque el
   bulto no pasa de 2 kg.

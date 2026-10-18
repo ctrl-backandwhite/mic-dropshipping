@@ -9,6 +9,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -17,6 +19,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.IntFunction;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -54,13 +57,22 @@ class CarrierRateSyncServiceTest {
     private CarrierRateService rateService;
     private CarrierRateSyncService sincronizador;
 
+    /** Se levanta en cuanto alguien pide una transacción. Es lo que mide la prueba del orden. */
+    private final AtomicBoolean transaccionAbierta = new AtomicBoolean(false);
+
     @BeforeEach
     void preparaElSincronizador() {
         transportista = mock(YunExpressFulfillmentService.class);
         rateRepository = mock(CarrierRateRepository.class);
         rateService = mock(CarrierRateService.class);
+        transaccionAbierta.set(false);
+        PlatformTransactionManager gestor = mock(PlatformTransactionManager.class);
+        when(gestor.getTransaction(any())).thenAnswer(i -> {
+            transaccionAbierta.set(true);
+            return mock(TransactionStatus.class);
+        });
         sincronizador = new CarrierRateSyncService(transportista, mock(CainiaoZoneRepository.class), rateRepository,
-                rateService);
+                rateService, gestor);
         when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(anyString(), anyString(),
                 anyInt())).thenReturn(Optional.empty());
         when(rateRepository.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -367,5 +379,31 @@ class CarrierRateSyncServiceTest {
         sincronizador.refrescaTodoAhora();
 
         verify(rateRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("se mide con el transportista ANTES de abrir la transacción, nunca dentro")
+    void mideFueraDeLaTransaccion() {
+        // Lo que esto impide es muy concreto: con el método entero anotado @Transactional, la conexión
+        // de la base se tomaba al entrar y no se soltaba hasta después de los treinta y seis sondeos.
+        // En producción Hikari lo denunciaba como fuga aparente a los 30 s, y con 52 destinos por
+        // pasada eran decenas de minutos de conexión del pool ocupada esperando a una red ajena.
+        for (int g : SONDEOS) {
+            Map<String, Sondeo> respuesta = new LinkedHashMap<>();
+            respuesta.put("FZZXR",
+                    new Sondeo(BigDecimal.valueOf(18 + 69.0 * g / 1000.0).setScale(2, RoundingMode.HALF_UP),
+                            "Canal FZZXR", 4, 14));
+            when(transportista.sondeaTarifaRmb("ES", g)).thenAnswer(i -> {
+                assertThat(transaccionAbierta).withFailMessage("se llamó al transportista con una transacción abierta")
+                        .isFalse();
+                return respuesta;
+            });
+        }
+
+        int filas = sincronizador.refrescaDestino("ES");
+
+        // Y la transacción sí se abre: la escritura del destino sigue siendo atómica.
+        assertThat(filas).isPositive();
+        assertThat(transaccionAbierta).isTrue();
     }
 }
