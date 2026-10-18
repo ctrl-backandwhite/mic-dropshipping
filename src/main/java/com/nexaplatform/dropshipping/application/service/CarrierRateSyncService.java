@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -252,6 +253,9 @@ public class CarrierRateSyncService {
         // El suelo del canal ya lo representa el primer tramo, con su pendiente a cero.
         fila.setMinGramos(0);
         fila.setEscalonGramos(escalonGramos);
+        // Se sella SIEMPRE, cambie o no el precio: es lo que distingue «medido hace un rato» de
+        // «lleva dos días sin tocarse», y de paso deja la fila sucia para que el UPDATE se emita.
+        fila.setMedidoEn(Instant.now());
         fila.setDesvioRmb(BigDecimal.ZERO);
         fila.setNombreCanal(medida.nombre());
         fila.setDiasMin(medida.diasMin());

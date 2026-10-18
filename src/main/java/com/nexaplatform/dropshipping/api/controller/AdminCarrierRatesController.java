@@ -61,7 +61,7 @@ public class AdminCarrierRatesController {
             BigDecimal ejemplo = ejemploDe(e);
             return new CarrierRateDtoOut(e.getId(), e.getChannelCode(), e.getCountryCode(), e.getNombreCanal(),
                     e.getHastaGramos(), e.getRegistroRmb(), e.getPrecioRmbKg(), e.getMinGramos(), e.getDiasMin(),
-                    e.getDiasMax(), e.getDesvioRmb(), e.isActivo(), e.getUpdatedAt(), ejemplo, vieja);
+                    e.getDiasMax(), e.getDesvioRmb(), e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
         }
 
         /** Lo que costaría medio kilo. Es la columna que hace comprensible una tabla de parámetros. */

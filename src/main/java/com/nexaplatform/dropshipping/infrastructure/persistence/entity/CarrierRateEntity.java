@@ -10,6 +10,7 @@ import lombok.NoArgsConstructor;
 import lombok.Setter;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 
 /**
  * La tarifa de UN canal del transportista a UN destino, guardada como la recta que es.
@@ -95,4 +96,15 @@ public class CarrierRateEntity extends BaseEntity {
     /** Desactivar una fila la saca del cálculo sin perder el dato medido. */
     @Column(name = "activo", nullable = false)
     private boolean activo;
+
+    /**
+     * Cuándo se midió esta tarifa, cambiara o no el precio.
+     *
+     * <p>No vale {@code updatedAt} para esto: {@code @LastModifiedDate} solo corre cuando hay un
+     * UPDATE de verdad, y Hibernate no lo emite si ningún campo ha cambiado. Una tarifa que se vuelve
+     * a medir y sale igual conservaba la fecha de hacía días, así que el panel la daba por caducada y
+     * no había forma de saber si el cron seguía vivo.
+     */
+    @Column(name = "medido_en")
+    private Instant medidoEn;
 }

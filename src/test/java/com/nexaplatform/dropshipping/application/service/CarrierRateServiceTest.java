@@ -37,7 +37,7 @@ class CarrierRateServiceTest {
                 .registroRmb(BigDecimal.valueOf(registro)).precioRmbKg(BigDecimal.valueOf(precioKg))
                 .minGramos(minGramos).desvioRmb(BigDecimal.ZERO).diasMin(4).diasMax(14).nombreCanal(canal).activo(true)
                 .build();
-        t.setUpdatedAt(Instant.now());
+        t.setMedidoEn(Instant.now());
         return t;
     }
 
@@ -125,7 +125,7 @@ class CarrierRateServiceTest {
     @DisplayName("una tarifa sin refrescar en diez horas se denuncia como vieja")
     void denunciaLasTarifasViejas() {
         CarrierRateEntity rancia = tarifa("FZZXR", 18, 69, 0);
-        rancia.setUpdatedAt(Instant.now().minus(11, ChronoUnit.HOURS));
+        rancia.setMedidoEn(Instant.now().minus(11, ChronoUnit.HOURS));
         when(repository.findByActivoTrue()).thenReturn(List.of(rancia));
 
         assertThat(servicio.lasQueEstanViejas()).hasSize(1);
@@ -138,10 +138,24 @@ class CarrierRateServiceTest {
     }
 
     @Test
+    @DisplayName("una tarifa remedida con el MISMO precio no cuenta como vieja")
+    void remedirConElMismoPrecioNoLaEnvejece() {
+        // El caso real: el cron corría cada tres horas y la tabla decía que llevaba dos días sin
+        // refrescarse. `updatedAt` solo cambia cuando cambia un campo, y Hibernate no emite UPDATE
+        // si la medición sale idéntica — así que miles de filas recién medidas salían caducadas.
+        CarrierRateEntity reciente = tarifa("FZZXR", 18, 69, 0);
+        reciente.setUpdatedAt(Instant.now().minus(48, ChronoUnit.HOURS));
+        reciente.setMedidoEn(Instant.now());
+        when(repository.findByActivoTrue()).thenReturn(List.of(reciente));
+
+        assertThat(servicio.lasQueEstanViejas()).isEmpty();
+    }
+
+    @Test
     @DisplayName("una tarifa sin fecha cuenta como vieja: no se sabe de cuándo es")
     void sinFechaCuentaComoVieja() {
         CarrierRateEntity sinFecha = tarifa("FZZXR", 18, 69, 0);
-        sinFecha.setUpdatedAt(null);
+        sinFecha.setMedidoEn(null);
         when(repository.findByActivoTrue()).thenReturn(List.of(sinFecha));
 
         assertThat(servicio.lasQueEstanViejas()).hasSize(1);

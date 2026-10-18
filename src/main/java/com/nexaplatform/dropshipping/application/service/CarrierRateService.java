@@ -159,8 +159,11 @@ public class CarrierRateService {
     @Transactional(readOnly = true)
     public List<CarrierRateEntity> lasQueEstanViejas() {
         Instant limite = Instant.now().minus(DEMASIADO_VIEJA);
+        // Por `medidoEn` y no por `updatedAt`: el segundo solo cambia cuando cambia algún campo, y
+        // Hibernate no emite UPDATE si la nueva medición sale idéntica. Con el cron corriendo cada
+        // tres horas, miles de filas recién medidas salían dadas por caducadas.
         return repository.findByActivoTrue().stream()
-                .filter(t -> t.getUpdatedAt() == null || t.getUpdatedAt().isBefore(limite)).toList();
+                .filter(t -> t.getMedidoEn() == null || t.getMedidoEn().isBefore(limite)).toList();
     }
 
     /** Obliga a releer en la próxima consulta. La usa el sincronizador al terminar. */
