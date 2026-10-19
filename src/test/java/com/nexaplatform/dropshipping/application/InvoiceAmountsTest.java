@@ -255,4 +255,36 @@ class InvoiceAmountsTest {
         when(currency.decimalsOf(anyString())).thenReturn(2);
         return currency;
     }
+
+    @Test
+    void elTipoDeIvaImpresoNoCuentaElArancelEnLaBase() {
+        // Caso real: factura NX-1792096047-9325 a España. 14,14 de producto, 15,02 de porte, 3,00 de
+        // arancel y 6,12 de IVA. El tipo se deriva de los importes, y la base llevaba el arancel
+        // dentro: 6,12 entre 32,16 da 19, y la factura salía impresa como «IVA (19%)» en un país
+        // donde el tipo es el 21 y donde se había cobrado el 21 correcto. El importe estaba bien; el
+        // número impreso en un documento fiscal, no.
+        //
+        // El arancel no se grava —CheckoutTotalsService calcula el impuesto sobre (subtotal −
+        // descuento) + porte—, así que fuera de la base: 6,12 entre 29,16 da 21.
+        Order o = new Order();
+        o.setId(orderId);
+        o.setOrderNumber("NX-IVA");
+        o.setPlacedAt(Instant.parse("2026-10-15T20:27:00Z"));
+        o.setShippingCents(1802);        // porte 15,02 CON el arancel dentro, que es como se guarda
+        o.setCustomsDutyCents(300);      // de los cuales 3,00 son derecho de aduana
+        o.setTaxCents(612);
+        OrderItem item = new OrderItem();
+        item.setUnitPriceCents(1414);
+        item.setQuantity(1);
+        item.setTitleSnapshot("Chanclas deportivas de EVA");
+        item.setSkuSnapshot("SKU-IVA");
+        o.setItems(List.of(item));
+
+        Map<String, Object> m = modelOf(o, "EUR");
+
+        assertThat(m.get("labelTax")).hasToString("IVA (21%)");
+        // Y el desglose sigue cuadrando: el porte se imprime NETO, con el arancel en su propia fila.
+        assertThat(m.get("shipping")).hasToString("15.02");
+        assertThat(m.get("customsDuty")).hasToString("3.00");
+    }
 }
