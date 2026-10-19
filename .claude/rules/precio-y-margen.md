@@ -84,10 +84,19 @@ flete = registro + precio_por_kg x max(redondeaArriba(peso, escalón), mínimo)
 - **No supongas que lo medido en un país vale para los demás.** Costó dos vueltas: el modelo de una
   sola recta encajaba al céntimo en España y fallaba en 27 de los 52 destinos. Se sondean dieciséis
   pesos por destino y se guarda un tramo entre cada par.
-- **Hay destinos que tarifan en ESCALERA**: Emiratos cobra lo mismo de 110 a 200 g porque redondea a
-  100. Interpolar ahí cotizaba 3,65 RMB por debajo de lo que pasa el carrier. El escalón es una
-  columna por canal y país, porque de siete destinos medidos solo uno escalona — ponerlo a todos
-  cobraría de más donde hoy se cobra bien.
+- **Hay destinos que tarifan en ESCALERA, y en DOS tamaños.** Emiratos redondea a **100 g** —cobra
+  lo mismo de 110 a 200, e interpolar ahí cotizaba 3,65 RMB por debajo de lo que pasa el carrier— y
+  Jordania a **10 g**, donde se cobraba 0,60 RMB de MENOS en todo bulto cuyo peso no fuera múltiplo
+  de diez.
+- **Un desvío que NO crece con el peso es un escalón, no una pendiente mal ajustada.** Es la señal
+  que delató Jordania: 0,60 RMB clavados en siete pesos y tres canales. Su pendiente son 0,119 RMB
+  por gramo, y 0,60/0,119 son los cinco gramos que le faltaban a cada peso para llegar a su decena.
+- El escalón de 100 se ve comparando el sondeo de 101 g con el de 200. El de **10** no: se ve
+  preguntando si el 101 cotiza como la recta en 101 o como la recta en 110. Ninguno cuesta una
+  llamada extra, porque el 101 y los apoyos de 100 y 120 ya están medidos.
+- El escalón es **una columna por canal y país**, y el detector se equivoca hacia el lado seguro a
+  propósito: la mayoría de los destinos NO escalona, y ponerle escalón a quien no lo tiene cobra de
+  MÁS, que es el error que no se puede permitir.
 - **Sin fila medida se cotiza en vivo**, como siempre. La tabla nunca deja al checkout sin respuesta.
 - **Lo que se edita a mano en el panel se pisa en el siguiente refresco.** La fuente de verdad es el
   transportista; para que un valor sobreviva hay que desactivar la fila, no editarla.
