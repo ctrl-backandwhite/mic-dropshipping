@@ -21,6 +21,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Mide la tarifa del transportista y la guarda como la recta que es.
@@ -212,8 +214,32 @@ public class CarrierRateSyncService {
                 guarda(e.getKey(), pais, tramo, e.getValue(), escalon);
                 escritas++;
             }
+            retiraLosQueYaNoSalen(e.getKey(), pais, tramos);
         }
         return escritas;
+    }
+
+    /**
+     * Borra los tramos de ese canal que esta medición NO ha producido.
+     *
+     * <p>Sin esto, guardar era solo un upsert y un tramo viejo sobrevivía para siempre. Y no es
+     * teórico: el 19-oct-2026 un sondeo de 120 g no devolvió FZZXR para Alemania, así que {@code
+     * ajusta} emparejó el 100 con el 150 —saltándose el hueco— y escribió ahí una recta distinta,
+     * mientras el tramo de 120 de una pasada anterior seguía en la tabla. El resultado era una
+     * escalera hecha de dos mediciones que no encajan: 135 g se cobraba a 31,02 cuando el
+     * transportista pasa 30,72. Había tres marcas de tiempo distintas en 35 tramos del mismo canal.
+     *
+     * <p>Se borra <b>solo de los canales que esta pasada SÍ ha medido</b>. Un canal que no haya
+     * contestado conserva lo suyo: una tarifa de hace tres horas sirve, y ninguna no.
+     */
+    private void retiraLosQueYaNoSalen(String canal, String pais, List<Tramo> tramos) {
+        Set<Integer> vigentes = tramos.stream().map(Tramo::hastaGramos).collect(Collectors.toSet());
+        List<CarrierRateEntity> sobran = rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais)
+                .stream().filter(f -> !vigentes.contains(f.getHastaGramos())).toList();
+        if (!sobran.isEmpty()) {
+            log.info("El canal {} a {} deja {} tramos que ya no mide", canal, pais, sobran.size());
+            rateRepository.deleteAll(sobran);
+        }
     }
 
     /**

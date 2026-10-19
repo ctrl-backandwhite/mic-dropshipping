@@ -16,4 +16,7 @@ public interface CarrierRateRepository extends JpaRepository<CarrierRateEntity, 
             String countryCode, int hastaGramos);
 
     List<CarrierRateEntity> findAllByOrderByCountryCodeAscChannelCodeAscHastaGramosAsc();
+
+    /** Todos los tramos de un canal en un destino, para poder reemplazar el juego entero. */
+    List<CarrierRateEntity> findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(String channelCode, String countryCode);
 }

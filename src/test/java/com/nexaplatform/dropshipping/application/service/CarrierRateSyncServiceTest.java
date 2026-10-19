@@ -471,4 +471,38 @@ class CarrierRateSyncServiceTest {
 
         assertThat(loGuardado()).allSatisfy(t -> assertThat(t.getEscalonGramos()).isEqualTo(100));
     }
+
+    @Test
+    @DisplayName("un tramo que esta medición ya no produce se BORRA, no se queda de la pasada anterior")
+    void retiraLosTramosQueYaNoSeMiden() {
+        // Guardar era solo un upsert, y eso dejaba tramos de pasadas distintas conviviendo. Pasó en
+        // Alemania el 19-oct-2026: un sondeo de 120 g no devolvió el canal, ajusta() emparejó el 100
+        // con el 150 saltándose el hueco, y el tramo viejo de 120 siguió ahí. La tabla quedó siendo
+        // una escalera de dos mediciones que no encajan y 135 g se cobraba a 31,02 cuando el
+        // transportista pasa 30,72. Había tres marcas de tiempo en 35 tramos del mismo canal.
+        CarrierRateEntity huerfano = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES")
+                .hastaGramos(99_999).build();
+        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FZZXR", "ES"))
+                .thenReturn(List.of(huerfano));
+        cotiza("FZZXR", recta(18, 70));
+
+        sincronizador.refrescaDestino("ES");
+
+        ArgumentCaptor<List<CarrierRateEntity>> captor = ArgumentCaptor.captor();
+        verify(rateRepository).deleteAll(captor.capture());
+        assertThat(captor.getValue()).containsExactly(huerfano);
+    }
+
+    @Test
+    @DisplayName("si el canal no contesta, sus tramos viejos se CONSERVAN: valen más que ninguno")
+    void unCanalQueNoContestaConservaLoSuyo() {
+        // El borrado solo alcanza a los canales que esta pasada ha medido. Si se borrara por destino,
+        // un canal que falle una vez se quedaría sin tarifa hasta la pasada siguiente, y el checkout
+        // dejaría de ofrecerlo. Una tarifa de hace tres horas sirve; ninguna, no.
+        cotiza("FZZXR", recta(18, 70));
+
+        sincronizador.refrescaDestino("ES");
+
+        verify(rateRepository, never()).findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("THPHR", "ES");
+    }
 }
