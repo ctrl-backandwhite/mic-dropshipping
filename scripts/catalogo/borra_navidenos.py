@@ -17,9 +17,9 @@ vuelva a cargar.
   ENTORNO=pre EJECUTA=1 python3 borra_navidenos.py
 """
 import os
+import secrets
 import subprocess
 import sys
-import time
 import datetime
 
 RAIZ = "/home/nexaplaform/Escritorio/dropshipping"
@@ -103,8 +103,14 @@ with open(rastro, "a", encoding="utf-8") as f:
         f.write(f"{ENTORNO}\t{pid}\t{titulo}\tadorno navideño, eliminado a petición del dueño\n")
 print(f"\nanotados en {rastro}")
 
-correo = f"borra.nav.{int(time.time())}@nx036.test"
-clave = f"Borrado-{int(time.time())}ab"
+# Credenciales de un solo uso, con azar criptográfico y NO derivadas del reloj.
+#
+# La cuenta vive menos de un minuto, pero mientras vive es ADMIN en un host público. Con la clave
+# sacada de time.time() el espacio de búsqueda era de unos pocos miles de segundos: quien conociera
+# el patrón —y está en el repositorio— la adivinaba. «Dura poco» no es una defensa cuando el ataque
+# cuesta un bucle.
+correo = f"borra.nav.{secrets.token_hex(8)}@nx036.test"
+clave = f"Bn-{secrets.token_urlsafe(32)}aA1"
 r = harness.register(correo, clave)
 if r.status not in (200, 201):
     raise SystemExit(f"no se pudo dar de alta: {r.status} {r.body[:160]}")
