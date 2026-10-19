@@ -390,6 +390,7 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("con un uso todavía libre el cupón sí descuenta: el borde de «agotado» es el uso número N")
     void cuponConUnUsoLibreSiDescuenta() {
+        darMargenParaQueHayaQueRebajar();
         insertarCupon("CASI", "20", null, null, null, true, 3, 2, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(2, "CASI"), null).expectStatus().isCreated());
@@ -402,6 +403,7 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("el pedido mínimo del cupón es un «menor que»: con el importe EXACTO el cupón vale")
     void elPedidoMinimoDelCuponSeCumpleEnElValorExacto() {
+        darMargenParaQueHayaQueRebajar();
         insertarCupon("MINIMO", "10", null, null, null, true, null, 0, 2000);
 
         // Subtotal exactamente 2000 = el mínimo → el cupón entra (la comprobación es subtotal < mínimo).
@@ -425,10 +427,11 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("promoción automática y cupón a la vez: gana EL MAYOR y nunca se suman")
     void promocionYCuponALaVezGanaElMayorNuncaLaSuma() {
-        // Producto de 10,00 $ de base más 5,00 $ de porte propio → 15,00 $ de tarifa; el suelo de las
-        // rebajas es la base (10,00 $), así que una rebaja del 10% (13,50 $) cabe de sobra.
+        // Tarifa 15,00 $, de la que la mitad es margen tras el ayudante. Una campaña de 20 PUNTOS de
+        // margen descuenta 1,50 $ —lo mismo que un cupón del 10 %—, así que el subtotal queda en 13,50.
         productId = insertarProducto(PRECIO_BASE, "5.0000");
-        insertarRebajaAutomatica("Rebaja de temporada", "10");
+        darMargenParaQueHayaQueRebajar();
+        insertarRebajaAutomatica("Rebaja de temporada", "20");
         insertarCupon("MEJOR30", "30", null, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(1, "MEJOR30"), null).expectStatus().isCreated());
@@ -448,7 +451,8 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("un cupón que EMPATA con la rebaja automática no se aplica (el borde exacto del «mayor que»)")
     void elCuponQueEmpataConLaRebajaNoSeAplica() {
         productId = insertarProducto(PRECIO_BASE, "5.0000");
-        insertarRebajaAutomatica("Rebaja de temporada", "10");
+        darMargenParaQueHayaQueRebajar();
+        insertarRebajaAutomatica("Rebaja de temporada", "20");
         insertarCupon("EMPATE10", "10", null, null, null, true, null, 0, null);
 
         JsonNode previa = cuerpo(cotizar(1, "EMPATE10").expectStatus().isOk());
@@ -463,7 +467,8 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("un punto por encima del empate el cupón sí gana, y solo por la diferencia")
     void unPuntoPorEncimaDelEmpateElCuponGana() {
         productId = insertarProducto(PRECIO_BASE, "5.0000");
-        insertarRebajaAutomatica("Rebaja de temporada", "10");
+        darMargenParaQueHayaQueRebajar();
+        insertarRebajaAutomatica("Rebaja de temporada", "20");
         insertarCupon("APENAS11", "11", null, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(1, "APENAS11"), null).expectStatus().isCreated());
@@ -477,7 +482,8 @@ class CheckoutFlowIT extends BaseIntegration {
     @DisplayName("un cupón peor que la rebaja que ya tenía el producto no se aplica ni empeora el precio")
     void elCuponPeorQueLaRebajaNoSeAplica() {
         productId = insertarProducto(PRECIO_BASE, "5.0000");
-        insertarRebajaAutomatica("Rebaja de temporada", "10");
+        darMargenParaQueHayaQueRebajar();
+        insertarRebajaAutomatica("Rebaja de temporada", "20");
         insertarCupon("PEOR5", "5", null, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(1, "PEOR5"), null).expectStatus().isCreated());
@@ -491,35 +497,45 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("el descuento no baja del precio base: una rebaja del 50% se recorta al suelo")
     void elDescuentoNoBajaDelPrecioBase() {
-        // Tarifa 15,00 $ = base 10,00 $ + porte 5,00 $. El suelo de las rebajas es la BASE.
+        // Tarifa 15,00 $, de la que la mitad es margen tras el ayudante: coste 5,00 + porte 2,50,
+        // ambos por el factor 2. El SUELO es lo que se paga al proveedor —5,00 + 2,50 = 7,50 $—, no
+        // la base con margen: desde el 27-sep-2026 el suelo protege el desembolso, que es lo que de
+        // verdad no se puede perder.
         productId = insertarProducto(PRECIO_BASE, "5.0000");
+        darMargenParaQueHayaQueRebajar();
         insertarRebajaAutomatica("Liquidación agresiva", "50");
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(1), null).expectStatus().isCreated());
 
-        assertThat(centimos(pedido, "subtotal")).as("un −50% sobre 1500 daría 750; el suelo lo deja en la base, 1000")
-                .isEqualTo(1000);
-        assertThat(centimos(pedido, "subtotal")).isNotEqualTo(750);
-        assertThat(centimos(pedido, "total")).isEqualTo(1000 + ENVIO_CENTS);
+        // 50 puntos sobre un margen de 100 lo dejan en 50: (5,00 + 2,50) × 1,5 = 11,25 $. La campaña
+        // muerde el MARGEN, y el suelo está más abajo: nunca llega al desembolso al proveedor.
+        assertThat(centimos(pedido, "subtotal")).isEqualTo(1125);
+        assertThat(centimos(pedido, "subtotal"))
+                .as("por mucho que se rebaje, nunca baja de lo que se paga al proveedor").isGreaterThan(750);
+        assertThat(centimos(pedido, "total")).isEqualTo(1125 + ENVIO_CENTS);
     }
 
     @Test
     @DisplayName("un cupón de importe fijo enorme no deja el subtotal en negativo: se topa al importe alcanzable")
     void elCuponDeImporteFijoNoDejaElSubtotalEnNegativo() {
+        darMargenParaQueHayaQueRebajar();
         insertarCupon("REGALO", null, 999_999, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(2, "REGALO"), null).expectStatus().isCreated());
 
-        assertThat(centimos(pedido, "discount")).isEqualTo(2 * UNIDAD_CENTS);
+        // El tope es el MARGEN de la línea, no el subtotal: un cupón no puede llevarse lo que se paga
+        // al proveedor. Son 5,00 $ de ganancia por unidad, 10,00 por las dos.
+        assertThat(centimos(pedido, "discount")).isEqualTo(1000);
         assertThat(centimos(pedido, "total"))
-                .as("el producto queda a cero, pero el envío se sigue cobrando: nunca un total negativo")
-                .isEqualTo(ENVIO_CENTS);
-        assertThat(saldoEnBd()).isEqualTo(SALDO_HOLGADO - ENVIO_CENTS);
+                .as("quedan los 10,00 del proveedor más el envío: el cupón no los puede tocar")
+                .isEqualTo(2 * UNIDAD_CENTS - 1000 + ENVIO_CENTS);
+        assertThat(saldoEnBd()).isEqualTo(SALDO_HOLGADO - (2 * UNIDAD_CENTS - 1000 + ENVIO_CENTS));
     }
 
     @Test
     @DisplayName("un cupón de importe fijo descuenta ese importe exacto, ni más ni menos")
     void elCuponDeImporteFijoDescuentaLoJusto() {
+        darMargenParaQueHayaQueRebajar();
         insertarCupon("MENOS7", null, 700, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(2, "MENOS7"), null).expectStatus().isCreated());
@@ -531,6 +547,7 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("un cupón en minúsculas es el mismo cupón: el código no distingue mayúsculas")
     void elCodigoDelCuponNoDistingueMayusculas() {
+        darMargenParaQueHayaQueRebajar();
         insertarCupon("VERANO25", "20", null, null, null, true, null, 0, null);
 
         JsonNode pedido = cuerpo(checkout(pedidoDe(2, "verano25"), null).expectStatus().isCreated());
@@ -556,6 +573,7 @@ class CheckoutFlowIT extends BaseIntegration {
     @Test
     @DisplayName("el impuesto se calcula DESPUÉS del descuento del cupón, no sobre el precio sin rebajar")
     void elImpuestoSeCalculaSobreElSubtotalYaDescontado() {
+        darMargenParaQueHayaQueRebajar();
         insertarIva(PAIS, 2000);
         insertarCupon("MENOS10", null, 1000, null, null, true, null, 0, null);
 
@@ -1309,6 +1327,37 @@ class CheckoutFlowIT extends BaseIntegration {
                         + " 'USD', ?::numeric, 0, 500, now(), now())",
                 id, "producto-" + sufijo, "ext-" + sufijo, basePrice, shippingCny);
         return id;
+    }
+
+    /**
+     * Da margen al producto del montaje SIN mover su precio de venta.
+     *
+     * <p>Lo necesitan las pruebas de cupones y campañas, y solo ellas. Desde el 27-sep-2026 <b>ni un
+     * cupón ni una rebaja pueden descontar más que el margen de ganancia</b> —{@code
+     * OrderUseCaseImpl.cuponTopadoAlMargen}, misma regla que ya cumplían las campañas—, así que sobre
+     * el producto sin margen de esta clase no descuentan NADA y las pruebas afirmaban rebajas
+     * imposibles. No era que el cupón estuviera roto: era que no había de dónde rebajar.
+     *
+     * <p>El apaño conserva la TARIFA intacta: se parten por la mitad el coste y el porte propio y se
+     * añade un 100 % de margen, que los multiplica por dos. El precio de venta sale igual que antes
+     * —{@code UNIDAD_CENTS}, o 1500 en las pruebas que además dan porte—, así que las 54 referencias
+     * a las constantes siguen valiendo. Lo que cambia es que ahora la mitad de ese precio es margen,
+     * y un cupón tiene de dónde morder.
+     *
+     * <p>Hay que llamarlo DESPUÉS de sembrar el producto, no antes: varias pruebas sustituyen el del
+     * montaje por uno propio, y la regla de margen caería sobre un coste sin partir — la tarifa se
+     * duplicaría y no cuadraría nada.
+     *
+     * <p>Las otras pruebas de la clase NO lo llaman: su premisa de «sin margen, números desnudos»
+     * sigue en pie y es lo que las hace legibles.
+     */
+    private void darMargenParaQueHayaQueRebajar() {
+        jdbcTemplate.update("UPDATE product SET base_price = base_price / 2, "
+                + "shipping_cny = COALESCE(shipping_cny, 0) / 2 WHERE id = ?", productId);
+        jdbcTemplate.update("INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, active, "
+                + "position, channel, description) VALUES (gen_random_uuid(), 'GLOBAL', NULL, 'PERCENTAGE', "
+                + "100, TRUE, 100, 'STOREFRONT', 'margen para las pruebas de cupones')");
+        marginService.invalidateCache();
     }
 
     /** Como {@link #insertarProducto}, pero con pedido mínimo: el producto se vende por lotes. */
