@@ -406,4 +406,69 @@ class CarrierRateSyncServiceTest {
         assertThat(filas).isPositive();
         assertThat(transaccionAbierta).isTrue();
     }
+
+    @Test
+    @DisplayName("en un canal que redondea a DECENAS, la tabla cobra lo que cobra el transportista")
+    void reproduceElEscalonFino() {
+        // Jordania. Su tarifa salía 0,60 RMB por debajo de la real en los siete pesos de comprobación
+        // y en los tres canales, sin crecer con el peso: no era la pendiente, era que redondea a diez
+        // gramos. Con 119 RMB/kg, los cinco gramos que le faltan a un 135 para llegar a su decena son
+        // exactamente esos 0,60 — y se cobraban de MENOS en todo bulto que no pesara un múltiplo de 10.
+        IntFunction<Double> decenas = g -> 18 + 119.0 * (Math.ceil(g / 10.0) * 10) / 1000.0;
+        cotiza("FZZXR", decenas);
+        when(transportista.sondeaTarifaRmb("ES", 101)).thenReturn(Map.of("FZZXR",
+                new Sondeo(BigDecimal.valueOf(decenas.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        List<CarrierRateEntity> tramos = loGuardado();
+        assertThat(tramos).allSatisfy(t -> assertThat(t.getEscalonGramos()).isEqualTo(10));
+        // Los pesos que delataron el fallo: ninguno es múltiplo de diez.
+        for (int g : new int[]{135, 175, 275, 375, 475, 675, 875}) {
+            assertThat(segunLaTabla(tramos, g)).as("a %d g", g)
+                    .isEqualByComparingTo(BigDecimal.valueOf(decenas.apply(g)).setScale(2, RoundingMode.HALF_UP));
+        }
+    }
+
+    @Test
+    @DisplayName("a un canal que NO redondea no se le inventa escalón, que cobraría de más")
+    void sinEscalonNoSeInventaNinguno() {
+        // Es el error caro en el otro sentido. Poner escalón donde no lo hay sube el peso facturable
+        // de todo bulto intermedio: un 101 g se cobraría como 110. De siete destinos medidos el
+        // 16-oct solo uno escalonaba, así que lo normal es NO tener escalón y el detector tiene que
+        // equivocarse hacia ese lado.
+        // 70 y no 69 por un detalle de la PRUEBA, no del código: con 69 RMB/kg un peso acabado en 5
+        // cuesta medio céntimo exacto —135 g son 27,315— y ahí la tabla redondea hacia arriba
+        // mientras BigDecimal.valueOf(double) deja 27,3149…, así que fallaría por un céntimo que no
+        // existe. Con 70 no hay empates y la comprobación mide lo que dice medir.
+        IntFunction<Double> continua = recta(18, 70);
+        cotiza("FZZXR", continua);
+        when(transportista.sondeaTarifaRmb("ES", 101)).thenReturn(Map.of("FZZXR",
+                new Sondeo(BigDecimal.valueOf(continua.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        List<CarrierRateEntity> tramos = loGuardado();
+        assertThat(tramos).allSatisfy(t -> assertThat(t.getEscalonGramos()).isZero());
+        for (int g : new int[]{101, 135, 275, 875}) {
+            assertThat(segunLaTabla(tramos, g)).as("a %d g", g)
+                    .isEqualByComparingTo(BigDecimal.valueOf(continua.apply(g)).setScale(2, RoundingMode.HALF_UP));
+        }
+    }
+
+    @Test
+    @DisplayName("si el canal redondea a CIEN, manda el escalón grande y no el de diez")
+    void elEscalonGrandeManda() {
+        // Un canal que redondea a 100 también cumple, de paso, que su 101 cuesta más que la recta en
+        // 101. Si el detector fino se evaluara primero le pondría escalón 10 y cobraría de menos en
+        // todo el tramo de 110 a 200.
+        IntFunction<Double> escalera = g -> 22 + 7.30 * Math.ceil(g / 100.0);
+        cotiza("FZZXR", escalera);
+        when(transportista.sondeaTarifaRmb("ES", 101)).thenReturn(Map.of("FZZXR",
+                new Sondeo(BigDecimal.valueOf(escalera.apply(101)).setScale(2, RoundingMode.HALF_UP), "Ropa", 4, 14)));
+
+        sincronizador.refrescaDestino("ES");
+
+        assertThat(loGuardado()).allSatisfy(t -> assertThat(t.getEscalonGramos()).isEqualTo(100));
+    }
 }

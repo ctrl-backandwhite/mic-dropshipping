@@ -78,6 +78,34 @@ public class CarrierRateSyncService {
     /** El escalón que se asigna al detectarlo. Es el que publica el transportista en su hoja. */
     private static final int ESCALON_DETECTADO = 100;
 
+    /**
+     * El otro escalón que existe: diez gramos.
+     *
+     * <p>Jordania lo delató. Su tarifa salía 0,60 RMB por debajo de la real en TODOS los pesos de
+     * comprobación y en los tres canales — 135, 175, 275, 375, 475, 675 y 875 g—, y un desvío que no
+     * crece con el peso no es una pendiente mal ajustada. Su pendiente son 119 RMB/kg, o sea 0,119 por
+     * gramo, y 0,60 / 0,119 son exactamente <b>cinco gramos</b>: los que le faltan a cada uno de esos
+     * pesos para llegar a su decena. Se cobraba de MENOS en todo bulto cuyo peso no fuera múltiplo
+     * de diez.
+     */
+    private static final int ESCALON_FINO = 10;
+
+    /**
+     * Los dos puntos de la rejilla con los que se despeja la pendiente cerca del sondeo de los 101 g.
+     *
+     * <p>Son los que convierten el escalón fino en gratis: con ellos y el 101 que ya se pide para el
+     * escalón de 100, se sabe si el 101 cotiza como la recta en 101 o como la recta en 110, sin una
+     * sola llamada de más.
+     */
+    private static final int APOYO_BAJO = 100;
+    private static final int APOYO_ALTO = 120;
+
+    /** Cuánto puede separarse el 101 medido de la hipótesis para darla por buena. */
+    private static final BigDecimal CLAVA = new BigDecimal("0.02");
+
+    /** Y cuánto tiene que separarse de la otra para que la elección signifique algo. */
+    private static final BigDecimal DESCARTA = new BigDecimal("0.05");
+
     private final YunExpressFulfillmentService transportista;
     private final CainiaoZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
@@ -200,14 +228,49 @@ public class CarrierRateSyncService {
         Map<String, Integer> out = new LinkedHashMap<>();
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             Sondeo b = baja.get(e.getKey());
-            BigDecimal alta = e.getValue().puntos().get(ESCALON_SOSPECHA_ALTA);
-            boolean escalona = b != null && alta != null && b.importeRmb().compareTo(alta) == 0;
-            if (escalona) {
-                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, ESCALON_DETECTADO);
+            Map<Integer, BigDecimal> puntos = e.getValue().puntos();
+            int escalon = 0;
+            if (b != null) {
+                BigDecimal alta = puntos.get(ESCALON_SOSPECHA_ALTA);
+                if (alta != null && b.importeRmb().compareTo(alta) == 0) {
+                    escalon = ESCALON_DETECTADO;
+                } else if (escalonaFino(b.importeRmb(), puntos)) {
+                    escalon = ESCALON_FINO;
+                }
             }
-            out.put(e.getKey(), escalona ? ESCALON_DETECTADO : 0);
+            if (escalon > 0) {
+                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, escalon);
+            }
+            out.put(e.getKey(), escalon);
         }
         return out;
+    }
+
+    /**
+     * ¿Redondea este canal a decenas de gramo?
+     *
+     * <p>Se pregunta al único punto que lo distingue: los 101 g. Si el canal no redondea, cuestan lo
+     * que dice la recta en 101; si redondea a diez, cuestan lo que la recta dice en 110. Entre las dos
+     * hipótesis hay nueve gramos de pendiente —más de un yuan en el canal más barato—, así que la
+     * elección no es un empate que haya que desempatar con un umbral fino.
+     *
+     * <p>Se exige <b>las dos cosas</b>: que clave con la hipótesis del escalón y que se aleje de la
+     * otra. Con solo lo primero, un canal cuya pendiente fuese casi plana daría escalón siempre —y
+     * ponerle escalón a quien no lo tiene cobra de MÁS, que es el error que no se puede permitir.
+     */
+    private static boolean escalonaFino(BigDecimal medidoEn101, Map<Integer, BigDecimal> puntos) {
+        BigDecimal bajo = puntos.get(APOYO_BAJO);
+        BigDecimal alto = puntos.get(APOYO_ALTO);
+        if (bajo == null || alto == null || alto.compareTo(bajo) <= 0) {
+            return false;
+        }
+        BigDecimal porGramo = alto.subtract(bajo).divide(BigDecimal.valueOf(APOYO_ALTO - APOYO_BAJO), 8,
+                RoundingMode.HALF_UP);
+        BigDecimal siNoRedondea = bajo.add(porGramo.multiply(BigDecimal.ONE));
+        BigDecimal siRedondeaADiez = bajo.add(porGramo.multiply(BigDecimal.valueOf(ESCALON_FINO)));
+        BigDecimal aLaDeRedondear = medidoEn101.subtract(siRedondeaADiez).abs();
+        BigDecimal aLaDeNoRedondear = medidoEn101.subtract(siNoRedondea).abs();
+        return aLaDeRedondear.compareTo(CLAVA) <= 0 && aLaDeNoRedondear.compareTo(DESCARTA) > 0;
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */
