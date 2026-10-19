@@ -27,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -336,12 +337,15 @@ class CurrencyConversionIT extends BaseIntegration {
         assertThat(paraCliente.get("baseFormatted").isNull()).as("el desglose no es para el cliente").isTrue();
         assertThat(paraCliente.get("retailUsd").isNull()).as("el canónico tampoco").isTrue();
 
-        // El admin sí ve el desglose, y base + IVA + envío tiene que sumar el total: 18,40 + 0,92 + 2,76.
+        // El admin ve el desglose en CINCO líneas desde el 27-sep-2026, y las cuatro primeras van SIN
+        // margen: la base es lo que se paga al proveedor —10,00 $ = 9,20 €—, no lo que se cobra, y el
+        // margen comercial salió a su propia línea. El total sigue siendo el mismo; lo que cambió es
+        // que ahora se puede leer cuánto se gana sin restar a mano.
         JsonNode paraAdmin = fichaAdmin(conExtras.id(), "EUR");
         assertThat(paraAdmin.get("retailUsd").decimalValue()).isEqualByComparingTo("24.00");
-        assertThat(paraAdmin.get("baseFormatted").asText()).isEqualTo("18,40" + NBSP + "€");
-        assertThat(paraAdmin.get("margenInternoFormatted").asText()).isEqualTo("0,92" + NBSP + "€");
-        assertThat(paraAdmin.get("shippingFormatted").asText()).isEqualTo("2,76" + NBSP + "€");
+        assertThat(paraAdmin.get("baseFormatted").asText()).isEqualTo("9,20" + NBSP + "€");
+        assertThat(paraAdmin.get("margenInternoFormatted").asText()).isEqualTo("0,46" + NBSP + "€");
+        assertThat(paraAdmin.get("shippingFormatted").asText()).isEqualTo("1,38" + NBSP + "€");
     }
 
     /* ==================================================================================== */
@@ -904,6 +908,22 @@ class CurrencyConversionIT extends BaseIntegration {
      *
      * @param basePriceCny precio de proveedor en CNY; con la tasa 8 el coste en USD sale exacto
      */
+    /**
+     * Qué porcentaje del coste representa ese importe en yuanes.
+     *
+     * <p>El margen interno se guarda en {@code margen_interno_pct} desde la migración v174; la vieja
+     * {@code iva_cny} sigue EXISTIENDO en la base, así que sembrarla no daba error y el producto
+     * nacía sin margen interno. Aquí costaba 0,92 EUR por ficha y la prueba acusaba al conversor.
+     */
+    private static BigDecimal enPorcentaje(String importeCny, String baseCny) {
+        BigDecimal importe = new BigDecimal(importeCny);
+        BigDecimal base = new BigDecimal(baseCny);
+        if (importe.signum() == 0 || base.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return importe.multiply(BigDecimal.valueOf(100)).divide(base, 3, RoundingMode.HALF_UP);
+    }
+
     private Producto sembrarProducto(String slug, String externalId, String basePriceCny, String ivaCny,
             String shippingCny) {
         UUID supplierId = UUID.randomUUID();
@@ -921,11 +941,12 @@ class CurrencyConversionIT extends BaseIntegration {
         UUID productId = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO product (id, slug, external_id, source, supplier_id, category_id, title_zh,
-                                     base_price, currency, iva_cny, shipping_cny, moq, status,
+                                     base_price, currency, margen_interno_pct, shipping_cny, moq, status,
                                      weight_grams, created_at, updated_at)
                 VALUES (?, ?, ?, '1688', ?, ?, '测试产品', CAST(? AS NUMERIC), 'CNY', CAST(? AS NUMERIC),
                         CAST(? AS NUMERIC), 1, 'ACTIVE', 500, now(), now())
-                """, productId, slug, externalId, supplierId, categoryId, basePriceCny, ivaCny, shippingCny);
+                """, productId, slug, externalId, supplierId, categoryId, basePriceCny,
+                enPorcentaje(ivaCny, basePriceCny), shippingCny);
 
         jdbcTemplate.update("""
                 INSERT INTO product_image (id, product_id, position, role, source_url, cdn_url, mirror_status,
