@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.config.BaseIntegration;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,8 +71,18 @@ class PrecioEnseniadoEsElCobradoIT extends BaseIntegration {
     private static final ObjectMapper JSON = JsonMapper.builder()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS).build();
 
+    /**
+     * Doble del transportista, declarado de la CLASE CONCRETA y no de la interfaz.
+     *
+     * <p>Y no es un detalle de estilo: {@code @MockitoBean} sustituye el bean existente conservando su
+     * NOMBRE, {@code yunExpressFulfillmentService}. Pedido como {@code FulfillmentProvider}, el doble
+     * deja de ser un {@code YunExpressFulfillmentService}, y {@code CarrierRateSyncService} —que
+     * necesita el sondeo de tarifas, que solo existe en la clase— ya no puede inyectarlo: el contexto
+     * entero se cae con un BeanNotOfRequiredTypeException. Como la clase implementa la interfaz, el
+     * doble sigue valiendo para todo lo que esta prueba le pide.
+     */
     @MockitoBean
-    private FulfillmentProvider fulfillment;
+    private YunExpressFulfillmentService fulfillment;
 
     @Autowired
     private MarginService marginService;
