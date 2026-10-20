@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.campaign;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -26,6 +27,11 @@ public class NewProductsCampaignScheduler {
 
     /** Cada hora en punto (UTC). */
     @Scheduled(cron = "0 0 * * * *", zone = "UTC")
+    /*-
+     * Manda CORREO a toda la audiencia de un país. Su guardia contra el reenvío es un `exists(...)`
+     * seguido de un insert: dos réplicas leen «no enviado» a la vez y envían las dos.
+     */
+    @SchedulerLock(name = "campana-productos-nuevos", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void runHourly() {
         Set<String> countries = CountryTimeZones.countriesAtLocalHour(LOCAL_HOUR);
         if (countries.isEmpty()) {

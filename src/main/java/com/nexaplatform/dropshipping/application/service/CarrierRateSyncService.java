@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRa
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -21,6 +22,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * Mide la tarifa del transportista y la guarda como la recta que es.
@@ -78,6 +81,34 @@ public class CarrierRateSyncService {
     /** El escalón que se asigna al detectarlo. Es el que publica el transportista en su hoja. */
     private static final int ESCALON_DETECTADO = 100;
 
+    /**
+     * El otro escalón que existe: diez gramos.
+     *
+     * <p>Jordania lo delató. Su tarifa salía 0,60 RMB por debajo de la real en TODOS los pesos de
+     * comprobación y en los tres canales — 135, 175, 275, 375, 475, 675 y 875 g—, y un desvío que no
+     * crece con el peso no es una pendiente mal ajustada. Su pendiente son 119 RMB/kg, o sea 0,119 por
+     * gramo, y 0,60 / 0,119 son exactamente <b>cinco gramos</b>: los que le faltan a cada uno de esos
+     * pesos para llegar a su decena. Se cobraba de MENOS en todo bulto cuyo peso no fuera múltiplo
+     * de diez.
+     */
+    private static final int ESCALON_FINO = 10;
+
+    /**
+     * Los dos puntos de la rejilla con los que se despeja la pendiente cerca del sondeo de los 101 g.
+     *
+     * <p>Son los que convierten el escalón fino en gratis: con ellos y el 101 que ya se pide para el
+     * escalón de 100, se sabe si el 101 cotiza como la recta en 101 o como la recta en 110, sin una
+     * sola llamada de más.
+     */
+    private static final int APOYO_BAJO = 100;
+    private static final int APOYO_ALTO = 120;
+
+    /** Cuánto puede separarse el 101 medido de la hipótesis para darla por buena. */
+    private static final BigDecimal CLAVA = new BigDecimal("0.02");
+
+    /** Y cuánto tiene que separarse de la otra para que la elección signifique algo. */
+    private static final BigDecimal DESCARTA = new BigDecimal("0.05");
+
     private final YunExpressFulfillmentService transportista;
     private final CainiaoZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
@@ -119,6 +150,12 @@ public class CarrierRateSyncService {
      * anterior como mucho durante tres horas. El contenedor va en UTC, sin {@code TZ}.
      */
     @Scheduled(cron = "${nexadrop.yunexpress.rate-sync-cron:0 10 */3 * * *}")
+    /*-
+     * Son 36 llamadas por destino y 52 destinos. Multiplicarlo por el número de réplicas es gastar la
+     * cuota del transportista otras tantas veces. Y tarda de 30 a 60 s por destino, de ahí la hora de
+     * margen.
+     */
+    @SchedulerLock(name = "refrescar-tarifa-del-transportista", lockAtMostFor = "PT60M", lockAtLeastFor = "PT1M")
     public void refrescaTodo() {
         if (!habilitado) {
             log.debug("Refresco de tarifas desactivado (nexadrop.yunexpress.rate-sync-enabled)");
@@ -184,8 +221,32 @@ public class CarrierRateSyncService {
                 guarda(e.getKey(), pais, tramo, e.getValue(), escalon);
                 escritas++;
             }
+            retiraLosQueYaNoSalen(e.getKey(), pais, tramos);
         }
         return escritas;
+    }
+
+    /**
+     * Borra los tramos de ese canal que esta medición NO ha producido.
+     *
+     * <p>Sin esto, guardar era solo un upsert y un tramo viejo sobrevivía para siempre. Y no es
+     * teórico: el 19-oct-2026 un sondeo de 120 g no devolvió FZZXR para Alemania, así que {@code
+     * ajusta} emparejó el 100 con el 150 —saltándose el hueco— y escribió ahí una recta distinta,
+     * mientras el tramo de 120 de una pasada anterior seguía en la tabla. El resultado era una
+     * escalera hecha de dos mediciones que no encajan: 135 g se cobraba a 31,02 cuando el
+     * transportista pasa 30,72. Había tres marcas de tiempo distintas en 35 tramos del mismo canal.
+     *
+     * <p>Se borra <b>solo de los canales que esta pasada SÍ ha medido</b>. Un canal que no haya
+     * contestado conserva lo suyo: una tarifa de hace tres horas sirve, y ninguna no.
+     */
+    private void retiraLosQueYaNoSalen(String canal, String pais, List<Tramo> tramos) {
+        Set<Integer> vigentes = tramos.stream().map(Tramo::hastaGramos).collect(Collectors.toSet());
+        List<CarrierRateEntity> sobran = rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais)
+                .stream().filter(f -> !vigentes.contains(f.getHastaGramos())).toList();
+        if (!sobran.isEmpty()) {
+            log.info("El canal {} a {} deja {} tramos que ya no mide", canal, pais, sobran.size());
+            rateRepository.deleteAll(sobran);
+        }
     }
 
     /**
@@ -200,14 +261,49 @@ public class CarrierRateSyncService {
         Map<String, Integer> out = new LinkedHashMap<>();
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             Sondeo b = baja.get(e.getKey());
-            BigDecimal alta = e.getValue().puntos().get(ESCALON_SOSPECHA_ALTA);
-            boolean escalona = b != null && alta != null && b.importeRmb().compareTo(alta) == 0;
-            if (escalona) {
-                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, ESCALON_DETECTADO);
+            Map<Integer, BigDecimal> puntos = e.getValue().puntos();
+            int escalon = 0;
+            if (b != null) {
+                BigDecimal alta = puntos.get(ESCALON_SOSPECHA_ALTA);
+                if (alta != null && b.importeRmb().compareTo(alta) == 0) {
+                    escalon = ESCALON_DETECTADO;
+                } else if (escalonaFino(b.importeRmb(), puntos)) {
+                    escalon = ESCALON_FINO;
+                }
             }
-            out.put(e.getKey(), escalona ? ESCALON_DETECTADO : 0);
+            if (escalon > 0) {
+                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, escalon);
+            }
+            out.put(e.getKey(), escalon);
         }
         return out;
+    }
+
+    /**
+     * ¿Redondea este canal a decenas de gramo?
+     *
+     * <p>Se pregunta al único punto que lo distingue: los 101 g. Si el canal no redondea, cuestan lo
+     * que dice la recta en 101; si redondea a diez, cuestan lo que la recta dice en 110. Entre las dos
+     * hipótesis hay nueve gramos de pendiente —más de un yuan en el canal más barato—, así que la
+     * elección no es un empate que haya que desempatar con un umbral fino.
+     *
+     * <p>Se exige <b>las dos cosas</b>: que clave con la hipótesis del escalón y que se aleje de la
+     * otra. Con solo lo primero, un canal cuya pendiente fuese casi plana daría escalón siempre —y
+     * ponerle escalón a quien no lo tiene cobra de MÁS, que es el error que no se puede permitir.
+     */
+    private static boolean escalonaFino(BigDecimal medidoEn101, Map<Integer, BigDecimal> puntos) {
+        BigDecimal bajo = puntos.get(APOYO_BAJO);
+        BigDecimal alto = puntos.get(APOYO_ALTO);
+        if (bajo == null || alto == null || alto.compareTo(bajo) <= 0) {
+            return false;
+        }
+        BigDecimal porGramo = alto.subtract(bajo).divide(BigDecimal.valueOf(APOYO_ALTO - APOYO_BAJO), 8,
+                RoundingMode.HALF_UP);
+        BigDecimal siNoRedondea = bajo.add(porGramo.multiply(BigDecimal.ONE));
+        BigDecimal siRedondeaADiez = bajo.add(porGramo.multiply(BigDecimal.valueOf(ESCALON_FINO)));
+        BigDecimal aLaDeRedondear = medidoEn101.subtract(siRedondeaADiez).abs();
+        BigDecimal aLaDeNoRedondear = medidoEn101.subtract(siNoRedondea).abs();
+        return aLaDeRedondear.compareTo(CLAVA) <= 0 && aLaDeNoRedondear.compareTo(DESCARTA) > 0;
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */

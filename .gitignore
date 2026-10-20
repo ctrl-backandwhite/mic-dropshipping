@@ -27,3 +27,4 @@ scripts/__pycache__/
 # certifica y no se guarda: una clave commiteada es una clave publicada.
 certificacion/.yun
 certificacion/__pycache__/
+scripts/catalogo/__pycache__/

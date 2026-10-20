@@ -59,6 +59,8 @@ public class OutboxDispatcher {
     }
 
     /** Cada 500 ms intentamos un lote — agresivo pero no asfixia ni Postgres ni Kafka. */
+    // SIN @SchedulerLock A PROPÓSITO: toma los eventos con FOR UPDATE SKIP LOCKED, así que N réplicas
+    // se REPARTEN el lote en vez de repetirlo. Un cerrojo aquí lo empeoraría: cinco réplicas mirando.
     @Scheduled(fixedDelayString = "${nexadrop.outbox.poll-ms:500}")
     @Transactional
     public void drain() {

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.currency;
 
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,10 @@ public class CurrencyLayerAdapter {
 
     /** Daily at 04:30 UTC. No-op if API key missing. */
     @Scheduled(cron = "${nexadrop.currency.sync-cron:0 30 4 * * *}")
+    /*-
+     * Gasta cuota de CurrencyLayer, que es limitada y de pago.
+     */
+    @SchedulerLock(name = "sincronizar-tipos-de-cambio", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void scheduledSync() {
         if (accessKey == null || accessKey.isBlank()) {
             log.debug("CurrencyLayer sync skipped — no NEXADROP_CURRENCY_ACCESS_KEY set");

@@ -11,6 +11,7 @@ import com.nimbusds.jose.proc.SecurityContext;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
@@ -117,6 +118,11 @@ public class JwkKeyService {
 
     /** Rotate keys every 30 days; keep older ones to validate still-active tokens. */
     @Scheduled(cron = "0 0 4 * * *")
+    /*-
+     * Rotar la clave de firma en seis réplicas a la vez puede crear seis claves, y entonces un testigo
+     * firmado por una no lo valida otra.
+     */
+    @SchedulerLock(name = "rotar-claves-de-firma", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     public void rotateIfNeeded() {
         List<JwkKeyEntity> active = jwkKeyRepository.findAllByActiveTrueOrderByCreatedAtDesc();
         if (active.isEmpty()) {

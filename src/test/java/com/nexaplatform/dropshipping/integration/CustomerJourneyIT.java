@@ -910,19 +910,27 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.cuerpo().get("discountFormatted").asText()).isEqualTo("$2.16");
                 }),
 
-                paso("Un cupón de importe fijo MAYOR que el carrito se topa en el propio carrito", () -> {
-                    // Valor límite: 999,00 $ de descuento sobre 65,00 $ de producto no puede dejar el
-                    // subtotal en negativo; el descuento se recorta al subtotal exacto.
+                paso("Un cupón de importe fijo MAYOR que el carrito se topa en el MARGEN", () -> {
+                    // Valor límite: 999,00 $ de descuento sobre 65,00 $ de producto. El tope ya no es
+                    // el subtotal sino el MARGEN DE GANANCIA de la línea (27-sep-2026,
+                    // OrderUseCaseImpl.cuponTopadoAlMargen): un cupón no puede llevarse lo que se paga
+                    // al proveedor, solo lo que se gana encima.
+                    //
+                    // Con el 150 % de margen del recorrido, la ganancia por unidad es
+                    // (25,00−10,00) + (5,00−2,00) + (2,50−1,00) = 19,50 $, o sea 39,00 por las dos.
+                    // Antes el tope eran los 65,00 del subtotal y el producto salía gratis.
                     assertThat(
                             llamar(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, cupon("CERTMAX", null, 99900))
                                     .status())
                             .isEqualTo(200);
                     Respuesta r = llamar(HttpMethod.POST, "/api/shipping/quote", tokenCliente, Map.of("country", "ES",
                             "couponCode", "CERTMAX", "items", List.of(linea(idProducto, idVariante, 2))));
-                    assertThat(r.cuerpo().get("discountCents").asInt()).isEqualTo(UNIDAD_CENTIMOS * 2);
-                    // El producto sale gratis, pero el envío y su IVA se siguen cobrando: la base
-                    // imponible queda en 0 + 849 de porte → IVA 178,29 → 178; total 0 + 1.099 + 178 = 1.277.
-                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$12.77");
+                    assertThat(r.cuerpo().get("discountCents").asInt())
+                            .as("el cupón se come la ganancia entera y ni un céntimo más").isEqualTo(3900);
+                    // El producto ya NO sale gratis: quedan los 26,00 $ que se pagan al proveedor.
+                    // 65,00 − 39,00 = 26,00 de subtotal, más 10,99 de porte, más el IVA del 21 % sobre
+                    // la parte gravada (26,00 + 8,49 = 34,49 → 7,24). Total 26,00 + 10,99 + 7,24 = 44,23.
+                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$44.23");
                 }),
 
                 paso("Un cupón que no existe no descuenta y lo dice sin romper el carrito", () -> {

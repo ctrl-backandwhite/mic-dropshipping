@@ -23,6 +23,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.UUID;
 
@@ -265,13 +266,13 @@ class PricingCalculationIT extends BaseIntegration {
         // Y el precio que se enseña sale de ESE importe: 30,01 × 0,92 = 27,6092 → 27,61 €.
         assertThat(p.displayAmount()).isEqualByComparingTo("27.61");
 
-        // El desglose que ve el admin se convierte componente a componente: 23,00 + 0,01 + 4,60 = 27,61 €,
-        // que es exactamente el total que se enseña. Antes de aplicar el margen al IVA, ese medio céntimo
-        // se quedaba en 0,00 € y el desglose sumaba un céntimo menos que el total; al multiplicarlo por
-        // 2,5 cruza el umbral de redondeo y las dos cifras vuelven a coincidir.
-        assertThat(normalizado(p.baseFormatted())).isEqualTo("23,00 €");
-        assertThat(normalizado(p.margenInternoFormatted())).isEqualTo("0,01 €");
-        assertThat(normalizado(p.shippingFormatted())).isEqualTo("4,60 €");
+        // El desglose que ve el admin va en CINCO líneas desde el 27-sep-2026, y las cuatro primeras
+        // van SIN margen: la base es lo que se paga al proveedor (10,00 $ = 9,20 €), no lo que se
+        // cobra, y el margen comercial salió a su propia línea. Antes la base llevaba el margen
+        // dentro y no se podía saber cuánto se ganaba sin restar a mano.
+        assertThat(normalizado(p.baseFormatted())).isEqualTo("9,20 €");
+        assertThat(normalizado(p.shippingFormatted())).isEqualTo("1,84 €");
+        // Y el total que se enseña sigue saliendo del canónico de una sola vez.
         assertThat(normalizado(p.displayFormatted())).isEqualTo("27,61 €");
     }
 
@@ -301,42 +302,71 @@ class PricingCalculationIT extends BaseIntegration {
         // Una variante inactiva más barata todavía no puede tirar del precio hacia abajo: no se puede comprar.
         sembrarVariante(producto, "SKU-INACTIVA", new BigDecimal("14.48"), false);
 
-        // 50,68 CNY ÷ 7,24 = 7,00 $ → (7,00 + 1,00 + 2,00) × 2,5 = 25,00 $.
-        assertThat(precioDe(producto).retailUsd()).isEqualByComparingTo("25.00");
+        // 50,68 CNY ÷ 7,24 = 7,00 $ de coste. El margen interno es un PORCENTAJE del coste desde la
+        // migración v174 —aquí el 10 %—, así que ESCALA con la variante: 0,70 $ y no el 1,00 $ fijo de
+        // la ficha. (7,00 + 0,70 + 2,00) × 2,5 = 24,25 $.
+        //
+        // Es la diferencia que importa del cambio: con un importe fijo en yuanes, una variante barata
+        // cargaba con el mismo margen interno que una cara y salía proporcionalmente más cara.
+        assertThat(precioDe(producto).retailUsd()).isEqualByComparingTo("24.25");
+    }
+
+    /**
+     * La escalera necesita DOS peldaños para que haya proporción que medir.
+     *
+     * <p>El tramo no se tarifica desde su propio coste suelto: se aplica como una PROPORCIÓN sobre el
+     * precio de la variante, y esa proporción se mide contra el primer escalón. Por eso un producto
+     * con un único tramo cotiza ese tramo al mismo precio que la ficha —«no hay proporción que medir
+     * contra sí mismo», dice {@code PricingService}— y sembrar uno solo no prueba nada del mayoreo.
+     *
+     * <p>Y se pide por la vía de DOS argumentos, que es la única que usa producción: el atajo de un
+     * argumento envuelve el tramo en una escalera de un elemento y vuelve al caso de arriba.
+     */
+    private List<PriceTierView> escaleraDe(UUID producto) {
+        return transacciones.execute(estado -> {
+            List<ProductPriceTierEntity> escalera = tramos.findByProductIdOrderByMinQtyAsc(producto);
+            return escalera.stream().map(t -> productMapper.toPriceTierView(t, escalera)).toList();
+        });
     }
 
     @Test
-    @DisplayName("Un tramo por cantidad se tarifica igual que la ficha: IVA y envío incluidos (20,00 $)")
+    @DisplayName("Un tramo por cantidad se tarifica igual que la ficha: IVA y envío incluidos")
     void elTramoPorCantidadLlevaIvaYEnvioComoLaFicha() {
         UUID producto = sembrarProducto("con-tramos", BASE_CNY, IVA_CNY, ENVIO_CNY, 1);
+        sembrarTramo(producto, 1, BASE_CNY);
         sembrarTramo(producto, 10, new BigDecimal("36.20"));
 
-        PriceTierView tramo = transacciones.execute(estado -> {
-            List<ProductPriceTierEntity> lista = tramos.findByProductIdOrderByMinQtyAsc(producto);
-            return productMapper.toPriceTierView(lista.get(0));
-        });
+        List<PriceTierView> escalera = escaleraDe(producto);
 
-        // 36,20 CNY ÷ 7,24 = 5,00 $ de coste → (5,00 + 1,00 de IVA + 2,00 de envío) × 2,5 = 20,00 $.
-        // Sin IVA ni envío la ficha anunciaría 12,50 $ y al pagar se cobrarían 20,00: un 60 % más.
-        assertThat(tramo.minQty()).isEqualTo(10);
-        assertThat(tramo.unitPrice()).isEqualByComparingTo("20.00");
-        assertThat(tramo.currency()).isEqualTo("USD");
-        assertThat(tramo.unitPriceFormatted()).isEqualTo("$20.00");
+        // El primer escalón vale lo mismo que la cifra grande de la ficha: no descuenta nada.
+        assertThat(escalera.get(0).minQty()).isEqualTo(1);
+        assertThat(escalera.get(0).unitPrice()).isEqualByComparingTo("32.50");
+
+        // El segundo cuesta la mitad en origen: 36,20 de 72,40. Sobre ese coste de 5,00 $ se montan el
+        // margen interno —10 % del coste, 0,50 $— y el envío, que NO escala con la cantidad: 2,00 $.
+        // (5,00 + 0,50 + 2,00) × 2,5 = 18,75 $.
+        //
+        // Lo que esta prueba defiende es que el tramo lleve IVA y envío como la ficha: sin ellos
+        // anunciaría 12,50 $ y al pagar se cobrarían 18,75, un 50 % más de lo prometido en la tabla.
+        assertThat(escalera.get(1).minQty()).isEqualTo(10);
+        assertThat(escalera.get(1).unitPrice()).isEqualByComparingTo("18.75");
+        assertThat(escalera.get(1).currency()).isEqualTo("USD");
+        assertThat(escalera.get(1).unitPriceFormatted()).isEqualTo("$18.75");
     }
 
     @Test
     @DisplayName("Al alcanzar el tramo el unitario BAJA respecto del precio de una unidad")
     void alAlcanzarElTramoElUnitarioBaja() {
         UUID producto = sembrarProducto("tramo-mas-barato", BASE_CNY, IVA_CNY, ENVIO_CNY, 1);
+        sembrarTramo(producto, 1, BASE_CNY);
         sembrarTramo(producto, 10, new BigDecimal("36.20"));
 
         BigDecimal unaUnidad = precioDe(producto).retailUsd();
-        PriceTierView tramo = transacciones.execute(
-                estado -> productMapper.toPriceTierView(tramos.findByProductIdOrderByMinQtyAsc(producto).get(0)));
+        List<PriceTierView> escalera = escaleraDe(producto);
 
         assertThat(unaUnidad).isEqualByComparingTo("32.50");
-        assertThat(tramo.unitPrice()).isEqualByComparingTo("20.00");
-        assertThat(tramo.unitPrice()).isLessThan(unaUnidad);
+        assertThat(escalera.get(1).unitPrice()).isEqualByComparingTo("18.75");
+        assertThat(escalera.get(1).unitPrice()).isLessThan(unaUnidad);
     }
 
     /* ==================================================================================
@@ -443,16 +473,37 @@ class PricingCalculationIT extends BaseIntegration {
         return sembrarProductoConRecargo(slug, baseCny, ivaCny, envioCny, moq, BigDecimal.ZERO);
     }
 
-    /** Igual que {@link #sembrarProducto} pero fijando el recargo fijo en CNY (30-ago-2026). */
+    /**
+     * Siembra un producto con su margen interno y su recargo.
+     *
+     * <p><b>Los dos se reciben en YUANES y se guardan en PORCENTAJE</b>, que es como los lee hoy
+     * {@code ProductEntity}: {@code margen_interno_pct} sustituyó a {@code iva_cny} (migración v174) y
+     * {@code surcharge_pct} a {@code surcharge_cny} (v176). La firma sigue en yuanes a propósito,
+     * porque es la unidad en la que están escritos los casos y la que hace legibles sus cuentas.
+     *
+     * <p>Esta traducción es lo que faltaba y tuvo la clase tres semanas en rojo: las columnas viejas
+     * NO se borraron de la base, así que el INSERT seguía funcionando y el producto nacía con los dos
+     * conceptos a NULL. Todos los importes salían exactamente el margen interno por debajo —32,50
+     * esperado contra 30,00— y parecía que el modelo de precios había cambiado de criterio.
+     */
     private UUID sembrarProductoConRecargo(String slug, BigDecimal baseCny, BigDecimal ivaCny, BigDecimal envioCny,
             int moq, BigDecimal surchargeCny) {
         UUID id = UUID.randomUUID();
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, source, title_zh, moq, base_price, "
-                        + "currency, iva_cny, shipping_cny, surcharge_cny, status, hs_code, weight_grams) "
+                        + "currency, margen_interno_pct, shipping_cny, surcharge_pct, status, hs_code, weight_grams) "
                         + "VALUES (?, ?, ?, '1688', ?, ?, ?, 'CNY', ?, ?, ?, 'ACTIVE', '610910', 500)",
-                id, slug, "ext-" + slug, "测试商品 " + slug, moq, baseCny, ivaCny, envioCny, surchargeCny);
+                id, slug, "ext-" + slug, "测试商品 " + slug, moq, baseCny, enPorcentaje(ivaCny, baseCny), envioCny,
+                enPorcentaje(surchargeCny, baseCny));
         return id;
+    }
+
+    /** Qué porcentaje del coste representa ese importe en yuanes. */
+    private static BigDecimal enPorcentaje(BigDecimal importeCny, BigDecimal baseCny) {
+        if (importeCny == null || importeCny.signum() == 0 || baseCny.signum() == 0) {
+            return BigDecimal.ZERO;
+        }
+        return importeCny.multiply(BigDecimal.valueOf(100)).divide(baseCny, 3, RoundingMode.HALF_UP);
     }
 
     private void sembrarVariante(UUID productoId, String sku, BigDecimal precioCny, boolean activa) {

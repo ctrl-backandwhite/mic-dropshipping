@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Webho
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebhookSubscriptionRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Lazy;
 import org.springframework.scheduling.annotation.Async;
@@ -203,6 +204,10 @@ public class WebhookDispatcherService {
 
     /** Pull due retries every 30 seconds and re-attempt them. */
     @Scheduled(fixedDelay = 30_000)
+    /*-
+     * Reintenta entregas sin reclamarlas antes: dos réplicas reintentan la misma.
+     */
+    @SchedulerLock(name = "reintentar-webhooks", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     @Transactional
     public void retryDueDeliveries() {
         Instant now = Instant.now();

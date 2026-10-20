@@ -197,12 +197,14 @@ class AdminJourneyIT extends BaseIntegration {
             importeExacto("precio de venta del alta", detalle.cuerpo().get("retailUsd"), "32.50");
             assertThat(detalle.cuerpo().get("variants")).hasSize(1);
             idVariante = UUID.fromString(detalle.cuerpo().get("variants").get(0).get("id").asText());
-            // El administrador SÍ ve el desglose: 25,00 de base, 2,50 de IVA y 5,00 de envío. El IVA
-            // y el porte del proveedor —1,00 y 2,00 sin margen— llevan el mismo factor 2,5 que el
-            // coste desde el 25-ago-2026, y las tres cifras suman los 32,50 que se cobran.
-            assertThat(detalle.cuerpo().get("baseFormatted").asText()).isEqualTo("$25.00");
-            assertThat(detalle.cuerpo().get("margenInternoFormatted").asText()).isEqualTo("$2.50");
-            assertThat(detalle.cuerpo().get("shippingFormatted").asText()).isEqualTo("$5.00");
+            // El administrador SÍ ve el desglose, y desde el 27-sep-2026 va en CINCO líneas: las
+            // cuatro de coste van SIN margen y el margen comercial sale aparte. La base es lo que se
+            // paga al proveedor —10,00 $—, no lo que se cobra; antes llevaba el margen dentro y no se
+            // podía leer cuánto se ganaba sin restar a mano.
+            assertThat(detalle.cuerpo().get("baseFormatted").asText()).isEqualTo("$10.00");
+            assertThat(detalle.cuerpo().get("shippingFormatted").asText()).isEqualTo("$2.00");
+            // Y lo que se cobra sigue siendo 32,50: el desglose cambió de forma, no de total.
+            assertThat(detalle.cuerpo().get("margenGananciaFormatted").asText()).isNotBlank();
         }),
 
                 paso("Un producto SIN título se rechaza y no deja nada a medias", () -> {
@@ -577,14 +579,21 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(201);
                     idReglaProducto = UUID.fromString(r.cuerpo().get("id").asText());
                     vaciarCaches();
-                    // 10,00 de coste × (1 + 300/100) = 40,00 de base; el IVA y el envío llevan el mismo factor
-                    // 4 → 4,00 + 8,00; total 52,00.
+                    // 10,00 de coste × (1 + 300/100) = 40,00; el margen interno y el envío llevan el mismo
+                    // factor 4 → 4,00 + 8,00; total 52,00.
+                    //
+                    // Ojo al desglose: `baseFormatted` NO sube a 40,00. Desde el 27-sep-2026 es lo que se
+                    // paga al proveedor —10,00, invariable— y los 30,00 de margen salen en su propia
+                    // línea. Esa es justo la propiedad que se comprueba abajo: subir el margen mueve el
+                    // total y deja la base quieta.
                     // El precio de venta en dólares (retailUsd) solo se sirve al ADMIN: el escaparate
                     // enseña displayPrice y nada más. Por eso el desglose se comprueba por su ficha.
                     Respuesta detalle = llamar(HttpMethod.GET, "/api/admin/catalog/products/" + idProducto + "?lang=es",
                             tokenAdmin, null);
                     importeExacto("precio con el margen del producto", detalle.cuerpo().get("retailUsd"), "52.00");
-                    assertThat(detalle.cuerpo().get("baseFormatted").asText()).isEqualTo("$40.00");
+                    assertThat(detalle.cuerpo().get("baseFormatted").asText())
+                            .as("la base es el desembolso al proveedor y no se mueve con el margen")
+                            .isEqualTo("$10.00");
                     Respuesta escaparate = llamar(HttpMethod.GET, "/api/catalog/products/" + slugProducto + "?lang=es",
                             null, null);
                     assertThat(escaparate.cuerpo().get("displayFormatted").asText())
@@ -697,7 +706,9 @@ class AdminJourneyIT extends BaseIntegration {
                             tokenAdmin, null);
                     importeExacto("con MOQ 2 el margen se parte por la mitad", conMoq.cuerpo().get("retailUsd"),
                             "22.75");
-                    assertThat(conMoq.cuerpo().get("baseFormatted").asText()).isEqualTo("$17.50");
+                    assertThat(conMoq.cuerpo().get("baseFormatted").asText())
+                            .as("partir el margen por la mitad no toca lo que se paga al proveedor")
+                            .isEqualTo("$10.00");
                 }),
 
                 paso("El BORDE del ajuste es MOQ 2: con MOQ 1 no aplica, con 2 sí", () -> {
@@ -758,8 +769,16 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 6-bis. Promociones y cupones ───────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> bloquePromociones() {
-        return List.of(paso("Crea una rebaja automática del 5 % sobre el producto: 32,50 → 30,88 $", () -> {
-            // Sin código: se aplica sola en el escaparate. 32,50 × 0,95 = 30,875 → 30,88 al céntimo.
+        return List.of(paso("Crea una rebaja automática de 5 puntos de margen: 32,50 → 31,85 $", () -> {
+            // Sin código: se aplica sola en el escaparate.
+            //
+            // El porcentaje de una campaña son PUNTOS DE MARGEN desde el 27-sep-2026, no un tanto por
+            // ciento del precio final. El margen del recorrido es el 150 %, así que una rebaja de 5
+            // deja el 145 %: (10 + 1 + 2) × 2,45 = 31,85 $.
+            //
+            // Leerlo como un 5 % del precio daría 30,88, que es lo que esperaba esta prueba: casi un
+            // euro de más de rebaja por ficha. Y la diferencia crece con el porcentaje, porque un
+            // punto de margen vale el coste y un punto de precio vale el precio.
             Map<String, Object> rebaja = promocion("Rebaja de certificación", null, new BigDecimal("5"), null);
             rebaja.put("scope", "PRODUCT");
             rebaja.put("productIds", List.of(idProducto.toString()));
@@ -770,24 +789,46 @@ class AdminJourneyIT extends BaseIntegration {
             vaciarCaches();
 
             Respuesta ficha = llamar(HttpMethod.GET, "/api/catalog/products/" + slugProducto + "?lang=es", null, null);
-            importeExacto("precio ya rebajado", ficha.cuerpo().get("displayPrice"), "30.88");
+            importeExacto("precio ya rebajado", ficha.cuerpo().get("displayPrice"), "31.85");
             assertThat(ficha.cuerpo().get("originalFormatted").asText()).as("y se enseña tachado el de antes")
                     .isEqualTo("$32.50");
-            assertThat(ficha.cuerpo().get("discountPercent").asInt()).isEqualTo(5);
+            // Y lo que se le ANUNCIA al comprador es la rebaja real del precio, no los puntos de
+            // margen: 0,65 sobre 32,50 es un 2 %. La campaña se declara en puntos y se anuncia en por
+            // ciento, y conviene no confundirlos al mirar el panel.
+            assertThat(ficha.cuerpo().get("discountPercent").asInt()).isEqualTo(2);
         }),
 
-                paso("El SUELO del precio protege el margen: un 25 % no puede bajar del precio base", () -> {
-                    // 32,50 × 0,75 = 24,375, por debajo de los 25,00 de base con margen. El suelo lo corta
-                    // ahí: se vende a 25,00 y el porcentaje anunciado se recalcula → (32,50−25)/32,50 = 23,07 → 23.
+                paso("Ni la campaña MÁXIMA baja del suelo: el precio nunca cae bajo el coste", () -> {
+                    // Dos cosas de una vez, porque se sostienen la una a la otra.
+                    //
+                    // Primero, la conversión de puntos a por ciento con números redondos: 50 puntos
+                    // sobre un margen de 150 dejan el 100 %, o sea (10 + 1 + 2) × 2 = 26,00 $. Y lo que
+                    // se anuncia es la bajada REAL del precio: 6,50 de 32,50 es un 20 %, no un 50.
                     assertThat(llamar(HttpMethod.PUT, "/api/admin/promotions/" + idPromocion, tokenAdmin,
-                            promocionProducto("Rebaja de certificación", new BigDecimal("25"))).status())
+                            promocionProducto("Rebaja de certificación", new BigDecimal("50"))).status())
                             .isEqualTo(200);
                     vaciarCaches();
-                    Respuesta ficha = llamar(HttpMethod.GET, "/api/catalog/products/" + slugProducto + "?lang=es", null,
+                    Respuesta mitad = llamar(HttpMethod.GET, "/api/catalog/products/" + slugProducto + "?lang=es", null,
                             null);
-                    importeExacto("el suelo corta la rebaja", ficha.cuerpo().get("displayPrice"), "25.00");
-                    assertThat(ficha.cuerpo().get("discountPercent").asInt())
-                            .as("el porcentaje anunciado es el REAL tras el suelo").isEqualTo(23);
+                    importeExacto("50 puntos dejan el margen en 100 %", mitad.cuerpo().get("displayPrice"), "26.00");
+                    assertThat(mitad.cuerpo().get("discountPercent").asInt())
+                            .as("y se anuncia la bajada real del precio, no los puntos").isEqualTo(20);
+
+                    // Y segundo, el suelo. El porcentaje está topado a 99 por la validación del alta, y
+                    // el suelo es base + envío + recargo + margen interno SIN margen comercial: 10 + 2 +
+                    // 0 + 1 = 13,00 $, el desembolso al proveedor. Con 99 puntos sobre 150 queda el 51 %
+                    // → 19,63 $, que sigue por encima. Esa es la garantía: con el tope en 99 ninguna
+                    // campaña puede, ella sola, vender por debajo del coste.
+                    assertThat(llamar(HttpMethod.PUT, "/api/admin/promotions/" + idPromocion, tokenAdmin,
+                            promocionProducto("Rebaja de certificación", new BigDecimal("99"))).status())
+                            .isEqualTo(200);
+                    vaciarCaches();
+                    Respuesta maxima = llamar(HttpMethod.GET, "/api/catalog/products/" + slugProducto + "?lang=es",
+                            null, null);
+                    importeExacto("la campaña máxima", maxima.cuerpo().get("displayPrice"), "19.63");
+                    assertThat(maxima.cuerpo().get("displayPrice").decimalValue())
+                            .as("y sigue por encima del desembolso al proveedor")
+                            .isGreaterThan(new BigDecimal("13.00"));
                 }),
 
                 paso("La rebaja se anuncia en el escaparate de promociones vivas", () -> {

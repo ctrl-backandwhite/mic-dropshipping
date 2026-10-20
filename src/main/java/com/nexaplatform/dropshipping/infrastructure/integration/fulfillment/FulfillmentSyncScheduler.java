@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -35,6 +36,12 @@ public class FulfillmentSyncScheduler {
     private boolean enabled;
 
     @Scheduled(fixedDelayString = "${nexadrop.fulfillment.sync-interval-ms:60000}")
+    /*-
+     * CREA GUÍAS con el transportista y avanza el estado del pedido, lo que dispara los correos «en
+     * camino»/«entregado» y los webhooks. Dos réplicas a la vez son dos guías y dos correos para el
+     * mismo pedido.
+     */
+    @SchedulerLock(name = "sincronizar-envios", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void run() {
         if (!enabled) {
             return;

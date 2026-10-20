@@ -303,9 +303,16 @@ public class InvoiceService {
             total = settled.setScale(2, RoundingMode.HALF_UP);
             tax = total.subtract(subtotal).add(discount).subtract(shipping);
         }
-        // Base imponible = (subtotal − descuento) + envío (lo gravado por el IVA). El tipo se deriva de los
+        // Base imponible = (subtotal − descuento) + PORTE SIN EL ARANCEL. El tipo se deriva de los
         // importes para poder mostrar "IVA (X%)" sin depender de un campo separado que podría no cuadrar.
-        BigDecimal taxableBase = subtotal.subtract(discount).add(shipping);
+        //
+        // El arancel hay que RESTARLO, y es justo lo que faltaba: `shipping` lo lleva dentro, pero el
+        // impuesto no se calculó sobre él —CheckoutTotalsService grava (subtotal − descuento) + porte—,
+        // así que dividir entre una base inflada daba un tipo más bajo del real. Una factura a España
+        // salía impresa como «IVA (19%)» cobrando el 21% correcto: el dinero estaba bien y el número
+        // impreso en un documento fiscal no. Con 14,14 de producto, 15,02 de porte y 3,00 de arancel,
+        // 6,12 de IVA entre 32,16 da 19 y entre 29,16 da 21.
+        BigDecimal taxableBase = subtotal.subtract(discount).add(shipping).subtract(customsDuty);
         int vatRate = taxableBase.signum() > 0
                 ? tax.multiply(BigDecimal.valueOf(100)).divide(taxableBase, 0, RoundingMode.HALF_UP).intValue()
                 : 0;

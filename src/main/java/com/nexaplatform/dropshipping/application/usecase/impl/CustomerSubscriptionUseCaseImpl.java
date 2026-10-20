@@ -29,6 +29,7 @@ import com.stripe.model.checkout.Session;
 import com.stripe.param.SubscriptionUpdateParams;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -256,6 +257,10 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
      * lo gobierna Stripe): se excluyen por precio y por llevar {@code stripeSubscriptionId}.
      */
     @Scheduled(fixedDelay = 3_600_000L)
+    /*-
+     * Toca el estado de la suscripción del cliente.
+     */
+    @SchedulerLock(name = "caducar-pruebas-gratis", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     @Transactional
     public void expireFreeTrials() {
         Instant now = Instant.now();
@@ -625,6 +630,10 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
      * plan efectivo (Stripe ya cambió el precio en la renovación). Cada hora.
      */
     @Scheduled(fixedDelay = 3_600_000L)
+    /*-
+     * Cambia el plan efectivo del cliente.
+     */
+    @SchedulerLock(name = "aplicar-bajadas-de-plan", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     @Transactional
     public void applyPendingDowngrades() {
         Instant now = Instant.now();
@@ -652,6 +661,11 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
      * ninguno más. Corre cada hora pero solo manda uno por día natural (guarda {@code cancelReminderLastAt}).
      */
     @Scheduled(fixedDelay = 3_600_000L)
+    /*-
+     * Manda CORREO, y su guardia de «uno al día» es un leer-y-después-escribir: dos réplicas leen «hoy
+     * no se ha mandado» a la vez y mandan las dos.
+     */
+    @SchedulerLock(name = "recordar-cancelacion-de-plan", lockAtMostFor = "PT5M", lockAtLeastFor = "PT10S")
     @Transactional
     public void sendPlanCancelReminders() {
         Instant now = Instant.now();

@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Produ
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -184,6 +185,11 @@ public class VideoMirrorService {
      * <p>El candado impide que se solapen dos lotes cuando el anterior tarda más que el intervalo.
      */
     @Scheduled(fixedDelayString = "${nexadrop.storage.video-mirror-interval-ms:30000}")
+    /*-
+     * Su AtomicBoolean es un cerrojo POR JVM: entre pods no hace nada y las seis réplicas espejan los
+     * mismos vídeos.
+     */
+    @SchedulerLock(name = "espejar-videos", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     public void mirrorPendingScheduled() {
         if (!mirrorEnabled || !storage.isReady()) {
             return;
@@ -204,6 +210,10 @@ public class VideoMirrorService {
 
     /** Barrido: devuelve a la cola los vídeos fallidos a los que ya les toca otro intento. */
     @Scheduled(fixedDelayString = "${nexadrop.storage.video-mirror-retry-interval-ms:600000}")
+    /*-
+     * Mismo caso: el AtomicBoolean no cruza el proceso.
+     */
+    @SchedulerLock(name = "reencolar-videos-fallidos", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void requeueFailedScheduled() {
         requeueFailedForRetry(Instant.now());
     }

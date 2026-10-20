@@ -369,3 +369,5 @@ databaseChangeLog:
       file: db/changelog/schema-v179-escalon-de-peso.sql
   - include:
       file: db/changelog/schema-v180-cuando-se-midio.sql
+  - include:
+      file: db/changelog/schema-v181-cerrojo-de-trabajos.sql
