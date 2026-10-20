@@ -270,8 +270,8 @@ class InvoiceAmountsTest {
         o.setId(orderId);
         o.setOrderNumber("NX-IVA");
         o.setPlacedAt(Instant.parse("2026-10-15T20:27:00Z"));
-        o.setShippingCents(1802);        // porte 15,02 CON el arancel dentro, que es como se guarda
-        o.setCustomsDutyCents(300);      // de los cuales 3,00 son derecho de aduana
+        o.setShippingCents(1802); // porte 15,02 CON el arancel dentro, que es como se guarda
+        o.setCustomsDutyCents(300); // de los cuales 3,00 son derecho de aduana
         o.setTaxCents(612);
         OrderItem item = new OrderItem();
         item.setUnitPriceCents(1414);

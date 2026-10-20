@@ -234,8 +234,19 @@ management:
       # (opensearch, redis) se omitan en dev cuando el servicio no está corriendo.
       validate-group-membership: false
       group:
+        # `readiness` dice «puedo atender tráfico», y de ahí sale a quién manda peticiones el
+        # Service. Solo entra lo que de verdad impide atender: la base de datos.
+        #
+        # QUÉ PASABA CON `redis` Y `opensearch` DENTRO. Los dos son opcionales por diseño —la
+        # búsqueda degrada a SQL y la caché a Caffeine— pero la sonda no lo sabía: si cualquiera de
+        # los dos se caía, TODAS las réplicas salían del Service a la vez y la tienda devolvía 503
+        # con la JVM y Postgres perfectamente sanos. La sonda mataba el servicio antes de que el
+        # código pudiera degradar, que es justo lo contrario de lo que debe hacer.
+        #
+        # Siguen vigilados: aparecen en /actuator/health y en sus métricas, así que una caída se ve.
+        # Lo que ya no hacen es sacar la réplica de rotación.
         readiness:
-          include: db,redis,opensearch
+          include: db
         liveness:
           include: livenessState
 

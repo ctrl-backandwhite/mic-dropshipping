@@ -1,0 +1,61 @@
+package com.nexaplatform.dropshipping.infrastructure;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.config.YamlPropertiesFactoryBean;
+import org.springframework.core.io.FileSystemResource;
+
+import java.nio.file.Path;
+import java.util.Properties;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+/**
+ * La sonda de disponibilidad solo puede depender de lo que de verdad impide atender.
+ *
+ * <p>QUÉ SE ROMPÍA. El grupo {@code readiness} incluía {@code db,redis,opensearch}. Ese grupo decide
+ * a quién manda peticiones el Service de Kubernetes, así que una caída de Redis o de OpenSearch
+ * sacaba de rotación a TODAS las réplicas a la vez y la tienda devolvía 503 con la JVM y Postgres
+ * sanos.
+ *
+ * <p>Y lo que lo hace absurdo es que los dos son opcionales POR DISEÑO: la búsqueda degrada a SQL y
+ * la caché a Caffeine. El código sabía seguir funcionando sin ellos; la sonda lo mataba antes de que
+ * pudiera demostrarlo.
+ *
+ * <p>Esta prueba existe porque el error se comete al revés de como se piensa: añadir una dependencia
+ * a {@code readiness} PARECE más riguroso —«si Redis no está, no estamos listos»— y es precisamente
+ * lo que convierte una degradación en una caída total. Quien añada la siguiente tiene que justificar
+ * por qué su ausencia impide atender, no solo que sea importante.
+ */
+class SondaDeDisponibilidadTest {
+
+    @Test
+    @DisplayName("readiness solo depende de la base de datos")
+    void laSondaNoSacaDeRotacionPorUnaDependenciaOpcional() {
+        Properties configuracion = cargarApplicationYml();
+
+        String readiness = configuracion.getProperty("management.endpoint.health.group.readiness.include");
+
+        assertThat(readiness).as("grupo readiness de application.yml").isEqualTo("db");
+    }
+
+    @Test
+    @DisplayName("liveness no mira dependencias externas: solo que el proceso esté vivo")
+    void laSondaDeVidaNoMataLaJvmPorUnaDependenciaCaida() {
+        // Si `liveness` mirase la base de datos, un corte de red con Postgres haría que Kubernetes
+        // REINICIARA los pods en bucle en vez de esperar a que la base volviera.
+        Properties configuracion = cargarApplicationYml();
+
+        String liveness = configuracion.getProperty("management.endpoint.health.group.liveness.include");
+
+        assertThat(liveness).as("grupo liveness de application.yml").isEqualTo("livenessState");
+    }
+
+    private Properties cargarApplicationYml() {
+        YamlPropertiesFactoryBean factoria = new YamlPropertiesFactoryBean();
+        factoria.setResources(new FileSystemResource(Path.of("src/main/resources/application.yml").toFile()));
+        Properties propiedades = factoria.getObject();
+        assertThat(propiedades).as("application.yml").isNotNull();
+        return propiedades;
+    }
+}

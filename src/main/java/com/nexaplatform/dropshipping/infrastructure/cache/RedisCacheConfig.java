@@ -2,8 +2,11 @@ package com.nexaplatform.dropshipping.infrastructure.cache;
 
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
+import com.github.benmanes.caffeine.cache.Caffeine;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.caffeine.CaffeineCacheManager;
+import org.springframework.cache.support.CompositeCacheManager;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
@@ -21,6 +24,7 @@ import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
 
 import java.time.Duration;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.*;
 
@@ -40,8 +44,45 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.*;
 @ConditionalOnProperty(prefix = "nexadrop.cache", name = "distributed", havingValue = "true")
 public class RedisCacheConfig {
 
+    /**
+     * El cache manager que ve la aplicación: Redis para casi todo, Caffeine SOLO para `search`.
+     *
+     * <p>POR QUÉ NO TODO EN REDIS. {@code SearchHitDtoOut} lleva un {@code Map<String,Object>}
+     * anotado con {@code @JsonAnyGetter} y SIN {@code @JsonAnySetter}: al serializar, el mapa se
+     * aplana dentro del objeto padre, y al leer no hay por dónde reconstruirlo. No es un problema
+     * del typing —que también lo hay, los escalares del mapa no llevan {@code @class}—: ese DTO no
+     * se puede deserializar con NINGÚN serializador JSON. Verificado bajo carga el 26-jul-2026 con
+     * {@code InvalidTypeIdException} y 500 en {@code /api/search}, y por eso la caché distribuida
+     * llevaba quince meses apagada entera por culpa de UNA de sus doce cachés.
+     *
+     * <p>Dejarla en memoria no cuesta nada: su TTL es de 60 segundos, así que lo que un pod puede
+     * servir de más viejo que otro es un minuto de resultados de búsqueda. El problema que la caché
+     * distribuida viene a resolver —el admin cambia un precio en un pod y el otro sirve el viejo
+     * cinco minutos— vive en `pricing`, `summary`, `product-detail` y `product-list`, y esas sí
+     * entran.
+     *
+     * <p>El día que {@code SearchHitDtoOut} sepa deserializarse, basta con moverla al mapa de
+     * arriba y borrar este bean.
+     */
     @Bean
     @Primary
+    CacheManager cacheManager(RedisConnectionFactory cf) {
+        CompositeCacheManager compuesto = new CompositeCacheManager(redisCacheManager(cf), cacheDeBusquedaEnMemoria());
+        // Sin red de seguridad: si aparece una caché que nadie declaró, queremos el fallo, no un
+        // NoOpCache que la deja sin cachear en silencio.
+        compuesto.setFallbackToNoOpCache(false);
+        compuesto.afterPropertiesSet();
+        return compuesto;
+    }
+
+    /** `search` se queda dentro de la JVM. El motivo, en {@link #cacheManager}. */
+    CacheManager cacheDeBusquedaEnMemoria() {
+        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH);
+        mgr.setCaffeine(Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
+        mgr.setAllowNullValues(false);
+        return mgr;
+    }
+
     CacheManager redisCacheManager(RedisConnectionFactory cf) {
         // Default 5 min TTL; overrides por cache abajo.
         RedisCacheConfiguration defaults = baseConfig(Duration.ofMinutes(5));
@@ -59,12 +100,22 @@ public class RedisCacheConfig {
                 Map.entry(CACHE_CURRENCY_RATES, baseConfig(Duration.ofMinutes(10))),
                 Map.entry(CACHE_PRODUCT_SPECS, baseConfig(Duration.ofMinutes(15))),
                 Map.entry(CACHE_PRODUCT_ATTRS, baseConfig(Duration.ofMinutes(15))),
-                Map.entry(CACHE_SEARCH, baseConfig(Duration.ofSeconds(60))),
+                Map.entry(CACHE_EU_COMPLIANCE, baseConfig(Duration.ofMinutes(15))),
                 // La regla aduanera cambia casi nunca y la pregunta el precio de cada producto.
                 Map.entry(CACHE_CUSTOMS_RULE, baseConfig(Duration.ofMinutes(30))));
 
-        return RedisCacheManager.builder(cf).cacheDefaults(defaults).withInitialCacheConfigurations(perCache)
-                .transactionAware().build();
+        // `disableCreateOnMissingCache` es lo que hace que el compuesto funcione: sin él, Redis
+        // crearía `search` al vuelo y se quedaría con ella antes de que Caffeine la viera.
+        RedisCacheManager manager = RedisCacheManager.builder(cf).cacheDefaults(defaults)
+                .withInitialCacheConfigurations(perCache).disableCreateOnMissingCache().transactionAware().build();
+
+        // Hay que inicializarlo A MANO. Antes era un `@Bean` y de esto se encargaba el contenedor;
+        // ahora lo construye `cacheManager`, así que nadie le llama a `afterPropertiesSet` y sus
+        // cachés iniciales no se materializan. Combinado con `disableCreateOnMissingCache`, el
+        // resultado sería un `getCache` devolviendo null para TODO y la aplicación sin caché: el
+        // compuesto no fallaría al arrancar, simplemente no cachearía nada. Lo cazó una prueba.
+        manager.afterPropertiesSet();
+        return manager;
     }
 
     private RedisCacheConfiguration baseConfig(Duration ttl) {
