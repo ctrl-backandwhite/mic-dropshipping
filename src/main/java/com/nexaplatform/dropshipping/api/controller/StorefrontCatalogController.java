@@ -81,7 +81,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
-import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
 
 /**
  * Public catalog API. Mirrors what an integrator needs to list, search and inspect every
@@ -615,7 +615,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * calculados, y servir a un comprador en euros la copia cacheada en dólares sería un error de cobro.
      */
     @Override
-    @Cacheable(value = CACHE_PRODUCT_LIST, keyGenerator = "currencyAwareKeyGenerator")
+    @Cacheable(value = CACHE_HOME_SECTIONS, keyGenerator = "currencyAwareKeyGenerator")
     @Transactional(readOnly = true)
     public HomeSectionsResponse homeSections(String lang, int perSection) {
         Pageable p = PageRequest.of(0, Math.min(perSection, 24));

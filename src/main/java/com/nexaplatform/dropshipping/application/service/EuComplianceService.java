@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.EuRes
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.annotation.Caching;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -113,7 +114,8 @@ public class EuComplianceService {
      * no, un cambio de dirección tardaría hasta cinco minutos en verse, que es justo el fallo que ya costó
      * depurar con el margen en tiempo real.
      */
-    @CacheEvict(cacheNames = CacheConfig.CACHE_EU_COMPLIANCE, allEntries = true)
+    @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
     @Transactional
     public ResponsiblePersonView updateResponsible(ResponsiblePersonView datos, String actor, String lang) {
         EuResponsiblePersonEntity e = responsibleRepository.findById(EuComplianceLookup.FILA_UNICA)
@@ -138,7 +140,8 @@ public class EuComplianceService {
     }
 
     /** Vacía el caché de cumplimiento. Lo usan las pantallas de advertencias tras crear, editar o borrar. */
-    @CacheEvict(cacheNames = CacheConfig.CACHE_EU_COMPLIANCE, allEntries = true)
+    @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
     public void invalidarCache() {
         // El vaciado lo hace la anotación; el método existe para poder pedirlo desde otros servicios.
     }
@@ -162,7 +165,8 @@ public class EuComplianceService {
      * el panel no necesita saber si la advertencia ya existía. Los textos que no se manden se conservan, de
      * modo que traducir un idioma no borra los demás.
      */
-    @CacheEvict(cacheNames = CacheConfig.CACHE_EU_COMPLIANCE, allEntries = true)
+    @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
     @Transactional
     public SafetyWarningView upsertWarning(UUID categoryId, String code, Integer position, Boolean active,
             Map<String, String> texts, String actor) {
@@ -191,7 +195,8 @@ public class EuComplianceService {
     }
 
     /** Borra una advertencia y sus traducciones. */
-    @CacheEvict(cacheNames = CacheConfig.CACHE_EU_COMPLIANCE, allEntries = true)
+    @Caching(evict = {@CacheEvict(cacheNames = CacheConfig.CACHE_EU_RESPONSIBLE, allEntries = true),
+            @CacheEvict(cacheNames = CacheConfig.CACHE_EU_WARNINGS, allEntries = true)})
     @Transactional
     public void deleteWarning(UUID warningId) {
         warningRepository.deleteById(warningId);

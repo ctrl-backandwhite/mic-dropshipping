@@ -87,7 +87,8 @@ class ElContextoMontaLaCacheQueTocaTest {
                     CacheConfig.CACHE_PRODUCT_LIST, CacheConfig.CACHE_CATEGORY_TREE, CacheConfig.CACHE_CATEGORIES_FLAT,
                     CacheConfig.CACHE_SUPPLIERS_FLAT, CacheConfig.CACHE_PRICING_AMOUNT,
                     CacheConfig.CACHE_CURRENCY_RATES, CacheConfig.CACHE_PRODUCT_SPECS, CacheConfig.CACHE_PRODUCT_ATTRS,
-                    CacheConfig.CACHE_SEARCH, CacheConfig.CACHE_EU_COMPLIANCE, CacheConfig.CACHE_CUSTOMS_RULE}) {
+                    CacheConfig.CACHE_SEARCH, CacheConfig.CACHE_HOME_SECTIONS, CacheConfig.CACHE_EU_RESPONSIBLE,
+                    CacheConfig.CACHE_EU_WARNINGS, CacheConfig.CACHE_CUSTOMS_RULE}) {
                 assertThat(gestor.getCache(nombre)).as("caché %s", nombre).isNotNull();
             }
         });
