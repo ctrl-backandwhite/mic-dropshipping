@@ -460,13 +460,16 @@
             <artifactId>shedlock-provider-jdbc-template</artifactId>
             <version>${shedlock.version}</version>
         </dependency>
-        <!-- Métricas en formato Prometheus. Sin esto /actuator/prometheus responde 404 — y el
-             ServiceMonitor de `base/backend` lleva raspando ese 404 cada 30 s en los tres entornos
-             desde que se escribió, así que producción no tiene una sola métrica de aplicación. -->
+        <!-- BISECCIÓN EN CURSO (20-oct-2026): micrometer-registry-prometheus retirado
+             temporalmente. Desde el commit que lo introdujo, tres IT del catálogo fallan SOLO en el
+             circuito y pasan en local. Es el único elemento de aquel commit que queda por descartar.
+             Si el circuito vuelve a verde sin él, la causa está aquí; si sigue en rojo, no era esto
+             y vuelve de inmediato.
         <dependency>
             <groupId>io.micrometer</groupId>
             <artifactId>micrometer-registry-prometheus</artifactId>
         </dependency>
+        -->
     </dependencies>
 
     <dependencyManagement>
