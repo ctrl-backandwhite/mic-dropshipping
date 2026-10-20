@@ -460,6 +460,13 @@
             <artifactId>shedlock-provider-jdbc-template</artifactId>
             <version>${shedlock.version}</version>
         </dependency>
+        <!-- Métricas en formato Prometheus. Sin esto /actuator/prometheus responde 404 — y el
+             ServiceMonitor de `base/backend` lleva raspando ese 404 cada 30 s en los tres entornos
+             desde que se escribió, así que producción no tiene una sola métrica de aplicación. -->
+        <dependency>
+            <groupId>io.micrometer</groupId>
+            <artifactId>micrometer-registry-prometheus</artifactId>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
