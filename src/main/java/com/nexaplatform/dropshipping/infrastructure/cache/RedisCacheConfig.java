@@ -3,6 +3,12 @@ package com.nexaplatform.dropshipping.infrastructure.cache;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
+import com.nexaplatform.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
+import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
@@ -16,14 +22,16 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.serializer.JacksonJsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.StringRedisSerializer;
-import tools.jackson.databind.DefaultTyping;
+import tools.jackson.databind.JavaType;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.cfg.DateTimeFeature;
 import tools.jackson.databind.json.JsonMapper;
-import tools.jackson.databind.jsontype.BasicPolymorphicTypeValidator;
+import tools.jackson.databind.type.TypeFactory;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.*;
@@ -85,24 +93,42 @@ public class RedisCacheConfig {
 
     CacheManager redisCacheManager(RedisConnectionFactory cf) {
         // Default 5 min TTL; overrides por cache abajo.
-        RedisCacheConfiguration defaults = baseConfig(Duration.ofMinutes(5));
+        // Por defecto, texto plano: una caché sin entrada propia en el mapa de abajo no debería
+        // existir, y si aparece es mejor que falle al leer que que guarde algo irrecuperable.
+        RedisCacheConfiguration defaults = config(Duration.ofMinutes(5), simple(String.class));
 
         // product-list con TTL corto (60 s): tolera menos staleness que el árbol de categorías por el
         // precio/stock. Se invalida además al mutar productos. Map.ofEntries (más de 10 entradas).
         Map<String, RedisCacheConfiguration> perCache = Map.ofEntries(
-                Map.entry(CACHE_PRODUCT_DETAIL, baseConfig(Duration.ofMinutes(5))),
-                Map.entry(CACHE_PRODUCT_SUMMARY, baseConfig(Duration.ofMinutes(2))),
-                Map.entry(CACHE_PRODUCT_LIST, baseConfig(Duration.ofSeconds(60))),
-                Map.entry(CACHE_CATEGORY_TREE, baseConfig(Duration.ofMinutes(15))),
-                Map.entry(CACHE_CATEGORIES_FLAT, baseConfig(Duration.ofMinutes(15))),
-                Map.entry(CACHE_SUPPLIERS_FLAT, baseConfig(Duration.ofMinutes(30))),
-                Map.entry(CACHE_PRICING_AMOUNT, baseConfig(Duration.ofMinutes(5))),
-                Map.entry(CACHE_CURRENCY_RATES, baseConfig(Duration.ofMinutes(10))),
-                Map.entry(CACHE_PRODUCT_SPECS, baseConfig(Duration.ofMinutes(15))),
-                Map.entry(CACHE_PRODUCT_ATTRS, baseConfig(Duration.ofMinutes(15))),
-                Map.entry(CACHE_EU_COMPLIANCE, baseConfig(Duration.ofMinutes(15))),
+                Map.entry(CACHE_PRODUCT_DETAIL, config(Duration.ofMinutes(5), simple(ProductDetailView.class))),
+                Map.entry(CACHE_PRODUCT_SUMMARY, config(Duration.ofMinutes(2), simple(ProductSummaryView.class))),
+                Map.entry(CACHE_PRODUCT_LIST,
+                        config(Duration.ofSeconds(60), generico(PageResponse.class, ProductSummaryView.class))),
+                Map.entry(CACHE_HOME_SECTIONS, config(Duration.ofSeconds(60), simple(HomeSectionsResponse.class))),
+                Map.entry(CACHE_CATEGORY_TREE, config(Duration.ofMinutes(15), lista(CategoryView.class))),
+                Map.entry(CACHE_CATEGORIES_FLAT, config(Duration.ofMinutes(15), lista(CategoryView.class))),
+                Map.entry(CACHE_EU_RESPONSIBLE,
+                        config(Duration.ofMinutes(15), generico(Optional.class, ResponsiblePersonView.class))),
+                Map.entry(CACHE_EU_WARNINGS, config(Duration.ofMinutes(15), lista(String.class))),
                 // La regla aduanera cambia casi nunca y la pregunta el precio de cada producto.
-                Map.entry(CACHE_CUSTOMS_RULE, baseConfig(Duration.ofMinutes(30))));
+                Map.entry(CACHE_CUSTOMS_RULE, config(Duration.ofMinutes(30), simple(Integer.class))),
+
+                // ── Declaradas y NUNCA LLENADAS ─────────────────────────────────────────────────
+                // Ningún `@Cacheable` escribe en estas cinco; solo hay `@CacheEvict` apuntándolas
+                // (24 veces a `pricing`, 41 a `summary`). Son restos de cachés que se quitaron sin
+                // limpiar sus invalidaciones.
+                //
+                // Tienen que seguir EXISTIENDO: con `disableCreateOnMissingCache`, invalidar una
+                // caché que el gestor no conoce lanza «Cannot find cache named...» y eso tumbaría
+                // el guardado de un precio, que es justo lo que esas invalidaciones protegen.
+                //
+                // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
+                // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
+                Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
+                Map.entry(CACHE_PRICING_AMOUNT, config(Duration.ofMinutes(5), simple(String.class))),
+                Map.entry(CACHE_CURRENCY_RATES, config(Duration.ofMinutes(10), simple(String.class))),
+                Map.entry(CACHE_PRODUCT_SPECS, config(Duration.ofMinutes(15), simple(String.class))),
+                Map.entry(CACHE_PRODUCT_ATTRS, config(Duration.ofMinutes(15), simple(String.class))));
 
         // `disableCreateOnMissingCache` es lo que hace que el compuesto funcione: sin él, Redis
         // crearía `search` al vuelo y se quedaría con ella antes de que Caffeine la viera.
@@ -118,40 +144,65 @@ public class RedisCacheConfig {
         return manager;
     }
 
-    private RedisCacheConfiguration baseConfig(Duration ttl) {
-        ObjectMapper mapper = redisObjectMapper();
-        JacksonJsonRedisSerializer<Object> valueSerializer = new JacksonJsonRedisSerializer<>(mapper, Object.class);
+    /**
+     * Un serializador POR CACHÉ, atado al tipo que esa caché guarda. Sin tipado por defecto.
+     *
+     * <p>QUÉ SE ROMPÍA, y costó un despliegue a preproducción el 20-oct-2026. El serializador era uno
+     * solo, contra {@code Object.class}, con {@code activateDefaultTyping}. Eso obliga a Jackson a
+     * escribir el tipo DENTRO del JSON y a leerlo de vuelta, y no sabe hacerlo con nada que no sea un
+     * objeto suelto. Medido con una prueba de ida y vuelta: de cinco tipos cacheados fallaban CUATRO.
+     *
+     * <pre>
+     *   List&lt;CategoryView&gt;              Unexpected token (START_ARRAY), expected VALUE_STRING
+     *   HomeSectionsResponse             need Array value to contain `As.WRAPPER_ARRAY` type information
+     *   PageResponse&lt;ProductSummary&gt;    idem
+     *   List&lt;String&gt;                     Could not resolve type id 'No apto para menores de 3 años'
+     * </pre>
+     *
+     * <p>Ese último lo dice todo: tomaba el primer texto de la lista como si fuera el nombre de una
+     * clase. No es un caso límite, es que estaba roto de raíz — y llevaba quince meses sin que nadie
+     * lo supiera porque la caché nunca se encendió y ninguna prueba escribía y volvía a leer.
+     *
+     * <p>Al atar cada caché a su tipo, el JSON queda limpio y Jackson sabe exactamente qué construir.
+     * De paso desaparece {@code activateDefaultTyping}, que era superficie de ataque: el comentario
+     * que lo acompañaba ya avisaba de que había que restringir los subtipos para no abrir una cadena
+     * de gadgets en deserialización. Lo que no se necesita no hay que asegurarlo.
+     *
+     * <p><b>Cada caché guarda UN tipo.</b> Por eso `home-sections`, `eu-responsible` y `eu-warnings`
+     * se separaron de los buckets donde vivían. Quien añada un {@code @Cacheable} tiene que darle su
+     * entrada aquí, y {@code LoCacheadoSabeVolverDeRedisTest} falla si no lo hace.
+     */
+    private RedisCacheConfiguration config(Duration ttl, JavaType tipo) {
+        JacksonJsonRedisSerializer<Object> valores = new JacksonJsonRedisSerializer<>(redisObjectMapper(), tipo);
         return RedisCacheConfiguration.defaultCacheConfig().entryTtl(ttl).disableCachingNullValues()
                 .computePrefixWith(name -> "nx036:cache:" + name + ":")
                 .serializeKeysWith(
                         RedisSerializationContext.SerializationPair.fromSerializer(new StringRedisSerializer()))
-                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(valueSerializer));
+                .serializeValuesWith(RedisSerializationContext.SerializationPair.fromSerializer(valores));
+    }
+
+    private static final TypeFactory TIPOS = TypeFactory.createDefaultInstance();
+
+    private static JavaType simple(Class<?> clase) {
+        return TIPOS.constructType(clase);
+    }
+
+    private static JavaType lista(Class<?> elemento) {
+        return TIPOS.constructCollectionType(List.class, elemento);
+    }
+
+    private static JavaType generico(Class<?> contenedor, Class<?>... parametros) {
+        return TIPOS.constructParametricType(contenedor, parametros);
     }
 
     /**
-     * ObjectMapper preparado para preservar tipos al deserializar JSON desde Redis. Es el de Jackson 3
-     * ({@code tools.jackson}): el serializador Jackson 2 de Spring Data Redis está marcado para
-     * eliminación y el soporte de {@code java.time} ya viene integrado, así que sobra registrar módulo.
+     * ObjectMapper para Redis. Jackson 3 ({@code tools.jackson}), con {@code java.time} ya integrado.
+     *
+     * <p>Sin {@code activateDefaultTyping}: el tipo lo pone el serializador de cada caché, no el JSON.
      */
     private ObjectMapper redisObjectMapper() {
-        // Default-typing controlado: imprescindible para deserializar polimórficos
-        // sin abrir el vector de gadget chains.
-        // ⚠️ BUG CONOCIDO (caché distribuida Redis DESACTIVADA por defecto): este typing no round-trip-ea
-        // valores Object/Map<String,Object> (los hits de /api/search) — al leer, los escalares del Map no
-        // llevan @class → InvalidTypeIdException/500. Verificado bajo carga (2026-07-26). NO activar
-        // nexadrop.cache.distributed=true hasta arreglar el serializador (p.ej. serializador por-tipo por
-        // caché, o excluir del typing el campo source del hit). El Caffeine L1 (default) NO tiene este
-        // problema porque guarda el objeto en memoria sin serializar a JSON.
         return JsonMapper.builder().disable(DateTimeFeature.WRITE_DATES_AS_TIMESTAMPS)
                 .changeDefaultVisibility(vc -> vc.withVisibility(PropertyAccessor.ALL, JsonAutoDetect.Visibility.ANY))
-                // SEGURIDAD: el validador NO puede permitir Object.class (aceptaría cualquier @class → cadena
-                // de gadgets en deserialización). Se restringe a los tipos propios de la app y a los
-                // contenedores/valores estándar de la JDK que aparecen en los DTO cacheados. Cualquier otro
-                // tipo (los gadgets viven en otros paquetes) se rechaza.
-                .activateDefaultTyping(BasicPolymorphicTypeValidator.builder()
-                        .allowIfSubType("com.nexaplatform.dropshipping.").allowIfSubType("java.util.")
-                        .allowIfSubType("java.lang.").allowIfSubType("java.time.").allowIfSubType("java.math.").build(),
-                        DefaultTyping.NON_FINAL)
                 .build();
     }
 }

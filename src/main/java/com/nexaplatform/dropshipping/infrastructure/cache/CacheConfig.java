@@ -43,8 +43,17 @@ public class CacheConfig {
     public static final String CACHE_PRODUCT_SPECS = "product-specs";
     public static final String CACHE_PRODUCT_ATTRS = "product-attrs";
     public static final String CACHE_SEARCH = "search"; // resultados de /api/search por keyword+lang+page+size (TTL corto)
+    /**
+     * Secciones de la portada. Vivía dentro de {@link #CACHE_PRODUCT_LIST} y se separó el 20-oct-2026:
+     * cada caché que va a Redis guarda UN tipo, porque su serializador se ata a ese tipo. Mezclar
+     * {@code PageResponse} y {@code HomeSectionsResponse} en el mismo bucket lo hace imposible.
+     */
+    public static final String CACHE_HOME_SECTIONS = "home-sections";
     // Operador económico de la UE y advertencias por categoría: se leen en CADA ficha y cambian casi nunca.
-    public static final String CACHE_EU_COMPLIANCE = "eu-compliance";
+    // Separadas por el mismo motivo que `home-sections`: una guardaba Optional<ResponsiblePersonView>
+    // y la otra List<String>, y un serializador tipado no puede servir a las dos.
+    public static final String CACHE_EU_RESPONSIBLE = "eu-responsible";
+    public static final String CACHE_EU_WARNINGS = "eu-warnings";
     // Regla aduanera del país (86 filas que cambian casi nunca). Se cachea porque el precio pregunta por
     // el arancel por artículo del destino UNA VEZ POR PRODUCTO: sin esto, pintar un listado de veinticuatro
     // fichas son veinticuatro consultas, que es exactamente cómo una consulta por producto llevó un listado
@@ -92,7 +101,7 @@ public class CacheConfig {
         CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY,
                 CACHE_PRODUCT_LIST, CACHE_CATEGORY_TREE, CACHE_CATEGORIES_FLAT, CACHE_SUPPLIERS_FLAT,
                 CACHE_PRICING_AMOUNT, CACHE_CURRENCY_RATES, CACHE_PRODUCT_SPECS, CACHE_PRODUCT_ATTRS, CACHE_SEARCH,
-                CACHE_EU_COMPLIANCE, CACHE_CUSTOMS_RULE);
+                CACHE_HOME_SECTIONS, CACHE_EU_RESPONSIBLE, CACHE_EU_WARNINGS, CACHE_CUSTOMS_RULE);
         mgr.setCaffeine(Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats()); // expone métricas a Micrometer
         mgr.setAllowNullValues(false);
         return mgr;
