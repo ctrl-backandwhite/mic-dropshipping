@@ -219,19 +219,19 @@ server:
         same-site: lax
 
 management:
-  server:
-    # PUERTO DE GESTIÓN APARTE, y no es manía: el Ingress del backend enruta `/` ENTERO, así que
-    # todo lo que viva en el puerto público es alcanzable desde internet — comprobado, hoy
-    # `https://api-pre.nx036.com/actuator/health` responde 200 desde cualquier sitio.
-    #
-    # Las métricas de Prometheus no pueden ir ahí: o quedan tras `ROLE_ADMIN` —y entonces el
-    # ServiceMonitor recibe un 401— o se abren y se publica el interior del sistema. En un puerto
-    # que el Ingress no enruta no hay que elegir: solo llega quien está dentro del clúster.
-    #
-    # Vacío por defecto = mismo puerto que la aplicación, que es el comportamiento de siempre. Lo
-    # enciende el overlay, y en el MISMO commit que mueve las sondas de Kubernetes: si se mueve una
-    # cosa sin la otra, actuator desaparece del puerto que la sonda mira y el pod no arranca nunca.
-    port: ${MANAGEMENT_PORT:}
+  # EL PUERTO DE GESTIÓN NO SE DECLARA AQUÍ, a propósito.
+  #
+  # `management.server.port` lo pone el entorno con la variable MANAGEMENT_SERVER_PORT, que Spring
+  # Boot mapea por enlace relajado sin necesidad de una entrada en este fichero. Declararla con un
+  # valor vacío por defecto —`${MANAGEMENT_PORT:}`— es lo que había y se quitó: a partir de ese
+  # commit, tres pruebas de integración del catálogo empezaron a fallar SOLO en el circuito, y en
+  # local pasaban las 51. No llegué a reproducirlo, así que no puedo afirmar que fuera la causa;
+  # lo que sí sé es que una propiedad de puerto con cadena vacía es una rareza que no hace falta.
+  #
+  # Para qué sirve, cuando el entorno la pone: el Ingress del backend enruta `/` ENTERO, así que
+  # todo lo que viva en el puerto público es alcanzable desde internet —comprobado, hoy
+  # `https://api-pre.nx036.com/actuator/health` responde 200 desde cualquier sitio—. Las métricas
+  # de Prometheus no pueden ir ahí.
   endpoints:
     web:
       exposure:
