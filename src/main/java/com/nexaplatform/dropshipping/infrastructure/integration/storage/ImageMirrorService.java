@@ -15,6 +15,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Varia
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
@@ -202,6 +203,11 @@ public class ImageMirrorService {
 
     /** Job: espeja un lote de imágenes PENDING. Drena importación + backfill con el tiempo. */
     @Scheduled(fixedDelayString = "${nexadrop.storage.mirror-interval-ms:8000}")
+    /*-
+     * Su AtomicBoolean es por JVM. Espejar la misma imagen desde seis pods gasta seis veces el ancho
+     * de banda hacia 1688 y hacia MinIO.
+     */
+    @SchedulerLock(name = "espejar-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT2S")
     public void mirrorPendingScheduled() {
         if (!mirrorEnabled || !storage.isReady()) {
             return;
@@ -239,6 +245,10 @@ public class ImageMirrorService {
      * cada imagen espera más que la anterior vez.
      */
     @Scheduled(fixedDelayString = "${nexadrop.storage.mirror-retry-interval-ms:300000}")
+    /*-
+     * Mismo caso.
+     */
+    @SchedulerLock(name = "reencolar-imagenes-fallidas", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void requeueFailedScheduled() {
         requeueFailedForRetry(Instant.now());
     }
@@ -776,6 +786,11 @@ public class ImageMirrorService {
      * no sobre una que todavía no existe, cambia por completo lo que se pierde.
      */
     @Scheduled(fixedDelayString = "${nexadrop.storage.compresion-interval-ms:30000}")
+    /*-
+     * Mismo caso, y comprimir es caro en CPU: seis réplicas comprimiendo lo mismo es la forma más
+     * rápida de saturar el nodo.
+     */
+    @SchedulerLock(name = "comprimir-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     public void comprimirPendientesScheduled() {
         if (!mirrorEnabled || !storage.isReady() || !compresionEnMarcha.compareAndSet(false, true)) {
             return;

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -86,6 +87,11 @@ public class PartnerWebhookDispatcherService {
 
     /** Drains due PENDING / RETRY deliveries every 5s and posts them to the partner endpoints. */
     @Scheduled(fixedDelay = 5_000)
+    /*-
+     * No reclama la fila antes de entregar, así que dos réplicas mandan el MISMO webhook al socio dos
+     * veces.
+     */
+    @SchedulerLock(name = "entregar-webhooks-de-socio", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     public void drainDue() {
         List<Map<String, Object>> due = jdbc
                 .queryForList("SELECT d.id, d.partner_app_id, d.event_type, d.payload, d.attempt_count,"

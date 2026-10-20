@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
@@ -97,6 +98,11 @@ public class PrecalentadorDeCatalogo {
      * primeras visitas, que es como funcionaba antes de que existiera esta tarea.
      */
     @Scheduled(initialDelay = 300_000, fixedDelay = 240_000)
+    /*-
+     * Calentar lo mismo seis veces no rompe nada, pero son seis veces el trabajo y seis veces la carga
+     * sobre la base.
+     */
+    @SchedulerLock(name = "precalentar-catalogo", lockAtMostFor = "PT4M", lockAtLeastFor = "PT30S")
     public void precalienta() {
         if (!activo) {
             return;

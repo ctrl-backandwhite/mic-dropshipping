@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.campaign;
 
 import com.nexaplatform.dropshipping.application.service.ProductViewHistoryService;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -34,6 +35,10 @@ public class ViewedProductsDigestScheduler {
 
     /** Todos los días a las 10:00 UTC: hora de oficina en Europa y madrugada en América, no de noche. */
     @Scheduled(cron = "0 0 10 * * *", zone = "UTC")
+    /*-
+     * Manda CORREO.
+     */
+    @SchedulerLock(name = "resumen-de-productos-vistos", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void runDaily() {
         try {
             digestService.sendDigests();
@@ -47,6 +52,10 @@ public class ViewedProductsDigestScheduler {
      * falla, el recordatorio del día tiene que salir igual — y al revés.
      */
     @Scheduled(cron = "0 30 3 * * *", zone = "UTC")
+    /*-
+     * Borra en bloque: seis réplicas borrando lo mismo se pelean por los cerrojos de fila.
+     */
+    @SchedulerLock(name = "purgar-productos-vistos", lockAtMostFor = "PT10M", lockAtLeastFor = "PT10S")
     public void purgeDaily() {
         try {
             historyService.purgeExpired();

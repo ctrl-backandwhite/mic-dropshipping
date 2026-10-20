@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRa
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -149,6 +150,12 @@ public class CarrierRateSyncService {
      * anterior como mucho durante tres horas. El contenedor va en UTC, sin {@code TZ}.
      */
     @Scheduled(cron = "${nexadrop.yunexpress.rate-sync-cron:0 10 */3 * * *}")
+    /*-
+     * Son 36 llamadas por destino y 52 destinos. Multiplicarlo por el número de réplicas es gastar la
+     * cuota del transportista otras tantas veces. Y tarda de 30 a 60 s por destino, de ahí la hora de
+     * margen.
+     */
+    @SchedulerLock(name = "refrescar-tarifa-del-transportista", lockAtMostFor = "PT60M", lockAtLeastFor = "PT1M")
     public void refrescaTodo() {
         if (!habilitado) {
             log.debug("Refresco de tarifas desactivado (nexadrop.yunexpress.rate-sync-enabled)");

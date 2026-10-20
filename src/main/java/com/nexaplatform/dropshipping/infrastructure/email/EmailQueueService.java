@@ -168,6 +168,8 @@ public class EmailQueueService {
      * revertiría el estado de los correos YA ENVIADOS y el siguiente barrido los REENVIARÍA (duplicados).
      * El envío SMTP es un efecto externo irreversible: hay que confirmarlo por correo, no por lote.
      */
+    // SIN @SchedulerLock A PROPÓSITO: cada correo se reclama con un UPDATE condicional
+    // (reclamarParaEnvio) antes de enviarlo, así que dos réplicas no mandan el mismo.
     @Scheduled(fixedDelay = 15_000)
     public void dispatchPending() {
         Instant now = Instant.now();

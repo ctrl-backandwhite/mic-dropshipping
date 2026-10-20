@@ -1,17 +1,12 @@
 package com.nexaplatform.dropshipping.infrastructure.security.ratelimit;
 
 import io.lettuce.core.RedisClient;
-import io.lettuce.core.api.StatefulRedisConnection;
-import io.lettuce.core.api.async.RedisAsyncCommands;
-import io.lettuce.core.codec.RedisCodec;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.data.redis.autoconfigure.DataRedisConnectionDetails;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 /**
  * Cuál de las dos fábricas de cupo entra, y que la de Redis ARRANQUE.
@@ -33,23 +28,23 @@ import static org.mockito.Mockito.when;
  */
 class FabricaDeCuposSegunElEntornoTest {
 
-    private final ApplicationContextRunner contexto = new ApplicationContextRunner()
-            .withBean(RedisClient.class, FabricaDeCuposSegunElEntornoTest::clienteRedisSimulado)
-            .withUserConfiguration(DistributedBucketFactory.class, InMemoryBucketFactory.class);
-
     /**
-     * Lettuce simulado hasta donde lo usa la fábrica: {@code connect} y de ahí {@code async}. No se
-     * habla con ningún Redis — lo que se comprueba aquí es qué beans entran y que el contexto
-     * levante, no que el cupo cuente bien, que eso ya lo cubre {@code Cov03RateLimitFilterTest}.
+     * El contexto recibe lo MISMO que recibe la aplicación: los datos de conexión que autoconfigura
+     * Spring Boot. Nada más.
+     *
+     * <p>Antes aquí se inyectaba un {@code RedisClient} simulado, y eso tapó el segundo fallo: la
+     * aplicación NO tiene ningún bean de ese tipo —Spring Boot autoconfigura
+     * {@code LettuceConnectionFactory}, nunca el cliente crudo de Lettuce— así que la prueba pasaba
+     * y el contexto real seguía sin levantar. Regalarle a una prueba una dependencia que el sistema
+     * no tiene es prueba de otra cosa.
      */
-    @SuppressWarnings("unchecked")
-    private static RedisClient clienteRedisSimulado() {
-        RedisClient cliente = mock(RedisClient.class);
-        StatefulRedisConnection<String, byte[]> conexion = mock(StatefulRedisConnection.class);
-        when(cliente.connect(any(RedisCodec.class))).thenReturn(conexion);
-        when(conexion.async()).thenReturn(mock(RedisAsyncCommands.class));
-        return cliente;
-    }
+    private final ApplicationContextRunner contexto = new ApplicationContextRunner()
+            .withBean(DataRedisConnectionDetails.class, () -> new DataRedisConnectionDetails() {
+                @Override
+                public DataRedisConnectionDetails.Standalone getStandalone() {
+                    return DataRedisConnectionDetails.Standalone.of("localhost", 6379);
+                }
+            }).withUserConfiguration(DistributedBucketFactory.class, InMemoryBucketFactory.class);
 
     @Test
     @DisplayName("con el cupo compartido encendido entra la de Redis, y el contexto levanta")
@@ -69,6 +64,28 @@ class FabricaDeCuposSegunElEntornoTest {
             assertThat(ctx).hasNotFailed();
             assertThat(ctx).hasSingleBean(InMemoryBucketFactory.class);
         });
+    }
+
+    @Test
+    @DisplayName("la configuración se trae su propio cliente de Lettuce")
+    void laConfiguracionCreaElClienteQueLaAplicacionNoTiene() {
+        // ESTE es el agujero que costó el segundo CrashLoopBackOff. Bucket4j pide un RedisClient
+        // crudo; Spring Boot no lo autoconfigura. Si algún día alguien lo quita de aquí creyendo que
+        // viene de serie, esta prueba lo dice antes que Kubernetes.
+        contexto.withPropertyValues("nexadrop.ratelimit.redis-enabled=true").run(ctx -> {
+            assertThat(ctx).hasNotFailed();
+            assertThat(ctx).hasSingleBean(RedisClient.class);
+        });
+    }
+
+    @Test
+    @DisplayName("montar la fábrica no abre la conexión: Redis no es dependencia del arranque")
+    void elArranqueNoDependeDeQueRedisEsteVivo() {
+        // El contexto de esta prueba apunta a localhost:6379, donde no hay nada. Que levante es la
+        // prueba de que la conexión es perezosa. Si volviera a abrirse al crear el bean, la
+        // aplicación no arrancaría con Redis caído — justo después de haberlo sacado de `readiness`
+        // por ser una dependencia opcional.
+        contexto.withPropertyValues("nexadrop.ratelimit.redis-enabled=true").run(ctx -> assertThat(ctx).hasNotFailed());
     }
 
     @Test

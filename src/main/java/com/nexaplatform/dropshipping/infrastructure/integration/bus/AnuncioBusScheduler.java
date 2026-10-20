@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -115,6 +116,10 @@ public class AnuncioBusScheduler {
      * los productos no llegarían igual. Ya pasó con el espejado de vídeo.
      */
     @Scheduled(fixedDelayString = "${nexadrop.bus.anuncio-interval-ms:5000}")
+    /*-
+     * Su AtomicBoolean es por JVM: el mismo anuncio sale N veces al bus.
+     */
+    @SchedulerLock(name = "anunciar-al-bus", lockAtMostFor = "PT2M", lockAtLeastFor = "PT1S")
     public void anunciarPendientes() {
         if (!habilitado || busCatalogo.getIfAvailable() == null) {
             return;

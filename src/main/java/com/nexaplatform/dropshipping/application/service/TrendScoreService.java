@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.service;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -125,6 +126,11 @@ public class TrendScoreService {
      * escrituras sobre todo el catálogo sin que nadie note la diferencia.
      */
     @Scheduled(cron = "${nexadrop.trend.recompute-cron:0 20 3 * * *}")
+    /*-
+     * Es idempotente, pero recalcular la tabla entera seis veces a la vez es seis veces el coste en la
+     * base.
+     */
+    @SchedulerLock(name = "recalcular-tendencia", lockAtMostFor = "PT10M", lockAtLeastFor = "PT1M")
     public void recomputeDiario() {
         recompute();
     }

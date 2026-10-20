@@ -18,6 +18,7 @@
     <description>Dropshipping platform backend (1688 + multi-supplier)</description>
 
     <properties>
+        <shedlock.version>7.10.1</shedlock.version>
         <sonar.organization>ctrl-backandwhite</sonar.organization>
         <!-- Proyecto en SonarQube Cloud. El TOKEN nunca va aquí: se pasa por la variable de entorno
              SONAR_TOKEN (en CI viene del secret del repositorio). -->
@@ -444,6 +445,20 @@
             <groupId>org.apache.poi</groupId>
             <artifactId>poi</artifactId>
             <version>5.4.1</version>
+        </dependency>
+        <!-- ShedLock: que un trabajo programado corra en UNA réplica, no en las seis. No es un
+             cerrojo de exclusión general — los vaciadores de cola reparten trabajo con
+             `FOR UPDATE SKIP LOCKED` y están bien así; esto es para los trabajos que tienen que
+             ocurrir UNA vez: mandar una campaña, rotar una clave, gastar cuota de un proveedor. -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
         </dependency>
     </dependencies>
 
