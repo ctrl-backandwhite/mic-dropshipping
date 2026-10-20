@@ -234,7 +234,19 @@ class CatalogFlowIT extends BaseIntegration {
     @Test
     @DisplayName("Ordenación por precio ascendente y descendente sobre el precio mostrado")
     void ordenPorPrecio() {
-        List<BigDecimal> asc = displayPrices(getJson(PRODUCTS + "?size=50&sort=price_asc", userToken));
+        tools.jackson.databind.JsonNode pagina = getJson(PRODUCTS + "?size=50&sort=price_asc", userToken);
+        System.out.println("### DIAGNOSTICO price_asc ###");
+        pagina.get("items").forEach(n -> System.out.println("###  " + n.get("slug").asText() + "  display="
+                + n.get("displayPrice").asText() + "  json=" + n.toString().substring(0, Math.min(400, n.toString().length()))));
+        System.out.println("### tipos de cambio: "
+                + jdbcTemplate.queryForList("SELECT code, rate_vs_usd, active FROM currency_rate ORDER BY code"));
+        System.out.println("### pais del usuario: "
+                + jdbcTemplate.queryForList("SELECT email, country FROM users LIMIT 5"));
+        System.out.println("### reglas de margen activas: "
+                + jdbcTemplate.queryForList("SELECT count(*) FROM price_rule"));
+        System.out.println("### zona horaria JVM: " + java.util.TimeZone.getDefault().getID()
+                + "  locale=" + java.util.Locale.getDefault());
+        List<BigDecimal> asc = displayPrices(pagina);
         assertThat(asc).isSorted();
 
         List<BigDecimal> desc = displayPrices(getJson(PRODUCTS + "?size=50&sort=price_desc", userToken));
