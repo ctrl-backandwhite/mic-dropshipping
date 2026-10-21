@@ -67,3 +67,26 @@ WHERE draft_body IS NOT NULL
   AND (draft_body::text LIKE '%Jesús Enrique Finol Finol%'
     OR draft_body::text LIKE '%Calle Castelví 7%'
     OR draft_body::text LIKE '%PENDIENTE-NIF%');
+
+-- ===========================================================================================
+-- 21-oct-2026 — EL EIN LLEGÓ. El IRS asignó el 61-2397623 a NX036 LLC el 15-10-2026.
+--
+-- Hasta hoy estos documentos decían «EIN PENDIENTE-EIN», que no identifica a nadie y deja sin
+-- validez la factura que lo lleva al pie. Se sustituye por el número real.
+--
+-- Va al final y como sustitución aparte, no tocando los replace de arriba, para que el fichero siga
+-- siendo idempotente: en una base ya migrada los UPDATE anteriores no encuentran nada y este sí; en
+-- una base ya corregida tampoco encuentra nada este. `runOnChange` vuelve a aplicarlo entero.
+--
+-- El EIN se escribe CON guion, que es su forma canónica. Ojo: el formulario de alta de YunExpress
+-- lo rechaza con guion y allí va como 612397623 — son sitios distintos con reglas distintas.
+UPDATE legal_document
+SET body = replace(body::text, 'PENDIENTE-EIN', '61-2397623')::jsonb,
+    updated_at = now(),
+    updated_by = 'v167-ein-real'
+WHERE body::text LIKE '%PENDIENTE-EIN%';
+
+UPDATE legal_document
+SET draft_body = replace(draft_body::text, 'PENDIENTE-EIN', '61-2397623')::jsonb
+WHERE draft_body IS NOT NULL
+  AND draft_body::text LIKE '%PENDIENTE-EIN%';

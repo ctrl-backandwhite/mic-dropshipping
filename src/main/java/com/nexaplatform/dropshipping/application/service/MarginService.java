@@ -83,9 +83,13 @@ public class MarginService {
     private volatile List<PriceRuleEntity> cache = List.of();
     private volatile Instant cacheStamp = Instant.EPOCH;
 
+    /** Ajuste MOQ por defecto, cuando la fila única (id=1) no está en la base. */
+    private static final boolean MOQ_ACTIVO_POR_DEFECTO = true;
+    private static final BigDecimal MOQ_FACTOR_POR_DEFECTO = new BigDecimal("50");
+
     /** Ajuste MOQ cacheado (se refresca con el mismo ciclo que las reglas). Por defecto: activo al 50%. */
-    private volatile boolean moqEnabled = true;
-    private volatile BigDecimal moqFactorPercent = new BigDecimal("50");
+    private volatile boolean moqEnabled = MOQ_ACTIVO_POR_DEFECTO;
+    private volatile BigDecimal moqFactorPercent = MOQ_FACTOR_POR_DEFECTO;
 
     @PostConstruct
     public void warm() {
@@ -252,10 +256,28 @@ public class MarginService {
         // Se carga PRIMERO y se sustituye después: entre el vaciado y la carga había una ventana —un viaje
         // a la base de datos— en la que el catálogo no tenía ninguna regla y se tarificaba a coste.
         List<PriceRuleEntity> recargadas = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
-        moqRepository.findById((short) 1).ifPresent(s -> {
-            moqEnabled = s.isEnabled();
-            moqFactorPercent = s.getFactorPercent();
+
+        // SIN FILA, SE VUELVE AL VALOR POR DEFECTO. Antes esto era un `ifPresent` a secas: si la fila
+        // desaparecía, los valores de la carga ANTERIOR se quedaban pegados para siempre. «Recargar» no
+        // puede significar «conservar lo de antes» — es la diferencia entre un dato ausente y un dato
+        // viejo, y desde fuera no se distinguen.
+        //
+        // Cómo se vio: tres pruebas de integración del catálogo fallaban SOLO en el circuito, con precios
+        // distintos en cada vuelta y las mismas entradas en la base. `BaseIntegration` vacía las tablas
+        // entre pruebas, así que la fila del ajuste MOQ desaparecía y esta caché seguía aplicando el
+        // factor que hubiera dejado otra clase de prueba. El margen a la mitad frente al margen entero
+        // explica el 1,8 de diferencia que se medía entre ejecuciones.
+        //
+        // En producción la fila existe, así que no cambia nada hoy; pero si alguien la borra, el servicio
+        // aplicaría el valor viejo hasta reiniciar, sin que nada lo delate.
+        moqRepository.findById((short) 1).ifPresentOrElse(ajuste -> {
+            moqEnabled = ajuste.isEnabled();
+            moqFactorPercent = ajuste.getFactorPercent();
+        }, () -> {
+            moqEnabled = MOQ_ACTIVO_POR_DEFECTO;
+            moqFactorPercent = MOQ_FACTOR_POR_DEFECTO;
         });
+
         cache = recargadas;
         cacheStamp = Instant.now();
     }
