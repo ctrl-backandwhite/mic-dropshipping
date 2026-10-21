@@ -219,6 +219,19 @@ server:
         same-site: lax
 
 management:
+  # EL PUERTO DE GESTIÓN NO SE DECLARA AQUÍ, a propósito.
+  #
+  # `management.server.port` lo pone el entorno con la variable MANAGEMENT_SERVER_PORT, que Spring
+  # Boot mapea por enlace relajado sin necesidad de una entrada en este fichero. Declararla con un
+  # valor vacío por defecto —`${MANAGEMENT_PORT:}`— es lo que había y se quitó: a partir de ese
+  # commit, tres pruebas de integración del catálogo empezaron a fallar SOLO en el circuito, y en
+  # local pasaban las 51. No llegué a reproducirlo, así que no puedo afirmar que fuera la causa;
+  # lo que sí sé es que una propiedad de puerto con cadena vacía es una rareza que no hace falta.
+  #
+  # Para qué sirve, cuando el entorno la pone: el Ingress del backend enruta `/` ENTERO, así que
+  # todo lo que viva en el puerto público es alcanzable desde internet —comprobado, hoy
+  # `https://api-pre.nx036.com/actuator/health` responde 200 desde cualquier sitio—. Las métricas
+  # de Prometheus no pueden ir ahí.
   endpoints:
     web:
       exposure:
@@ -352,14 +365,14 @@ nexadrop:
       # facturas sin identificar a quien las emite, que es el requisito más básico del reglamento de
       # facturación (RD 1619/2012, art. 6).
       #
-      # ⚠ tax-id lleva un marcador. Una factura sin NIF del emisor no es válida.
+      # EIN 61-2397623, asignado por el IRS el 15-10-2026. Antes aquí había un marcador.
       legal-name: ${INVOICE_ISSUER_LEGAL_NAME:NX036 LLC}
-      tax-id: ${INVOICE_ISSUER_TAX_ID:PENDIENTE-EIN}
+      tax-id: ${INVOICE_ISSUER_TAX_ID:61-2397623}
       address: ${INVOICE_ISSUER_ADDRESS:30 N Gould St, Ste R}
       city-line: ${INVOICE_ISSUER_CITY_LINE:Sheridan, WY 82801}
       country: ${INVOICE_ISSUER_COUNTRY:Estados Unidos}
       email: ${INVOICE_ISSUER_EMAIL:support@nx036.com}
-      registry: ${INVOICE_ISSUER_REGISTRY:}         # Vacío hasta tener el número de registro de Wyoming
+      registry: ${INVOICE_ISSUER_REGISTRY:2026-002057456}  # Filing ID del Secretary of State de Wyoming
     legal-note: ${INVOICE_LEGAL_NOTE:}              # Nota legal al pie (opcional)
   email:
     from: ${EMAIL_FROM:noreply@nexadrop.local}          # Remitente por defecto (transaccional/auth): no-reply@

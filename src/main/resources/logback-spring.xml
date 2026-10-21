@@ -2,16 +2,37 @@
 <configuration>
     <springProperty name="appName" source="spring.application.name" defaultValue="nexadrop-backend"/>
 
+    <!--
+      REGISTRO EN JSON PARA LOS ENTORNOS DESPLEGADOS, y por qué nunca había funcionado.
+
+      Este bloque colgaba del perfil `prod`. Ningún entorno usa ese nombre: los overlays ponen
+      `pro`, `pre` y `des`. Así que la rama JSON no se activó NUNCA y producción llevaba desde el
+      primer día escribiendo texto plano, con la otra rama —`!prod`— cogiendo todo el tráfico.
+      Una letra, y nadie podía consultar un registro por campos.
+
+      Y al encenderla aparecían dos defectos más que nadie había visto, por lo mismo:
+
+        1. El JSON se construía a mano con un `pattern`, interpolando `%message` SIN escapar. Un
+           mensaje con una comilla doble —el motivo que devuelve una pasarela de pago, por ejemplo—
+           rompía la línea entera y el recolector la descartaba. Justo las líneas que más importan.
+        2. No llevaba `traceId` ni `spanId`, así que no se podía seguir una petición entre pods.
+
+      Se cambia el patrón escrito a mano por el `JsonEncoder` que trae logback 1.5 de serie: escapa
+      correctamente y vuelca el MDC, que es donde viven el identificador de traza y el de petición.
+      No hace falta ninguna dependencia nueva.
+    -->
     <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
         <encoder>
             <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} [%thread] %-5level %logger{32} - %msg%n</pattern>
         </encoder>
     </appender>
 
-    <springProfile name="prod">
+    <springProfile name="pro,pre,des">
         <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
-            <encoder class="ch.qos.logback.classic.encoder.PatternLayoutEncoder">
-                <pattern>{"ts":"%d{yyyy-MM-dd'T'HH:mm:ss.SSSXXX}","app":"${appName}","level":"%level","logger":"%logger","thread":"%thread","msg":"%message","ex":"%replace(%exception){'\"','\\\\\\\\\"'}"}%n</pattern>
+            <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
+                <withContext>false</withContext>
+                <withMDC>true</withMDC>
+                <withArguments>false</withArguments>
             </encoder>
         </appender>
         <root level="INFO">
@@ -19,7 +40,8 @@
         </root>
     </springProfile>
 
-    <springProfile name="!prod">
+    <!-- En local y en las pruebas, texto legible por una persona. -->
+    <springProfile name="!pro &amp; !pre &amp; !des">
         <root level="INFO">
             <appender-ref ref="CONSOLE"/>
         </root>

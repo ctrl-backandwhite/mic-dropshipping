@@ -100,6 +100,66 @@ public class DefaultSecurityConfig {
                 oauthRedirectResolver, geolocalizacionDelCdn);
     }
 
+    /** Puerto de gestión, si está separado del de la aplicación. Vacío o 0 = no está separado. */
+    @Value("${management.server.port:}")
+    private String puertoDeGestion;
+
+    /** Puerto en el que escucha la aplicación, para comprobar que el de gestión NO es el mismo. */
+    @Value("${server.port:8080}")
+    private int puertoDeLaAplicacion;
+
+    /**
+     * Todo lo que llega por el PUERTO DE GESTIÓN se permite, porque a ese puerto no llega internet.
+     *
+     * <p>POR QUÉ HACE FALTA. Mover actuator a su propio puerto no lo saca de esta cadena de
+     * seguridad: comprobado en preproducción, con el 9090 ya escuchando, {@code /actuator/health}
+     * respondía 200 —está en la lista pública— pero {@code /actuator/health/readiness} devolvía 302
+     * al formulario de acceso, porque cae en la regla {@code /actuator/** → ROLE_ADMIN}. Las sondas
+     * de Kubernetes no pasaban y el pod no llegaba a estar listo nunca.
+     *
+     * <p>Y no vale con añadir esas rutas a la lista pública: el Ingress del backend enruta
+     * {@code /} ENTERO, así que lo que se abra en el puerto de la aplicación queda abierto a
+     * internet — y ahí dentro está {@code /actuator/prometheus}, que es el interior del sistema.
+     *
+     * <p>EL GUARDIÁN DE ABAJO ES LO IMPORTANTE. Si el puerto de gestión no está configurado, es el
+     * MISMO que el de la aplicación, y esta regla abriría la aplicación entera a cualquiera. Por
+     * eso la cadena solo se registra cuando hay un puerto distinto de verdad, y
+     * {@link com.nexaplatform.dropshipping.infrastructure.security.PuertoDeGestionAisladoTest} lo
+     * comprueba: con la propiedad vacía, en 0, o igual al de la aplicación, no se registra.
+     */
+    @Bean
+    @Order(0)
+    public SecurityFilterChain cadenaDelPuertoDeGestion(HttpSecurity http) throws Exception {
+        int gestion = puertoDeGestionAislado();
+        if (gestion == 0) {
+            // No hay puerto aparte: esta cadena no debe interceptar NADA. Un matcher que nunca
+            // encaja es más seguro que no declarar el bean, porque deja el fallo visible si alguien
+            // cambia la condición sin pensar.
+            http.securityMatcher(request -> false);
+        } else {
+            http.securityMatcher(request -> request.getLocalPort() == gestion);
+        }
+        http.authorizeHttpRequests(a -> a.anyRequest().permitAll()).csrf(csrf -> csrf.disable()) // NOSONAR java:S4502 — puerto no enrutado por el Ingress, sin sesión y solo de lectura
+                .securityContext(sc -> sc.requireExplicitSave(true));
+        return http.build();
+    }
+
+    /**
+     * El puerto de gestión SOLO si está de verdad separado. Devuelve 0 en cualquier otro caso:
+     * vacío, no numérico, cero, negativo, o igual al puerto de la aplicación.
+     */
+    int puertoDeGestionAislado() {
+        if (puertoDeGestion == null || puertoDeGestion.isBlank()) {
+            return 0;
+        }
+        try {
+            int puerto = Integer.parseInt(puertoDeGestion.trim());
+            return puerto > 0 && puerto != puertoDeLaAplicacion ? puerto : 0;
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
     @Bean
     @Order(3)
     public SecurityFilterChain defaultFilterChain(HttpSecurity http,

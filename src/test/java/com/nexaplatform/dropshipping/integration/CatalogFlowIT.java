@@ -69,6 +69,7 @@ class CatalogFlowIT extends BaseIntegration {
     void seedCatalog() {
         clearAllCaches();
         seedCurrencies();
+        seedMargenGlobal();
         userId = insertUser("catalogo@nx036.test", "USER");
         userToken = jwt.userToken(userId, "catalogo@nx036.test", "USER");
         adminToken = jwt.userToken("ADMIN");
@@ -899,6 +900,31 @@ class CatalogFlowIT extends BaseIntegration {
      * Repone las divisas que el TRUNCATE se lleva por delante. Sin la fila de CNY la conversión a USD
      * lanza «Unknown source currency», así que el catálogo entero dejaría de tarificar.
      */
+    /**
+     * Repone el margen global de tienda que el TRUNCATE se lleva, igual que las divisas.
+     *
+     * <p>QUÉ SE ROMPÍA, y costó una tarde. Esta clase no sembraba NINGUNA regla de margen: tarificaba
+     * con lo que {@link com.nexaplatform.dropshipping.application.service.MarginService} tuviera en su
+     * caché propia —cinco minutos de vigencia, fuera del {@code CacheManager}, y por tanto fuera del
+     * vaciado entre pruebas—. Es decir, con lo que hubiera dejado otra clase, o con lo que cargó al
+     * arrancar el contexto si la ventana no había vencido.
+     *
+     * <p>El síntoma: tres pruebas de esta clase —orden por precio, filtro por precio y el barajado con
+     * semilla— fallaban SOLO en el circuito y pasaban siempre en local, cuatro vueltas seguidas. No era
+     * intermitencia: era que el orden de ejecución entre clases no es el mismo en una máquina que en
+     * otra. Lo que lo delató fue imprimir los precios en los dos sitios: no era un orden distinto, eran
+     * PRECIOS distintos —4,21 frente a 2,55 para el mismo producto— con las mismas filas en la base.
+     *
+     * <p>Con la regla sembrada aquí, el precio de esta clase lo decide esta clase. Es el mismo 150% que
+     * siembra la migración v62 para la tienda propia.
+     */
+    private void seedMargenGlobal() {
+        jdbcTemplate.update("INSERT INTO price_rule (id, scope, scope_id, margin_type, margin_value, "
+                + "active, position, channel, description, created_at, updated_at) "
+                + "VALUES (gen_random_uuid(), 'GLOBAL', NULL, 'PERCENTAGE', 150.00, true, 0, 'STOREFRONT', "
+                + "'Margen global por defecto (tienda propia)', now(), now())");
+    }
+
     private void seedCurrencies() {
         jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active) "
                 + "VALUES (gen_random_uuid(), 'USD', 'US Dollar', '$', 'en-US', 1.00, true) "

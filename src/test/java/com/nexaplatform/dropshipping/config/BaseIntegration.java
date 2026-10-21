@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.config;
 
+import com.nexaplatform.dropshipping.application.service.CarrierRateService;
+import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.security.RateLimitFilter;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,6 +59,14 @@ public abstract class BaseIntegration {
     @Autowired(required = false)
     private CurrencyRateService currencyRateService;
 
+    /** Lo mismo con las reglas de margen y el ajuste MOQ; ver {@link #vaciarCaches()}. */
+    @Autowired(required = false)
+    private MarginService marginService;
+
+    /** Y con la tarifa del transportista, que gobierna porte y arancel; ver {@link #vaciarCaches()}. */
+    @Autowired(required = false)
+    private CarrierRateService carrierRateService;
+
     /**
      * El filtro de límite de peticiones, para devolverle la cuota entre pruebas.
      *
@@ -96,10 +106,33 @@ public abstract class BaseIntegration {
      * del catálogo con precio en yuanes respondía 404 «Unknown source currency: CNY»: eran los 12 casos de
      * búsqueda y los 5 de la API de partners que solo fallaban con la suite entera. Invalidándola aquí, la
      * siguiente lectura la reconstruye con las divisas que haya sembrado el test que está corriendo.
+     *
+     * <p><b>Y exactamente lo mismo con {@link MarginService}</b>, que se quedó fuera cuando se arregló lo
+     * anterior. Cachea las reglas de margen y el ajuste MOQ con la misma ventana de cinco minutos. El
+     * {@code TRUNCATE} se lleva esas filas, así que el precio que calculaba dependía de lo que hubiera
+     * dejado otra clase de prueba: {@code CatalogFlowIT} daba precios DISTINTOS en cada vuelta del
+     * circuito —4,21 frente a 2,55 para el mismo producto— con las mismas filas en la base, y sus
+     * pruebas de orden y de filtro por precio fallaban solo allí. Un factor del margen a la mitad frente
+     * al margen entero explica la diferencia.
+     *
+     * <p>Y la tercera de la misma familia, {@link CarrierRateService}: otra caché propia de cinco
+     * minutos, con las tarifas de porte por país y canal. Nadie la vaciaba tampoco. Todavía no ha dado
+     * un fallo —no hay ninguna clase que siembre tarifas y otra que dependa de no tenerlas— pero
+     * gobierna el porte y el arancel, así que el día que lo dé costará lo mismo que este.
+     *
+     * <p>La lección, para la próxima caché que alguien escriba a mano: <b>si no la gestiona el
+     * {@link CacheManager}, este método no la ve</b>, y el síntoma no es un fallo claro sino una prueba
+     * que pasa sola y falla acompañada.
      */
     protected void vaciarCaches() {
         if (currencyRateService != null) {
             currencyRateService.invalidateCache();
+        }
+        if (marginService != null) {
+            marginService.invalidateCache();
+        }
+        if (carrierRateService != null) {
+            carrierRateService.invalida();
         }
         if (cacheManager == null) {
             return;
