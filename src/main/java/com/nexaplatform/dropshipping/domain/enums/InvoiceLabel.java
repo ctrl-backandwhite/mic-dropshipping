@@ -129,47 +129,56 @@ public enum InvoiceLabel {
                             "Totaal")),
     // El emisor es una sociedad IRLANDESA: lo que se imprime es su número de IVA intracomunitario, no un
     // CIF ni un NIF, que son identificadores españoles y no existen en Irlanda.
-    TAX_ID(new Translations("NIF-IVA", "VAT", "NIF-IVA", "增值税号", "N° de TVA", "USt-IdNr.", "P. IVA",
-            "Btw-nr.")), TAX_ID_PREFIX(
-                    new Translations("NIF-IVA: ", "VAT: ", "NIF-IVA: ", "增值税号: ", "N° de TVA : ", "USt-IdNr.: ",
-                            "P. IVA: ", "Btw-nr.: ")), VERIFY(
-                                    new Translations("Verificar factura", "Verify invoice", "Verificar fatura", "验证发票",
-                                            "Vérifier la facture", "Rechnung prüfen", "Verifica fattura",
-                                            "Factuur verifiëren")), VERIFY_NOTE(
-                                                    new Translations(
-                                                            "Documento generado electrónicamente. Escanea el código QR para verificar la autenticidad de esta factura.",
-                                                            "Electronically generated document. Scan the QR code to verify the authenticity of this invoice.",
-                                                            "Documento gerado eletronicamente. Leia o código QR para verificar a autenticidade desta fatura.",
-                                                            "电子生成的文件。扫描二维码以验证此发票的真实性。",
-                                                            "Document généré électroniquement. Scannez le code QR pour vérifier l'authenticité de cette facture.",
-                                                            "Elektronisch erzeugtes Dokument. Scannen Sie den QR-Code, um die Echtheit dieser Rechnung zu prüfen.",
-                                                            "Documento generato elettronicamente. Scansiona il codice QR per verificare l'autenticità di questa fattura.",
-                                                            "Elektronisch gegenereerd document. Scan de QR-code om de echtheid van deze factuur te verifiëren.")), CTA_VIEW(
-                                                                    new Translations("Ver pedido y factura",
-                                                                            "View order & invoice",
-                                                                            "Ver pedido e fatura", "查看订单和发票",
-                                                                            "Voir la commande et la facture",
-                                                                            "Bestellung & Rechnung ansehen",
-                                                                            "Vedi ordine e fattura",
-                                                                            "Bestelling & factuur bekijken")), CTA_DOWNLOAD(
+    /**
+     * Identificador fiscal del EMISOR. No se traduce, y es deliberado.
+     *
+     * <p>Decía «NIF-IVA», «VAT», «USt-IdNr.»… que son identificadores de IVA EUROPEO. Quien emite es
+     * NX036 LLC, una sociedad de Wyoming, y su identificador es el EIN que asigna el IRS: no es un
+     * número de IVA ni se le parece. Etiquetarlo como tal es la misma mezcla de dos sistemas fiscales
+     * que la migración v167 ya tuvo que deshacer en los documentos legales — «con NIF PENDIENTE-EIN»,
+     * que no identifica a nadie.
+     *
+     * <p>Un EIN es un nombre propio estadounidense, como un IBAN: se escribe igual en los ocho
+     * idiomas. El día que el emisor sea una sociedad europea, esto vuelve a ser VAT y cambia con él.
+     *
+     * <p>Esta etiqueta es SOLO del emisor: no hay ningún sitio donde se pinte el identificador fiscal
+     * del comprador, así que cambiarla no afecta a nadie más.
+     */
+    TAX_ID(new Translations("EIN", "EIN", "EIN", "EIN", "EIN", "EIN", "EIN", "EIN")), TAX_ID_PREFIX(
+            new Translations("EIN: ", "EIN: ", "EIN: ", "EIN: ", "EIN: ", "EIN: ", "EIN: ", "EIN: ")), VERIFY(
+                    new Translations("Verificar factura", "Verify invoice", "Verificar fatura", "验证发票",
+                            "Vérifier la facture", "Rechnung prüfen", "Verifica fattura",
+                            "Factuur verifiëren")), VERIFY_NOTE(
+                                    new Translations(
+                                            "Documento generado electrónicamente. Escanea el código QR para verificar la autenticidad de esta factura.",
+                                            "Electronically generated document. Scan the QR code to verify the authenticity of this invoice.",
+                                            "Documento gerado eletronicamente. Leia o código QR para verificar a autenticidade desta fatura.",
+                                            "电子生成的文件。扫描二维码以验证此发票的真实性。",
+                                            "Document généré électroniquement. Scannez le code QR pour vérifier l'authenticité de cette facture.",
+                                            "Elektronisch erzeugtes Dokument. Scannen Sie den QR-Code, um die Echtheit dieser Rechnung zu prüfen.",
+                                            "Documento generato elettronicamente. Scansiona il codice QR per verificare l'autenticità di questa fattura.",
+                                            "Elektronisch gegenereerd document. Scan de QR-code om de echtheid van deze factuur te verifiëren.")), CTA_VIEW(
+                                                    new Translations("Ver pedido y factura", "View order & invoice",
+                                                            "Ver pedido e fatura", "查看订单和发票",
+                                                            "Voir la commande et la facture",
+                                                            "Bestellung & Rechnung ansehen", "Vedi ordine e fattura",
+                                                            "Bestelling & factuur bekijken")), CTA_DOWNLOAD(
+                                                                    new Translations("Descargar factura (PDF)",
+                                                                            "Download invoice (PDF)",
+                                                                            "Baixar fatura (PDF)", "下载发票 (PDF)",
+                                                                            "Télécharger la facture (PDF)",
+                                                                            "Rechnung herunterladen (PDF)",
+                                                                            "Scarica fattura (PDF)",
+                                                                            "Factuur downloaden (PDF)")), RECEIPT_NOTE(
                                                                                     new Translations(
-                                                                                            "Descargar factura (PDF)",
-                                                                                            "Download invoice (PDF)",
-                                                                                            "Baixar fatura (PDF)",
-                                                                                            "下载发票 (PDF)",
-                                                                                            "Télécharger la facture (PDF)",
-                                                                                            "Rechnung herunterladen (PDF)",
-                                                                                            "Scarica fattura (PDF)",
-                                                                                            "Factuur downloaden (PDF)")), RECEIPT_NOTE(
-                                                                                                    new Translations(
-                                                                                                            "Este es un comprobante de tu pedido. Conserva esta factura.",
-                                                                                                            "This is your order receipt. Please keep this invoice.",
-                                                                                                            "Este é o comprovativo do seu pedido. Guarde esta fatura.",
-                                                                                                            "这是您的订单凭证。请保留此发票。",
-                                                                                                            "Ceci est le justificatif de votre commande. Conservez cette facture.",
-                                                                                                            "Dies ist Ihr Bestellbeleg. Bitte bewahren Sie diese Rechnung auf.",
-                                                                                                            "Questa è la ricevuta del tuo ordine. Conserva questa fattura.",
-                                                                                                            "Dit is je bestelbon. Bewaar deze factuur.")),
+                                                                                            "Este es un comprobante de tu pedido. Conserva esta factura.",
+                                                                                            "This is your order receipt. Please keep this invoice.",
+                                                                                            "Este é o comprovativo do seu pedido. Guarde esta fatura.",
+                                                                                            "这是您的订单凭证。请保留此发票。",
+                                                                                            "Ceci est le justificatif de votre commande. Conservez cette facture.",
+                                                                                            "Dies ist Ihr Bestellbeleg. Bitte bewahren Sie diese Rechnung auf.",
+                                                                                            "Questa è la ricevuta del tuo ordine. Conserva questa fattura.",
+                                                                                            "Dit is je bestelbon. Bewaar deze factuur.")),
     // El art. 16.3 del Reglamento (UE) 2023/988 admite que el operador económico figure "en un documento de
     // acompañamiento". Como el embalaje lo prepara el proveedor y no se controla, la factura ES ese
     // documento: por eso el bloque va aquí y no solo en la ficha.
