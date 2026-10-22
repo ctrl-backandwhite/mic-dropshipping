@@ -123,8 +123,14 @@ public class RedisCacheConfig {
         // sitio para el catálogo entero multiplicado por cada combinación en uso: 11.963 referencias en
         // PRE por unas cuantas combinaciones. Cada entrada es un PricedAmount de pocos KB; con 100.000
         // son del orden de 100-150 MB, frente a los 12,5 GiB de límite del pod de PRE y 16,5 del de PRO.
-        mgr.registerCustomCache(CACHE_PRICING_AMOUNT,
-                Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats().build());
+        //
+        // Y 20 MINUTOS de vida, no 5: una vuelta del precalentado tarifica el catálogo entero y le lleva
+        // unos 8 minutos más los 4 de espera entre vueltas. Con 5, lo del principio de cada vuelta
+        // caducaba antes de la siguiente. 20 deja holgura y acota cuánto puede servirse un precio
+        // calculado con un tipo de cambio viejo; los cambios de producto, margen o promoción no esperan
+        // a la caducidad: vacían la caché en el momento.
+        mgr.registerCustomCache(CACHE_PRICING_AMOUNT, Caffeine.newBuilder().maximumSize(100_000)
+                .expireAfterWrite(20, TimeUnit.MINUTES).recordStats().build());
         return mgr;
     }
 

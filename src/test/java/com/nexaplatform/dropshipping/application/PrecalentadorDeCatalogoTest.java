@@ -137,7 +137,7 @@ class PrecalentadorDeCatalogoTest {
         precalentador.precalientaElPrecio();
 
         verify(productRepository, never()).findByStatus(any(), any(Pageable.class));
-        verify(pricingService, never()).priceFor(any(ProductEntity.class));
+        verify(pricingService, never()).repriceFor(any(ProductEntity.class));
     }
 
     /**
@@ -161,8 +161,8 @@ class PrecalentadorDeCatalogoTest {
         precalentador.precalientaElPrecio();
 
         verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
-        verify(pricingService).priceFor(primero);
-        verify(pricingService).priceFor(segundo);
+        verify(pricingService).repriceFor(primero);
+        verify(pricingService).repriceFor(segundo);
     }
 
     @Test
@@ -179,8 +179,11 @@ class PrecalentadorDeCatalogoTest {
         // Dos combinaciones distintas de divisa y país, aunque haya cuatro de idioma: el catálogo se
         // recorre DOS veces y cada producto se tarifica una vez por cada una.
         verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
-        verify(pricingService, times(2)).priceFor(uno);
-        verify(pricingService, times(2)).priceFor(dos);
+        verify(pricingService, times(2)).repriceFor(uno);
+        verify(pricingService, times(2)).repriceFor(dos);
+        // Y NUNCA el que lee: leer devuelve lo guardado sin rejuvenecerlo, y con el catálogo entero
+        // tardando más que la vida de la entrada, lo del principio de cada vuelta caducaba.
+        verify(pricingService, never()).priceFor(any(ProductEntity.class));
     }
 
     @Test

@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
@@ -624,11 +625,35 @@ public class PricingService {
      * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica.
      * Dejarse cualquiera de los tres serviria el precio de un contexto en otro.
      */
-    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = "#product.id + ':' + T(com.nexaplatform.dropshipping"
-            + ".infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nexaplatform.dropshipping"
-            + ".application.service.PricingCountryHolder).get() + ':' + T(com.nexaplatform.dropshipping.application"
-            + ".service.PricingChannelHolder).get()", condition = "#product != null && #product.id != null")
+    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = CLAVE_DE_PRECIO, condition = CON_PRODUCTO)
     public PricedAmount priceFor(ProductEntity product) {
+        return priceFor(product, null);
+    }
+
+    /**
+     * La clave de la caché de precios: producto, divisa, país y canal. UNA sola, compartida por quien
+     * lee y por quien reescribe — si divergieran, el precalentado escribiría entradas que no lee nadie,
+     * que es justo lo que pasó dos veces el 22-oct-2026 por motivos distintos.
+     */
+    static final String CLAVE_DE_PRECIO = "#product.id + ':' + T(com.nexaplatform.dropshipping.infrastructure"
+            + ".integration.currency.CurrencyHolder).get() + ':' + T(com.nexaplatform.dropshipping.application"
+            + ".service.PricingCountryHolder).get() + ':' + T(com.nexaplatform.dropshipping.application.service"
+            + ".PricingChannelHolder).get()";
+    static final String CON_PRODUCTO = "#product != null && #product.id != null";
+
+    /**
+     * Calcula el precio SIEMPRE y lo deja en la caché, aunque ya estuviera.
+     *
+     * <p>Es el que usa el precalentado, y la diferencia con {@link #priceFor(ProductEntity)} es la que
+     * importa: {@code @Cacheable} devuelve lo guardado SIN reescribirlo, así que repasar una entrada no
+     * la rejuvenece y su caducidad sigue contando desde la primera escritura. Medido en preproducción:
+     * tarificar el catálogo entero lleva unos 8 minutos, más que la vida de la entrada, y al terminar
+     * una vuelta lo del principio ya había caducado — 68.000 desalojos por caducidad con la caché a un
+     * 7 % de su tamaño. Es el mismo defecto que el precalentado de la portada resolvió en septiembre
+     * tirando la entrada antes de pedirla; aquí se resuelve con {@code @CachePut}.
+     */
+    @CachePut(value = CacheConfig.CACHE_PRICING_AMOUNT, key = CLAVE_DE_PRECIO, condition = CON_PRODUCTO)
+    public PricedAmount repriceFor(ProductEntity product) {
         return priceFor(product, null);
     }
 
