@@ -70,7 +70,7 @@ class PrecalentadorDeCatalogoTest {
     void montar() throws Exception {
         set("activo", true);
         set("porSeccion", 6);
-        set("combinaciones", List.of("es:EUR", "en:USD"));
+        set("combinaciones", List.of("es:EUR:ES", "en:USD:US"));
         when(cacheManager.getCache(any())).thenReturn(cache);
         // generate(target, metodo, Object... params): la portada pasa DOS parámetros, así que hacen
         // falta cuatro comparadores. Con tres, el stub no casaba y la clave salía nula — que es
@@ -105,10 +105,30 @@ class PrecalentadorDeCatalogoTest {
      * <p>Y por DIVISA, no por combinacion: la clave de `pricing` lleva divisa, pais y canal, pero NO
      * idioma. Con las cuatro combinaciones de produccion son DOS barridos, no cuatro.
      */
+    /**
+     * Sin país en la combinación NO se calienta, y es a propósito.
+     *
+     * <p>La primera versión calentaba con el país vacío y no servía de nada: las peticiones reales
+     * siempre llevan país —lo resuelve `PricingCountryFilter` del perfil de quien entra, o del CDN—
+     * así que la clave no coincidía. Medido en preproducción: la primera petición seguía costando
+     * 26 s con el precalentado «funcionando». Calentar lo que nadie lee no es media mejora, es
+     * trabajo de fondo puro, y por eso ahora se salta y se avisa en vez de hacerlo a medias.
+     */
+    @Test
+    @DisplayName("una combinación sin país no calienta el precio: avisaría sin servir de nada")
+    void sin_pais_no_calienta_el_precio() throws Exception {
+        set("combinaciones", List.of("es:EUR", "en:USD"));
+
+        precalentador.precalientaElPrecio();
+
+        verify(lectura, never()).productListFull(eq(0), eq(24), any(), argThat(f -> f != null && f.minPrice() != null),
+                any());
+    }
+
     @Test
     @DisplayName("el precio se calienta una vez por divisa, con un filtro que dispara el barrido")
     void calienta_el_precio_una_vez_por_divisa() throws Exception {
-        set("combinaciones", List.of("es:EUR", "en:USD", "es:USD", "en:EUR"));
+        set("combinaciones", List.of("es:EUR:ES", "en:USD:US", "es:USD:US", "en:EUR:ES"));
 
         precalentador.precalientaElPrecio();
 

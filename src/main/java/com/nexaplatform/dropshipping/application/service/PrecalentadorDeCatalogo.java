@@ -91,7 +91,7 @@ public class PrecalentadorDeCatalogo {
      * cada pocos minutos para que la inmensa mayoría no las mirara nadie. Son las que concentran las
      * visitas; el resto sigue calentándose sola con el primer visitante, como hasta ahora.
      */
-    @Value("${nexadrop.catalogo.precalentar-combinaciones:es:EUR,en:USD,es:USD,en:EUR}")
+    @Value("${nexadrop.catalogo.precalentar-combinaciones:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES}")
     private List<String> combinaciones;
 
     @Value("${nexadrop.catalogo.precalentar-secciones:6}")
@@ -126,8 +126,10 @@ public class PrecalentadorDeCatalogo {
         int hechas = 0;
         for (String combinacion : combinaciones) {
             String[] partes = combinacion.split(":");
-            if (partes.length != 2) {
-                log.warn("::> [PRECALENTADO] Combinación mal escrita, se ignora: '{}' (se espera idioma:DIVISA)",
+            // Dos partes o TRES: el país lo añadió el precalentado del precio, que sí lo necesita para
+            // dar con la clave. A este le sobra, pero una combinación con país no está mal escrita.
+            if (partes.length < 2 || partes.length > 3) {
+                log.warn("::> [PRECALENTADO] Combinación mal escrita, se ignora: '{}' (se espera idioma:DIVISA:PAIS)",
                         combinacion);
                 continue;
             }
@@ -157,8 +159,19 @@ public class PrecalentadorDeCatalogo {
      * <p>La regla: <b>un precalentado con cerrojo solo sirve para cachés compartidas</b>. Lo que
      * vive en el JVM se calienta sin cerrojo, aunque eso signifique repetir el trabajo por réplica.
      *
-     * <p>Se calienta por DIVISA y no por combinación: la clave de `pricing` lleva divisa, país y
-     * canal, pero NO idioma. Con `es:EUR, en:USD, es:USD, en:EUR` son DOS barridos, no cuatro.
+     * <p>Se calienta por DIVISA Y PAÍS, no por idioma: la clave de `pricing` lleva los tres primeros
+     * y el idioma no. Con `es:EUR:ES, en:USD:US, es:USD:US, en:EUR:ES` son DOS barridos, no cuatro.
+     *
+     * <p><b>El país hay que ponerlo, y no es un detalle.</b> La primera versión de esto calentaba con
+     * {@code PricingCountryHolder.clear()}, o sea con el país VACÍO, y no servía de nada: las
+     * peticiones reales SIEMPRE llevan país —lo resuelve {@code PricingCountryFilter} del perfil de
+     * quien entra, o del CDN— así que la clave no coincidía y se calentaban entradas que no leía
+     * nadie. Medido en preproducción: la primera petición seguía costando 26 s con el precalentado
+     * funcionando. Calentar lo que nadie lee no es una mejora a medias, es trabajo de fondo puro.
+     *
+     * <p>El país es parte de la clave porque la bolsa de subvención de ARANCEL solo se cobra donde
+     * hay arancel del que descontarla, así que el precio de un producto con esa bolsa cambia con el
+     * destino. No se puede sacar de la clave sin servir precios equivocados.
      */
     @Scheduled(initialDelay = 120_000, fixedDelay = 240_000)
     public void precalientaElPrecio() {
@@ -168,18 +181,27 @@ public class PrecalentadorDeCatalogo {
         Set<String> hechas = new HashSet<>();
         for (String combinacion : combinaciones) {
             String[] partes = combinacion.split(":");
-            if (partes.length != 2 || !hechas.add(partes[1].trim())) {
+            // Tres partes: idioma:DIVISA:PAIS. Con dos —el formato viejo— no se sabe para qué país
+            // calentar, y calentar sin país es calentar lo que nadie lee: se salta y queda dicho.
+            if (partes.length != 3) {
+                log.warn("::> [PRECALENTADO] '{}' no dice el país; el precio se calienta por divisa Y país",
+                        combinacion);
+                continue;
+            }
+            String divisa = partes[1].trim();
+            String pais = partes[2].trim();
+            if (!hechas.add(divisa + ":" + pais)) {
                 continue;
             }
             try {
-                CurrencyHolder.set(partes[1].trim());
+                CurrencyHolder.set(divisa);
                 PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
-                PricingCountryHolder.clear();
+                PricingCountryHolder.set(pais);
                 // No interesa el resultado, interesa el efecto: el filtro de precio es el unico
                 // camino que tarifica el catalogo ENTERO, y al hacerlo deja cada precio en cache.
                 lectura.productListFull(0, 24, partes[0].trim(), CON_PRECIO, null);
             } catch (RuntimeException e) {
-                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}: {}", partes[1], e.toString());
+                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}/{}: {}", divisa, pais, e.toString());
             } finally {
                 CurrencyHolder.clear();
                 PricingChannelHolder.clear();
