@@ -95,11 +95,31 @@ public class RedisCacheConfig {
         return compuesto;
     }
 
-    /** `search` y `pricing` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}. */
+    /**
+     * `search` y `pricing` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}.
+     *
+     * <p>CADA UNA CON SU PLAZO, y la diferencia importa. `search` vive 60 s porque lo que cachea es
+     * una respuesta entera y envejece rápido. `pricing` vive CINCO MINUTOS —el plazo que ya tenía
+     * cuando estaba en Redis— porque es lo que hace que el barrido del filtro de precio se pague
+     * UNA vez y no en cada petición: con 60 s la caché se vacía antes de que llegue el siguiente
+     * filtro y se vuelve a pagar entero. Medido en preproducción: la primera llamada que la llena
+     * cuesta 17 s y las siguientes 1,0-1,6 s, así que el plazo decide cuántas pagan los 17.
+     *
+     * <p>El tamaño sigue al catálogo: 12.000 referencias en preproducción, y la clave lleva divisa,
+     * país y canal, así que 20.000 entradas cubren el catálogo entero en un par de contextos.
+     */
     CacheManager cacheDeBusquedaEnMemoria() {
+        // Los nombres VAN en el constructor: sin ellos el gestor queda en modo dinámico y se inventa
+        // cualquier caché que nadie haya declarado, que es exactamente la red de seguridad que este
+        // proyecto decidió quitar (ver `setFallbackToNoOpCache(false)` arriba). `registerCustomCache`
+        // solo les cambia el plazo; no los declara.
         CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH, CACHE_PRICING_AMOUNT);
-        mgr.setCaffeine(Caffeine.newBuilder().maximumSize(20_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
+        mgr.setCaffeine(Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
         mgr.setAllowNullValues(false);
+        mgr.registerCustomCache(CACHE_SEARCH,
+                Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats().build());
+        mgr.registerCustomCache(CACHE_PRICING_AMOUNT,
+                Caffeine.newBuilder().maximumSize(20_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats().build());
         return mgr;
     }
 
