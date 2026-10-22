@@ -694,10 +694,13 @@ nexadrop:
   platform:
     commission-pct: ${PLATFORM_COMMISSION_PCT:0}
 
-  # Precalentado del catálogo: qué combinaciones de idioma y divisa se dejan calientes.
+  # Precalentado del catálogo: qué combinaciones de idioma, divisa y PAÍS se dejan calientes.
+  # El país es obligatorio para el precalentado del precio: la clave de su caché lo lleva, y sin él
+  # se calientan entradas que no lee nadie. Este valor manda sobre el que trae el `@Value`: el
+  # 22-oct-2026 se cambió solo allí y el precalentado siguió descartando las cuatro combinaciones.
   catalogo:
     precalentar: ${CATALOGO_PRECALENTAR:true}
-    precalentar-combinaciones: ${CATALOGO_PRECALENTAR_COMBINACIONES:es:EUR,en:USD,es:USD,en:EUR}
+    precalentar-combinaciones: ${CATALOGO_PRECALENTAR_COMBINACIONES:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES}
     precalentar-secciones: ${CATALOGO_PRECALENTAR_SECCIONES:6}
 
   # Bus de integración del catálogo: el anuncio de los productos certificados.

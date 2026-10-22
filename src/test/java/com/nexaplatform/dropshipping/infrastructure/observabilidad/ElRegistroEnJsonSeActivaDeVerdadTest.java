@@ -75,6 +75,46 @@ class ElRegistroEnJsonSeActivaDeVerdadTest {
         assertThatCode(() -> JsonMapper.builder().build().readTree(salida)).doesNotThrowAnyException();
     }
 
+    /**
+     * Un mensaje CON PARÁMETROS sale con sus valores, no con la plantilla.
+     *
+     * <p>El campo {@code message} del JsonEncoder lleva la plantilla sin rellenar —«No se pudo
+     * calentar {}/{}»— y el mensaje con sus valores solo sale en {@code formattedMessage}, que hay
+     * que pedir con {@code withFormattedMessage}. Faltaba, y del 21 al 22 de octubre de 2026 ninguna
+     * línea con parámetros llevó sus valores en preproducción ni en producción. Se vio porque el
+     * precalentado avisaba de una combinación mal escrita sin decir cuál.
+     *
+     * <p>Las pruebas de arriba no lo cazaban por dos motivos a la vez: construyen el codificador a
+     * mano, sin las opciones de la configuración, y le pasan mensajes sin parámetros. Por eso esta
+     * comprueba LAS DOS cosas: que la configuración pide el mensaje formateado, y que con esa
+     * opción los valores llegan a la línea.
+     */
+    @Test
+    @DisplayName("un mensaje con parámetros sale con sus valores, no con «{}»")
+    void losParametrosLleganALaLinea() throws IOException {
+        String configuracion = Files.readString(Path.of("src/main/resources/logback-spring.xml"));
+        assertThat(configuracion).as("la configuración tiene que pedir el mensaje con sus valores")
+                .contains("<withFormattedMessage>true</withFormattedMessage>");
+
+        LoggerContext contexto = new LoggerContext();
+        contexto.setMDCAdapter(new LogbackMDCAdapter());
+        JsonEncoder codificador = new JsonEncoder();
+        codificador.setContext(contexto);
+        codificador.setWithFormattedMessage(true);
+        codificador.start();
+        Logger logger = contexto.getLogger("com.nexaplatform.prueba");
+        LoggingEvent evento = new LoggingEvent(Logger.FQCN, logger, Level.WARN,
+                "No se pudo calentar el precio en {}/{}", null, new Object[]{"EUR", "ES"});
+
+        String salida = new String(codificador.encode(evento));
+
+        // Se lee el CAMPO y no se busca texto: el JSON escapa la barra como «\/», y buscar «EUR/ES»
+        // en crudo fallaba con los valores ya puestos.
+        assertThat(JsonMapper.builder().build().readTree(salida).path("formattedMessage").asText())
+                .as("los valores tienen que estar en la línea:\n%s", salida)
+                .isEqualTo("No se pudo calentar el precio en EUR/ES");
+    }
+
     /** Codifica un evento con el MISMO codificador que usa la configuración. */
     private String codifica(String mensaje) {
         LoggerContext contexto = new LoggerContext();
