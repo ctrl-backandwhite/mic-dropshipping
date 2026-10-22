@@ -27,6 +27,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
@@ -89,7 +90,15 @@ class PrecalentadorDeCatalogoTest {
         verify(catalogo).homeSections("en", 6);
         verify(lectura).categoriesTree("es");
         verify(lectura).categoriesTree("en");
-        verify(lectura, times(2)).productListFull(eq(0), eq(24), any(), any(), any());
+        // DOS listados sin filtro, uno por combinacion. Y DOS con filtro de precio, uno por DIVISA:
+        // es el unico camino que tarifica el catalogo entero —el filtro de precio no se resuelve en
+        // SQL y barre hasta 5.000 productos— y asi los 17 s de esa primera vez los paga el
+        // planificador y no una visita. Va por divisa y no por combinacion porque la clave de la
+        // cache de precios lleva divisa, pais y canal, pero NO idioma: con es:EUR y en:USD son dos,
+        // y con es:EUR, en:USD, es:USD, en:EUR seguirian siendo dos.
+        verify(lectura, times(4)).productListFull(eq(0), eq(24), any(), any(), any());
+        verify(lectura, times(2)).productListFull(eq(0), eq(24), any(), argThat(f -> f != null && f.minPrice() != null),
+                any());
     }
 
     @Test

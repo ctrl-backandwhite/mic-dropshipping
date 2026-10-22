@@ -16,7 +16,10 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import java.lang.reflect.Method;
+import java.math.BigDecimal;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
 
@@ -60,6 +63,18 @@ public class PrecalentadorDeCatalogo {
 
     private static final ProductListFilters SIN_FILTROS = new ProductListFilters(null, null, null, null, null, null,
             null, null, null, null, null, null, null, null, null);
+
+    /**
+     * Un filtro de precio que no deja fuera a nadie, solo para DISPARAR el barrido.
+     *
+     * <p>No interesa el resultado: interesa el efecto. El filtro de precio es el único camino del
+     * listado que tarifica el catálogo ENTERO —no se puede resolver en SQL, así que barre hasta
+     * 5.000 productos— y al hacerlo deja el precio de cada uno en la caché `pricing`. Esa primera
+     * llamada cuesta unos 17 s y las siguientes 1,0-1,6 s; calentándola aquí, los 17 los paga el
+     * planificador y no una visita.
+     */
+    private static final ProductListFilters CON_PRECIO = new ProductListFilters(null, null, null, BigDecimal.ZERO, null,
+            null, null, null, null, null, null, null, null, null, null);
 
     private final StorefrontCatalogApi catalogo;
     private final CatalogStorefrontReadService lectura;
@@ -109,6 +124,10 @@ public class PrecalentadorDeCatalogo {
         }
         long inicio = System.nanoTime();
         int hechas = 0;
+        // El precio se calienta por DIVISA, no por combinación: su clave de caché lleva divisa, país
+        // y canal, pero NO idioma. Con `es:EUR, en:USD, es:USD, en:EUR` serían cuatro barridos de los
+        // que dos sobran, y cada barrido tarifica el catálogo entero.
+        Set<String> divisasCalientes = new HashSet<>();
         for (String combinacion : combinaciones) {
             String[] partes = combinacion.split(":");
             if (partes.length != 2) {
@@ -116,7 +135,8 @@ public class PrecalentadorDeCatalogo {
                         combinacion);
                 continue;
             }
-            if (calienta(partes[0].trim(), partes[1].trim())) {
+            String divisa = partes[1].trim();
+            if (calienta(partes[0].trim(), divisa, divisasCalientes.add(divisa))) {
                 hechas++;
             }
         }
@@ -126,7 +146,7 @@ public class PrecalentadorDeCatalogo {
         }
     }
 
-    private boolean calienta(String idioma, String divisa) {
+    private boolean calienta(String idioma, String divisa, boolean tambienElPrecio) {
         try {
             // Los mismos valores que pondría el filtro de una petición real: si no coinciden, se
             // calentaría una entrada que luego nadie consulta.
@@ -149,6 +169,9 @@ public class PrecalentadorDeCatalogo {
             catalogo.categoriesFlat(idioma);
             lectura.categoriesTree(idioma);
             lectura.productListFull(0, 24, idioma, SIN_FILTROS, null);
+            if (tambienElPrecio) {
+                lectura.productListFull(0, 24, idioma, CON_PRECIO, null);
+            }
             return true;
         } catch (RuntimeException e) {
             // Que falle el precalentado NO puede tumbar nada: es una comodidad, no un requisito. Si la
