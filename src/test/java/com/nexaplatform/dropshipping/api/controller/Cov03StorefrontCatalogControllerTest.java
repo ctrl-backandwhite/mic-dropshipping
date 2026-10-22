@@ -937,6 +937,30 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     /**
+     * La MISMA fuga, por el endpoint hermano `by-external`, que se quedó SIN la puerta.
+     *
+     * <p>`detailBySlug` y `detailById` pasan por `paraQuienPregunta`; `detailByExternal` devolvía la
+     * ficha cruda del caso de uso. La ruta {@code GET /api/catalog/products/by-external/{source}/{externalId}}
+     * es pública, así que cualquiera sin sesión recuperaba proveedor, enlace a 1688, identificador y
+     * coste por aquí. Es la regresión de la corrección del 8-sep-2026, reintroducida en el endpoint de
+     * al lado: la misma fuga, otra puerta.
+     */
+    @Test
+    void laFichaPorOfertaExternaTampocoDelataAlProveedor() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.getProductByExternal("1688", "993114937459", "es"))
+                .thenReturn(fichaConDatosDeProveedor(id));
+
+        ProductDetailView paraCualquiera = controller.detailByExternal("1688", "993114937459", "es");
+
+        assertThat(paraCualquiera.sourceUrl()).isNull();
+        assertThat(paraCualquiera.externalId()).isNull();
+        assertThat(paraCualquiera.source()).isNull();
+        assertThat(paraCualquiera.supplier()).isNull();
+        assertThat(paraCualquiera.costUsd()).isNull();
+    }
+
+    /**
      * Lo que SÍ tiene que llegar: que la tienda pone parte del porte.
      *
      * <p>Va con las pruebas de la fuga porque nace de la misma limpieza y es su contrapeso. Lo que se

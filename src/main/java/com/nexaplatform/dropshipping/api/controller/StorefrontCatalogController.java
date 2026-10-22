@@ -323,7 +323,11 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public ProductDetailView detailByExternal(String source, String externalId, String lang) {
-        return catalogUseCase.getProductByExternal(source, externalId, lang);
+        // La MISMA puerta que detailBySlug/detailById. Este endpoint es público y devolvía la ficha
+        // cruda, filtrando proveedor, enlace a 1688, identificador y coste a cualquier anónimo: la
+        // regresión de la fuga que cerró paraQuienPregunta el 8-sep-2026, reintroducida aquí. Sin
+        // carrito que cotizar, el arancel va sin IDs.
+        return paraQuienPregunta(conElArancel(catalogUseCase.getProductByExternal(source, externalId, lang), null));
     }
 
     @Override
