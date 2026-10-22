@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
-import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
@@ -70,6 +69,18 @@ public class RedisCacheConfig {
      * cinco minutos— vive en `pricing`, `summary`, `product-detail` y `product-list`, y esas sí
      * entran.
      *
+     * <p><b>Y `pricing` tambien se queda en memoria, por un motivo DISTINTO</b> (22-oct-2026). No es
+     * que no sepa viajar: es que se lee <b>5.000 veces en una sola peticion</b>. El filtro de precio
+     * del escaparate no se puede resolver en SQL, asi que barre hasta 5.000 productos y pide el
+     * precio de cada uno; con la cache en Redis eso son 5.000 saltos de red, y medido en
+     * preproduccion eran unos 5 s de los que la peticion tardaba. Recalcular un precio es
+     * aritmetica sobre columnas que ya estan cargadas: sale mucho mas barato que preguntarlo por
+     * red. Su TTL de 60 s acota lo que un pod puede servir mas viejo que otro.
+     *
+     * <p>La regla que deja esto util para la proxima: <b>una cache que se lee muchas veces por
+     * peticion no va a Redis</b>, por barata que sea cada lectura. Las que entran son las que se
+     * leen UNA vez y cuestan mucho de calcular.
+     *
      * <p>El día que {@code SearchHitDtoOut} sepa deserializarse, basta con moverla al mapa de
      * arriba y borrar este bean.
      */
@@ -84,10 +95,10 @@ public class RedisCacheConfig {
         return compuesto;
     }
 
-    /** `search` se queda dentro de la JVM. El motivo, en {@link #cacheManager}. */
+    /** `search` y `pricing` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}. */
     CacheManager cacheDeBusquedaEnMemoria() {
-        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH);
-        mgr.setCaffeine(Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
+        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH, CACHE_PRICING_AMOUNT);
+        mgr.setCaffeine(Caffeine.newBuilder().maximumSize(20_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
         mgr.setAllowNullValues(false);
         return mgr;
     }
@@ -126,10 +137,9 @@ public class RedisCacheConfig {
                 // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
                 // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
                 Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
-                // PricedAmount, no String: desde el 22-oct-2026 esta cache SE USA —la escribe
-                // PricingService.priceFor— y un serializador que declara el tipo equivocado no falla al
-                // guardar, falla al LEER, que es el fallo que ya costo apagar la cache distribuida entera.
-                Map.entry(CACHE_PRICING_AMOUNT, config(Duration.ofMinutes(5), simple(PricedAmount.class))),
+                // `pricing` NO esta aqui: va en memoria. El motivo, en el javadoc de `cacheManager`.
+                // Y el orden importa — el gestor compuesto pregunta a Redis PRIMERO, asi que dejarla
+                // en los dos sitios la devolveria a la red sin que nada fallara.
                 Map.entry(CACHE_CURRENCY_RATES, config(Duration.ofMinutes(10), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_SPECS, config(Duration.ofMinutes(15), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_ATTRS, config(Duration.ofMinutes(15), simple(String.class))));

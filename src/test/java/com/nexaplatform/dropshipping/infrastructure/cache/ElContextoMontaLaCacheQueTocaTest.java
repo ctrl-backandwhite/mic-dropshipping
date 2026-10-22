@@ -63,13 +63,34 @@ class ElContextoMontaLaCacheQueTocaTest {
     }
 
     @Test
-    @DisplayName("el resto de cachés sí van a Redis")
-    void elRestoVaARedis() {
+    @DisplayName("el precio se queda en memoria aunque la distribuida esté encendida")
+    void elPrecioSigueEnMemoriaConLaDistribuidaEncendida() {
+        /* Por un motivo DISTINTO al de `search`: `pricing` sí sabe viajar, pero se lee 5.000 veces en
+         * una sola petición —el filtro de precio del escaparate barre el catálogo— y con la caché en
+         * Redis eso son 5.000 saltos de red. Medido en preproducción: unos 5 s de los que tardaba.
+         *
+         * El orden del gestor compuesto es lo que hace falta fijar: pregunta a Redis PRIMERO, así que
+         * dejar la entrada en los dos sitios la devolvería a la red sin que nada fallara. */
         contexto.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
             CacheManager gestor = ctx.getBean(CacheManager.class);
 
             assertThat(gestor.getCache(CacheConfig.CACHE_PRICING_AMOUNT)).isNotNull();
             assertThat(gestor.getCache(CacheConfig.CACHE_PRICING_AMOUNT).getNativeCache())
+                    .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
+        });
+    }
+
+    @Test
+    @DisplayName("el resto de cachés sí van a Redis")
+    void elRestoVaARedis() {
+        contexto.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
+            CacheManager gestor = ctx.getBean(CacheManager.class);
+
+            // El ejemplo era `pricing` y dejó de valer el 22-oct-2026: se mudó a memoria porque se lee
+            // 5.000 veces por petición. Sirve cualquiera de las que SÍ viajan, y la ficha es la más
+            // representativa: se lee UNA vez y cuesta mucho de construir, que es el criterio.
+            assertThat(gestor.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).isNotNull();
+            assertThat(gestor.getCache(CacheConfig.CACHE_PRODUCT_DETAIL).getNativeCache())
                     .isNotInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
         });
     }
