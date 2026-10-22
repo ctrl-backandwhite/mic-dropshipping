@@ -2,12 +2,14 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.application.service.MarginService.PriceWithMargin;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
+import com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
@@ -601,6 +603,31 @@ public class PricingService {
         return v == null ? BigDecimal.ZERO : v;
     }
 
+    /**
+     * El precio de cabecera de un producto, CACHEADO.
+     *
+     * <p>La cache `pricing` existia desde el principio —esta configurada y se invalida en cinco
+     * sitios— y <b>nadie escribia nunca en ella</b>. El diseno estaba pensado y quedo sin conectar.
+     *
+     * <p>Lo que cuesta no conectarla: el filtro de precio del escaparate no se puede resolver en SQL
+     * —el numero que se ve sale de coste → margen → recargo → subvenciones → divisa, y la base solo
+     * guarda el coste en CNY— asi que se barren hasta 5.000 productos y se tarifican en memoria. Sin
+     * cache, <b>cada valor distinto de {@code maxPrice} vuelve a pagar el barrido entero</b>: medido
+     * en preproduccion con 11.963 referencias, de 21 a 27 s en frio contra 0,9 s sin filtro. Y como
+     * cada tope de precio es una clave nueva de la cache de LISTADO, en la practica casi nadie
+     * acertaba con una ya calentada.
+     *
+     * <p>La clave es el PRODUCTO, no el filtro, que es justo lo que arregla eso: el segundo tope de
+     * precio ya encuentra tarificados los mismos productos que calculo el primero.
+     *
+     * <p>Lleva en la clave todo lo que cambia el numero: la divisa que se muestra, el PAIS —de el
+     * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica.
+     * Dejarse cualquiera de los tres serviria el precio de un contexto en otro.
+     */
+    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = "#product.id + ':' + T(com.nexaplatform.dropshipping"
+            + ".infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nexaplatform.dropshipping"
+            + ".application.service.PricingCountryHolder).get() + ':' + T(com.nexaplatform.dropshipping.application"
+            + ".service.PricingChannelHolder).get()", condition = "#product != null && #product.id != null")
     public PricedAmount priceFor(ProductEntity product) {
         return priceFor(product, null);
     }

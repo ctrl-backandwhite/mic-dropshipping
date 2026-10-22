@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
+import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.caffeine.CaffeineCacheManager;
@@ -125,7 +126,10 @@ public class RedisCacheConfig {
                 // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
                 // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
                 Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
-                Map.entry(CACHE_PRICING_AMOUNT, config(Duration.ofMinutes(5), simple(String.class))),
+                // PricedAmount, no String: desde el 22-oct-2026 esta cache SE USA —la escribe
+                // PricingService.priceFor— y un serializador que declara el tipo equivocado no falla al
+                // guardar, falla al LEER, que es el fallo que ya costo apagar la cache distribuida entera.
+                Map.entry(CACHE_PRICING_AMOUNT, config(Duration.ofMinutes(5), simple(PricedAmount.class))),
                 Map.entry(CACHE_CURRENCY_RATES, config(Duration.ofMinutes(10), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_SPECS, config(Duration.ofMinutes(15), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_ATTRS, config(Duration.ofMinutes(15), simple(String.class))));
