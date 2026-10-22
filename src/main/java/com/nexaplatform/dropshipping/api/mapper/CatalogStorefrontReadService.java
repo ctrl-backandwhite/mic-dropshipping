@@ -358,13 +358,27 @@ public class CatalogStorefrontReadService {
                     minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
         }
 
-        if (priceFilter || certFilter || promoFilter != null) {
+        // ORDENAR POR PRECIO también entra por aquí, aunque no haya filtro (22-oct-2026). El SQL solo
+        // sabe ordenar por `basePrice`, que es el coste del proveedor en CNY, y entre el coste y el
+        // precio que se pinta median el margen interno, el recargo y las bolsas de subvención — por
+        // producto. «Precio más bajo» devolvía una página que no estaba ordenada por el precio de sus
+        // propias tarjetas.
+        //
+        // El SQL sigue ordenando por coste al traer el barrido, y eso es lo que hace que esto sea
+        // exacto donde se mira: con `price_asc` se traen los 5.000 de MENOR coste y se reordenan por
+        // precio, así que los primeros de la lista son de verdad los más baratos. Cuesta lo que cuesta
+        // el filtro de precio —unos 2 s en preproducción con la caché de precios caliente, frente a
+        // 0,85 s del listado sin orden—, que es el precio de ordenar por un número que la base no
+        // conoce.
+        boolean ordenPorPrecio = "price_asc".equals(sort) || "price_desc".equals(sort);
+        if (priceFilter || certFilter || promoFilter != null || ordenPorPrecio) {
             Pageable scan = PageRequest.of(0, 5000, sortSpec);
             Page<ProductEntity> raw = search.apply(false, scan);
             if (needle != null && raw.isEmpty()) {
                 raw = search.apply(true, scan);
             }
-            return paginate(tarificaYFiltra(raw.getContent(), postFilters), safePage, safeSize, pageable, lang);
+            return paginate(byDisplayPrice(tarificaYFiltra(raw.getContent(), postFilters), sort), safePage, safeSize,
+                    pageable, lang);
         }
 
         Page<ProductEntity> raw = search.apply(false, pageable);
@@ -436,7 +450,11 @@ public class CatalogStorefrontReadService {
      * basePrice}: entre el coste y el precio mostrado median el margen (que varía por producto — reglas de
      * canal, ajuste por MOQ) y la conversión a la divisa activa, así que el orden del coste no es el orden
      * del precio. Aquí ya están los precios calculados, de modo que se ordena por el número real de la
-     * ficha. Solo aplica a la búsqueda: el listado por SQL sigue ordenando en base de datos.
+     * ficha.
+     *
+     * <p>Aplica a la búsqueda Y al listado. Decía «solo aplica a la búsqueda: el listado por SQL sigue
+     * ordenando en base de datos», y eso era el defecto: hasta el 22-oct-2026 el listado ordenaba por
+     * el coste y las tarjetas enseñaban otro orden.
      */
     private static List<ProductoTarifado> byDisplayPrice(List<ProductoTarifado> tarifados, String sort) {
         if (!"price_asc".equals(sort) && !"price_desc".equals(sort)) {

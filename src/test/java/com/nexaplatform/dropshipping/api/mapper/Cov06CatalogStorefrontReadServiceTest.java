@@ -492,6 +492,41 @@ class Cov06CatalogStorefrontReadServiceTest {
         verify(productMapper, never()).toSummary(any(ProductEntity.class), anyString());
     }
 
+    /**
+     * «Precio más bajo» ordena por el precio que se VE, también sin filtro de precio.
+     *
+     * <p>El listado sin filtros ordenaba en SQL por {@code basePrice}, que es el coste del proveedor
+     * en CNY. Entre el coste y el precio mostrado median el margen interno, el recargo y las bolsas
+     * de subvención —por producto—, así que el orden del coste no es el orden del precio. Medido en
+     * preproducción el 22-oct-2026: pedir {@code price_asc} devolvía una página que NO estaba
+     * ordenada por el precio que se pinta en cada tarjeta.
+     *
+     * <p>Aquí el coste dice «a, b, c» y el precio mostrado dice «c, a, b»: lo que tiene que salir es
+     * lo segundo.
+     */
+    @Test
+    void elOrdenPorPrecioSinFiltroUsaElPrecioMostradoNoElCoste() {
+        ProductEntity a = producto("a");
+        ProductEntity b = producto("b");
+        ProductEntity c = producto("c");
+        when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(a, b, c)));
+        when(pricingService.priceFor(a)).thenReturn(precio(new BigDecimal("20.00")));
+        when(pricingService.priceFor(b)).thenReturn(precio(new BigDecimal("30.00")));
+        when(pricingService.priceFor(c)).thenReturn(precio(new BigDecimal("10.00")));
+        for (ProductEntity p : List.of(a, b, c)) {
+            String slug = p.getSlug();
+            when(productMapper.toSummary(eq(p), eq("es"), any())).thenAnswer(
+                    inv -> resumen(slug, ((PricingService.PricedAmount) inv.getArgument(2)).displayAmount()));
+        }
+
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
+                ProductListFilters.basic(null, null, null, null, null), "price_asc");
+
+        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("c", "a", "b");
+    }
+
     /** Los extremos del rango entran: el usuario que filtra "hasta 90" espera ver el de 90. */
     @Test
     void elRangoDePrecioIncluyeSusExtremos() {
