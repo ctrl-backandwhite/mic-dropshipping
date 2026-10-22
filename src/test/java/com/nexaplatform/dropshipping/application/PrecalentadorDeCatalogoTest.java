@@ -5,8 +5,12 @@ import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.application.service.PrecalentadorDeCatalogo;
 import com.nexaplatform.dropshipping.application.service.PricingChannelHolder;
 import com.nexaplatform.dropshipping.application.service.PricingCountryHolder;
+import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
+import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,6 +24,10 @@ import org.mockito.quality.Strictness;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.transaction.PlatformTransactionManager;
 
 import java.lang.reflect.Field;
 import java.util.List;
@@ -27,7 +35,6 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.inOrder;
@@ -62,6 +69,14 @@ class PrecalentadorDeCatalogoTest {
     Cache cache;
     @Mock
     KeyGenerator currencyAwareKeyGenerator;
+    @Mock
+    ProductRepository productRepository;
+    @Mock
+    PricingService pricingService;
+    /* Un gestor simulado basta: TransactionTemplate le pide la transacción, ejecuta el cuerpo y le
+     * pide confirmar. Lo que se comprueba aquí es QUÉ se tarifica, no la transacción en sí. */
+    @Mock
+    PlatformTransactionManager gestorDeTransacciones;
 
     @InjectMocks
     PrecalentadorDeCatalogo precalentador;
@@ -121,19 +136,51 @@ class PrecalentadorDeCatalogoTest {
 
         precalentador.precalientaElPrecio();
 
-        verify(lectura, never()).productListFull(eq(0), eq(24), any(), argThat(f -> f != null && f.minPrice() != null),
-                any());
+        verify(productRepository, never()).findByStatus(any(), any(Pageable.class));
+        verify(pricingService, never()).priceFor(any(ProductEntity.class));
+    }
+
+    /**
+     * Recorre el catálogo ENTERO, página a página, y no se queda en la primera.
+     *
+     * <p>Es lo que cambió de fondo: antes se calentaba con una llamada al listado con filtro de
+     * precio, que barre como mucho 5.000 productos, y CUÁLES depende del orden. En preproducción,
+     * con 11.963 referencias, el precalentado tarificaba sus 5.000 y la persona barría otros 5.000:
+     * 40.000 desalojos en la caché y la primera petición a 16 s.
+     */
+    @Test
+    @DisplayName("el precio se calienta para el catálogo entero, no para los primeros 5.000")
+    void recorre_todas_las_paginas() throws Exception {
+        set("combinaciones", List.of("es:EUR:ES"));
+        ProductEntity primero = new ProductEntity();
+        ProductEntity segundo = new ProductEntity();
+        when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(primero), PageRequest.of(0, 1), 2))
+                .thenReturn(new PageImpl<>(List.of(segundo), PageRequest.of(1, 1), 2));
+
+        precalentador.precalientaElPrecio();
+
+        verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
+        verify(pricingService).priceFor(primero);
+        verify(pricingService).priceFor(segundo);
     }
 
     @Test
     @DisplayName("el precio se calienta una vez por divisa, con un filtro que dispara el barrido")
     void calienta_el_precio_una_vez_por_divisa() throws Exception {
         set("combinaciones", List.of("es:EUR:ES", "en:USD:US", "es:USD:US", "en:EUR:ES"));
+        ProductEntity uno = new ProductEntity();
+        ProductEntity dos = new ProductEntity();
+        when(productRepository.findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(uno, dos)));
 
         precalentador.precalientaElPrecio();
 
-        verify(lectura, times(2)).productListFull(eq(0), eq(24), any(), argThat(f -> f != null && f.minPrice() != null),
-                any());
+        // Dos combinaciones distintas de divisa y país, aunque haya cuatro de idioma: el catálogo se
+        // recorre DOS veces y cada producto se tarifica una vez por cada una.
+        verify(productRepository, times(2)).findByStatus(eq(ProductStatus.ACTIVE), any(Pageable.class));
+        verify(pricingService, times(2)).priceFor(uno);
+        verify(pricingService, times(2)).priceFor(dos);
     }
 
     @Test

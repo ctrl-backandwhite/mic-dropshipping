@@ -118,8 +118,13 @@ public class RedisCacheConfig {
         mgr.setAllowNullValues(false);
         mgr.registerCustomCache(CACHE_SEARCH,
                 Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats().build());
+        // 100.000 y no 20.000: medido en preproducción, 20.000 se quedaba corto y la caché se vaciaba
+        // SOLA — 40.000 desalojos por tamaño —. La clave lleva divisa, país y canal, así que hace falta
+        // sitio para el catálogo entero multiplicado por cada combinación en uso: 11.963 referencias en
+        // PRE por unas cuantas combinaciones. Cada entrada es un PricedAmount de pocos KB; con 100.000
+        // son del orden de 100-150 MB, frente a los 12,5 GiB de límite del pod de PRE y 16,5 del de PRO.
         mgr.registerCustomCache(CACHE_PRICING_AMOUNT,
-                Caffeine.newBuilder().maximumSize(20_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats().build());
+                Caffeine.newBuilder().maximumSize(100_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats().build());
         return mgr;
     }
 

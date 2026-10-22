@@ -4,7 +4,10 @@ import com.nexaplatform.dropshipping.api.StorefrontCatalogApi;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
+import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -12,11 +15,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Method;
-import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -64,22 +71,13 @@ public class PrecalentadorDeCatalogo {
     private static final ProductListFilters SIN_FILTROS = new ProductListFilters(null, null, null, null, null, null,
             null, null, null, null, null, null, null, null, null);
 
-    /**
-     * Un filtro de precio que no deja fuera a nadie, solo para DISPARAR el barrido.
-     *
-     * <p>No interesa el resultado: interesa el efecto. El filtro de precio es el único camino del
-     * listado que tarifica el catálogo ENTERO —no se puede resolver en SQL, así que barre hasta
-     * 5.000 productos— y al hacerlo deja el precio de cada uno en la caché `pricing`. Esa primera
-     * llamada cuesta unos 17 s y las siguientes 1,0-1,6 s; calentándola aquí, los 17 los paga el
-     * planificador y no una visita.
-     */
-    private static final ProductListFilters CON_PRECIO = new ProductListFilters(null, null, null, BigDecimal.ZERO, null,
-            null, null, null, null, null, null, null, null, null, null);
-
     private final StorefrontCatalogApi catalogo;
     private final CatalogStorefrontReadService lectura;
     private final CacheManager cacheManager;
     private final KeyGenerator currencyAwareKeyGenerator;
+    private final ProductRepository productRepository;
+    private final PricingService pricingService;
+    private final PlatformTransactionManager gestorDeTransacciones;
 
     @Value("${nexadrop.catalogo.precalentar:true}")
     private boolean activo;
@@ -197,9 +195,7 @@ public class PrecalentadorDeCatalogo {
                 CurrencyHolder.set(divisa);
                 PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
                 PricingCountryHolder.set(pais);
-                // No interesa el resultado, interesa el efecto: el filtro de precio es el unico
-                // camino que tarifica el catalogo ENTERO, y al hacerlo deja cada precio en cache.
-                lectura.productListFull(0, 24, partes[0].trim(), CON_PRECIO, null);
+                tarificaElCatalogoEntero();
             } catch (RuntimeException e) {
                 log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}/{}: {}", divisa, pais, e.toString());
             } finally {
@@ -208,6 +204,48 @@ public class PrecalentadorDeCatalogo {
                 PricingCountryHolder.clear();
             }
         }
+    }
+
+    /** Productos por página al tarificar el catálogo: cada página es una transacción corta. */
+    private static final int PAGINA_DE_PRECIOS = 500;
+
+    /**
+     * Tarifica TODOS los productos activos, página a página, dejando cada precio en `pricing`.
+     *
+     * <p>Antes se hacía con una llamada al listado con filtro de precio, y no servía en un catálogo
+     * grande. Ese listado barre como mucho 5.000 productos, y CUÁLES depende del orden: el
+     * precalentado tarificaba sus 5.000 y la persona, con orden aleatorio y otra semilla, barría
+     * otros 5.000 distintos. Medido en preproducción, con 11.963 referencias: 40.000 desalojos en la
+     * caché, la primera petición a 16 s. En producción, con 1.972, el problema no se daba —el
+     * catálogo cabía entero en el barrido— pero dejaría de caber al crecer.
+     *
+     * <p>Página a página y cada una en SU transacción, no todo en una: con el catálogo entero en una
+     * sola, la conexión quedaba tomada más de 30 s y Hikari lo denunciaba como fuga aparente.
+     *
+     * <p>El precio se pide a {@code pricingService}, que es el proxy de Spring: así pasa por su
+     * {@code @Cacheable} y queda guardado con la divisa, el país y el canal que se han fijado antes.
+     */
+    private void tarificaElCatalogoEntero() {
+        int pagina = 0;
+        boolean hayMas = true;
+        while (hayMas) {
+            final int esta = pagina;
+            Boolean siguiente = paraLeer().execute(estado -> {
+                Page<ProductEntity> trozo = productRepository.findByStatus(ProductStatus.ACTIVE,
+                        PageRequest.of(esta, PAGINA_DE_PRECIOS, Sort.by("id")));
+                trozo.forEach(pricingService::priceFor);
+                return trozo.hasNext();
+            });
+            hayMas = Boolean.TRUE.equals(siguiente);
+            pagina++;
+        }
+    }
+
+    /** Transacción de solo lectura: tarificar no escribe nada en la base. */
+    private TransactionTemplate paraLeer() {
+        TransactionTemplate plantilla = new TransactionTemplate(gestorDeTransacciones);
+        plantilla.setReadOnly(true);
+        return plantilla;
     }
 
     private boolean calienta(String idioma, String divisa) {
