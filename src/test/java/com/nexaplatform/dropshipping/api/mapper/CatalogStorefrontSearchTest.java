@@ -82,6 +82,11 @@ class CatalogStorefrontSearchTest {
     @BeforeEach
     void sinPromocionActiva() {
         when(promotionService.reachFilter(any())).thenReturn(Optional.empty());
+        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(precio(BigDecimal.ONE));
+        // Los DOS: el camino del buscador tarifica antes de mapear y pide el resumen con el precio ya
+        // resuelto; el de respaldo por SQL —sin filtros que resolver en memoria— lo sigue pidiendo sin el.
+        when(productMapper.toSummary(any(), anyString(), any()))
+                .thenAnswer(inv -> resumen(inv.getArgument(0), BigDecimal.ONE));
         when(productMapper.toSummary(any(), anyString()))
                 .thenAnswer(inv -> resumen(inv.getArgument(0), BigDecimal.ONE));
     }
@@ -126,8 +131,10 @@ class CatalogStorefrontSearchTest {
                 .thenReturn(Optional.of(List.of(caro.getId(), barato.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any())).thenReturn(List.of(caro, barato));
-        doReturn(resumen(caro, new BigDecimal("50"))).when(productMapper).toSummary(eq(caro), anyString());
-        doReturn(resumen(barato, new BigDecimal("5"))).when(productMapper).toSummary(eq(barato), anyString());
+        doReturn(precio(new BigDecimal("50"))).when(pricingService).priceFor(eq(caro));
+        doReturn(resumen(caro, new BigDecimal("50"))).when(productMapper).toSummary(eq(caro), anyString(), any());
+        doReturn(precio(new BigDecimal("5"))).when(pricingService).priceFor(eq(barato));
+        doReturn(resumen(barato, new BigDecimal("5"))).when(productMapper).toSummary(eq(barato), anyString(), any());
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), "price_asc");
 
@@ -149,8 +156,12 @@ class CatalogStorefrontSearchTest {
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
                 any())).thenReturn(List.of(costeBajo, costeAlto));
         // El del coste MÁS BAJO se vende MÁS CARO (margen distinto) → ordenar por coste daría el orden inverso.
-        doReturn(resumen(costeBajo, new BigDecimal("99"))).when(productMapper).toSummary(eq(costeBajo), anyString());
-        doReturn(resumen(costeAlto, new BigDecimal("20"))).when(productMapper).toSummary(eq(costeAlto), anyString());
+        doReturn(precio(new BigDecimal("99"))).when(pricingService).priceFor(eq(costeBajo));
+        doReturn(resumen(costeBajo, new BigDecimal("99"))).when(productMapper).toSummary(eq(costeBajo), anyString(),
+                any());
+        doReturn(precio(new BigDecimal("20"))).when(pricingService).priceFor(eq(costeAlto));
+        doReturn(resumen(costeAlto, new BigDecimal("20"))).when(productMapper).toSummary(eq(costeAlto), anyString(),
+                any());
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), "price_asc");
 
@@ -270,6 +281,12 @@ class CatalogStorefrontSearchTest {
         p.setId(UUID.randomUUID());
         nombres.put(p.getId(), slug);
         return p;
+    }
+
+    /** Un precio del motor con solo el importe mostrado: es lo unico que mira el filtro. */
+    private static PricingService.PricedAmount precio(BigDecimal displayAmount) {
+        return new PricingService.PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private ProductSummaryView resumen(ProductEntity p, BigDecimal displayPrice) {

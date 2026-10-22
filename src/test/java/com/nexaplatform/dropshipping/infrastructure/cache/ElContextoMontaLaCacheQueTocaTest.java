@@ -63,13 +63,54 @@ class ElContextoMontaLaCacheQueTocaTest {
     }
 
     @Test
-    @DisplayName("el resto de cachés sí van a Redis")
-    void elRestoVaARedis() {
+    @DisplayName("el precio se queda en memoria aunque la distribuida esté encendida")
+    void elPrecioSigueEnMemoriaConLaDistribuidaEncendida() {
+        /* Por un motivo DISTINTO al de `search`: `pricing` sí sabe viajar, pero se lee 5.000 veces en
+         * una sola petición —el filtro de precio del escaparate barre el catálogo— y con la caché en
+         * Redis eso son 5.000 saltos de red. Medido en preproducción: unos 5 s de los que tardaba.
+         *
+         * El orden del gestor compuesto es lo que hace falta fijar: pregunta a Redis PRIMERO, así que
+         * dejar la entrada en los dos sitios la devolvería a la red sin que nada fallara. */
         contexto.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
             CacheManager gestor = ctx.getBean(CacheManager.class);
 
             assertThat(gestor.getCache(CacheConfig.CACHE_PRICING_AMOUNT)).isNotNull();
             assertThat(gestor.getCache(CacheConfig.CACHE_PRICING_AMOUNT).getNativeCache())
+                    .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
+        });
+    }
+
+    @Test
+    @DisplayName("el precio vive más que una vuelta del precalentado")
+    @SuppressWarnings("unchecked")
+    void elPrecioViveMasQueUnaVueltaDelPrecalentado() {
+        /* El número que decide si el precalentado sirve. Una vuelta tarifica el catálogo entero y le
+         * lleva unos 8 minutos, más 4 de espera hasta la siguiente. Con 5 minutos de vida —el valor
+         * anterior— lo del principio de cada vuelta caducaba antes de la siguiente: medido en
+         * preproducción, 68.000 desalojos por caducidad con la caché a un 7 % de su tamaño y la
+         * primera petición a 16 s. */
+        contexto.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
+            Object nativa = ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_PRICING_AMOUNT).getNativeCache();
+            com.github.benmanes.caffeine.cache.Cache<Object, Object> caffeine = (com.github.benmanes.caffeine.cache.Cache<Object, Object>) nativa;
+
+            assertThat(caffeine.policy().expireAfterWrite()).isPresent();
+            assertThat(caffeine.policy().expireAfterWrite().get().getExpiresAfter())
+                    .as("más de 12 minutos: una vuelta del precalentado más la espera entre vueltas")
+                    .isGreaterThan(java.time.Duration.ofMinutes(12));
+        });
+    }
+
+    @Test
+    @DisplayName("el resto de cachés sí van a Redis")
+    void elRestoVaARedis() {
+        contexto.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
+            CacheManager gestor = ctx.getBean(CacheManager.class);
+
+            // El ejemplo era `pricing` y dejó de valer el 22-oct-2026: se mudó a memoria porque se lee
+            // 5.000 veces por petición. Sirve cualquiera de las que SÍ viajan, y la ficha es la más
+            // representativa: se lee UNA vez y cuesta mucho de construir, que es el criterio.
+            assertThat(gestor.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).isNotNull();
+            assertThat(gestor.getCache(CacheConfig.CACHE_PRODUCT_DETAIL).getNativeCache())
                     .isNotInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
         });
     }

@@ -4,7 +4,10 @@ import com.nexaplatform.dropshipping.api.StorefrontCatalogApi;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
+import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -12,11 +15,18 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
 import org.springframework.cache.interceptor.KeyGenerator;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.lang.reflect.Method;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
 
@@ -65,6 +75,9 @@ public class PrecalentadorDeCatalogo {
     private final CatalogStorefrontReadService lectura;
     private final CacheManager cacheManager;
     private final KeyGenerator currencyAwareKeyGenerator;
+    private final ProductRepository productRepository;
+    private final PricingService pricingService;
+    private final PlatformTransactionManager gestorDeTransacciones;
 
     @Value("${nexadrop.catalogo.precalentar:true}")
     private boolean activo;
@@ -76,7 +89,7 @@ public class PrecalentadorDeCatalogo {
      * cada pocos minutos para que la inmensa mayoría no las mirara nadie. Son las que concentran las
      * visitas; el resto sigue calentándose sola con el primer visitante, como hasta ahora.
      */
-    @Value("${nexadrop.catalogo.precalentar-combinaciones:es:EUR,en:USD,es:USD,en:EUR}")
+    @Value("${nexadrop.catalogo.precalentar-combinaciones:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES}")
     private List<String> combinaciones;
 
     @Value("${nexadrop.catalogo.precalentar-secciones:6}")
@@ -111,8 +124,10 @@ public class PrecalentadorDeCatalogo {
         int hechas = 0;
         for (String combinacion : combinaciones) {
             String[] partes = combinacion.split(":");
-            if (partes.length != 2) {
-                log.warn("::> [PRECALENTADO] Combinación mal escrita, se ignora: '{}' (se espera idioma:DIVISA)",
+            // Dos partes o TRES: el país lo añadió el precalentado del precio, que sí lo necesita para
+            // dar con la clave. A este le sobra, pero una combinación con país no está mal escrita.
+            if (partes.length < 2 || partes.length > 3) {
+                log.warn("::> [PRECALENTADO] Combinación mal escrita, se ignora: '{}' (se espera idioma:DIVISA:PAIS)",
                         combinacion);
                 continue;
             }
@@ -124,6 +139,114 @@ public class PrecalentadorDeCatalogo {
             log.debug("::> [PRECALENTADO] {} de {} combinaciones en {} ms", hechas, combinaciones.size(),
                     (System.nanoTime() - inicio) / 1_000_000);
         }
+    }
+
+    /**
+     * Calienta el PRECIO, y va SIN cerrojo a propósito: una por réplica.
+     *
+     * <p>El precalentado de arriba lleva {@code @SchedulerLock} porque lo que calienta vive en
+     * Redis: lo comparten todas las réplicas, así que hacerlo seis veces sería seis veces el
+     * trabajo para el mismo resultado. <b>Con la caché de precios no vale el mismo criterio</b>:
+     * desde el 22-oct-2026 `pricing` vive EN MEMORIA —se lee 5.000 veces por petición y un salto de
+     * red por lectura costaba 5 s— y una caché en memoria solo la calienta el JVM que la ejecuta.
+     *
+     * <p>Lo que pasaba con el cerrojo, medido en preproducción: el cerrojo se lo llevaba
+     * `backend-espejado`, que calentaba su propia memoria, y el pod que atiende al escaparate
+     * seguía frío. La primera persona que filtraba por precio esperaba 17 segundos igual.
+     *
+     * <p>La regla: <b>un precalentado con cerrojo solo sirve para cachés compartidas</b>. Lo que
+     * vive en el JVM se calienta sin cerrojo, aunque eso signifique repetir el trabajo por réplica.
+     *
+     * <p>Se calienta por DIVISA Y PAÍS, no por idioma: la clave de `pricing` lleva los tres primeros
+     * y el idioma no. Con `es:EUR:ES, en:USD:US, es:USD:US, en:EUR:ES` son DOS barridos, no cuatro.
+     *
+     * <p><b>El país hay que ponerlo, y no es un detalle.</b> La primera versión de esto calentaba con
+     * {@code PricingCountryHolder.clear()}, o sea con el país VACÍO, y no servía de nada: las
+     * peticiones reales SIEMPRE llevan país —lo resuelve {@code PricingCountryFilter} del perfil de
+     * quien entra, o del CDN— así que la clave no coincidía y se calentaban entradas que no leía
+     * nadie. Medido en preproducción: la primera petición seguía costando 26 s con el precalentado
+     * funcionando. Calentar lo que nadie lee no es una mejora a medias, es trabajo de fondo puro.
+     *
+     * <p>El país es parte de la clave porque la bolsa de subvención de ARANCEL solo se cobra donde
+     * hay arancel del que descontarla, así que el precio de un producto con esa bolsa cambia con el
+     * destino. No se puede sacar de la clave sin servir precios equivocados.
+     */
+    @Scheduled(initialDelay = 120_000, fixedDelay = 240_000)
+    public void precalientaElPrecio() {
+        if (!activo) {
+            return;
+        }
+        Set<String> hechas = new HashSet<>();
+        for (String combinacion : combinaciones) {
+            String[] partes = combinacion.split(":");
+            // Tres partes: idioma:DIVISA:PAIS. Con dos —el formato viejo— no se sabe para qué país
+            // calentar, y calentar sin país es calentar lo que nadie lee: se salta y queda dicho.
+            if (partes.length != 3) {
+                log.warn("::> [PRECALENTADO] '{}' no dice el país; el precio se calienta por divisa Y país",
+                        combinacion);
+                continue;
+            }
+            String divisa = partes[1].trim();
+            String pais = partes[2].trim();
+            if (!hechas.add(divisa + ":" + pais)) {
+                continue;
+            }
+            try {
+                CurrencyHolder.set(divisa);
+                PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
+                PricingCountryHolder.set(pais);
+                tarificaElCatalogoEntero();
+            } catch (RuntimeException e) {
+                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}/{}: {}", divisa, pais, e.toString());
+            } finally {
+                CurrencyHolder.clear();
+                PricingChannelHolder.clear();
+                PricingCountryHolder.clear();
+            }
+        }
+    }
+
+    /** Productos por página al tarificar el catálogo: cada página es una transacción corta. */
+    private static final int PAGINA_DE_PRECIOS = 500;
+
+    /**
+     * Tarifica TODOS los productos activos, página a página, dejando cada precio en `pricing`.
+     *
+     * <p>Antes se hacía con una llamada al listado con filtro de precio, y no servía en un catálogo
+     * grande. Ese listado barre como mucho 5.000 productos, y CUÁLES depende del orden: el
+     * precalentado tarificaba sus 5.000 y la persona, con orden aleatorio y otra semilla, barría
+     * otros 5.000 distintos. Medido en preproducción, con 11.963 referencias: 40.000 desalojos en la
+     * caché, la primera petición a 16 s. En producción, con 1.972, el problema no se daba —el
+     * catálogo cabía entero en el barrido— pero dejaría de caber al crecer.
+     *
+     * <p>Página a página y cada una en SU transacción, no todo en una: con el catálogo entero en una
+     * sola, la conexión quedaba tomada más de 30 s y Hikari lo denunciaba como fuga aparente.
+     *
+     * <p>El precio se pide a {@code pricingService}, que es el proxy de Spring: así pasa por su
+     * {@code @Cacheable} y queda guardado con la divisa, el país y el canal que se han fijado antes.
+     */
+    private void tarificaElCatalogoEntero() {
+        int pagina = 0;
+        boolean hayMas = true;
+        while (hayMas) {
+            final int esta = pagina;
+            Boolean siguiente = paraLeer().execute(estado -> {
+                Page<ProductEntity> trozo = productRepository.findByStatus(ProductStatus.ACTIVE,
+                        PageRequest.of(esta, PAGINA_DE_PRECIOS, Sort.by("id")));
+                // REESCRIBE, no lee: ver repriceFor. Leer no rejuvenece la entrada.
+                trozo.forEach(pricingService::repriceFor);
+                return trozo.hasNext();
+            });
+            hayMas = Boolean.TRUE.equals(siguiente);
+            pagina++;
+        }
+    }
+
+    /** Transacción de solo lectura: tarificar no escribe nada en la base. */
+    private TransactionTemplate paraLeer() {
+        TransactionTemplate plantilla = new TransactionTemplate(gestorDeTransacciones);
+        plantilla.setReadOnly(true);
+        return plantilla;
     }
 
     private boolean calienta(String idioma, String divisa) {

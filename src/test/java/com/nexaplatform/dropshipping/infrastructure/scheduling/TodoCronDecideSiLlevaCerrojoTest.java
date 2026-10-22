@@ -39,14 +39,33 @@ class TodoCronDecideSiLlevaCerrojoTest {
     private static final Pattern ANOTACION_CERROJO = Pattern.compile("(?m)^\\s*@SchedulerLock\\b");
 
     /**
-     * Los que NO llevan cerrojo, y por qué. Reclaman su trabajo de forma atómica en la base, así que
-     * varias réplicas a la vez se REPARTEN las filas en vez de repetirlas — que es justo lo que se
-     * quiere de un vaciador de cola.
+     * Los que NO llevan cerrojo, y por qué.
+     *
+     * <p>Los dos primeros reclaman su trabajo de forma atómica en la base, así que varias réplicas a
+     * la vez se REPARTEN las filas en vez de repetirlas — que es justo lo que se quiere de un
+     * vaciador de cola.
+     *
+     * <p>El tercero es de otra naturaleza y conviene no confundirlos: <b>repite el trabajo a
+     * propósito, una vez por réplica</b>, porque lo que calienta vive en la MEMORIA de cada JVM. Un
+     * cerrojo ahí no ahorra: deja frías a todas las réplicas menos una, y encima a la que no
+     * atiende tráfico. Medido en preproducción el 22-oct-2026.
      */
-    private static final Map<String, String> SIN_CERROJO_A_PROPOSITO = Map.of("OutboxDispatcher.java",
-            "toma los eventos con SELECT ... FOR UPDATE SKIP LOCKED: N réplicas se reparten el lote",
+    private record Exento(int cuantos, String porque) {
+    }
+
+    /**
+     * CUÁNTOS crones de cada fichero van sin cerrojo, no «este fichero está exento».
+     *
+     * <p>La diferencia importa y costó verla: `PrecalentadorDeCatalogo` tiene DOS crones, uno con
+     * cerrojo y otro sin él. Eximiendo el fichero entero se dejaba de vigilar también al que SÍ debe
+     * llevarlo, y el día que alguien se lo quitara no fallaría nada aquí.
+     */
+    private static final Map<String, Exento> SIN_CERROJO_A_PROPOSITO = Map.of("OutboxDispatcher.java",
+            new Exento(1, "toma los eventos con SELECT ... FOR UPDATE SKIP LOCKED: N réplicas se reparten el lote"),
             "EmailQueueService.java",
-            "reclama cada correo con un UPDATE condicional (reclamarParaEnvio) antes de enviarlo");
+            new Exento(1, "reclama cada correo con un UPDATE condicional (reclamarParaEnvio) antes de enviarlo"),
+            "PrecalentadorDeCatalogo.java",
+            new Exento(1, "precalientaElPrecio calienta una caché EN MEMORIA: con cerrojo solo se calentaría un JVM"));
 
     @Test
     @DisplayName("ningún cron se queda sin decidir si corre en una réplica o en todas")
@@ -60,11 +79,9 @@ class TodoCronDecideSiLlevaCerrojoTest {
                     continue;
                 }
                 String nombre = fichero.getFileName().toString();
-                if (SIN_CERROJO_A_PROPOSITO.containsKey(nombre)) {
-                    continue;
-                }
+                Exento exento = SIN_CERROJO_A_PROPOSITO.get(nombre);
                 int programados = cuenta(ANOTACION_PROGRAMADO, codigo);
-                int conCerrojo = cuenta(ANOTACION_CERROJO, codigo);
+                int conCerrojo = cuenta(ANOTACION_CERROJO, codigo) + (exento == null ? 0 : exento.cuantos());
                 if (programados != conCerrojo) {
                     sinDecidir.add("%s: %d @Scheduled y %d @SchedulerLock".formatted(nombre, programados, conCerrojo));
                 }
@@ -82,7 +99,11 @@ class TodoCronDecideSiLlevaCerrojoTest {
     void lasExcepcionesSeJustifican() {
         // Una lista de excepciones sin motivos se convierte en el sitio donde se esconde lo que no se
         // quiso pensar. Con el motivo al lado, quien la lea puede comprobar si sigue siendo cierto.
-        assertThat(SIN_CERROJO_A_PROPOSITO.values()).allSatisfy(motivo -> assertThat(motivo).isNotBlank());
+        assertThat(SIN_CERROJO_A_PROPOSITO.values()).allSatisfy(e -> {
+            assertThat(e.porque()).isNotBlank();
+            // Y cuántos: un cero exime sin eximir nada y deja la entrada como ruido.
+            assertThat(e.cuantos()).isPositive();
+        });
     }
 
     @Test

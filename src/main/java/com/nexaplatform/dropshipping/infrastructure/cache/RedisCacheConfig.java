@@ -69,6 +69,18 @@ public class RedisCacheConfig {
      * cinco minutos— vive en `pricing`, `summary`, `product-detail` y `product-list`, y esas sí
      * entran.
      *
+     * <p><b>Y `pricing` tambien se queda en memoria, por un motivo DISTINTO</b> (22-oct-2026). No es
+     * que no sepa viajar: es que se lee <b>5.000 veces en una sola peticion</b>. El filtro de precio
+     * del escaparate no se puede resolver en SQL, asi que barre hasta 5.000 productos y pide el
+     * precio de cada uno; con la cache en Redis eso son 5.000 saltos de red, y medido en
+     * preproduccion eran unos 5 s de los que la peticion tardaba. Recalcular un precio es
+     * aritmetica sobre columnas que ya estan cargadas: sale mucho mas barato que preguntarlo por
+     * red. Su TTL de 60 s acota lo que un pod puede servir mas viejo que otro.
+     *
+     * <p>La regla que deja esto util para la proxima: <b>una cache que se lee muchas veces por
+     * peticion no va a Redis</b>, por barata que sea cada lectura. Las que entran son las que se
+     * leen UNA vez y cuestan mucho de calcular.
+     *
      * <p>El día que {@code SearchHitDtoOut} sepa deserializarse, basta con moverla al mapa de
      * arriba y borrar este bean.
      */
@@ -83,11 +95,42 @@ public class RedisCacheConfig {
         return compuesto;
     }
 
-    /** `search` se queda dentro de la JVM. El motivo, en {@link #cacheManager}. */
+    /**
+     * `search` y `pricing` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}.
+     *
+     * <p>CADA UNA CON SU PLAZO, y la diferencia importa. `search` vive 60 s porque lo que cachea es
+     * una respuesta entera y envejece rápido. `pricing` vive CINCO MINUTOS —el plazo que ya tenía
+     * cuando estaba en Redis— porque es lo que hace que el barrido del filtro de precio se pague
+     * UNA vez y no en cada petición: con 60 s la caché se vacía antes de que llegue el siguiente
+     * filtro y se vuelve a pagar entero. Medido en preproducción: la primera llamada que la llena
+     * cuesta 17 s y las siguientes 1,0-1,6 s, así que el plazo decide cuántas pagan los 17.
+     *
+     * <p>El tamaño sigue al catálogo: 12.000 referencias en preproducción, y la clave lleva divisa,
+     * país y canal, así que 20.000 entradas cubren el catálogo entero en un par de contextos.
+     */
     CacheManager cacheDeBusquedaEnMemoria() {
-        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH);
+        // Los nombres VAN en el constructor: sin ellos el gestor queda en modo dinámico y se inventa
+        // cualquier caché que nadie haya declarado, que es exactamente la red de seguridad que este
+        // proyecto decidió quitar (ver `setFallbackToNoOpCache(false)` arriba). `registerCustomCache`
+        // solo les cambia el plazo; no los declara.
+        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH, CACHE_PRICING_AMOUNT);
         mgr.setCaffeine(Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
         mgr.setAllowNullValues(false);
+        mgr.registerCustomCache(CACHE_SEARCH,
+                Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats().build());
+        // 100.000 y no 20.000: medido en preproducción, 20.000 se quedaba corto y la caché se vaciaba
+        // SOLA — 40.000 desalojos por tamaño —. La clave lleva divisa, país y canal, así que hace falta
+        // sitio para el catálogo entero multiplicado por cada combinación en uso: 11.963 referencias en
+        // PRE por unas cuantas combinaciones. Cada entrada es un PricedAmount de pocos KB; con 100.000
+        // son del orden de 100-150 MB, frente a los 12,5 GiB de límite del pod de PRE y 16,5 del de PRO.
+        //
+        // Y 20 MINUTOS de vida, no 5: una vuelta del precalentado tarifica el catálogo entero y le lleva
+        // unos 8 minutos más los 4 de espera entre vueltas. Con 5, lo del principio de cada vuelta
+        // caducaba antes de la siguiente. 20 deja holgura y acota cuánto puede servirse un precio
+        // calculado con un tipo de cambio viejo; los cambios de producto, margen o promoción no esperan
+        // a la caducidad: vacían la caché en el momento.
+        mgr.registerCustomCache(CACHE_PRICING_AMOUNT, Caffeine.newBuilder().maximumSize(100_000)
+                .expireAfterWrite(20, TimeUnit.MINUTES).recordStats().build());
         return mgr;
     }
 
@@ -125,7 +168,9 @@ public class RedisCacheConfig {
                 // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
                 // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
                 Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
-                Map.entry(CACHE_PRICING_AMOUNT, config(Duration.ofMinutes(5), simple(String.class))),
+                // `pricing` NO esta aqui: va en memoria. El motivo, en el javadoc de `cacheManager`.
+                // Y el orden importa — el gestor compuesto pregunta a Redis PRIMERO, asi que dejarla
+                // en los dos sitios la devolveria a la red sin que nada fallara.
                 Map.entry(CACHE_CURRENCY_RATES, config(Duration.ofMinutes(10), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_SPECS, config(Duration.ofMinutes(15), simple(String.class))),
                 Map.entry(CACHE_PRODUCT_ATTRS, config(Duration.ofMinutes(15), simple(String.class))));

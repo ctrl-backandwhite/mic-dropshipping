@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -435,9 +436,13 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(barato, caro, sinPrecio)));
-        when(productMapper.toSummary(barato, "es")).thenReturn(resumen("barato", new BigDecimal("10.00")));
-        when(productMapper.toSummary(caro, "es")).thenReturn(resumen("caro", new BigDecimal("90.00")));
-        when(productMapper.toSummary(sinPrecio, "es")).thenReturn(resumen("sin-precio", null));
+        when(pricingService.priceFor(barato)).thenReturn(precio(new BigDecimal("10.00")));
+        when(productMapper.toSummary(eq(barato), eq("es"), any()))
+                .thenReturn(resumen("barato", new BigDecimal("10.00")));
+        when(pricingService.priceFor(caro)).thenReturn(precio(new BigDecimal("90.00")));
+        when(productMapper.toSummary(eq(caro), eq("es"), any())).thenReturn(resumen("caro", new BigDecimal("90.00")));
+        when(pricingService.priceFor(sinPrecio)).thenReturn(precio(null));
+        when(productMapper.toSummary(eq(sinPrecio), eq("es"), any())).thenReturn(resumen("sin-precio", null));
 
         ProductListFilters filtros = ProductListFilters.basic(null, null, null, new BigDecimal("5.00"),
                 new BigDecimal("50.00"));
@@ -447,6 +452,81 @@ class Cov06CatalogStorefrontReadServiceTest {
         assertThat(pagina.totalElements()).isEqualTo(1);
     }
 
+    /**
+     * Con filtro de precio NO se construye el resumen de todo el barrido, solo el de la pagina.
+     *
+     * <p>Esto es lo que costaba 25 segundos. El filtro de precio no se puede delegar al SQL —el numero
+     * que se ve sale de coste → margen → recargo → subvenciones → divisa, y la base solo guarda el coste
+     * en CNY— asi que se barren hasta 5.000 productos. El fallo no era el barrido: era que el filtro iba
+     * DESPUES de mapear, de modo que se construia el resumen de los 5.000 para quedarse con 36, y
+     * construir un resumen toca tres colecciones perezosas por producto.
+     *
+     * <p>Medido en preproduccion con 11.963 referencias: sin filtro 0,57 s; con un filtro que no casa
+     * nada y va ANTES del mapeo 0,69 s; con el de precio 9,5 s, y de 21 a 27 s en frio. Los tres numeros
+     * dicen que traer las filas vale medio segundo y que el coste estaba en hidratarlas para tirarlas.
+     *
+     * <p>Se afirma sobre el NUMERO DE RESUMENES, que es la causa, y no sobre el tiempo: una prueba de
+     * reloj mide la maquina que la corre y falla sola el dia que la maquina va cargada.
+     */
+    @Test
+    void conFiltroDePrecioSoloSeConstruyeElResumenDeLaPagina() {
+        List<ProductEntity> barrido = new ArrayList<>();
+        for (int i = 0; i < 50; i++) {
+            ProductEntity p = producto("p" + i);
+            barrido.add(p);
+            when(pricingService.priceFor(p)).thenReturn(precio(new BigDecimal("10.00")));
+            when(productMapper.toSummary(eq(p), eq("es"), any())).thenReturn(resumen("p" + i, new BigDecimal("10.00")));
+        }
+        when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(barrido));
+
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 10, "es",
+                ProductListFilters.basic(null, null, null, null, new BigDecimal("50.00")), null);
+
+        // Los 50 pasan el filtro, pero solo caben 10: el total los cuenta a todos.
+        assertThat(pagina.items()).hasSize(10);
+        assertThat(pagina.totalElements()).isEqualTo(50);
+        // Y SOLO esos 10 se han convertido en vista. Antes eran los 50.
+        verify(productMapper, times(10)).toSummary(any(ProductEntity.class), eq("es"), any());
+        verify(productMapper, never()).toSummary(any(ProductEntity.class), anyString());
+    }
+
+    /**
+     * «Precio más bajo» ordena por el precio que se VE, también sin filtro de precio.
+     *
+     * <p>El listado sin filtros ordenaba en SQL por {@code basePrice}, que es el coste del proveedor
+     * en CNY. Entre el coste y el precio mostrado median el margen interno, el recargo y las bolsas
+     * de subvención —por producto—, así que el orden del coste no es el orden del precio. Medido en
+     * preproducción el 22-oct-2026: pedir {@code price_asc} devolvía una página que NO estaba
+     * ordenada por el precio que se pinta en cada tarjeta.
+     *
+     * <p>Aquí el coste dice «a, b, c» y el precio mostrado dice «c, a, b»: lo que tiene que salir es
+     * lo segundo.
+     */
+    @Test
+    void elOrdenPorPrecioSinFiltroUsaElPrecioMostradoNoElCoste() {
+        ProductEntity a = producto("a");
+        ProductEntity b = producto("b");
+        ProductEntity c = producto("c");
+        when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(a, b, c)));
+        when(pricingService.priceFor(a)).thenReturn(precio(new BigDecimal("20.00")));
+        when(pricingService.priceFor(b)).thenReturn(precio(new BigDecimal("30.00")));
+        when(pricingService.priceFor(c)).thenReturn(precio(new BigDecimal("10.00")));
+        for (ProductEntity p : List.of(a, b, c)) {
+            String slug = p.getSlug();
+            when(productMapper.toSummary(eq(p), eq("es"), any())).thenAnswer(
+                    inv -> resumen(slug, ((PricingService.PricedAmount) inv.getArgument(2)).displayAmount()));
+        }
+
+        PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
+                ProductListFilters.basic(null, null, null, null, null), "price_asc");
+
+        assertThat(pagina.items()).extracting(ProductSummaryView::slug).containsExactly("c", "a", "b");
+    }
+
     /** Los extremos del rango entran: el usuario que filtra "hasta 90" espera ver el de 90. */
     @Test
     void elRangoDePrecioIncluyeSusExtremos() {
@@ -454,7 +534,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(justo)));
-        when(productMapper.toSummary(justo, "es")).thenReturn(resumen("justo", new BigDecimal("90.00")));
+        when(pricingService.priceFor(justo)).thenReturn(precio(new BigDecimal("90.00")));
+        when(productMapper.toSummary(eq(justo), eq("es"), any())).thenReturn(resumen("justo", new BigDecimal("90.00")));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("90.00")), null);
@@ -471,7 +552,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(conCe, sinCert)));
-        when(productMapper.toSummary(conCe, "es")).thenReturn(resumen("con-ce", new BigDecimal("10")));
+        when(pricingService.priceFor(conCe)).thenReturn(precio(new BigDecimal("10")));
+        when(productMapper.toSummary(eq(conCe), eq("es"), any())).thenReturn(resumen("con-ce", new BigDecimal("10")));
 
         ProductListFilters filtros = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
                 null, "ce", null, null, null);
@@ -549,7 +631,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductEntity uno = producto("uno");
         List<UUID> ids = List.of(uno.getId());
         when(productRepository.findAllById(ids)).thenReturn(List.of(uno));
-        when(productMapper.toSummary(uno, "es")).thenReturn(resumen("uno", new BigDecimal("1")));
+        when(pricingService.priceFor(uno)).thenReturn(precio(new BigDecimal("1")));
+        when(productMapper.toSummary(eq(uno), eq("es"), any())).thenReturn(resumen("uno", new BigDecimal("1")));
 
         PageResponse<ProductSummaryView> pagina = service.favorites(ids, 5, 20, "es");
 
@@ -625,6 +708,17 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductEntity p = ProductEntity.builder().slug(slug).titleZh(slug).status(ProductStatus.ACTIVE).build();
         p.setId(UUID.randomUUID());
         return p;
+    }
+
+    /**
+     * Un precio tal como lo devuelve el motor, con solo el importe mostrado relleno.
+     *
+     * <p>El filtro de precio del listado mira el PRECIO, no la vista: desde el 22-oct-2026 se
+     * tarifica antes de construir el resumen para no construir 5.000 y quedarse con 36.
+     */
+    private static PricingService.PricedAmount precio(BigDecimal displayAmount) {
+        return new PricingService.PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static ProductSummaryView resumen(String slug, BigDecimal displayPrice) {

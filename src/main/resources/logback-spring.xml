@@ -29,10 +29,19 @@
 
     <springProfile name="pro,pre,des">
         <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+            <!--
+              withFormattedMessage es OBLIGATORIO, y faltaba. El campo `message` del JsonEncoder lleva
+              la PLANTILLA sin rellenar; el mensaje con sus valores solo sale en `formattedMessage`, y
+              eso hay que pedirlo. Sin él, del 21 al 22 de octubre de 2026 ninguna línea con parámetros
+              llevó sus valores en preproducción ni en producción: un «No se pudo calentar {}/{}» sin
+              decir qué. Se vio porque el precalentado avisaba de una combinación mal escrita sin decir
+              cuál. `message` se conserva: agrupar por plantilla sigue siendo útil.
+            -->
             <encoder class="ch.qos.logback.classic.encoder.JsonEncoder">
                 <withContext>false</withContext>
                 <withMDC>true</withMDC>
                 <withArguments>false</withArguments>
+                <withFormattedMessage>true</withFormattedMessage>
             </encoder>
         </appender>
         <root level="INFO">

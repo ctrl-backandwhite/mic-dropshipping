@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.PricingService;
+import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.ProductViewHistoryService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
 import com.nexaplatform.dropshipping.application.service.Texts;
@@ -357,13 +358,27 @@ public class CatalogStorefrontReadService {
                     minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
         }
 
-        if (priceFilter || certFilter || promoFilter != null) {
+        // ORDENAR POR PRECIO también entra por aquí, aunque no haya filtro (22-oct-2026). El SQL solo
+        // sabe ordenar por `basePrice`, que es el coste del proveedor en CNY, y entre el coste y el
+        // precio que se pinta median el margen interno, el recargo y las bolsas de subvención — por
+        // producto. «Precio más bajo» devolvía una página que no estaba ordenada por el precio de sus
+        // propias tarjetas.
+        //
+        // El SQL sigue ordenando por coste al traer el barrido, y eso es lo que hace que esto sea
+        // exacto donde se mira: con `price_asc` se traen los 5.000 de MENOR coste y se reordenan por
+        // precio, así que los primeros de la lista son de verdad los más baratos. Cuesta lo que cuesta
+        // el filtro de precio —unos 2 s en preproducción con la caché de precios caliente, frente a
+        // 0,85 s del listado sin orden—, que es el precio de ordenar por un número que la base no
+        // conoce.
+        boolean ordenPorPrecio = "price_asc".equals(sort) || "price_desc".equals(sort);
+        if (priceFilter || certFilter || promoFilter != null || ordenPorPrecio) {
             Pageable scan = PageRequest.of(0, 5000, sortSpec);
             Page<ProductEntity> raw = search.apply(false, scan);
             if (needle != null && raw.isEmpty()) {
                 raw = search.apply(true, scan);
             }
-            return paginate(applyPostFilters(raw.getContent(), postFilters, lang), safePage, safeSize, pageable);
+            return paginate(byDisplayPrice(tarificaYFiltra(raw.getContent(), postFilters), sort), safePage, safeSize,
+                    pageable, lang);
         }
 
         Page<ProductEntity> raw = search.apply(false, pageable);
@@ -424,8 +439,8 @@ public class CatalogStorefrontReadService {
         List<ProductEntity> found = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, categoryId,
                 supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin);
         List<ProductEntity> ordered = orderBy(found, ids, sort);
-        return paginate(byDisplayPrice(applyPostFilters(ordered, postFilters, lang), sort), safePage, safeSize,
-                pageable);
+        return paginate(byDisplayPrice(tarificaYFiltra(ordered, postFilters), sort), safePage, safeSize, pageable,
+                lang);
     }
 
     /**
@@ -435,15 +450,20 @@ public class CatalogStorefrontReadService {
      * basePrice}: entre el coste y el precio mostrado median el margen (que varía por producto — reglas de
      * canal, ajuste por MOQ) y la conversión a la divisa activa, así que el orden del coste no es el orden
      * del precio. Aquí ya están los precios calculados, de modo que se ordena por el número real de la
-     * ficha. Solo aplica a la búsqueda: el listado por SQL sigue ordenando en base de datos.
+     * ficha.
+     *
+     * <p>Aplica a la búsqueda Y al listado. Decía «solo aplica a la búsqueda: el listado por SQL sigue
+     * ordenando en base de datos», y eso era el defecto: hasta el 22-oct-2026 el listado ordenaba por
+     * el coste y las tarjetas enseñaban otro orden.
      */
-    private static List<ProductSummaryView> byDisplayPrice(List<ProductSummaryView> views, String sort) {
+    private static List<ProductoTarifado> byDisplayPrice(List<ProductoTarifado> tarifados, String sort) {
         if (!"price_asc".equals(sort) && !"price_desc".equals(sort)) {
-            return views;
+            return tarifados;
         }
-        Comparator<ProductSummaryView> byPrice = Comparator.comparing(ProductSummaryView::displayPrice,
+        Comparator<ProductoTarifado> byPrice = Comparator.comparing(
+                (ProductoTarifado t) -> t.precio() == null ? null : t.precio().displayAmount(),
                 Comparator.nullsLast(Comparator.naturalOrder()));
-        return views.stream().sorted("price_desc".equals(sort) ? byPrice.reversed() : byPrice).toList();
+        return tarifados.stream().sorted("price_desc".equals(sort) ? byPrice.reversed() : byPrice).toList();
     }
 
     /**
@@ -482,23 +502,59 @@ public class CatalogStorefrontReadService {
             boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice) {
     }
 
-    private List<ProductSummaryView> applyPostFilters(List<ProductEntity> entities, InMemoryFilters f, String lang) {
+    /** Un producto con su precio ya resuelto, para no volver a calcularlo al pintar la pagina. */
+    private record ProductoTarifado(ProductEntity entidad, PricedAmount precio) {
+    }
+
+    /**
+     * Aplica los filtros que no sabe resolver el SQL y deja cada superviviente CON SU PRECIO.
+     *
+     * <p>NO construye la vista. Esa es la diferencia que importa: antes este metodo mapeaba a
+     * {@code ProductSummaryView} los 5.000 del barrido para quedarse con los 36 de la pagina, y
+     * construir un resumen toca TRES colecciones perezosas por producto —imagenes, variantes y
+     * traducciones—. Medido en preproduccion el 22-oct-2026 con 11.963 referencias:
+     *
+     * <ul>
+     *   <li>sin filtro (sin barrido): <b>0,57 s</b></li>
+     *   <li>con {@code certification} que no casa nada —mismo barrido de 5.000, cero resumenes
+     *       porque el filtro va ANTES del mapeo—: <b>0,69 s</b></li>
+     *   <li>con {@code maxPrice} —mismo barrido, 5.000 resumenes porque el filtro iba DESPUES—:
+     *       <b>9,5 s</b>, y hasta 27 s en frio</li>
+     * </ul>
+     *
+     * <p>Los tres numeros juntos dicen donde estaba el coste: no en traer las 5.000 filas, que vale
+     * medio segundo, sino en hidratarlas enteras para tirar el 99 %. El precio SI hay que calcularlo
+     * para poder filtrar, pero es aritmetica sobre columnas que ya estan en el producto.
+     */
+    private List<ProductoTarifado> tarificaYFiltra(List<ProductEntity> entities, InMemoryFilters f) {
         return entities.stream().filter(p -> f.promo() == null || f.promo().test(p))
                 .filter(p -> f.certification() == null || (p.getCertifications() != null && p.getCertifications()
                         .stream().anyMatch(c -> c != null && c.toUpperCase().contains(f.certification()))))
                 .filter(p -> !f.verifiedFilter() || f.verified().equals(Boolean.TRUE.equals(p.getVerified())))
-                .map(p -> productMapper.toSummary(p, lang))
-                .filter(v -> withinPrice(v.displayPrice(), f.minPrice(), f.maxPrice())).toList();
+                .map(p -> new ProductoTarifado(p, pricingService.priceFor(p)))
+                // Sin precio se pasa NULO, no se revienta: `withinPrice` ya sabe que un producto sin
+                // precio queda fuera cuando hay filtro, y dentro cuando no lo hay.
+                .filter(t -> withinPrice(t.precio() == null ? null : t.precio().displayAmount(), f.minPrice(),
+                        f.maxPrice()))
+                .toList();
     }
 
-    private static PageResponse<ProductSummaryView> paginate(List<ProductSummaryView> all, int safePage, int safeSize,
-            Pageable pageable) {
+    /**
+     * Pagina los productos ya tarificados y construye la vista SOLO de los que caben en la pagina.
+     *
+     * <p>El resumen se construye con el precio YA RESUELTO —la sobrecarga de tres argumentos de
+     * {@code toSummary} existe justo para esto— asi que no se tarifica dos veces.
+     */
+    private PageResponse<ProductSummaryView> paginate(List<ProductoTarifado> all, int safePage, int safeSize,
+            Pageable pageable, String lang) {
         int total = all.size();
         // (long) para que un ?page enorme no desborde el int: el índice salía negativo y el subList
         // respondía 500 en vez de una página vacía.
         int from = (int) Math.min((long) safePage * safeSize, total);
         int to = Math.min(from + safeSize, total);
-        return PageResponse.from(new PageImpl<>(all.subList(from, to), pageable, total));
+        List<ProductSummaryView> pagina = all.subList(from, to).stream()
+                .map(t -> productMapper.toSummary(t.entidad(), lang, t.precio())).toList();
+        return PageResponse.from(new PageImpl<>(pagina, pageable, total));
     }
 
     /**
