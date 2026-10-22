@@ -90,13 +90,28 @@ class PrecalentadorDeCatalogoTest {
         verify(catalogo).homeSections("en", 6);
         verify(lectura).categoriesTree("es");
         verify(lectura).categoriesTree("en");
-        // DOS listados sin filtro, uno por combinacion. Y DOS con filtro de precio, uno por DIVISA:
-        // es el unico camino que tarifica el catalogo entero —el filtro de precio no se resuelve en
-        // SQL y barre hasta 5.000 productos— y asi los 17 s de esa primera vez los paga el
-        // planificador y no una visita. Va por divisa y no por combinacion porque la clave de la
-        // cache de precios lleva divisa, pais y canal, pero NO idioma: con es:EUR y en:USD son dos,
-        // y con es:EUR, en:USD, es:USD, en:EUR seguirian siendo dos.
-        verify(lectura, times(4)).productListFull(eq(0), eq(24), any(), any(), any());
+        verify(lectura, times(2)).productListFull(eq(0), eq(24), any(), any(), any());
+    }
+
+    /**
+     * El precio se calienta aparte, y SIN cerrojo: una vez por replica y por DIVISA.
+     *
+     * <p>Va separado de {@code precalienta()} porque aquel lleva {@code SchedulerLock} —lo que
+     * calienta vive en Redis y lo comparten todas las replicas— y `pricing` vive EN MEMORIA desde el
+     * 22-oct-2026. Medido en preproduccion: con el cerrojo se lo llevaba `backend-espejado`, que
+     * calentaba su propia memoria, y el pod que atiende al escaparate seguia frio — la primera
+     * persona que filtraba por precio esperaba 17 segundos igual.
+     *
+     * <p>Y por DIVISA, no por combinacion: la clave de `pricing` lleva divisa, pais y canal, pero NO
+     * idioma. Con las cuatro combinaciones de produccion son DOS barridos, no cuatro.
+     */
+    @Test
+    @DisplayName("el precio se calienta una vez por divisa, con un filtro que dispara el barrido")
+    void calienta_el_precio_una_vez_por_divisa() throws Exception {
+        set("combinaciones", List.of("es:EUR", "en:USD", "es:USD", "en:EUR"));
+
+        precalentador.precalientaElPrecio();
+
         verify(lectura, times(2)).productListFull(eq(0), eq(24), any(), argThat(f -> f != null && f.minPrice() != null),
                 any());
     }

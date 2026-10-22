@@ -124,10 +124,6 @@ public class PrecalentadorDeCatalogo {
         }
         long inicio = System.nanoTime();
         int hechas = 0;
-        // El precio se calienta por DIVISA, no por combinación: su clave de caché lleva divisa, país
-        // y canal, pero NO idioma. Con `es:EUR, en:USD, es:USD, en:EUR` serían cuatro barridos de los
-        // que dos sobran, y cada barrido tarifica el catálogo entero.
-        Set<String> divisasCalientes = new HashSet<>();
         for (String combinacion : combinaciones) {
             String[] partes = combinacion.split(":");
             if (partes.length != 2) {
@@ -135,8 +131,7 @@ public class PrecalentadorDeCatalogo {
                         combinacion);
                 continue;
             }
-            String divisa = partes[1].trim();
-            if (calienta(partes[0].trim(), divisa, divisasCalientes.add(divisa))) {
+            if (calienta(partes[0].trim(), partes[1].trim())) {
                 hechas++;
             }
         }
@@ -146,7 +141,54 @@ public class PrecalentadorDeCatalogo {
         }
     }
 
-    private boolean calienta(String idioma, String divisa, boolean tambienElPrecio) {
+    /**
+     * Calienta el PRECIO, y va SIN cerrojo a propósito: una por réplica.
+     *
+     * <p>El precalentado de arriba lleva {@code @SchedulerLock} porque lo que calienta vive en
+     * Redis: lo comparten todas las réplicas, así que hacerlo seis veces sería seis veces el
+     * trabajo para el mismo resultado. <b>Con la caché de precios no vale el mismo criterio</b>:
+     * desde el 22-oct-2026 `pricing` vive EN MEMORIA —se lee 5.000 veces por petición y un salto de
+     * red por lectura costaba 5 s— y una caché en memoria solo la calienta el JVM que la ejecuta.
+     *
+     * <p>Lo que pasaba con el cerrojo, medido en preproducción: el cerrojo se lo llevaba
+     * `backend-espejado`, que calentaba su propia memoria, y el pod que atiende al escaparate
+     * seguía frío. La primera persona que filtraba por precio esperaba 17 segundos igual.
+     *
+     * <p>La regla: <b>un precalentado con cerrojo solo sirve para cachés compartidas</b>. Lo que
+     * vive en el JVM se calienta sin cerrojo, aunque eso signifique repetir el trabajo por réplica.
+     *
+     * <p>Se calienta por DIVISA y no por combinación: la clave de `pricing` lleva divisa, país y
+     * canal, pero NO idioma. Con `es:EUR, en:USD, es:USD, en:EUR` son DOS barridos, no cuatro.
+     */
+    @Scheduled(initialDelay = 120_000, fixedDelay = 240_000)
+    public void precalientaElPrecio() {
+        if (!activo) {
+            return;
+        }
+        Set<String> hechas = new HashSet<>();
+        for (String combinacion : combinaciones) {
+            String[] partes = combinacion.split(":");
+            if (partes.length != 2 || !hechas.add(partes[1].trim())) {
+                continue;
+            }
+            try {
+                CurrencyHolder.set(partes[1].trim());
+                PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
+                PricingCountryHolder.clear();
+                // No interesa el resultado, interesa el efecto: el filtro de precio es el unico
+                // camino que tarifica el catalogo ENTERO, y al hacerlo deja cada precio en cache.
+                lectura.productListFull(0, 24, partes[0].trim(), CON_PRECIO, null);
+            } catch (RuntimeException e) {
+                log.warn("::> [PRECALENTADO] No se pudo calentar el precio en {}: {}", partes[1], e.toString());
+            } finally {
+                CurrencyHolder.clear();
+                PricingChannelHolder.clear();
+                PricingCountryHolder.clear();
+            }
+        }
+    }
+
+    private boolean calienta(String idioma, String divisa) {
         try {
             // Los mismos valores que pondría el filtro de una petición real: si no coinciden, se
             // calentaría una entrada que luego nadie consulta.
@@ -169,9 +211,6 @@ public class PrecalentadorDeCatalogo {
             catalogo.categoriesFlat(idioma);
             lectura.categoriesTree(idioma);
             lectura.productListFull(0, 24, idioma, SIN_FILTROS, null);
-            if (tambienElPrecio) {
-                lectura.productListFull(0, 24, idioma, CON_PRECIO, null);
-            }
             return true;
         } catch (RuntimeException e) {
             // Que falle el precalentado NO puede tumbar nada: es una comodidad, no un requisito. Si la
