@@ -102,7 +102,7 @@ public class TranslationService {
     private String translateCached(String text, String src, String tgt) {
         if (text == null || text.isBlank())
             return text;
-        String key = "tr:" + tgt + ":" + sha1(text);
+        String key = "tr:" + tgt + ":" + cacheKey(text);
         String hit = redis.opsForValue().get(key);
         if (hit != null)
             return hit;
@@ -112,12 +112,12 @@ public class TranslationService {
         return translated;
     }
 
-    private static String sha1(String s) {
+    private static String cacheKey(String s) {
         try {
-            // NOSONAR java:S4790 — SHA-1 aquí solo genera la CLAVE DE CACHÉ de una traducción; no
-            // protege nada. Una colisión devolvería una traducción cacheada distinta, no un problema
-            // de seguridad.
-            MessageDigest md = MessageDigest.getInstance("SHA-1"); // NOSONAR
+            // SHA-256 como CLAVE DE CACHÉ de una traducción; no protege nada (una colisión solo
+            // devolvería otra traducción cacheada). Era SHA-1; se sube a SHA-256 para no arrastrar un
+            // hash débil ni aunque el uso sea inofensivo —así el escáner tampoco lo señala—.
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(md.digest(s.getBytes()));
         } catch (Exception e) {
             return Integer.toHexString(s.hashCode());
