@@ -148,18 +148,16 @@ public class RateLimitFilter extends OncePerRequestFilter {
         try {
             Bucket bucket = bucketFactory != null
                     ? bucketFactory.resolve(key, rule.capacity, rule.period)
-                    : buckets.computeIfAbsent(key, k -> Bucket.builder().addLimit(Bandwidth.builder()
-                            .capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build()).build());
+                    : cuboLocal(key, rule);
             probe = bucket.tryConsumeAndReturnRemaining(1);
         } catch (RuntimeException e) {
-            // FAIL-OPEN. Con el cupo en Redis (DistributedBucketFactory) la cuenta viaja a Redis en CADA
-            // petición; si Redis parpadea, la operación LANZA. Un limitador NO debe tumbar el sitio por un
-            // fallo de infra: se deja pasar la petición —se pierde el límite durante el incidente, no la
-            // disponibilidad— y se avisa. El cupo en memoria no llega aquí (no lanza): esto cubre el de Redis.
-            log.warn("::> [RATELIMIT] no se pudo resolver el cupo de '{}', se deja pasar (fail-open): {}", rule.name,
-                    e.toString());
-            chain.doFilter(req, res);
-            return;
+            // El cupo distribuido (Redis) ha fallado. NO se deja pasar sin freno —eso abriría la fuerza
+            // bruta contra el login/registro durante el incidente—: se DEGRADA al cubo LOCAL en memoria,
+            // que es exactamente lo que hace PRO cuando RATELIMIT_REDIS está apagado. El límite pasa a ser
+            // por réplica (más laxo con varias réplicas), pero SIGUE habiendo límite y el sitio no se cae.
+            log.warn("::> [RATELIMIT] cupo distribuido no disponible para '{}', se degrada al cubo local: {}",
+                    rule.name, e.toString());
+            probe = cuboLocal(key, rule).tryConsumeAndReturnRemaining(1);
         }
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setHeader("RateLimit-Limit", String.valueOf(rule.capacity));
@@ -177,6 +175,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\""
                     + rule.name + "\",\"retryAfterSeconds\":" + retryAfter + "}");
         }
+    }
+
+    /**
+     * El cubo en memoria de ESTA instancia. Es el limitador por defecto cuando no hay cupo distribuido, y
+     * la red de seguridad cuando el distribuido (Redis) falla: degradar aquí mantiene el freno por réplica
+     * —el mismo que corre PRO sin RATELIMIT_REDIS— en lugar de abrir del todo.
+     */
+    private Bucket cuboLocal(String key, RateRule rule) {
+        return buckets.computeIfAbsent(key, k -> Bucket.builder().addLimit(
+                Bandwidth.builder().capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build())
+                .build());
     }
 
     /**
