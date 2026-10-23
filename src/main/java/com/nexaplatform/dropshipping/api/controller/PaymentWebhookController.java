@@ -76,6 +76,13 @@ public class PaymentWebhookController implements PaymentWebhookApi {
 
     @Override
     public ResponseEntity<String> paypal(String payload, String sig) {
+        // PayPal está DESACTIVADO (nexadrop.paypal.enabled=false y sin PAYPAL_WEBHOOK_SECRET en ningún
+        // entorno), así que esto YA falla cerrado: sin secreto, verifyHmac rechaza todo. No es un agujero
+        // —un webhook falso no se procesa—. PERO ojo antes de activar PayPal: esta verificación HMAC de
+        // secreto compartido es un MARCADOR, NO el esquema real de PayPal (firma RSA del transmisor contra
+        // su certificado, o la API verify-webhook-signature). Hay que implementarla ANTES de poner
+        // PAYPAL_ENABLED=true, o se rechazarían los webhooks legítimos de PayPal. La confirmación de cobro
+        // real NO depende de esto: va por captura en servidor (doCapturePayPal); el webhook es secundario.
         if (!verifyHmac(payload, sig, paypalWebhookSecret)) {
             return ResponseEntity.status(400).body(BAD_SIGNATURE);
         }
