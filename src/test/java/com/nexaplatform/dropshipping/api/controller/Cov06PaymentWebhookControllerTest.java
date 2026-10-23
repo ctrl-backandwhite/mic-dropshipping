@@ -83,6 +83,18 @@ class Cov06PaymentWebhookControllerTest {
     }
 
     @Test
+    void stripeSinCabeceraDeFirmaRechazaConCuatrocientosNoConQuinientos() {
+        // Un webhook falso SIN cabecera de firma: constructEvent(payload, null, ...) lanza
+        // IllegalArgumentException, no SignatureVerificationException, así que sin el guardón salía 500.
+        // Un 500 por entrada inválida es ruido y una pista para quien sondea; se rechaza con 400.
+        ResponseEntity<String> resp = controller.stripe("{\"type\":\"checkout.session.completed\"}", null);
+
+        assertThat(resp.getStatusCode().value()).isEqualTo(400);
+        assertThat(resp.getBody()).isEqualTo("bad signature");
+        verifyNoInteractions(paymentUseCase);
+    }
+
+    @Test
     void stripeConFirmaValidaDelegaElEventoEnElCasoDeUso() {
         String payload = "{\"type\":\"checkout.session.completed\"}";
         when(paymentUseCase.handleStripeEvent("checkout.session.completed", payload)).thenReturn("ok");

@@ -58,6 +58,12 @@ public class PaymentWebhookController implements PaymentWebhookApi {
                             + "configurarlo.");
             return ResponseEntity.status(503).body("webhook secret not configured");
         }
+        // Sin cabecera de firma, `constructEvent(payload, null, ...)` lanza IllegalArgumentException, no
+        // SignatureVerificationException: sin este guardián, una petición sin firma salía con 500 (un
+        // webhook falso sin cabecera). Se rechaza con 400 como cualquier firma inválida.
+        if (sig == null || sig.isBlank()) {
+            return ResponseEntity.status(400).body(BAD_SIGNATURE);
+        }
         Event event;
         try {
             event = Webhook.constructEvent(payload, sig, stripeWebhookSecret);
