@@ -25,7 +25,14 @@ asignado» en vez de desplegar a un sitio cualquiera.
 Se construye con **Java 25**. Secretos del CI: `HARBOR_USUARIO`, `HARBOR_SECRETO`, `DESPLIEGUE_SSH`.
 
 Además hay `snyk-security.yml` y `sonarcloud.yml`: **no despliegan**, pero fallan en el mismo push y
-conviene no confundir su rojo con el del despliegue.
+conviene no confundir su rojo con el del despliegue. Desde el 23-oct-2026 `snyk-security.yml` **cierra
+de verdad**: `snyk test --severity-threshold=high` FALLA el workflow si hay una dependencia con
+vulnerabilidad alta o crítica sin parche ni supresión justificada en `.snyk` (antes todo acababa en
+`|| true` y solo monitorizaba). Como no bloquea la imagen, su rojo sale como check fallido en el PR
+hacia `main` —que es donde se decide lo que llega a producción—, no como un despliegue caído.
+**Requiere el secret `SNYK_TOKEN`** (token gratuito en snyk.io): sin él la puerta se SALTA con un aviso
+en vez de bloquear, para no dejar el workflow siempre en rojo por un 401 de autenticación en vez de por
+un hallazgo real. Mientras no se configure, Snyk no protege nada.
 
 ## Empujar NO es desplegar
 

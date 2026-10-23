@@ -31,6 +31,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nexaplatform.dropshipping.api.dto.out.CatalogImageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
+import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
@@ -510,9 +511,18 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * unitarios redondeados es lo que hacía que el carrito anunciara —y la pasarela liquidara— hasta un
      * 1,45 % de más.
      */
+    /** Tope de líneas de la cotización: una cesta real nunca se acerca; por encima es abuso. */
+    private static final int MAX_ARTICULOS_COTIZACION = 200;
+
     @PostMapping("/cart-quote")
     @Transactional(readOnly = true)
     public CartQuoteOut cartQuote(@RequestBody List<CartQuoteItemIn> items) {
+        // Endpoint PÚBLICO y sin tope: cada línea cuesta una tarificación con lecturas a la base, así
+        // que una lista enorme en un solo cuerpo es un vector de DoS barato. Se corta antes de empezar.
+        // El cuerpo HTTP lo acota nginx; esto acota el TRABAJO, que es lo que de verdad duele.
+        if (items != null && items.size() > MAX_ARTICULOS_COTIZACION) {
+            throw new ArgumentException("La cesta tiene demasiados artículos para cotizar.");
+        }
         String displayCode = pricingService.displayCurrencyCode();
         List<CartQuoteLineOut> lines = new ArrayList<>();
         BigDecimal subtotal = BigDecimal.ZERO;

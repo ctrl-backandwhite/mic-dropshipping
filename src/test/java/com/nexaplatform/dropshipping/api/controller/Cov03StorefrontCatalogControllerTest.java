@@ -20,6 +20,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.ShippingRateView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.ShippingZoneView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SuggestionView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
+import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
@@ -94,6 +95,7 @@ import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -309,6 +311,22 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(out.items().get(0).lineTotal()).isEqualByComparingTo("37.50");
         assertThat(out.subtotal()).isEqualByComparingTo("37.50");
         assertThat(out.currency()).isEqualTo("EUR");
+    }
+
+    /**
+     * Una cesta desproporcionada se rechaza ANTES de tocar la base.
+     *
+     * <p>`/api/catalog/cart-quote` es público y cada línea cuesta una tarificación con lecturas a la
+     * base. Sin tope, una lista enorme en un solo cuerpo es un DoS barato. El tamaño del cuerpo lo
+     * acota nginx; esto acota el TRABAJO. Se afirma que ni siquiera se consulta el catálogo.
+     */
+    @Test
+    void unaCestaDesproporcionadaSeRechazaSinTocarLaBase() {
+        List<CartQuoteItemIn> enorme = java.util.Collections.nCopies(201,
+                new CartQuoteItemIn(UUID.randomUUID(), null, 1));
+
+        assertThatThrownBy(() -> controller.cartQuote(enorme)).isInstanceOf(ArgumentException.class);
+        verifyNoInteractions(productRepository);
     }
 
     @Test
@@ -902,10 +920,10 @@ class Cov03StorefrontCatalogControllerTest {
     /** Una ficha CON todo lo interno puesto, para comprobar qué sale y qué no según quién pregunte. */
     private static ProductDetailView fichaConDatosDeProveedor(UUID id) {
         return new ProductDetailView(id, "vestido", "1688", "993114937459", null, null, "Vestido", null, null, null,
-                null, null, null, 1, null, null, null, 0, 0, new BigDecimal("33.33"), null, "ACTIVE",
-                "https://detail.1688.com/offer/993114937459.html", null, null, List.of(), List.of(), List.of(),
-                List.of(), new BigDecimal("4.10"), null, null, null, null, "30,11 €", new BigDecimal("150"), "11,43 €",
-                "1,49 €", "2,05 €", new BigDecimal("1.49"), new BigDecimal("8.98"), "8,98 €", "5,00 €",
+                null, null, null, 1, new BigDecimal("35.50"), "CNY", null, 0, 0, new BigDecimal("33.33"), null,
+                "ACTIVE", "https://detail.1688.com/offer/993114937459.html", null, null, List.of(), List.of(),
+                List.of(), List.of(), new BigDecimal("4.10"), null, null, null, null, "30,11 €", new BigDecimal("150"),
+                "11,43 €", "1,49 €", "2,05 €", new BigDecimal("1.49"), new BigDecimal("8.98"), "8,98 €", "5,00 €",
                 // margen de ganancia y precio base: importes internos, como el resto del desglose
                 "7,78 €", "23,95 €", new BigDecimal("3.08"), new BigDecimal("2.00"), "3,08 €", "2,00 €", null, null,
                 false, null, false, null, null, null, null, null, null, null, false,
@@ -958,6 +976,7 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraCualquiera.source()).isNull();
         assertThat(paraCualquiera.supplier()).isNull();
         assertThat(paraCualquiera.costUsd()).isNull();
+        assertThat(paraCualquiera.basePrice()).isNull();
     }
 
     /**
@@ -994,6 +1013,12 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraCualquiera.shippingUserCny()).isNull();
         assertThat(paraCualquiera.dutyUserCny()).isNull();
         assertThat(paraCualquiera.baseFormatted()).isNull();
+        // basePrice es el COSTE del proveedor en CNY, y currency su etiqueta: también son «SOLO ADMIN».
+        // El record ya lo declaraba, pero sinDatosInternos los dejaba pasar: nulaba costUsd y no
+        // basePrice, así que el coste en yuanes viajaba a cualquier anónimo. Es la misma clase de fuga
+        // que el origen, con otra cara.
+        assertThat(paraCualquiera.basePrice()).isNull();
+        assertThat(paraCualquiera.currency()).isNull();
     }
 
     /** Lo que SÍ es público sigue estando: si se recortara de más, la ficha dejaría de poder pintarse. */
@@ -1026,6 +1051,9 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraElAdmin.sourceUrl()).isEqualTo("https://detail.1688.com/offer/993114937459.html");
         assertThat(paraElAdmin.externalId()).isEqualTo("993114937459");
         assertThat(paraElAdmin.surchargePct()).isEqualByComparingTo("8.98");
+        // Y el coste del proveedor: lo que se le oculta al resto es justo lo que el admin necesita ver.
+        assertThat(paraElAdmin.basePrice()).isEqualByComparingTo("35.50");
+        assertThat(paraElAdmin.currency()).isEqualTo("CNY");
     }
 
     /** Un OPERATOR es personal interno, pero no administra el catálogo: tampoco ve el origen. */
@@ -1077,6 +1105,9 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraElRevisor.baseFormatted()).isNull();
         assertThat(paraElRevisor.shippingUserCny()).isNull();
         assertThat(paraElRevisor.dutyUserCny()).isNull();
+        // El coste en CNY es dinero: el revisor tampoco lo ve, aunque sí vea el origen.
+        assertThat(paraElRevisor.basePrice()).isNull();
+        assertThat(paraElRevisor.currency()).isNull();
         // Y el precio que ve quien compra sigue ahí: el revisor mira la misma página que el cliente.
         assertThat(paraElRevisor.displayFormatted()).isEqualTo("30,11 €");
     }

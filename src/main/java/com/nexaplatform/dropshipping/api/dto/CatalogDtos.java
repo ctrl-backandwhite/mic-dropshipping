@@ -404,7 +404,7 @@ public final class CatalogDtos {
          */
         public ProductDetailView sinDatosInternos() {
             return new ProductDetailView(id, slug, null, null, null, categoryId, title, shortDescription, description,
-                    titleZh, shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
+                    titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating, reviewCount,
                     monthlySales, null, trendScore, status, null, null, null, images, variantOptions,
                     variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted,
@@ -431,7 +431,7 @@ public final class CatalogDtos {
          */
         public ProductDetailView sinImportesInternos() {
             return new ProductDetailView(id, slug, source, externalId, supplier, categoryId, title, shortDescription,
-                    description, titleZh, shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating,
+                    description, titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating,
                     reviewCount, monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt,
                     images, variantOptions, variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice,
                     displayCurrency, displaySymbol, displayFormatted,
