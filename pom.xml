@@ -70,27 +70,30 @@
         <webp.imageio.version>0.11.0</webp.imageio.version>
         <liquibase.version>4.31.1</liquibase.version>
 
-        <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026) ============
+        <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-oct-2026)
+             ============
              Estas propiedades las define el parent de Spring Boot; subirlas aquí actualiza la
-             dependencia transitiva sin tocar el árbol. Cada una arregla vulnerabilidades reales
-             del escaneo: se indica cuántas y de qué gravedad. -->
-        <!-- 12 vulnerabilidades (11 altas) repartidas por netty-codec-http/http2/http3/dns/compression. -->
-        <netty.version>4.2.16.Final</netty.version>
-        <!-- 5 altas en tomcat-embed-core: es el servidor que atiende TODAS las peticiones. -->
-        <tomcat.version>11.0.23</tomcat.version>
-        <!-- Jackson 3 (tools.jackson) es el que serializa toda la API en Spring Boot 4: 1 alta. -->
-        <jackson-bom.version>3.1.5</jackson-bom.version>
-        <!-- Jackson 2 sigue en el árbol por dependencias de terceros: 3 altas. Son properties distintas
+             dependencia transitiva sin tocar el árbol. Cada una arregla vulnerabilidades reales del
+             escaneo. El 23-oct-2026 el escaneo volvió a dar 54 issues (varias CRÍTICAS en Tomcat,
+             Netty y Bouncy Castle): CVEs PUBLICADOS después de julio contra las versiones ya pinchadas,
+             no deuda nueva nuestra. Se re-subieron todas a su último parche. -->
+        <!-- vulnerabilidades repartidas por netty-codec-http/http2/http3/dns/compression. -->
+        <netty.version>4.2.19.Final</netty.version>
+        <!-- CRÍTICAS + altas en tomcat-embed-core/websocket: es el servidor que atiende TODAS las peticiones. -->
+        <tomcat.version>11.0.27</tomcat.version>
+        <!-- Jackson 3 (tools.jackson) es el que serializa toda la API en Spring Boot 4: altas de DoS. -->
+        <jackson-bom.version>3.2.4</jackson-bom.version>
+        <!-- Jackson 2 sigue en el árbol por dependencias de terceros. Son properties distintas
              en el parent (jackson-bom = 3.x, jackson-2-bom = 2.x); confundirlas rompe la resolución. -->
-        <jackson-2-bom.version>2.21.5</jackson-2-bom.version>
+        <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
         <!-- 1 alta en logback-core. -->
         <logback.version>1.5.36</logback.version>
         <!-- log4j-api viaja como fachada en el jar (log4j-to-slf4j lo desvía a Logback). CVE-2026-49844
              (MapMessage.asJson) no es alcanzable aquí —el layout vive en log4j-core, solo scope test, y
              no se usa MapMessage— pero se sube al último parche publicado por higiene. Ver .snyk. -->
         <log4j2.version>2.25.5</log4j2.version>
-        <!-- 1 alta en el driver de PostgreSQL. -->
-        <postgresql.version>42.7.12</postgresql.version>
+        <!-- altas en el driver de PostgreSQL. -->
+        <postgresql.version>42.7.14</postgresql.version>
         <!-- 1 alta en httpcore5-h2. -->
         <httpcore5.version>5.4.3</httpcore5.version>
 
@@ -502,14 +505,15 @@
                 <version>2.0.35</version>
             </dependency>
 
-            <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026) ============
+            <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-oct-2026)
+                 ============
                  Transitivas que no cuelgan de ninguna propiedad del parent: se fijan aquí. -->
-            <!-- 4 altas en Bouncy Castle, que es quien cifra los pushes del transportista y los tokens
-                 guardados de las tiendas conectadas. -->
+            <!-- CRÍTICAS + altas en Bouncy Castle, que es quien cifra los pushes del transportista y los
+                 tokens guardados de las tiendas conectadas. -->
             <dependency>
                 <groupId>org.bouncycastle</groupId>
                 <artifactId>bcprov-jdk18on</artifactId>
-                <version>1.84</version>
+                <version>1.86</version>
             </dependency>
             <!-- 1 alta: consumo de recursos sin límite al parsear JSON; entra por el cliente de OpenSearch. -->
             <dependency>
@@ -517,11 +521,30 @@
                 <artifactId>parsson</artifactId>
                 <version>1.1.8</version>
             </dependency>
-            <!-- 1 alta en la compresión LZ4 que usa el cliente de Kafka. -->
+            <!-- altas en la compresión LZ4 que usa el cliente de Kafka. -->
             <dependency>
                 <groupId>at.yawk.lz4</groupId>
                 <artifactId>lz4-java</artifactId>
-                <version>1.11.1</version>
+                <version>1.12.1</version>
+            </dependency>
+            <!-- altas (out-of-bounds, use-after-free) en zstd-jni, la compresión Zstandard que entra
+                 transitiva por el cliente de Kafka. No cuelga de ninguna propiedad del parent. -->
+            <dependency>
+                <groupId>com.github.luben</groupId>
+                <artifactId>zstd-jni</artifactId>
+                <version>1.5.7-24</version>
+            </dependency>
+            <!-- alta en Guava (consumo de recursos sin límite); entra transitiva por varios clientes. -->
+            <dependency>
+                <groupId>com.google.guava</groupId>
+                <artifactId>guava</artifactId>
+                <version>33.7.2-jre</version>
+            </dependency>
+            <!-- 3 altas (out-of-bounds write, memoria sin límite) en snappy-java, compresión del cliente de Kafka. -->
+            <dependency>
+                <groupId>org.xerial.snappy</groupId>
+                <artifactId>snappy-java</artifactId>
+                <version>1.1.10.12</version>
             </dependency>
         </dependencies>
     </dependencyManagement>

@@ -33,3 +33,26 @@ ignore:
           log4j-core, que no viaja en el artefacto de producción (solo scope test); la aplicación
           registra con Logback y no se usa MapMessage en el código. En 2.25.5; revisar el 31-ene-2027.
         expires: 2027-01-31T00:00:00.000Z
+
+  # SNYK-JAVA-ORGGLASSFISHJAXB-20883142 — XML External Entity (XXE) Injection en org.glassfish.jaxb:jaxb-core
+  #
+  # SIN PARCHE: 4.0.9 es la última versión publicada (23-oct-2026), así que no se puede subir. Las demás
+  # dependencias vulnerables del escaneo SÍ se subieron a su parche en el pom; esta es la única que
+  # queda, y queda porque no hay a dónde subir.
+  #
+  # De dónde viene: hibernate-core → jaxb-runtime → jaxb-core (scope runtime). Lo trae Hibernate.
+  #
+  # Por qué no es alcanzable: el XXE necesita que jaxb parsee XML CONTROLADO POR UN ATACANTE. Aquí jaxb
+  # solo lo usa Hibernate para leer SUS PROPIOS metadatos de mapeo al arrancar (ficheros nuestros, no de
+  # usuario). La API de la aplicación es JSON de punta a punta: no hay ningún endpoint que acepte XML ni
+  # que lo pase por jaxb. Sin entrada XML no confiable, el XXE no se puede disparar.
+  #
+  # Caduca el 31-ene-2027: para entonces, mirar si hay un jaxb-core > 4.0.9 (o un Hibernate que lo suba)
+  # que cierre el CVE, y quitar esta entrada.
+  SNYK-JAVA-ORGGLASSFISHJAXB-20883142:
+    - '*':
+        reason: >-
+          No alcanzable y sin parche (4.0.9 es la última). jaxb-core entra por Hibernate y solo parsea
+          el mapeo propio al arrancar; la API es JSON y no hay ingreso de XML no confiable. Revisar el
+          31-ene-2027 por si hay versión que lo cierre.
+        expires: 2027-01-31T00:00:00.000Z
