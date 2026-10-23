@@ -1,8 +1,10 @@
 package com.nexaplatform.dropshipping.api.controller;
 
+import com.nexaplatform.dropshipping.api.dto.ContactRequest;
 import com.nexaplatform.dropshipping.application.service.ContactService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -23,8 +25,8 @@ public class ContactController {
 
     @Operation(summary = "Enviar una solicitud de contacto (notifica a los administradores)")
     @PostMapping
-    public ResponseEntity<Map<String, Object>> submit(@RequestBody Map<String, String> body) {
-        contactService.submit(body.get("name"), body.get("email"), body.get("subject"), body.get("message"));
+    public ResponseEntity<Map<String, Object>> submit(@Valid @RequestBody ContactRequest body) {
+        contactService.submit(body.name(), body.email(), body.subject(), body.message());
         return ResponseEntity.ok(Map.of("received", true));
     }
 }
