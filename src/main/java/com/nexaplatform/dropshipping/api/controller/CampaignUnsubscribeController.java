@@ -16,7 +16,9 @@ import org.thymeleaf.context.Context;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Baja/alta de un clic de los correos de campaña (sin login). El enlace del email trae un token HMAC; aquí se
@@ -82,10 +84,19 @@ public class CampaignUnsubscribeController {
         return ResponseEntity.ok().contentType(MediaType.TEXT_HTML).body(body);
     }
 
+    /**
+     * Los 8 idiomas soportados. Cualquier otro valor cae a "es". Restringirlo a una lista cerrada no es
+     * solo corrección: corta de raíz que un {@code lang} arbitrario (p. ej. {@code "><script>}) se
+     * refleje en la página. La plantilla Thymeleaf ya auto-escapa, pero esto elimina el dato no confiable
+     * antes de que llegue a la vista.
+     */
+    private static final Set<String> IDIOMAS = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
+
     private String normalizeLang(String lang) {
         if (lang == null || lang.isBlank()) {
             return "es";
         }
-        return lang.trim().toLowerCase();
+        String l = lang.trim().toLowerCase(Locale.ROOT);
+        return IDIOMAS.contains(l) ? l : "es";
     }
 }

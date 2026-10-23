@@ -105,6 +105,8 @@
         <log4j2.version>2.25.5</log4j2.version>
         <!-- altas en el driver de PostgreSQL. -->
         <postgresql.version>42.7.14</postgresql.version>
+        <!-- Expression Language Injection (media) en hibernate-validator; 9.1.5 la cierra dentro de la línea 9.1.x. -->
+        <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
         <!-- 1 alta en httpcore5-h2. -->
         <httpcore5.version>5.4.3</httpcore5.version>
 
