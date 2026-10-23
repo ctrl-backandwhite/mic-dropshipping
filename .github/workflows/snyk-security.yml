@@ -46,11 +46,22 @@ jobs:
       # todos los pasos acababan en `|| true` y Snyk solo MONITORIZABA, así que la puerta existía pero
       # no cerraba. Umbral `high` a propósito (no `low`): se bloquea por lo que de verdad importa en
       # runtime, no por ruido de dev. Las excepciones justificadas viven en `.snyk`, con caducidad.
+      # La puerta SOLO corre si hay SNYK_TOKEN. Si no, `snyk test` falla con 401 (SNYK-0005) y dejaría
+      # el workflow siempre en rojo por FALTA DE CONFIGURACIÓN, no por un hallazgo real: una puerta
+      # siempre-roja se acaba ignorando. Con token presente, FALLA de verdad ante una alta/crítica sin
+      # parche ni supresión en `.snyk`. Para activar la protección: configurar el secret SNYK_TOKEN del
+      # repo (token gratuito en https://snyk.io/login).
       - name: Snyk Open Source test (gate — alta/crítica bloquean)
+        if: ${{ env.SNYK_TOKEN != '' }}
         run: snyk test --all-projects --severity-threshold=high
+
+      - name: Aviso si falta SNYK_TOKEN (la puerta NO está protegiendo)
+        if: ${{ env.SNYK_TOKEN == '' }}
+        run: echo "::warning title=Puerta de Snyk inactiva::SNYK_TOKEN no configurado en los secrets del repo. La puerta de dependencias NO está bloqueando nada. Configúralo (token gratuito en snyk.io) para activarla."
 
       # Y además se sube al panel para seguir la foto completa (incluidas medias/bajas), sin bloquear.
       - name: Snyk Open Source monitor
+        if: ${{ env.SNYK_TOKEN != '' }}
         run: snyk monitor --all-projects || true
 
       # Runs Snyk Infrastructure as Code (IaC) analysis only when IaC files exist.
