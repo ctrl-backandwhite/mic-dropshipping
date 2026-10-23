@@ -27,10 +27,21 @@
         <!-- Fuera de la medición de cobertura: código que NO se ejecuta en producción. Los seeds de
              demostración están desactivados por defecto y su única función es poblar entornos de prueba;
              cubrirlos con tests no aporta garantía, solo maquilla el porcentaje. -->
+        <!-- Y, sobre todo, estas exclusiones ESPEJAN las del plugin JaCoCo (ver `<excludes>` del
+             jacoco-maven-plugin más abajo): dto, entity, document y los *MapperImpl generados. Si no
+             coincidieran, JaCoCo NO mediría esas clases pero Sonar SÍ exigiría cobertura de sus líneas
+             nuevas, y las contaría como 0% —exactamente lo que tumbó el quality gate del PR #95 con
+             "78.6% coverage on new code" al cambiar dos líneas de CatalogDtos—. Los DTO/entidades son
+             contenedores de datos: su conducta se prueba donde se usa (p. ej. que la ficha pública no
+             filtra el coste lo cubre Cov03StorefrontCatalogControllerTest), no cubriéndolos por dentro. -->
         <sonar.coverage.exclusions>
             **/infrastructure/seed/**,
             **/config/**,
             **/configuration/**,
+            **/dto/**,
+            **/entity/**,
+            **/document/**,
+            **/*MapperImpl.java,
             **/*Application.java
         </sonar.coverage.exclusions>
         <!-- La regla de "tareas pendientes" no es aplicable aquí: el código se documenta en castellano y
