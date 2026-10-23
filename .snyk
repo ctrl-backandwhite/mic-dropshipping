@@ -56,3 +56,45 @@ ignore:
           el mapeo propio al arrancar; la API es JSON y no hay ingreso de XML no confiable. Revisar el
           31-ene-2027 por si hay versión que lo cierre.
         expires: 2027-01-31T00:00:00.000Z
+
+  # ch.qos.logback:logback-classic 1.5.36 — Directory Traversal (×2, media). Sin parche en la línea
+  # 1.5.x (Snyk lo cierra en 1.6.3/1.6.5), y subir a 1.6.x con Spring Boot 4.1 —que fija 1.5.x— es un
+  # riesgo real para el logging de producción. NO alcanzable aquí: el fallo exige que un atacante
+  # controle el FICHERO DE CONFIGURACIÓN de logback (ruta de inclusión), y el nuestro
+  # (logback-spring.xml) es fijo dentro de la imagen; no se acepta config de logback por entrada.
+  SNYK-JAVA-CHQOSLOGBACK-19882330:
+    - '*':
+        reason: >-
+          No alcanzable: el dir-traversal exige config de logback controlada por el atacante; la nuestra
+          es fija en la imagen. Sin fix en 1.5.x; 1.6.x rompería el pin de Spring Boot. Revisar 31-ene-2027.
+        expires: 2027-01-31T00:00:00.000Z
+  SNYK-JAVA-CHQOSLOGBACK-20824362:
+    - '*':
+        reason: >-
+          No alcanzable: el dir-traversal exige config de logback controlada por el atacante; la nuestra
+          es fija en la imagen. Sin fix en 1.5.x; 1.6.x rompería el pin de Spring Boot. Revisar 31-ene-2027.
+        expires: 2027-01-31T00:00:00.000Z
+
+  # jakarta.validation:jakarta.validation-api 3.1.1 — Improper Validation of Specified Type of Input
+  # (BAJA). El único "fix" publicado es 4.0.0-M1, una versión MILESTONE (pre-release) que no se adopta
+  # en producción. Severidad baja y es la API de validación (interfaces), no la implementación.
+  SNYK-JAVA-JAKARTAVALIDATION-20936881:
+    - '*':
+        reason: >-
+          Baja; el único fix es 4.0.0-M1 (milestone, no apto para producción). Es la API de validación,
+          no la implementación. Revisar 31-ene-2027 por si sale un 3.1.x o un 4.0.0 estable.
+        expires: 2027-01-31T00:00:00.000Z
+
+# ===================== Snyk Code (SAST) =====================
+# El código de PRUEBAS no se escanea con SAST. Los tests llevan a propósito contraseñas, secretos, SQL
+# y hashes "hardcodeados" como FIXTURES —no son credenciales reales ni entradas de un atacante, y no
+# viajan al artefacto de producción—. Marcarlos como vulnerabilidades solo genera ruido: 46 de los 64
+# avisos de Snyk Code venían de aquí. El código de src/main NO se excluye: ahí se arregla o se justifica
+# cada aviso una a una (ver más abajo).
+exclude:
+  code:
+    - src/test
+    # Scripts de certificación/pentest en Python (sec_remoto.py, cert_*.py): NO viajan al artefacto,
+    # son herramienta nuestra de verificación. Los "Path Traversal" que marca Snyk son abrir ficheros
+    # de rutas que fijamos nosotros, no entradas de atacante.
+    - certificacion

@@ -141,6 +141,17 @@ class Cov02CampaignUnsubscribeControllerTest {
     }
 
     @Test
+    void unIdiomaMaliciosoNoSeRefleja_CaeEnEspanol() {
+        // El `lang` llega por querystring y acaba en la página. Si no se cerrara a los 8 idiomas, un
+        // valor como `"><script>` podría reflejarse (XSS). Se normaliza a "es" antes de llegar a la vista.
+        when(unsubscribeService.unsubscribe("tok")).thenReturn(Optional.of(new UserEntity()));
+
+        controller.unsubscribe("tok", "\"><script>alert(1)</script>");
+
+        assertThat(contexto().getVariable("lang")).isEqualTo("es");
+    }
+
+    @Test
     void unTokenInvalidoNoConfirmaUnaBajaQueNoHaOcurrido() {
         // Si dijera "te has dado de baja", el usuario creería estar fuera y seguiría recibiendo correos.
         when(unsubscribeService.unsubscribe("falso")).thenReturn(Optional.empty());
