@@ -85,6 +85,10 @@
         <jackson-2-bom.version>2.21.5</jackson-2-bom.version>
         <!-- 1 alta en logback-core. -->
         <logback.version>1.5.36</logback.version>
+        <!-- log4j-api viaja como fachada en el jar (log4j-to-slf4j lo desvía a Logback). CVE-2026-49844
+             (MapMessage.asJson) no es alcanzable aquí —el layout vive en log4j-core, solo scope test, y
+             no se usa MapMessage— pero se sube al último parche publicado por higiene. Ver .snyk. -->
+        <log4j2.version>2.25.5</log4j2.version>
         <!-- 1 alta en el driver de PostgreSQL. -->
         <postgresql.version>42.7.12</postgresql.version>
         <!-- 1 alta en httpcore5-h2. -->
