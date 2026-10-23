@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
+import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import jakarta.servlet.FilterChain;
@@ -58,6 +59,32 @@ class Cov03RateLimitFilterTest {
             claims.claim("plan", plan);
         }
         return new PlainJWT(claims.build()).serialize();
+    }
+
+    @Test
+    void siElCupoDistribuidoFallaSeDegradaAlCuboLocalQueSigueLimitando() throws Exception {
+        // Con el cupo en Redis caído, NO se abre del todo (eso permitiría fuerza bruta durante el
+        // incidente): se degrada al cubo LOCAL en memoria, que sigue limitando por réplica. Es decir:
+        // disponibilidad (ninguna petición da 500) Y freno (el límite se sigue aplicando y puede cortar).
+        BucketFactory redisRoto = (key, capacity, period) -> {
+            throw new IllegalStateException("Redis no responde");
+        };
+        RateLimitFilter conRedisRoto = new RateLimitFilter(redisRoto);
+        FilterChain c = mock(FilterChain.class);
+
+        int ultimoEstado = 0;
+        for (int i = 1; i <= 6; i++) { // auth.register = 5/h; la 6ª debe cortar vía el cubo local
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/register");
+            req.setRequestURI("/api/auth/register");
+            req.setRemoteAddr("10.0.0.9");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            conRedisRoto.doFilter(req, res, c);
+            ultimoEstado = res.getStatus();
+            if (i <= 5) {
+                assertThat(res.getStatus()).as("petición " + i + " ni se cae ni se corta").isNotIn(429, 500);
+            }
+        }
+        assertThat(ultimoEstado).as("el cubo local degradado SÍ limita, no abre del todo").isEqualTo(429);
     }
 
     /* ==================== qué rutas llevan cubo ==================== */

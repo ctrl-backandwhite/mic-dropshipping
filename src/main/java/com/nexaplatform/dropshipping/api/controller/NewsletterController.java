@@ -1,7 +1,9 @@
 package com.nexaplatform.dropshipping.api.controller;
 
+import com.nexaplatform.dropshipping.api.dto.NewsletterRequests;
 import com.nexaplatform.dropshipping.application.service.NewsletterService;
 import com.nexaplatform.dropshipping.application.service.NewsletterService.SubscribeResult;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -19,9 +21,10 @@ public class NewsletterController {
     private final NewsletterService newsletterService;
 
     @PostMapping("/subscribe")
-    public ResponseEntity<Map<String, Object>> subscribe(@RequestBody Map<String, String> body, Authentication auth) {
+    public ResponseEntity<Map<String, Object>> subscribe(@Valid @RequestBody NewsletterRequests.Subscribe body,
+            Authentication auth) {
         UUID userId = auth != null && auth.getName() != null ? safeUuid(auth.getName()) : null;
-        SubscribeResult result = newsletterService.subscribe(body.get("email"), userId, "storefront");
+        SubscribeResult result = newsletterService.subscribe(body.email(), userId, "storefront");
         return ResponseEntity.ok(Map.of("status", result.status(), "alreadySubscribed", result.alreadySubscribed()));
     }
 
@@ -32,8 +35,8 @@ public class NewsletterController {
     }
 
     @PostMapping("/unsubscribe")
-    public ResponseEntity<Map<String, Object>> unsubscribe(@RequestBody Map<String, String> body) {
-        boolean ok = newsletterService.unsubscribe(body.get("token"));
+    public ResponseEntity<Map<String, Object>> unsubscribe(@Valid @RequestBody NewsletterRequests.Unsubscribe body) {
+        boolean ok = newsletterService.unsubscribe(body.token());
         return ResponseEntity.ok(Map.of("unsubscribed", ok));
     }
 
