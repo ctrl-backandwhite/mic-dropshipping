@@ -10,6 +10,7 @@ import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
@@ -48,6 +49,7 @@ import java.util.concurrent.TimeUnit;
  * Buckets are stored in-memory (single instance). For multi-instance prod, swap the
  * Bucket factory for the Redis-distributed Bucket4j variant.
  */
+@Slf4j
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
 public class RateLimitFilter extends OncePerRequestFilter {
@@ -142,12 +144,23 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         String principal = principal(req, rule, info);
         String key = rule.name + ":" + plan + ":" + principal;
-        Bucket bucket = bucketFactory != null
-                ? bucketFactory.resolve(key, rule.capacity, rule.period)
-                : buckets.computeIfAbsent(key, k -> Bucket.builder().addLimit(Bandwidth.builder()
-                        .capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build()).build());
-
-        ConsumptionProbe probe = bucket.tryConsumeAndReturnRemaining(1);
+        ConsumptionProbe probe;
+        try {
+            Bucket bucket = bucketFactory != null
+                    ? bucketFactory.resolve(key, rule.capacity, rule.period)
+                    : buckets.computeIfAbsent(key, k -> Bucket.builder().addLimit(Bandwidth.builder()
+                            .capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build()).build());
+            probe = bucket.tryConsumeAndReturnRemaining(1);
+        } catch (RuntimeException e) {
+            // FAIL-OPEN. Con el cupo en Redis (DistributedBucketFactory) la cuenta viaja a Redis en CADA
+            // petición; si Redis parpadea, la operación LANZA. Un limitador NO debe tumbar el sitio por un
+            // fallo de infra: se deja pasar la petición —se pierde el límite durante el incidente, no la
+            // disponibilidad— y se avisa. El cupo en memoria no llega aquí (no lanza): esto cubre el de Redis.
+            log.warn("::> [RATELIMIT] no se pudo resolver el cupo de '{}', se deja pasar (fail-open): {}", rule.name,
+                    e.toString());
+            chain.doFilter(req, res);
+            return;
+        }
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setHeader("RateLimit-Limit", String.valueOf(rule.capacity));
         res.setHeader("RateLimit-Remaining", String.valueOf(Math.max(0, probe.getRemainingTokens())));

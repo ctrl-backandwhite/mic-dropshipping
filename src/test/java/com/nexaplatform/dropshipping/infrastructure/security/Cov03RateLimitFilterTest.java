@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
+import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.PlainJWT;
 import jakarta.servlet.FilterChain;
@@ -16,6 +17,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
 /**
  * Cortafuegos de peticiones. Aquí se decide quién consume cubo: sin estas reglas, la fuerza bruta contra
@@ -58,6 +60,28 @@ class Cov03RateLimitFilterTest {
             claims.claim("plan", plan);
         }
         return new PlainJWT(claims.build()).serialize();
+    }
+
+    @Test
+    void siLaFactoriaDeCupoFallaSeDejaPasar_failOpen() throws Exception {
+        // Con el cupo en Redis, un fallo de Redis al resolver el cubo NO debe tumbar el sitio: el filtro
+        // deja pasar la petición (fail-open) en vez de devolver 500. Se pierde el límite durante el
+        // incidente, no la disponibilidad.
+        BucketFactory redisRoto = (key, capacity, period) -> {
+            throw new IllegalStateException("Redis no responde");
+        };
+        RateLimitFilter conRedisRoto = new RateLimitFilter(redisRoto);
+        MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/auth/register");
+        req.setRequestURI("/api/auth/register");
+        req.setRemoteAddr("10.0.0.1");
+        MockHttpServletResponse res = new MockHttpServletResponse();
+        FilterChain c = mock(FilterChain.class);
+
+        conRedisRoto.doFilter(req, res, c);
+
+        verify(c).doFilter(req, res);
+        assertThat(res.getStatus()).isNotEqualTo(429);
+        assertThat(res.getStatus()).isNotEqualTo(500);
     }
 
     /* ==================== qué rutas llevan cubo ==================== */
