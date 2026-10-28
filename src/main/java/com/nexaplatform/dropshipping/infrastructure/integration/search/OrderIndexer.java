@@ -70,7 +70,7 @@ public class OrderIndexer {
     @Transactional(readOnly = true)
     public void warmUpOnStartup() {
         try {
-            if (orderSearchService.pageIds(null, null, 0, 1).isEmpty()) {
+            if (orderSearchService.pageIds(null, null, null, 0, 1).isEmpty()) {
                 log.info("Order index '{}' empty/unavailable on startup → reindexing", index);
                 reindexAllOrders();
             }

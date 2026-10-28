@@ -59,6 +59,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -522,11 +523,13 @@ class Cov06OrderUseCaseImplTest {
         Order porNumero = pedidoDeAdmin("NX-100", null, null, OrderStatus.PAID, Instant.now());
         Order porExterno = pedidoDeAdmin("NX-200", "SHOPIFY-77", null, OrderStatus.PAID, Instant.now());
         Order porNombre = pedidoDeAdmin("NX-300", null, "Ana Pérez", OrderStatus.PAID, Instant.now());
+        // Índice caído: el filtrado por texto lo hace el fallback de base de datos, que es donde vive.
+        when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
         when(orderRepository.findAll()).thenReturn(List.of(porNumero, porExterno, porNombre));
 
-        assertThat(useCase.listAdminOrders(null, "nx-100")).containsExactly(porNumero);
-        assertThat(useCase.listAdminOrders(null, "shopify")).containsExactly(porExterno);
-        assertThat(useCase.listAdminOrders(null, "ana")).containsExactly(porNombre);
+        assertThat(useCase.pageAdminOrders(null, "nx-100", null, 0, 50).items()).containsExactly(porNumero);
+        assertThat(useCase.pageAdminOrders(null, "shopify", null, 0, 50).items()).containsExactly(porExterno);
+        assertThat(useCase.pageAdminOrders(null, "ana", null, 0, 50).items()).containsExactly(porNombre);
     }
 
     /** El filtro de estado no distingue mayúsculas y el listado sale del más reciente al más antiguo. */
@@ -536,9 +539,10 @@ class Cov06OrderUseCaseImplTest {
         Order antiguo = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, ahora.minusSeconds(600));
         Order reciente = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, ahora);
         Order otroEstado = pedidoDeAdmin("NX-3", null, null, OrderStatus.CANCELLED, ahora);
+        when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
         when(orderRepository.findAll()).thenReturn(List.of(antiguo, reciente, otroEstado));
 
-        List<Order> resultado = useCase.listAdminOrders("paid", null);
+        List<Order> resultado = useCase.pageAdminOrders("paid", null, null, 0, 50).items();
 
         assertThat(resultado).containsExactly(reciente, antiguo);
     }
@@ -550,12 +554,12 @@ class Cov06OrderUseCaseImplTest {
         UUID segundo = UUID.randomUUID();
         Order a = Order.builder().id(primero).status(OrderStatus.PAID).build();
         Order b = Order.builder().id(segundo).status(OrderStatus.PAID).build();
-        when(orderSearchService.pageIds(null, null, 0, 2))
+        when(orderSearchService.pageIds(null, null, null, 0, 2))
                 .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(primero, segundo), 57)));
         when(orderRepository.findById(primero)).thenReturn(Optional.of(a));
         when(orderRepository.findById(segundo)).thenReturn(Optional.of(b));
 
-        OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, 0, 2);
+        OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, null, 0, 2);
 
         assertThat(pagina.items()).containsExactly(a, b);
         assertThat(pagina.total()).isEqualTo(57);
@@ -568,23 +572,60 @@ class Cov06OrderUseCaseImplTest {
         UUID vivo = UUID.randomUUID();
         UUID borrado = UUID.randomUUID();
         Order a = Order.builder().id(vivo).status(OrderStatus.PAID).build();
-        when(orderSearchService.pageIds(null, null, 0, 10))
+        when(orderSearchService.pageIds(null, null, null, 0, 10))
                 .thenReturn(Optional.of(new OrderSearchService.IdPage(List.of(vivo, borrado), 2)));
         when(orderRepository.findById(vivo)).thenReturn(Optional.of(a));
         when(orderRepository.findById(borrado)).thenReturn(Optional.empty());
 
-        assertThat(useCase.pageAdminOrders(null, null, 0, 10).items()).containsExactly(a);
+        assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(a);
     }
 
     /** Índice caído: se pagina en memoria y una página fuera de rango devuelve vacío, no una excepción. */
     @Test
     void sinIndiceSePaginaEnMemoriaYLaPaginaFueraDeRangoVieneVacia() {
         Order uno = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.now());
-        when(orderSearchService.pageIds(any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
+        when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
         when(orderRepository.findAll()).thenReturn(List.of(uno));
 
-        assertThat(useCase.pageAdminOrders(null, null, 0, 10).items()).containsExactly(uno);
-        assertThat(useCase.pageAdminOrders(null, null, 9, 10).items()).isEmpty();
+        assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(uno);
+        assertThat(useCase.pageAdminOrders(null, null, null, 9, 10).items()).isEmpty();
+    }
+
+    /**
+     * Índice caído: el filtro por componentes de fecha también se aplica en el fallback, con la MISMA
+     * semántica que el panel —el «día 15» trae el 15 de cualquier mes, sin exigir año ni mes—. Si el
+     * fallback no replicara esto, apagar OpenSearch cambiaría los resultados del filtro.
+     */
+    @Test
+    void sinIndiceElFiltroPorDiaTraeEseDiaDeCualquierMes() {
+        Order quinceEnero = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-15T10:00:00Z"));
+        Order quinceMarzo = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-15T10:00:00Z"));
+        Order dieciseis = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.parse("2026-03-16T10:00:00Z"));
+        when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
+        when(orderRepository.findAll()).thenReturn(List.of(quinceEnero, quinceMarzo, dieciseis));
+
+        OrderUseCase.AdminOrderDateFilter soloDia15 = new OrderUseCase.AdminOrderDateFilter(null, null, null, null, 15);
+        List<Order> r = useCase.pageAdminOrders(null, null, soloDia15, 0, 50).items();
+
+        // Ambos son día 15; se excluye el 16. Orden reciente→antiguo: marzo antes que enero.
+        assertThat(r).containsExactly(quinceMarzo, quinceEnero);
+    }
+
+    /** Índice caído: el intervalo [desde,hasta] y la combinación año+mes acotan la fecha en el fallback. */
+    @Test
+    void sinIndiceElIntervaloYAnioMesAcotanLaFecha() {
+        Order enero = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.parse("2026-01-10T10:00:00Z"));
+        Order marzo = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.parse("2026-03-10T10:00:00Z"));
+        Order marzo2025 = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.parse("2025-03-10T10:00:00Z"));
+        when(orderSearchService.pageIds(any(), any(), any(), anyInt(), anyInt())).thenReturn(Optional.empty());
+        when(orderRepository.findAll()).thenReturn(List.of(enero, marzo, marzo2025));
+
+        OrderUseCase.AdminOrderDateFilter intervalo = new OrderUseCase.AdminOrderDateFilter(
+                LocalDate.parse("2026-02-01"), LocalDate.parse("2026-04-30"), null, null, null);
+        assertThat(useCase.pageAdminOrders(null, null, intervalo, 0, 50).items()).containsExactly(marzo);
+
+        OrderUseCase.AdminOrderDateFilter anioMes = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 3, null);
+        assertThat(useCase.pageAdminOrders(null, null, anioMes, 0, 50).items()).containsExactly(marzo);
     }
 
     /* ============================ detalle ============================ */

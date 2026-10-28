@@ -24,6 +24,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -47,11 +49,26 @@ public class AdminOrderController implements AdminOrderApi {
     private final OrderIndexer orderIndexer;
 
     @Override
-    public ResponseEntity<PageResponse<AdminOrderRowDtoOut>> list(String status, String q, int page, int size) {
-        OrderUseCase.OrderPage p = orderUseCase.pageAdminOrders(status, q, page, size);
+    public ResponseEntity<PageResponse<AdminOrderRowDtoOut>> list(String status, String q, String from, String to,
+            Integer year, Integer month, Integer day, int page, int size) {
+        OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(parseDate(from), parseDate(to),
+                year, month, day);
+        OrderUseCase.OrderPage p = orderUseCase.pageAdminOrders(status, q, dates, page, size);
         List<AdminOrderRowDtoOut> items = adminOrderMapper.toRows(p.items());
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));
+    }
+
+    /** Fecha ISO {@code yyyy-MM-dd} del filtro; en blanco o malformada no acota (se ignora, no es un 400). */
+    private static LocalDate parseDate(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
     }
 
     /** Reindexa todas las órdenes en OpenSearch (botón "Reindexar" del admin). */

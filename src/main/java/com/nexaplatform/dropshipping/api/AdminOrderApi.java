@@ -30,12 +30,14 @@ import java.util.UUID;
 @Tag(name = "Admin Orders")
 public interface AdminOrderApi {
 
-    @Operation(summary = "List admin orders with paging and optional status/query filters")
+    @Operation(summary = "List admin orders with paging and optional status/query/date filters")
     @ApiResponse(responseCode = "200", description = "Orders listed")
     @GetMapping
     ResponseEntity<PageResponse<AdminOrderRowDtoOut>> list(@RequestParam(required = false) String status,
-            @RequestParam(required = false) String q, @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size);
+            @RequestParam(required = false) String q, @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to, @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month, @RequestParam(required = false) Integer day,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size);
 
     @Operation(summary = "Get admin order detail by id")
     @ApiResponse(responseCode = "200", description = "Order found")

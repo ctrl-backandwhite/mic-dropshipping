@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.search;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,6 +17,7 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
@@ -128,7 +130,7 @@ class Cov01OrderSearchServiceTest {
         f.set(multi, httpClient);
         stubOk(hitsBody(0));
 
-        multi.pageIds(null, null, 0, 10);
+        multi.pageIds(null, null, null, 0, 10);
 
         ArgumentCaptor<HttpRequest> captor = ArgumentCaptor.forClass(HttpRequest.class);
         verify(httpClient).send(captor.capture(), any(HttpResponse.BodyHandler.class));
@@ -139,7 +141,7 @@ class Cov01OrderSearchServiceTest {
     void sinFiltrosSePidenTodosLosPedidosDelMasNuevoAlMasViejo() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds(null, null, 0, 20);
+        service.pageIds(null, null, null, 0, 20);
 
         // El orden es la garantía de la pantalla: el admin espera ver arriba lo que acaba de entrar.
         // Y sin track_total_hits OpenSearch corta el conteo en 10.000, con lo que el paginador mentiría.
@@ -151,7 +153,7 @@ class Cov01OrderSearchServiceTest {
     void elEstadoSeNormalizaAMayusculasYSeFiltraComoTerminoExacto() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds("  paid  ", null, 0, 20);
+        service.pageIds("  paid  ", null, null, 0, 20);
 
         assertThat(sentBody()).contains("{\"term\":{\"status\":\"PAID\"}}");
     }
@@ -160,7 +162,7 @@ class Cov01OrderSearchServiceTest {
     void unEstadoEnBlancoNoAnadeFiltro() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds("   ", "   ", 0, 20);
+        service.pageIds("   ", "   ", null, 0, 20);
 
         assertThat(sentBody()).contains("\"query\":{\"match_all\":{}}");
     }
@@ -171,7 +173,7 @@ class Cov01OrderSearchServiceTest {
         // se quedaba sin resultados en cuanto alguien buscaba con comillas.
         stubOk(hitsBody(0));
 
-        service.pageIds(null, "cliente \"raro\" \\ ", 0, 20);
+        service.pageIds(null, "cliente \"raro\" \\ ", null, 0, 20);
 
         String body = sentBody();
         JsonNode parsed = objectMapper.readTree(body);
@@ -182,7 +184,7 @@ class Cov01OrderSearchServiceTest {
     void elTextoLibreBuscaSobreNumeroPedidoIdExternoYNombreDeEnvio() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds(null, "NX-100", 0, 20);
+        service.pageIds(null, "NX-100", null, 0, 20);
 
         assertThat(sentBody()).contains("\"fields\":[\"orderNumber\",\"externalOrderId\",\"shippingName\"]");
     }
@@ -191,17 +193,65 @@ class Cov01OrderSearchServiceTest {
     void estadoYTextoSeCombinanComoDosCondicionesObligatorias() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds("SHIPPED", "NX-100", 0, 20);
+        service.pageIds("SHIPPED", "NX-100", null, 0, 20);
 
         JsonNode must = objectMapper.readTree(sentBody()).at("/query/bool/must");
         assertThat(must.size()).isEqualTo(2);
     }
 
     @Test
+    void elIntervaloDeFechasSeTraduceAUnRangeSobreSortTs() throws Exception {
+        // «hasta» incluye el día entero: se traduce a lt del día siguiente, igual que el panel al sumar 24 h.
+        // Sin esto, filtrar «hasta el 21» dejaba fuera los pedidos de ese mismo 21.
+        OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(LocalDate.parse("2026-10-01"),
+                LocalDate.parse("2026-10-21"), null, null, null);
+        stubOk(hitsBody(0));
+
+        service.pageIds(null, null, dates, 0, 20);
+
+        JsonNode range = objectMapper.readTree(sentBody()).at("/query/bool/must/0/range/sortTs");
+        assertThat(range.at("/gte").asText()).isEqualTo("2026-10-01");
+        assertThat(range.at("/lt").asText()).isEqualTo("2026-10-22");
+    }
+
+    @Test
+    void anioMesYDiaSeTraducenAUnScriptConSusParametros() throws Exception {
+        OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 3, 15);
+        stubOk(hitsBody(0));
+
+        service.pageIds(null, null, dates, 0, 20);
+
+        JsonNode script = objectMapper.readTree(sentBody()).at("/query/bool/must/0/script/script");
+        assertThat(script.at("/params/y").asInt()).isEqualTo(2026);
+        assertThat(script.at("/params/mo").asInt()).isEqualTo(3);
+        assertThat(script.at("/params/da").asInt()).isEqualTo(15);
+        // El guard del nulo evita que un pedido sin fecha reviente el script y tumbe la consulta entera.
+        assertThat(script.at("/source").asText()).contains("doc['sortTs'].size()==0").contains("d.year==params.y")
+                .contains("d.monthValue==params.mo").contains("d.dayOfMonth==params.da");
+    }
+
+    @Test
+    void unDiaSueltoTraeEseDiaDeCualquierMesSinExigirAnioNiMes() throws Exception {
+        // Es la semántica que pidió el titular: el selector de día filtra el día del mes de forma
+        // independiente. El script debe comparar SOLO el día, sin colar año ni mes.
+        OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(null, null, null, null, 15);
+        stubOk(hitsBody(0));
+
+        service.pageIds(null, null, dates, 0, 20);
+
+        JsonNode script = objectMapper.readTree(sentBody()).at("/query/bool/must/0/script/script");
+        assertThat(script.at("/params/da").asInt()).isEqualTo(15);
+        assertThat(script.at("/params/y").isMissingNode()).isTrue();
+        assertThat(script.at("/params/mo").isMissingNode()).isTrue();
+        assertThat(script.at("/source").asText()).contains("d.dayOfMonth==params.da").doesNotContain("params.y")
+                .doesNotContain("params.mo");
+    }
+
+    @Test
     void elDesplazamientoSaleDeLaPaginaPorElTamano() throws Exception {
         stubOk(hitsBody(0));
 
-        service.pageIds(null, null, 2, 25);
+        service.pageIds(null, null, null, 2, 25);
 
         assertThat(sentBody()).contains("\"from\":50").contains("\"size\":25");
     }
@@ -211,7 +261,7 @@ class Cov01OrderSearchServiceTest {
         // Un "from" negativo lo rechaza OpenSearch con 400 y la pantalla quedaría vacía.
         stubOk(hitsBody(0));
 
-        service.pageIds(null, null, -5, 20);
+        service.pageIds(null, null, null, -5, 20);
 
         assertThat(sentBody()).contains("\"from\":0");
     }
@@ -222,7 +272,7 @@ class Cov01OrderSearchServiceTest {
     void devuelveLosIdsEnElOrdenDelIndiceConSuTotal() throws Exception {
         stubOk(hitsBody(137, "{\"_source\":{\"id\":\"" + ID_1 + "\"}}", "{\"_source\":{\"id\":\"" + ID_2 + "\"}}"));
 
-        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, 0, 20);
+        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
 
         assertThat(page).isPresent();
         assertThat(page.get().ids()).containsExactly(ID_1, ID_2);
@@ -233,7 +283,7 @@ class Cov01OrderSearchServiceTest {
     void siElHitNoTraeSourceSeUsaElIdentificadorDelDocumento() throws Exception {
         stubOk(hitsBody(1, "{\"_id\":\"" + ID_1 + "\"}"));
 
-        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, 0, 20);
+        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
 
         assertThat(page).isPresent();
         assertThat(page.get().ids()).containsExactly(ID_1);
@@ -243,7 +293,7 @@ class Cov01OrderSearchServiceTest {
     void unIdIlegibleSeDescartaSinTumbarElRestoDeLaPagina() throws Exception {
         stubOk(hitsBody(2, "{\"_source\":{\"id\":\"no-es-un-uuid\"}}", "{\"_source\":{\"id\":\"" + ID_2 + "\"}}"));
 
-        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, 0, 20);
+        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
 
         assertThat(page).isPresent();
         assertThat(page.get().ids()).containsExactly(ID_2);
@@ -254,7 +304,7 @@ class Cov01OrderSearchServiceTest {
         // Devolver una página vacía con total>0 dejaría al admin con un listado en blanco y sin explicación.
         stubOk(hitsBody(3, "{\"_source\":{\"id\":\"basura\"}}"));
 
-        assertThat(service.pageIds(null, null, 0, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
@@ -262,7 +312,7 @@ class Cov01OrderSearchServiceTest {
         // Un índice recién creado (o aún sin poblar) no puede ocultar los pedidos que sí están en la BD.
         stubOk(hitsBody(0));
 
-        assertThat(service.pageIds(null, null, 0, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
@@ -270,7 +320,7 @@ class Cov01OrderSearchServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenReturn(response(503, null));
 
-        assertThat(service.pageIds(null, null, 0, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
@@ -278,14 +328,14 @@ class Cov01OrderSearchServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new IOException("opensearch caído"));
 
-        assertThat(service.pageIds(null, null, 0, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
     void unaRespuestaIlegibleSeCaeALaBaseDeDatos() throws Exception {
         stubOk("no soy json");
 
-        assertThat(service.pageIds(null, null, 0, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 0, 20)).isEmpty();
     }
 
     @Test
@@ -294,7 +344,7 @@ class Cov01OrderSearchServiceTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new InterruptedException("parada"));
 
-        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, 0, 20);
+        Optional<OrderSearchService.IdPage> page = service.pageIds(null, null, null, 0, 20);
 
         assertThat(page).isEmpty();
         // Thread.interrupted() comprueba y limpia: la bandera no se filtra a los demás tests.
@@ -305,6 +355,6 @@ class Cov01OrderSearchServiceTest {
     void laPaginaVaciaDeHitsConTotalPositivoTambienCaeALaBaseDeDatos() throws Exception {
         stubOk("{\"hits\":{\"total\":{\"value\":9},\"hits\":[]}}");
 
-        assertThat(service.pageIds(null, null, 5, 20)).isEmpty();
+        assertThat(service.pageIds(null, null, null, 5, 20)).isEmpty();
     }
 }
