@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.domain.model.SubscribeResult;
 import com.nexaplatform.dropshipping.domain.model.SubscriptionPlan;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
 import com.stripe.exception.StripeException;
+import org.springframework.data.domain.Page;
 
 import java.util.List;
 import java.util.UUID;
@@ -19,8 +20,12 @@ import java.util.UUID;
  */
 public interface CustomerSubscriptionUseCase extends BaseUseCase<CustomerSubscription, CustomerSubscription, UUID> {
 
-    /** Admin listing of all subscriptions, optionally filtered by status name. */
-    List<CustomerSubscription> listAdminSubscriptions(String status);
+    /**
+     * Admin listing of subscriptions, paginated and filtered by status name EN SERVIDOR. {@code status}
+     * en blanco o desconocido no filtra. El contenido de la página llega ya normalizado para la vista de
+     * admin (periodo canónico y gratuito+TRIALING presentado como ACTIVE).
+     */
+    Page<CustomerSubscription> pageAdminSubscriptions(String status, int page, int size);
 
     /** Creates an ACTIVE subscription for the user/plan/period and returns the saved model. */
     CustomerSubscription createSubscription(UUID userId, String planCode, String billingPeriod);

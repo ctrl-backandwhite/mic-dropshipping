@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
+import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -19,10 +20,15 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -272,11 +278,44 @@ class SupplierPurchaseServiceTest {
     /** El tablero enseña también lo ya re-empaquetado; la cola de exportación, no. */
     @Test
     void elTableroSigueMostrandoLoReempaquetado() {
-        service.openQueue();
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
 
-        ArgumentCaptor<Set<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Set.class);
-        verify(purchaseRepository).findByStatusInOrderByCreatedAtAsc(captor.capture());
+        service.openQueueView(null, 0, 25);
+
+        ArgumentCaptor<Collection<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(purchaseRepository).findByStatusInOrderByCreatedAtAsc(captor.capture(), any(Pageable.class));
         assertThat(captor.getValue()).contains(SupplierPurchaseStatus.PACKED);
+    }
+
+    /**
+     * El tablero se pagina en SERVIDOR: con muchos pedidos no puede cargarse la cola entera. Si esto
+     * falla, la pantalla de Compras vuelve a traer miles de filas y el panel se arrastra.
+     */
+    @Test
+    void elTableroSePaginaEnServidor() {
+        Pageable pageable = PageRequest.of(2, 25);
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), pageable, 1337));
+
+        Page<PurchaseView> page = service.openQueueView(null, 2, 25);
+
+        assertThat(page.getTotalElements()).isEqualTo(1337);
+        assertThat(page.getNumber()).isEqualTo(2);
+        assertThat(page.getSize()).isEqualTo(25);
+    }
+
+    /** Filtrar por un estado (lo que eran las columnas del Kanban) restringe la consulta a ese estado. */
+    @Test
+    void filtrarPorEstadoRestringeLaConsultaAEseEstado() {
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
+
+        service.openQueueView(SupplierPurchaseStatus.AT_WAREHOUSE, 0, 25);
+
+        ArgumentCaptor<Collection<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(purchaseRepository).findByStatusInOrderByCreatedAtAsc(captor.capture(), any(Pageable.class));
+        assertThat(captor.getValue()).containsExactly(SupplierPurchaseStatus.AT_WAREHOUSE);
     }
 
     @Test

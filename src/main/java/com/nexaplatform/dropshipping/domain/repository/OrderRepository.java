@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.domain.repository;
 
 import com.nexaplatform.dropshipping.domain.model.Order;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -25,4 +27,10 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
 
     /** Single order by id as an {@link Optional} (ownership checks in the use case). */
     Optional<Order> findById(UUID id);
+
+    /**
+     * Página de la bandeja de incidencias de envío (envío abandonado y aún sin guía), el más reciente
+     * primero. Se pagina EN SERVIDOR: no se carga la tabla entera de pedidos para filtrarla en memoria.
+     */
+    Page<Order> findFailedFulfillments(Pageable pageable);
 }

@@ -31,6 +31,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -142,14 +145,26 @@ public class CustomerSubscriptionUseCaseImpl implements CustomerSubscriptionUseC
 
     @Override
     @Transactional(readOnly = true)
-    public List<CustomerSubscription> listAdminSubscriptions(String status) {
-        return customerSubscriptionRepository.findAll().stream()
-                // DROP-634: normaliza estado y periodo en la propia consulta para que
-                // el LISTADO de admin sea consistente aunque existan datos legacy que
-                // escapen a la migración (FREE+TRIALING, periodo MONTH/YEAR).
-                .map(this::normalizeForAdmin).filter(s -> status == null || status.isBlank()
-                        || (s.getStatus() != null && s.getStatus().name().equalsIgnoreCase(status)))
-                .toList();
+    public Page<CustomerSubscription> pageAdminSubscriptions(String status, int page, int size) {
+        // El filtro por estado se resuelve EN SERVIDOR (findAdminPage), incluida la regla de que un plan
+        // gratuito en TRIALING cuenta como ACTIVE. La normalización de aquí es ya solo de PRESENTACIÓN
+        // (periodo canónico + ese mismo FREE+TRIALING→ACTIVE) sobre la página, no sobre la tabla entera.
+        SubscriptionStatus filtro = parseStatus(status);
+        int safeSize = size < 1 ? 25 : Math.min(size, 200);
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), safeSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return customerSubscriptionRepository.findAdminPage(filtro, pageable).map(this::normalizeForAdmin);
+    }
+
+    /** Estado pedido por el admin: en blanco o desconocido → {@code null} (no filtra), nunca revienta. */
+    private SubscriptionStatus parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return SubscriptionStatus.valueOf(status.trim().toUpperCase());
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     /**

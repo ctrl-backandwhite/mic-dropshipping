@@ -32,6 +32,9 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Order
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -380,24 +383,36 @@ class Cov08FulfillmentShipmentsTest {
     }
 
     @Test
-    void laBandejaDeIncidenciasSoloTraeEnviosAbandonadosSinGuiaYLosMasRecientesPrimero() {
-        Order antiguo = new Order();
-        antiguo.setId(UUID.randomUUID());
-        antiguo.setFulfillmentFailedAt(Instant.parse("2026-07-01T00:00:00Z"));
+    void laBandejaDeIncidenciasSePideAlServidorPaginadaYDevuelveSuPagina() {
+        // El filtro (envío abandonado y sin guía) y el orden (más reciente primero) los resuelve ahora la
+        // CONSULTA del repositorio, no el servicio: a volumen no se puede traer la tabla entera. Aquí se
+        // comprueba que el servicio delega paginado con el tamaño pedido y devuelve lo que llega.
         Order reciente = new Order();
         reciente.setId(UUID.randomUUID());
         reciente.setFulfillmentFailedAt(Instant.parse("2026-07-20T00:00:00Z"));
-        Order yaResuelto = new Order();
-        yaResuelto.setId(UUID.randomUUID());
-        yaResuelto.setFulfillmentFailedAt(Instant.parse("2026-07-10T00:00:00Z"));
-        yaResuelto.setTrackingNumber("YT-OK"); // acabó teniendo guía: ya no es incidencia
-        Order sano = new Order();
-        sano.setId(UUID.randomUUID());
-        when(orderRepository.findAll()).thenReturn(List.of(antiguo, reciente, yaResuelto, sano));
+        Order antiguo = new Order();
+        antiguo.setId(UUID.randomUUID());
+        antiguo.setFulfillmentFailedAt(Instant.parse("2026-07-01T00:00:00Z"));
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        when(orderRepository.findFailedFulfillments(any())).thenReturn(new PageImpl<>(List.of(reciente, antiguo)));
 
-        List<Order> fallidos = service.failedFulfillments();
+        Page<Order> fallidos = service.failedFulfillments(0, 25);
 
-        assertThat(fallidos).extracting(Order::getId).containsExactly(reciente.getId(), antiguo.getId());
+        verify(orderRepository).findFailedFulfillments(pageable.capture());
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(25);
+        assertThat(fallidos.getContent()).extracting(Order::getId).containsExactly(reciente.getId(), antiguo.getId());
+    }
+
+    @Test
+    void laBandejaDeIncidenciasRecortaElTamanoDePaginaDesbocado() {
+        when(orderRepository.findFailedFulfillments(any())).thenReturn(new PageImpl<>(List.of()));
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+
+        service.failedFulfillments(0, 100_000);
+
+        verify(orderRepository).findFailedFulfillments(pageable.capture());
+        // Un tamaño desbocado se topa a 200: nadie tumba la memoria del admin pidiendo «todo».
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(200);
     }
 
     @Test

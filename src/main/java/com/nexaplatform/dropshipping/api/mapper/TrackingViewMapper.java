@@ -47,7 +47,4 @@ public interface TrackingViewMapper {
     @Mapping(target = "error", source = "fulfillmentError")
     @Mapping(target = "failedAt", source = "fulfillmentFailedAt")
     com.nexaplatform.dropshipping.api.controller.TrackingController.FailedFulfillmentView toFailedView(Order order);
-
-    List<com.nexaplatform.dropshipping.api.controller.TrackingController.FailedFulfillmentView> toFailedViews(
-            List<Order> orders);
 }

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api;
 
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
@@ -26,10 +27,11 @@ import java.util.UUID;
 @Tag(name = "Admin Supplier Purchases")
 public interface AdminSupplierPurchaseApi {
 
-    @Operation(summary = "Cola de compras pendientes: lo que hay que comprar o esperar")
-    @ApiResponse(responseCode = "200", description = "Cola devuelta")
+    @Operation(summary = "Cola de compras (tablero), paginada y filtrable por estado")
+    @ApiResponse(responseCode = "200", description = "Página de la cola devuelta")
     @GetMapping
-    ResponseEntity<List<AdminSupplierPurchaseDtoOut>> queue();
+    ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(@RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size);
 
     @Operation(summary = "Compras de un pedido concreto")
     @ApiResponse(responseCode = "200", description = "Compras devueltas")

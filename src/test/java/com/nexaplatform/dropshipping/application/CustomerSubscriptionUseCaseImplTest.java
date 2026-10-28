@@ -19,6 +19,9 @@ import org.mockito.Captor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.Pageable;
 
 import java.time.Instant;
 import java.util.List;
@@ -71,23 +74,46 @@ class CustomerSubscriptionUseCaseImplTest {
     ArgumentCaptor<SubscriptionPlan> mergedCaptor;
 
     @Test
-    void listAdminSubscriptions_filtersByStatus() {
+    void pageAdminSubscriptions_parseaElEstadoYFiltraEnServidor() {
+        // El filtro por estado se resuelve en la consulta (findAdminPage), no en memoria: aquí basta con
+        // comprobar que el texto del admin se traduce a enum (minúsculas incluidas) y se delega paginado.
         var active = CustomerSubscription.builder().status(SubscriptionStatus.ACTIVE).build();
-        var canceled = CustomerSubscription.builder().status(SubscriptionStatus.CANCELED).build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(active, canceled));
+        ArgumentCaptor<SubscriptionStatus> estado = ArgumentCaptor.forClass(SubscriptionStatus.class);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(active)));
 
-        List<CustomerSubscription> result = useCase.listAdminSubscriptions("active");
+        Page<CustomerSubscription> result = useCase.pageAdminSubscriptions("active", 0, 25);
 
-        assertThat(result).containsExactly(active);
+        verify(customerSubscriptionRepository).findAdminPage(estado.capture(), pageable.capture());
+        assertThat(estado.getValue()).isEqualTo(SubscriptionStatus.ACTIVE);
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(25);
+        assertThat(result.getContent()).containsExactly(active);
     }
 
     @Test
-    void listAdminSubscriptions_blankStatusReturnsAll() {
+    void pageAdminSubscriptions_estadoEnBlancoNoFiltra() {
         var active = CustomerSubscription.builder().status(SubscriptionStatus.ACTIVE).build();
         var canceled = CustomerSubscription.builder().status(SubscriptionStatus.CANCELED).build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(active, canceled));
+        ArgumentCaptor<SubscriptionStatus> estado = ArgumentCaptor.forClass(SubscriptionStatus.class);
+        when(customerSubscriptionRepository.findAdminPage(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(active, canceled)));
 
-        assertThat(useCase.listAdminSubscriptions(null)).containsExactly(active, canceled);
+        Page<CustomerSubscription> result = useCase.pageAdminSubscriptions(null, 0, 25);
+
+        verify(customerSubscriptionRepository).findAdminPage(estado.capture(), any(Pageable.class));
+        assertThat(estado.getValue()).isNull(); // null = no filtra
+        assertThat(result.getContent()).containsExactly(active, canceled);
+    }
+
+    @Test
+    void pageAdminSubscriptions_tamanoInvalidoCaeAlPorDefecto() {
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of()));
+
+        useCase.pageAdminSubscriptions(null, 0, 0);
+
+        verify(customerSubscriptionRepository).findAdminPage(any(), pageable.capture());
+        assertThat(pageable.getValue().getPageSize()).isEqualTo(25);
     }
 
     @Test

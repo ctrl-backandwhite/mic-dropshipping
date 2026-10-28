@@ -9,6 +9,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntit
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 
 import java.time.Instant;
 import java.util.List;
@@ -33,6 +35,9 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
     @Autowired
     SubscriptionPlanJpaRepositoryAdapter plans;
 
+    @Autowired
+    CustomerSubscriptionJpaRepositoryAdapter adminPage;
+
     private UserEntity userA;
     private UserEntity userB;
     private SubscriptionPlanEntity plan;
@@ -51,6 +56,20 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
             Instant periodEnd) {
         return CustomerSubscriptionEntity.builder().user(user).plan(plan).status(status).stripeSubscriptionId(stripeId)
                 .currentPeriodEnd(periodEnd).build();
+    }
+
+    /** Variante que elige plan (para el caso del plan gratuito en la paginación de admin). */
+    private CustomerSubscriptionEntity sub(UserEntity user, SubscriptionPlanEntity withPlan, SubscriptionStatus status,
+            String stripeId) {
+        return CustomerSubscriptionEntity.builder().user(user).plan(withPlan).status(status)
+                .stripeSubscriptionId(stripeId).build();
+    }
+
+    private SubscriptionPlanEntity freePlan() {
+        // code es varchar(40): el sufijo va recortado para no desbordar (gratis por PRECIO 0, no por código FREE).
+        return plans.save(SubscriptionPlanEntity.builder()
+                .code("starter-" + UUID.randomUUID().toString().substring(0, 8)).name("Starter").priceMonthlyCents(0)
+                .priceYearlyCents(0).currency("USD").active(true).position(2).build());
     }
 
     @Test
@@ -91,5 +110,49 @@ class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
         // Only ACTIVE + TRIALING, newest currentPeriodEnd first.
         assertThat(active).extracting(CustomerSubscriptionEntity::getStripeSubscriptionId).containsExactly("sub_trial",
                 "sub_active");
+    }
+
+    @Test
+    void findAdminPage_sinEstado_paginaTodo() {
+        subscriptions.save(sub(userA, SubscriptionStatus.ACTIVE, "s1", null));
+        subscriptions.save(sub(userA, SubscriptionStatus.CANCELED, "s2", null));
+        subscriptions.save(sub(userB, SubscriptionStatus.PAST_DUE, "s3", null));
+        subscriptions.flush();
+
+        Page<CustomerSubscriptionEntity> page = adminPage.findAdminPage(null, PageRequest.of(0, 2));
+
+        // La página no carga la tabla entera: pide 2 de 3, y el total refleja las tres.
+        assertThat(page.getTotalElements()).isEqualTo(3);
+        assertThat(page.getTotalPages()).isEqualTo(2);
+        assertThat(page.getContent()).hasSize(2);
+    }
+
+    @Test
+    void findAdminPage_filtroActive_incluyeElGratuitoEnPruebaYExcluyeElDePagoEnPrueba() {
+        SubscriptionPlanEntity free = freePlan();
+        subscriptions.save(sub(userA, plan, SubscriptionStatus.ACTIVE, "s_active"));
+        subscriptions.save(sub(userA, plan, SubscriptionStatus.TRIALING, "s_paid_trial")); // de pago → NO es ACTIVE
+        subscriptions.save(sub(userB, free, SubscriptionStatus.TRIALING, "s_free_trial")); // gratis → cuenta ACTIVE
+        subscriptions.flush();
+
+        Page<CustomerSubscriptionEntity> page = adminPage.findAdminPage(SubscriptionStatus.ACTIVE,
+                PageRequest.of(0, 10));
+
+        assertThat(page.getContent()).extracting(CustomerSubscriptionEntity::getStripeSubscriptionId)
+                .containsExactlyInAnyOrder("s_active", "s_free_trial");
+    }
+
+    @Test
+    void findAdminPage_filtroTrialing_excluyeElGratuito() {
+        SubscriptionPlanEntity free = freePlan();
+        subscriptions.save(sub(userA, plan, SubscriptionStatus.TRIALING, "s_paid_trial"));
+        subscriptions.save(sub(userB, free, SubscriptionStatus.TRIALING, "s_free_trial")); // gratis → ya no es TRIALING
+        subscriptions.flush();
+
+        Page<CustomerSubscriptionEntity> page = adminPage.findAdminPage(SubscriptionStatus.TRIALING,
+                PageRequest.of(0, 10));
+
+        assertThat(page.getContent()).extracting(CustomerSubscriptionEntity::getStripeSubscriptionId)
+                .containsExactly("s_paid_trial");
     }
 }

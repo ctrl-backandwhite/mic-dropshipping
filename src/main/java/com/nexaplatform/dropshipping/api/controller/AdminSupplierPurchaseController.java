@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.AdminSupplierPurchaseApi;
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
@@ -13,12 +14,14 @@ import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
+import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -35,6 +38,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -63,8 +67,24 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private String customerCode;
 
     @Override
-    public ResponseEntity<List<AdminSupplierPurchaseDtoOut>> queue() {
-        return ResponseEntity.ok(toDtos(purchaseService.openQueueView()));
+    public ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(String status, int page, int size) {
+        Page<PurchaseView> result = purchaseService.openQueueView(parseStatus(status), page, size);
+        return ResponseEntity.ok(PageResponse.map(result, this::toDto));
+    }
+
+    /**
+     * Traduce el filtro de estado del tablero. En blanco o desconocido = sin filtro (toda la cola), para
+     * no romper la pantalla por un valor raro; la UI solo manda estados válidos.
+     */
+    private SupplierPurchaseStatus parseStatus(String status) {
+        if (status == null || status.isBlank()) {
+            return null;
+        }
+        try {
+            return SupplierPurchaseStatus.valueOf(status.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException ignored) {
+            return null;
+        }
     }
 
     @Override

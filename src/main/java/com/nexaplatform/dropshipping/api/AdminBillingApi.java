@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.OperationResponseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPlanUpdateDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminPlanDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSubscriptionDtoOut;
@@ -20,10 +21,11 @@ import java.util.List;
 @Tag(name = "Admin Billing")
 public interface AdminBillingApi {
 
-    @Operation(summary = "List admin subscriptions, optionally filtered by status")
+    @Operation(summary = "List admin subscriptions, paginated and optionally filtered by status")
     @ApiResponse(responseCode = "200", description = "Subscriptions listed")
     @GetMapping("/subscriptions")
-    ResponseEntity<List<AdminSubscriptionDtoOut>> subscriptions(@RequestParam(required = false) String status);
+    ResponseEntity<PageResponse<AdminSubscriptionDtoOut>> subscriptions(@RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size);
 
     @Operation(summary = "List admin subscription plans")
     @ApiResponse(responseCode = "200", description = "Plans listed")

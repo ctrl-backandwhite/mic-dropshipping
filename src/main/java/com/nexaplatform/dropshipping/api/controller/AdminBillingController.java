@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.AdminBillingApi;
 import com.nexaplatform.dropshipping.api.dto.OperationResponseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPlanUpdateDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminPlanDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSubscriptionDtoOut;
@@ -29,8 +30,9 @@ public class AdminBillingController implements AdminBillingApi {
     private final CustomerSubscriptionUseCase useCase;
 
     @Override
-    public ResponseEntity<List<AdminSubscriptionDtoOut>> subscriptions(String status) {
-        return ResponseEntity.ok(mapper.toSubscriptionDtos(useCase.listAdminSubscriptions(status)));
+    public ResponseEntity<PageResponse<AdminSubscriptionDtoOut>> subscriptions(String status, int page, int size) {
+        return ResponseEntity
+                .ok(PageResponse.map(useCase.pageAdminSubscriptions(status, page, size), mapper::toSubscriptionDto));
     }
 
     @Override
