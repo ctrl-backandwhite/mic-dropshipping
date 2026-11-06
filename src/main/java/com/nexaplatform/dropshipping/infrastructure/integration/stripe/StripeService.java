@@ -78,7 +78,7 @@ public class StripeService {
      * en el dashboard de Stripe los cobros originados en la plataforma de Dropshipping cuando varias
      * plataformas comparten la misma cuenta Stripe.
      */
-    @Value("${nexadrop.stripe.platform-id:nexadrop-dropshipping}")
+    @Value("${nexadrop.stripe.platform-id:nx036-dropshipping}")
     private String platformId;
 
     @Value("${nexadrop.stripe.platform-env:dev}")

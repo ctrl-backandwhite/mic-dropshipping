@@ -292,7 +292,7 @@ Cuando varias plataformas comparten la misma cuenta Stripe/PayPal, los pagos lle
 **Stripe** (metadata real que envía el gateway):
 ```jsonc
 {
-  "platform":  "nexadrop-dropshipping",
+  "platform":  "nx036-dropshipping",
   "env":       "dev|staging|production",
   "paymentId": "<uuid>",
   "orderId":   "<uuid>",             // solo en pago de pedido
@@ -306,15 +306,15 @@ Cuando varias plataformas comparten la misma cuenta Stripe/PayPal, los pagos lle
 **PayPal** (en `purchase_units[0]`):
 ```jsonc
 {
-  "custom_id":  "nexadrop-dropshipping:order:<uuid>",
+  "custom_id":  "nx036-dropshipping:order:<uuid>",
   "invoice_id": "<orderId>",
-  "description": "nexadrop-dropshipping · order <uuid>"
+  "description": "nx036-dropshipping · order <uuid>"
 }
 ```
 
-Configurable via env vars: `STRIPE_PLATFORM_ID`, `STRIPE_PLATFORM_ENV` (mapeadas en `application.yml`). El
-platform id de PayPal se lee de la propiedad `nexadrop.paypal.platform-id` (env `NEXADROP_PAYPAL_PLATFORM_ID`);
-hoy NO está mapeada en el `application.yml`, así que usa su valor por defecto salvo que la añadas.
+Configurable via env vars, ambas mapeadas en `application.yml`: `STRIPE_PLATFORM_ID`/`STRIPE_PLATFORM_ENV`
+para Stripe y `PAYPAL_PLATFORM_ID`/`PAYPAL_PLATFORM_ENV` para PayPal. Si no se definen, el platform id por
+defecto es `nx036-dropshipping` y el env `dev`.
 
 ---
 

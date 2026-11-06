@@ -47,7 +47,7 @@ public class StripeGateway implements PaymentGateway {
      * Cuando varios productos convergen en la misma cuenta Stripe, este campo
      * permite filtrar en el dashboard y en las webhooks (event.data.object.metadata.platform).
      */
-    @Value("${nexadrop.stripe.platform-id:nexadrop-dropshipping}")
+    @Value("${nexadrop.stripe.platform-id:nx036-dropshipping}")
     private String platformId;
 
     @Value("${nexadrop.stripe.platform-env:dev}")

@@ -54,7 +54,7 @@ public class PayPalGateway implements PaymentGateway {
     private String returnUrl;
     @Value("${nexadrop.paypal.cancel-url:http://localhost:3003/wallet/recharge?cancelled=1}")
     private String cancelUrl;
-    @Value("${nexadrop.paypal.platform-id:nexadrop-dropshipping}")
+    @Value("${nexadrop.paypal.platform-id:nx036-dropshipping}")
     private String platformId;
     @Value("${nexadrop.paypal.platform-env:dev}")
     private String platformEnv;

@@ -43,7 +43,7 @@ import static org.mockito.Mockito.when;
  */
 class Cov02StripeServiceTest {
 
-    private static final String PLATFORM_ID = "nexadrop-dropshipping";
+    private static final String PLATFORM_ID = "nx036-dropshipping";
     private static final String PLATFORM_ENV = "test";
 
     private StripeService service;

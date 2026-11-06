@@ -455,8 +455,8 @@ nexadrop:
     webhook-secret: ${STRIPE_WEBHOOK_SECRET:}
     # Identificadores que se inyectan como metadata en cada PaymentIntent.
     # Útil cuando varias plataformas comparten la misma cuenta Stripe — filtras en el dashboard
-    # por metadata['platform'] = "nexadrop-dropshipping" para aislar lo de esta plataforma.
-    platform-id: ${STRIPE_PLATFORM_ID:nexadrop-dropshipping}
+    # por metadata['platform'] = "nx036-dropshipping" para aislar lo de esta plataforma.
+    platform-id: ${STRIPE_PLATFORM_ID:nx036-dropshipping}
     platform-env: ${STRIPE_PLATFORM_ENV:dev}
 
 
@@ -486,7 +486,7 @@ nexadrop:
     expo-url: ${NEXADROP_PUSH_EXPO_URL:https://exp.host/--/api/v2/push/send}
 
   paypal:
-    platform-id: ${PAYPAL_PLATFORM_ID:nexadrop-dropshipping}
+    platform-id: ${PAYPAL_PLATFORM_ID:nx036-dropshipping}
     platform-env: ${PAYPAL_PLATFORM_ENV:dev}
     enabled: ${PAYPAL_ENABLED:false}
     client-id: ${PAYPAL_CLIENT_ID:}

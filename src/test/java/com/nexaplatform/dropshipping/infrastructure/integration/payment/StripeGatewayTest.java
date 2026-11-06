@@ -202,6 +202,66 @@ class StripeGatewayTest {
         }
     }
 
+    // ---------------------------------------------------------------- marca en descripción + metadata
+
+    @Test
+    void checkoutSessionForOrderCarriesBrandInDescriptionNameAndPlatformMetadata() {
+        // La descripción es lo que se ve en el dashboard de Stripe y en el recibo del comprador: debe
+        // llevar la marca (platformId), no el nombre interno antiguo. Y metadata['platform'] es lo que
+        // aísla las transacciones de esta plataforma cuando varias comparten la misma cuenta Stripe. Si
+        // esto se rompe, los pagos vuelven a aparecer con la marca equivocada y el filtro del dashboard
+        // deja de cuadrar.
+        enable();
+        PaymentEntity p = payment(ORDER_ID, "USD", new BigDecimal("49.99"), 4_999L);
+
+        Session session = mock(Session.class);
+        when(session.getId()).thenReturn("cs_ord");
+        when(session.getUrl()).thenReturn("https://checkout.stripe.com/ord");
+
+        try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
+            SessionCreateParams[] captured = new SessionCreateParams[1];
+            sessions.when(() -> Session.create(any(SessionCreateParams.class))).thenAnswer(inv -> {
+                captured[0] = inv.getArgument(0);
+                return session;
+            });
+
+            gateway.initiate(p);
+
+            SessionCreateParams params = captured[0];
+            assertThat(params.getPaymentIntentData().getDescription()).isEqualTo("nexadrop-test · order " + ORDER_ID);
+            assertThat(params.getLineItems().get(0).getPriceData().getProductData().getName())
+                    .startsWith("NX036 · order ");
+            assertThat(params.getMetadata()).containsEntry("platform", "nexadrop-test");
+            assertThat(params.getPaymentIntentData().getMetadata()).containsEntry("platform", "nexadrop-test");
+        }
+    }
+
+    @Test
+    void checkoutSessionForWalletRechargeCarriesBrandInDescriptionNameAndPlatformMetadata() {
+        enable();
+        PaymentEntity p = payment(null, "USD", null, 2_500L);
+
+        Session session = mock(Session.class);
+        when(session.getId()).thenReturn("cs_w2");
+        when(session.getUrl()).thenReturn("https://checkout.stripe.com/w2");
+
+        try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
+            SessionCreateParams[] captured = new SessionCreateParams[1];
+            sessions.when(() -> Session.create(any(SessionCreateParams.class))).thenAnswer(inv -> {
+                captured[0] = inv.getArgument(0);
+                return session;
+            });
+
+            gateway.initiate(p);
+
+            SessionCreateParams params = captured[0];
+            assertThat(params.getPaymentIntentData().getDescription()).isEqualTo("nexadrop-test · wallet recharge");
+            assertThat(params.getLineItems().get(0).getPriceData().getProductData().getName())
+                    .isEqualTo("NX036 · wallet recharge");
+            assertThat(params.getMetadata()).containsEntry("platform", "nexadrop-test");
+        }
+    }
+
     // ---------------------------------------------------------------- retrieveCheckoutSession
 
     @Test
