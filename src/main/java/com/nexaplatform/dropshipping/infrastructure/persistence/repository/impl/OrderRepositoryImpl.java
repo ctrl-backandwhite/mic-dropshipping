@@ -15,6 +15,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Order
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -86,6 +88,13 @@ public class OrderRepositoryImpl implements OrderRepository {
     public List<Order> findByPartnerAppId(UUID partnerAppId) {
         return orderJpaRepositoryAdapter.findByPartnerAppId(partnerAppId).stream().map(orderEntityMapper::toDomain)
                 .toList();
+    }
+
+    @Override
+    public Page<Order> findFailedFulfillments(Pageable pageable) {
+        return orderJpaRepositoryAdapter
+                .findByFulfillmentFailedAtIsNotNullAndTrackingNumberIsNullOrderByFulfillmentFailedAtDesc(pageable)
+                .map(orderEntityMapper::toDomain);
     }
 
     @Override

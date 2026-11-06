@@ -34,6 +34,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.data.domain.PageImpl;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -105,13 +106,14 @@ class Cov07CustomerSubscriptionBillingTest {
     /* ==================== Vista de admin ==================== */
 
     @Test
-    void unPlanGratisNuncaSeMuestraEnPruebaEnElListadoDeAdmin() {
+    void unPlanGratisEnPruebaSePresentaComoActivoEnElListadoDeAdmin() {
         CustomerSubscription free = CustomerSubscription.builder().planCode("FREE").status(SubscriptionStatus.TRIALING)
                 .trialEndsAt(Instant.now()).billingPeriod("MONTH").build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(free));
+        when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(free)));
 
-        // Se pide el filtro ACTIVE: la normalización ocurre ANTES de filtrar, así que la fila FREE entra.
-        List<CustomerSubscription> result = useCase.listAdminSubscriptions("ACTIVE");
+        // El filtro ACTIVE/TRIALING de un gratuito lo resuelve findAdminPage (ver IT); aquí se verifica la
+        // NORMALIZACIÓN de presentación: la fila gratuita llega y se muestra ACTIVE, sin fin de prueba.
+        List<CustomerSubscription> result = useCase.pageAdminSubscriptions("ACTIVE", 0, 25).getContent();
 
         assertThat(result).hasSize(1);
         assertThat(result.get(0).getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
@@ -122,18 +124,20 @@ class Cov07CustomerSubscriptionBillingTest {
     void unPlanSinPrecioTambienCuentaComoGratisAunqueSuCodigoNoSeaFree() {
         CustomerSubscription free = CustomerSubscription.builder().planCode("STARTER").priceMonthly(0).priceYearly(0)
                 .status(SubscriptionStatus.TRIALING).build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(free));
+        when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(free)));
 
-        assertThat(useCase.listAdminSubscriptions(null).get(0).getStatus()).isEqualTo(SubscriptionStatus.ACTIVE);
+        assertThat(useCase.pageAdminSubscriptions(null, 0, 25).getContent().get(0).getStatus())
+                .isEqualTo(SubscriptionStatus.ACTIVE);
     }
 
     @Test
     void unPlanDePagoEnPruebaConservaSuEstadoTrialing() {
         CustomerSubscription paid = CustomerSubscription.builder().planCode("PRO").priceMonthly(999)
                 .status(SubscriptionStatus.TRIALING).build();
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(paid));
+        when(customerSubscriptionRepository.findAdminPage(any(), any())).thenReturn(new PageImpl<>(List.of(paid)));
 
-        assertThat(useCase.listAdminSubscriptions(null).get(0).getStatus()).isEqualTo(SubscriptionStatus.TRIALING);
+        assertThat(useCase.pageAdminSubscriptions(null, 0, 25).getContent().get(0).getStatus())
+                .isEqualTo(SubscriptionStatus.TRIALING);
     }
 
     @Test
@@ -143,9 +147,10 @@ class Cov07CustomerSubscriptionBillingTest {
         CustomerSubscription year = month.withBillingPeriod("YEAR");
         CustomerSubscription other = month.withBillingPeriod("trimestral");
         CustomerSubscription none = month.withBillingPeriod(null);
-        when(customerSubscriptionRepository.findAll()).thenReturn(List.of(month, year, other, none));
+        when(customerSubscriptionRepository.findAdminPage(any(), any()))
+                .thenReturn(new PageImpl<>(List.of(month, year, other, none)));
 
-        List<CustomerSubscription> result = useCase.listAdminSubscriptions(null);
+        List<CustomerSubscription> result = useCase.pageAdminSubscriptions(null, 0, 25).getContent();
 
         // El front traduce el periodo por i18n: un valor crudo del enum se mostraría sin traducir.
         assertThat(result).extracting(CustomerSubscription::getBillingPeriod).containsExactly("MONTHLY", "YEARLY",

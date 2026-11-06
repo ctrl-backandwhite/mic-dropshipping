@@ -77,6 +77,9 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -692,41 +695,67 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
     /* ============ Admin ============ */
 
-    @Override
-    @Transactional(readOnly = true)
-    public List<Order> listAdminOrders(String status, String q) {
-        return adminOrders(status, q);
-    }
-
-    private List<Order> adminOrders(String status, String q) {
+    private List<Order> adminOrders(String status, String q, AdminOrderDateFilter dates) {
         String needle = q == null ? "" : q.trim().toLowerCase();
+        AdminOrderDateFilter d = dates != null ? dates : AdminOrderDateFilter.EMPTY;
         return orderRepository.findAll().stream()
                 .filter(o -> status == null || status.isBlank() || o.getStatus().name().equalsIgnoreCase(status))
                 .filter(o -> needle.isEmpty()
                         || (o.getOrderNumber() != null && o.getOrderNumber().toLowerCase().contains(needle))
                         || (o.getExternalOrderId() != null && o.getExternalOrderId().toLowerCase().contains(needle))
                         || (o.getShippingFullName() != null && o.getShippingFullName().toLowerCase().contains(needle)))
-                .sorted((a, b) -> {
+                .filter(o -> matchesDates(o, d)).sorted((a, b) -> {
                     Instant ai = a.getPlacedAt() != null ? a.getPlacedAt() : a.getCreatedAt();
                     Instant bi = b.getPlacedAt() != null ? b.getPlacedAt() : b.getCreatedAt();
                     return bi.compareTo(ai);
                 }).map(this::enrich).toList();
     }
 
+    /**
+     * Mismo filtro de fecha que el índice, para que el fallback de base de datos no cambie el resultado:
+     * la fecha del pedido ({@code placedAt} o, en su defecto, {@code createdAt}) se lee en UTC y se compara
+     * contra el intervalo y contra cada componente año/mes/día de forma independiente. Un pedido sin fecha
+     * no casa cuando hay algún criterio de fecha.
+     */
+    private static boolean matchesDates(Order o, AdminOrderDateFilter d) {
+        if (d.isEmpty()) {
+            return true;
+        }
+        Instant ts = o.getPlacedAt() != null ? o.getPlacedAt() : o.getCreatedAt();
+        if (ts == null) {
+            return false;
+        }
+        ZonedDateTime zdt = ts.atZone(ZoneOffset.UTC);
+        LocalDate fecha = zdt.toLocalDate();
+        if (d.from() != null && fecha.isBefore(d.from())) {
+            return false;
+        }
+        if (d.to() != null && fecha.isAfter(d.to())) {
+            return false;
+        }
+        if (d.year() != null && zdt.getYear() != d.year()) {
+            return false;
+        }
+        if (d.month() != null && zdt.getMonthValue() != d.month()) {
+            return false;
+        }
+        return d.day() == null || zdt.getDayOfMonth() == d.day();
+    }
+
     @Override
     @Transactional(readOnly = true)
-    public OrderPage pageAdminOrders(String status, String q, int page, int size) {
+    public OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, int page, int size) {
         // Primario: el índice de OpenSearch devuelve la página de IDs ya ordenada de reciente a antigua y
-        // ya filtrada; solo se enriquece esa página cargándola de la BD, que es lo que mantiene el
-        // enriquecido entre agregados fuera de la tabla completa.
-        Optional<OrderSearchService.IdPage> idx = orderSearchService.pageIds(status, q, page, size);
+        // ya filtrada (estado, texto y fecha); solo se enriquece esa página cargándola de la BD, que es lo
+        // que mantiene el enriquecido entre agregados fuera de la tabla completa.
+        Optional<OrderSearchService.IdPage> idx = orderSearchService.pageIds(status, q, dates, page, size);
         if (idx.isPresent()) {
             List<Order> items = idx.get().ids().stream().map(id -> orderRepository.findById(id).orElse(null))
                     .filter(Objects::nonNull).map(this::enrich).toList();
             return new OrderPage(items, page, size, idx.get().total());
         }
         // Fallback (OpenSearch caído): listado BD filtrado/ordenado + página en memoria (dataset acotado).
-        List<Order> all = adminOrders(status, q);
+        List<Order> all = adminOrders(status, q, dates);
         int from = Math.min(Math.max(0, page) * size, all.size());
         int to = Math.min(from + size, all.size());
         return new OrderPage(all.subList(from, to), page, size, all.size());

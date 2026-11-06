@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.application.BaseUseCase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import org.springframework.security.oauth2.jwt.Jwt;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -48,19 +49,33 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
 
     /* ============ Admin ============ */
 
-    /** Admin filtered listing (status + free-text), newest first, enriched. */
-    List<Order> listAdminOrders(String status, String q);
-
     /** A page of enriched admin orders (most-recent-first) + the grand total for the filter. */
     record OrderPage(List<Order> items, int page, int size, long total) {
     }
 
     /**
+     * Filtro de fecha del listado de pedidos, con la MISMA semántica que el filtro del panel: {@code from}
+     * y {@code to} acotan un intervalo (ambos inclusive, día entero), y {@code year}/{@code month}/
+     * {@code day} filtran cada componente de forma independiente —así «día 15» trae el 15 de cualquier mes,
+     * sin exigir año ni mes—. Todas las condiciones presentes se combinan como «y». La fecha de referencia
+     * es {@code placedAt} y, en su defecto, {@code createdAt}, interpretada en UTC (igual en el índice y en
+     * el fallback). Un filtro sin ningún campo no acota nada.
+     */
+    record AdminOrderDateFilter(LocalDate from, LocalDate to, Integer year, Integer month, Integer day) {
+        public static final AdminOrderDateFilter EMPTY = new AdminOrderDateFilter(null, null, null, null, null);
+
+        public boolean isEmpty() {
+            return from == null && to == null && year == null && month == null && day == null;
+        }
+    }
+
+    /**
      * Paginated admin order listing, most-recent-first. Primary source is the OpenSearch {@code orders}
      * index (paginate/sort/filter); the page's orders are then loaded + enriched from the DB. Falls back
-     * to a DB listing when the index is unavailable.
+     * to a DB listing when the index is unavailable. {@code dates} filtra por fecha en el servidor (ver
+     * {@link AdminOrderDateFilter}); {@code null} equivale a {@link AdminOrderDateFilter#EMPTY}.
      */
-    OrderPage pageAdminOrders(String status, String q, int page, int size);
+    OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, int page, int size);
 
     /** Admin order detail (enriched, with items + shipping address), localised to {@code lang}. */
     Order getAdminOrderDetail(UUID id, String lang);

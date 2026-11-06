@@ -31,6 +31,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Order
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -328,12 +330,15 @@ public class FulfillmentService {
         }
     }
 
-    /** Pedidos cuyo envío se abandonó y esperan intervención manual (bandeja de incidencias del admin). */
+    /**
+     * Página de la bandeja de incidencias de envío (envío abandonado y aún sin guía), el más reciente
+     * primero. Pagina EN SERVIDOR: antes traía la tabla ENTERA de pedidos y la filtraba en memoria, que a
+     * volumen cargaba todos los pedidos para quedarse con un puñado.
+     */
     @Transactional(readOnly = true)
-    public List<Order> failedFulfillments() {
-        return orderRepository.findAll().stream()
-                .filter(o -> o.getFulfillmentFailedAt() != null && o.getTrackingNumber() == null)
-                .sorted((a, b) -> b.getFulfillmentFailedAt().compareTo(a.getFulfillmentFailedAt())).toList();
+    public Page<Order> failedFulfillments(int page, int size) {
+        int safeSize = size < 1 ? 25 : Math.min(size, 200);
+        return orderRepository.findFailedFulfillments(PageRequest.of(Math.max(page, 0), safeSize));
     }
 
     /**

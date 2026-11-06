@@ -16,6 +16,10 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Suppl
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -143,15 +147,9 @@ public class SupplierPurchaseService {
         return productRepository.findById(productId).map(ProductEntity::getSupplier).map(s -> s.getId()).orElse(null);
     }
 
-    /** Lo que se pinta en el tablero: la cola de trabajo y, además, lo ya re-empaquetado. */
-    @Transactional(readOnly = true)
-    public List<SupplierPurchaseEntity> openQueue() {
-        return purchaseRepository.findByStatusInOrderByCreatedAtAsc(BOARD);
-    }
-
     /**
-     * La cola para el fichero de re-empaquetado: como {@link #openQueue()} pero SIN las compras ya
-     * volcadas a un .xls descargado. Es lo que evita repetir un YT que el OMS ya importó.
+     * La cola para el fichero de re-empaquetado: como el tablero (estados {@code BOARD}) pero SIN las
+     * compras ya volcadas a un .xls descargado. Es lo que evita repetir un YT que el OMS ya importó.
      */
     public List<SupplierPurchaseEntity> exportQueue() {
         return purchaseRepository.findByStatusInAndExportedAtIsNullOrderByCreatedAtAsc(OPEN);
@@ -203,9 +201,18 @@ public class SupplierPurchaseService {
             String orderCurrency) {
     }
 
+    /**
+     * El tablero de trabajo, PAGINADO en servidor. Antes devolvía la cola entera: con miles de pedidos
+     * el back armaba miles de vistas y el front las pintaba todas. Ahora se pide por páginas y, si se
+     * quiere, filtrando por un estado concreto (lo que eran las columnas del Kanban).
+     */
     @Transactional(readOnly = true)
-    public List<PurchaseView> openQueueView() {
-        return toViews(openQueue());
+    public Page<PurchaseView> openQueueView(SupplierPurchaseStatus statusFilter, int page, int size) {
+        Collection<SupplierPurchaseStatus> statuses = statusFilter != null ? EnumSet.of(statusFilter) : BOARD;
+        int safeSize = size < 1 ? 25 : Math.min(size, 200);
+        Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize);
+        Page<SupplierPurchaseEntity> found = purchaseRepository.findByStatusInOrderByCreatedAtAsc(statuses, pageable);
+        return new PageImpl<>(toViews(found.getContent()), pageable, found.getTotalElements());
     }
 
     @Transactional(readOnly = true)

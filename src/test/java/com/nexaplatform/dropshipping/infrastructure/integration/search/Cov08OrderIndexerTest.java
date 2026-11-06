@@ -173,7 +173,7 @@ class Cov08OrderIndexerTest {
     @Test
     void alArrancarConElIndiceVacioSeReconstruyeSolo() throws IOException {
         // Un índice vacío deja el listado del panel en blanco aunque haya pedidos en la base de datos.
-        when(orderSearchService.pageIds(null, null, 0, 1)).thenReturn(Optional.empty());
+        when(orderSearchService.pageIds(null, null, null, 0, 1)).thenReturn(Optional.empty());
         when(orderRepository.findAll()).thenReturn(List.of(order(OrderStatus.PAID, Instant.now(), null)));
 
         indexer.warmUpOnStartup();
@@ -184,7 +184,7 @@ class Cov08OrderIndexerTest {
     @Test
     void alArrancarConElIndicePobladoNoSeReconstruyeNada() {
         // Reindexar en cada arranque castigaría la base de datos sin necesidad.
-        when(orderSearchService.pageIds(null, null, 0, 1))
+        when(orderSearchService.pageIds(null, null, null, 0, 1))
                 .thenReturn(Optional.of(new IdPage(List.of(UUID.randomUUID()), 1)));
 
         indexer.warmUpOnStartup();
@@ -194,7 +194,7 @@ class Cov08OrderIndexerTest {
 
     @Test
     void siElIndiceNoRespondeAlArrancarLaAplicacionSigueLevantando() {
-        when(orderSearchService.pageIds(null, null, 0, 1)).thenThrow(new IllegalStateException("sin conexión"));
+        when(orderSearchService.pageIds(null, null, null, 0, 1)).thenThrow(new IllegalStateException("sin conexión"));
 
         assertThatCode(() -> indexer.warmUpOnStartup()).doesNotThrowAnyException();
         verify(orderRepository, never()).findAll();

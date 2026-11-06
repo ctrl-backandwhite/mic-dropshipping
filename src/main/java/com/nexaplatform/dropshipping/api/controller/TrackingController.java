@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api.controller;
 
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingView;
@@ -13,10 +14,10 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import java.time.Instant;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -58,10 +59,12 @@ public class TrackingController {
             String error, Instant failedAt) {
     }
 
-    @Operation(summary = "Pedidos cuyo envío no se pudo crear y esperan intervención (admin)")
+    @Operation(summary = "Pedidos cuyo envío no se pudo crear y esperan intervención, paginado (admin)")
     @GetMapping("/api/admin/orders/fulfillment-failures")
-    public ResponseEntity<List<FailedFulfillmentView>> failures() {
-        return ResponseEntity.ok(trackingViewMapper.toFailedViews(fulfillmentService.failedFulfillments()));
+    public ResponseEntity<PageResponse<FailedFulfillmentView>> failures(@RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size) {
+        return ResponseEntity.ok(
+                PageResponse.map(fulfillmentService.failedFulfillments(page, size), trackingViewMapper::toFailedView));
     }
 
     @Operation(summary = "Reintentar la creación del envío tras corregir el motivo del fallo (admin)")

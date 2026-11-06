@@ -1,6 +1,9 @@
 package com.nexaplatform.dropshipping.domain.repository;
 
+import com.nexaplatform.dropshipping.domain.enums.SubscriptionStatus;
 import com.nexaplatform.dropshipping.domain.model.CustomerSubscription;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +25,11 @@ public interface CustomerSubscriptionRepository
 
     /** Subscription by its Stripe id (para sincronizar desde webhooks). */
     Optional<CustomerSubscription> findByStripeSubscriptionId(String stripeSubscriptionId);
+
+    /**
+     * Página del listado de admin filtrada por estado EN SERVIDOR (no carga la tabla entera). El filtro
+     * respeta la normalización de la vista de admin: un plan gratuito en {@code TRIALING} cuenta como
+     * {@code ACTIVE}. {@code status} nulo no filtra.
+     */
+    Page<CustomerSubscription> findAdminPage(SubscriptionStatus status, Pageable pageable);
 }

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.domain.enums.SubscriptionStatus;
 import com.nexaplatform.dropshipping.domain.model.CustomerSubscription;
 import com.nexaplatform.dropshipping.domain.repository.CustomerSubscriptionRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
@@ -11,6 +12,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Custo
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
@@ -56,6 +59,12 @@ public class CustomerSubscriptionRepositoryImpl implements CustomerSubscriptionR
     @Override
     public Optional<CustomerSubscription> findByStripeSubscriptionId(String stripeSubscriptionId) {
         return customerSubscriptionJpaRepositoryAdapter.findByStripeSubscriptionId(stripeSubscriptionId)
+                .map(customerSubscriptionEntityMapper::toDomain);
+    }
+
+    @Override
+    public Page<CustomerSubscription> findAdminPage(SubscriptionStatus status, Pageable pageable) {
+        return customerSubscriptionJpaRepositoryAdapter.findAdminPage(status, pageable)
                 .map(customerSubscriptionEntityMapper::toDomain);
     }
 

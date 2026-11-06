@@ -14,17 +14,20 @@ import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.ResponseEntity;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -61,11 +64,12 @@ class Cov01AdminOrderControllerTest {
     @Test
     void elListadoConservaElTotalDelCasoDeUsoAunqueLaPaginaTraigaMenosFilas() {
         // El total es el del filtro completo, no el de la página: el paginador del admin depende de él.
-        when(orderUseCase.pageAdminOrders("PAID", "NX", 0, 20))
+        when(orderUseCase.pageAdminOrders(eq("PAID"), eq("NX"), any(), eq(0), eq(20)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(Order.builder().build()), 0, 20, 137L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
 
-        ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list("PAID", "NX", 0, 20);
+        ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list("PAID", "NX", null, null, null, null,
+                null, 0, 20);
 
         assertThat(resp.getBody()).isNotNull();
         assertThat(resp.getBody().totalElements()).isEqualTo(137L);
@@ -78,17 +82,50 @@ class Cov01AdminOrderControllerTest {
     void unaPaginaNegativaOUnTamanoCeroNoRompenLaRespuesta() {
         // PageRequest.of rechaza páginas negativas y tamaños 0 con IllegalArgumentException: sin el
         // acotado, un caso de uso que devolviera size=0 (sin resultados) tumbaría el endpoint con un 500.
-        when(orderUseCase.pageAdminOrders(null, null, -3, 0))
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(-3), eq(0)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(), -3, 0, 0L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
-        ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list(null, null, -3, 0);
+        ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list(null, null, null, null, null, null,
+                null, -3, 0);
 
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getBody()).isNotNull();
         assertThat(resp.getBody().page()).isZero();
         assertThat(resp.getBody().size()).isEqualTo(1);
         assertThat(resp.getBody().items()).isEmpty();
+    }
+
+    @Test
+    void elListadoTrasladaLosFiltrosDeFechaAlCasoDeUso() {
+        ArgumentCaptor<OrderUseCase.AdminOrderDateFilter> captor = ArgumentCaptor
+                .forClass(OrderUseCase.AdminOrderDateFilter.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), captor.capture(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
+
+        controller.list(null, null, "2026-10-01", "2026-10-21", 2026, 3, 15, 0, 20);
+
+        OrderUseCase.AdminOrderDateFilter dates = captor.getValue();
+        assertThat(dates.from()).isEqualTo(LocalDate.parse("2026-10-01"));
+        assertThat(dates.to()).isEqualTo(LocalDate.parse("2026-10-21"));
+        assertThat(dates.year()).isEqualTo(2026);
+        assertThat(dates.month()).isEqualTo(3);
+        assertThat(dates.day()).isEqualTo(15);
+    }
+
+    @Test
+    void unaFechaMalformadaOEnBlancoSeIgnoraEnVezDeDevolver400() {
+        ArgumentCaptor<OrderUseCase.AdminOrderDateFilter> captor = ArgumentCaptor
+                .forClass(OrderUseCase.AdminOrderDateFilter.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), captor.capture(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
+
+        controller.list(null, null, "no-es-fecha", "   ", null, null, null, 0, 20);
+
+        assertThat(captor.getValue().from()).isNull();
+        assertThat(captor.getValue().to()).isNull();
     }
 
     @Test

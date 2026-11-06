@@ -2,6 +2,8 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import java.util.Collection;
@@ -18,6 +20,10 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
 
     /** La cola de trabajo del admin, de lo más antiguo a lo más reciente. */
     List<SupplierPurchaseEntity> findByStatusInOrderByCreatedAtAsc(Collection<SupplierPurchaseStatus> statuses);
+
+    /** Igual, pero PAGINADA en servidor: el tablero no puede cargar la cola entera a volumen alto. */
+    Page<SupplierPurchaseEntity> findByStatusInOrderByCreatedAtAsc(Collection<SupplierPurchaseStatus> statuses,
+            Pageable pageable);
 
     /**
      * La cola de EXPORTACIÓN: como la de trabajo, pero solo lo que aún no se ha volcado a un fichero
