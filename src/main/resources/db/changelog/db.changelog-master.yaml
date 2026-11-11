@@ -375,3 +375,7 @@ databaseChangeLog:
       file: db/changelog/schema-v182-ein-de-la-sociedad.sql
   - include:
       file: db/changelog/schema-v183-transportista-en-tarifa-y-cobertura.sql
+  - include:
+      file: db/changelog/schema-v184-vista-puente-de-cobertura.sql
+  - include:
+      file: db/changelog/schema-v185-limites-de-canal-4px.sql
