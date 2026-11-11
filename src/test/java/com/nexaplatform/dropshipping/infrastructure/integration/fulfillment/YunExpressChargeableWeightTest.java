@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,7 +21,8 @@ class YunExpressChargeableWeightTest {
 
     @BeforeEach
     void setUp() {
-        service = new YunExpressFulfillmentService(null, null, null, null, null, null, null, null, null);
+        service = new YunExpressFulfillmentService(null, null, null, null, null, null, null, null, null,
+                new DeclaracionDelPedido(null, null));
         ReflectionTestUtils.setField(service, "volumetricDivisor", 6000.0);
         ReflectionTestUtils.setField(service, "volumetricMinCm3", 6000.0);
     }

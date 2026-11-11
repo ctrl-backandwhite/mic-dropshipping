@@ -67,7 +67,25 @@ public class CarrierRateService {
      * responder siempre lo mismo. Así, dar con el tramo de un peso es recorrer los dieciséis de su
      * canal, no filtrar la tabla entera.
      */
-    private record Cache(Map<String, Map<String, List<CarrierRateEntity>>> porDestino, Instant leidoEn) {
+    /**
+     * A qué transportista y a qué país corresponde un grupo de tarifas.
+     *
+     * <p>Antes la caché se indexaba solo por país, y con dos transportistas eso mezcla en el mismo
+     * cubo los canales de los dos: el checkout podía cotizar un canal de uno con la tarifa del otro sin
+     * que nada diera error. El transportista entra en la clave, no al lado.
+     */
+    private record Destino(String carrier, String pais) {
+
+        static Destino de(String carrier, String pais) {
+            return new Destino(norm(carrier), norm(pais));
+        }
+
+        private static String norm(String v) {
+            return v == null ? "" : v.trim().toUpperCase(Locale.ROOT);
+        }
+    }
+
+    private record Cache(Map<Destino, Map<String, List<CarrierRateEntity>>> porDestino, Instant leidoEn) {
 
         static Cache vacia() {
             return new Cache(Map.of(), Instant.EPOCH);
@@ -84,8 +102,8 @@ public class CarrierRateService {
      * <p>Vacío cuando no hay tarifa medida para esa pareja, que es distinto de que cueste cero: el
      * llamante debe tratarlo como «no sé», no como «gratis».
      */
-    public Optional<BigDecimal> fleteRmb(String canal, String pais, int gramosFacturables) {
-        return tarifaPara(canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
+    public Optional<BigDecimal> fleteRmb(String carrier, String canal, String pais, int gramosFacturables) {
+        return tarifaPara(carrier, canal, pais, gramosFacturables).map(t -> calcula(t, gramosFacturables));
     }
 
     /**
@@ -94,38 +112,37 @@ public class CarrierRateService {
      * <p>Vacío si el peso pasa del último tramo medido. Devolver ahí la recta del último extrapolada
      * sería inventarse una tarifa que el transportista no ha dado.
      */
-    public Optional<CarrierRateEntity> tarifaPara(String canal, String pais, int gramos) {
+    public Optional<CarrierRateEntity> tarifaPara(String carrier, String canal, String pais, int gramos) {
         if (canal == null || canal.isBlank() || pais == null || pais.isBlank()) {
             return Optional.empty();
         }
         // Los tramos vienen ordenados de la caché, así que el primero que cubre el peso es el suyo.
-        return tramosDe(pais, canal).stream().filter(t -> gramos <= t.getHastaGramos()).findFirst();
+        return tramosDe(carrier, pais, canal).stream().filter(t -> gramos <= t.getHastaGramos()).findFirst();
     }
 
-    /** Los canales con tarifa medida a ese destino. */
-    public List<String> canalesDe(String pais) {
+    /** Los canales de ESE transportista con tarifa medida a ese destino. */
+    public List<String> canalesDe(String carrier, String pais) {
         if (pais == null || pais.isBlank()) {
             return List.of();
         }
-        return List
-                .copyOf(vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of()).keySet());
+        return List.copyOf(vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of()).keySet());
     }
 
-    /** Los tramos de un canal en un destino, ordenados por techo. */
-    public List<CarrierRateEntity> tramosDe(String pais, String canal) {
+    /** Los tramos de un canal de un transportista en un destino, ordenados por techo. */
+    public List<CarrierRateEntity> tramosDe(String carrier, String pais, String canal) {
         if (pais == null || pais.isBlank() || canal == null || canal.isBlank()) {
             return List.of();
         }
-        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of())
+        return vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of())
                 .getOrDefault(canal.trim().toUpperCase(Locale.ROOT), List.of());
     }
 
-    /** Todas las tarifas vigentes de un destino, tramos incluidos. */
-    public List<CarrierRateEntity> deDestino(String pais) {
+    /** Todas las tarifas vigentes de un transportista en un destino, tramos incluidos. */
+    public List<CarrierRateEntity> deDestino(String carrier, String pais) {
         if (pais == null || pais.isBlank()) {
             return List.of();
         }
-        return vigente().porDestino().getOrDefault(pais.trim().toUpperCase(Locale.ROOT), Map.of()).values().stream()
+        return vigente().porDestino().getOrDefault(Destino.de(carrier, pais), Map.of()).values().stream()
                 .flatMap(List::stream).toList();
     }
 
@@ -192,14 +209,14 @@ public class CarrierRateService {
             log.warn("No se pudieron leer las tarifas del transportista: {}", e.getMessage());
             return cache.get();
         }
-        Map<String, Map<String, List<CarrierRateEntity>>> porDestino = filas.stream()
-                .collect(Collectors.groupingBy(t -> t.getCountryCode().toUpperCase(Locale.ROOT),
+        Map<Destino, Map<String, List<CarrierRateEntity>>> porDestino = filas.stream()
+                .collect(Collectors.groupingBy(t -> Destino.de(t.getCarrier(), t.getCountryCode()),
                         Collectors.groupingBy(t -> t.getChannelCode().toUpperCase(Locale.ROOT),
                                 Collectors.collectingAndThen(Collectors.toCollection(ArrayList::new), l -> {
                                     l.sort(Comparator.comparingInt(CarrierRateEntity::getHastaGramos));
                                     return List.copyOf(l);
                                 }))));
-        log.debug("Tarifas del transportista en memoria: {} filas, {} destinos", filas.size(), porDestino.size());
+        log.debug("Tarifas en memoria: {} filas, {} parejas transportista-destino", filas.size(), porDestino.size());
         return new Cache(porDestino, Instant.now());
     }
 }

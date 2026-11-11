@@ -25,7 +25,6 @@ import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
@@ -112,8 +111,6 @@ class OrderLineSnapshotTest {
     @Mock
     OrderEmailService orderEmailService;
     @Mock
-    FulfillmentProvider fulfillment;
-    @Mock
     FulfillmentRouter router;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
@@ -140,7 +137,7 @@ class OrderLineSnapshotTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, fulfillment, router,
+                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, router,
                 checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
                 mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
                 supplierPurchaseService, declarationGroups, trackingRepository, orderIndexer, orderSearchService,

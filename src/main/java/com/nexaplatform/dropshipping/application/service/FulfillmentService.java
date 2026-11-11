@@ -42,6 +42,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -63,11 +64,26 @@ public class FulfillmentService {
     private static final String ORDER = "Order";
 
     /**
-     * Origen que se graba en los eventos que produce el SONDEO del proveedor activo. Los pushes entrantes
-     * escriben el suyo propio (`YUNEXPRESS` / `CAINIAO`), así que el timeline distingue de dónde vino cada
-     * paso: sondeo del carrier, push del carrier o alta manual del admin.
+     * Origen que se graba cuando NO se sabe de qué transportista vino el hito.
+     *
+     * <p>Antes aquí había la constante {@code "YUNEXPRESS"} y se grababa en TODOS los hitos del sondeo,
+     * de cualquier transportista. Con uno solo era redundante; con dos es una mentira sobre el origen del
+     * dato, y deja imposible averiguar después por qué un pedido avanzó cuando avanzó. Lo normal es que
+     * el origen sea el {@code nombre()} del transportista que lleva el pedido —ver
+     * {@link #origenDelHito(Order)}—; este valor es solo para cuando ni el pedido lo dice ni el
+     * transportista está disponible, y es neutro a propósito: antes de inventarse un nombre, mejor no
+     * decir ninguno.
      */
-    private static final String CARRIER_SOURCE = "YUNEXPRESS";
+    private static final String ORIGEN_DESCONOCIDO = "CARRIER";
+
+    /**
+     * Origen de los hitos que llegan por el PUSH de YunExpress.
+     *
+     * <p>Aquí sí es constante y sí es correcto: lo escribe el manejador de su webhook, así que por
+     * definición el hito viene de YunExpress. 4PX no tiene webhook —lo que lo parece, su
+     * {@code ds.xms.g2g.push.track}, va en el otro sentido—, así que no hay equivalente.
+     */
+    private static final String ORIGEN_PUSH_YUNEXPRESS = "YUNEXPRESS";
 
     /**
      * Intentos de creación del envío antes de dejarlo en manos del admin. Tres intentos separados por
@@ -417,7 +433,7 @@ public class FulfillmentService {
                 continue;
             }
             if (!alreadyPersisted) {
-                appendEvent(o.getId(), step.status().name(), step.description(), step.location(), CARRIER_SOURCE,
+                appendEvent(o.getId(), step.status().name(), step.description(), step.location(), origenDelHito(o),
                         step.occurredAt());
             }
             if (step.status() == OrderStatus.SHIPPED) {
@@ -512,6 +528,21 @@ public class FulfillmentService {
         return new TrackingSnapshot(aggregated, all);
     }
 
+    /**
+     * De quién es el hito que se está guardando: el {@code nombre()} del transportista que lleva el
+     * pedido.
+     *
+     * <p>Se pregunta al selector y no al pedido porque el selector es quien sabe si ese transportista
+     * sigue disponible. Si no lo está, se usa lo que el propio pedido dice —que es un dato, aunque sea
+     * de un transportista apagado— y solo si tampoco hay nada se cae a un valor neutro.
+     */
+    private String origenDelHito(Order o) {
+        return transportistas.para(o).map(FulfillmentProvider::nombre).filter(n -> !n.isBlank())
+                .orElseGet(() -> o.getShippingCarrier() != null && !o.getShippingCarrier().isBlank()
+                        ? o.getShippingCarrier().trim().toUpperCase(Locale.ROOT)
+                        : ORIGEN_DESCONOCIDO);
+    }
+
     /** Guarda los eventos NUEVOS de un bulto, etiquetados con su guía para el desglose por paquete. */
     private void appendShipmentEvents(Order o, OrderShipmentEntity shipment, TrackingSnapshot snap) {
         List<OrderTrackingEventEntity> own = trackingRepository.findByShipmentIdOrderByOccurredAtAsc(shipment.getId());
@@ -523,7 +554,7 @@ public class FulfillmentService {
             if (seen.add(step.status().name() + "|" + step.description())) {
                 trackingRepository.save(OrderTrackingEventEntity.builder().orderId(o.getId())
                         .shipmentId(shipment.getId()).status(step.status().name()).description(step.description())
-                        .location(step.location()).source(CARRIER_SOURCE)
+                        .location(step.location()).source(origenDelHito(o))
                         .occurredAt(step.occurredAt() != null ? step.occurredAt() : Instant.now())
                         .createdAt(Instant.now()).build());
             }
@@ -762,7 +793,7 @@ public class FulfillmentService {
         List<TrackingStep> toNotify = new ArrayList<>();
         for (TrackingStep step : snap.steps()) {
             boolean added = appendIfNew(o, known, step.status(), step.description(), step.location(), step.occurredAt(),
-                    CARRIER_SOURCE);
+                    ORIGEN_PUSH_YUNEXPRESS);
             changed |= added;
             if (added && step.status() == OrderStatus.SHIPPED) {
                 if (shippedSeen) {

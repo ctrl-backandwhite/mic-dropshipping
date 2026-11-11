@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import org.junit.jupiter.api.BeforeEach;
@@ -26,7 +27,7 @@ class YunExpressTrackingMappingTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), null, null,
-                null, null, null);
+                null, null, null, new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)));
         mapper = new ObjectMapper();
     }
 

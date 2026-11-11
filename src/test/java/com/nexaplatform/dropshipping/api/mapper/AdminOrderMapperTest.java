@@ -60,4 +60,39 @@ class AdminOrderMapperTest {
 
         assertThat(mapper.toDetail(order).getTrackingNumber()).isNull();
     }
+
+    /**
+     * El transportista y el canal que el cliente ELIGIÓ y pagó, que no son el de la guía ya emitida.
+     *
+     * <p>Antes no salían en ningún DTO, y con un solo transportista no hacían falta. Con dos, es el
+     * único dato que explica por qué un pedido salió por donde salió — y el que permite ver que salió
+     * por el que no tocaba, que es un cobro de un porte y un envío por otro.
+     */
+    @Test
+    void laFichaEnsenaElTransportistaYElCanalQueSeCobraron() {
+        Order order = new Order();
+        order.setOrderNumber("NX-900");
+        order.setShippingCarrier("FOURPX");
+        order.setShippingChannelCode("QC");
+        order.setShippingChannelName("LYT GH");
+
+        AdminOrderDetailDtoOut detail = mapper.toDetail(order);
+
+        assertThat(detail.getShippingCarrier()).isEqualTo("FOURPX");
+        assertThat(detail.getShippingChannelCode()).isEqualTo("QC");
+        assertThat(detail.getShippingChannelName()).isEqualTo("LYT GH");
+    }
+
+    /**
+     * Los pedidos anteriores a que hubiera más de un transportista no lo llevan. Ahí no se inventa uno:
+     * un «YUNEXPRESS» puesto por defecto afirmaría algo que nadie eligió.
+     */
+    @Test
+    void unPedidoSinTransportistaAnotadoNoSeRellenaConNinguno() {
+        Order order = new Order();
+        order.setOrderNumber("NX-1");
+
+        assertThat(mapper.toDetail(order).getShippingCarrier()).isNull();
+        assertThat(mapper.toDetail(order).getShippingChannelCode()).isNull();
+    }
 }

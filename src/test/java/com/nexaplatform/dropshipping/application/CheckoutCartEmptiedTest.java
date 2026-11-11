@@ -25,7 +25,6 @@ import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -110,8 +109,6 @@ class CheckoutCartEmptiedTest {
     @Mock
     OrderEmailService orderEmailService;
     @Mock
-    FulfillmentProvider fulfillment;
-    @Mock
     FulfillmentRouter router;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
@@ -147,7 +144,7 @@ class CheckoutCartEmptiedTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, fulfillment, router,
+                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, router,
                 checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
                 mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
                 supplierPurchaseService,
@@ -165,7 +162,7 @@ class CheckoutCartEmptiedTest {
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("20.00"), null,
                         "USD", "$", null, null, null, null, null, null, null, null, null));
 
-        when(fulfillment.isSupported("ES")).thenReturn(true);
+        when(router.algunoLlegaA("ES")).thenReturn(true);
         when(router.cotizar(anyString(), any(), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU"));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);

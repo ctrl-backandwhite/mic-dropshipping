@@ -22,6 +22,7 @@ import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
+import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nexaplatform.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
@@ -55,10 +56,6 @@ import java.util.stream.Collectors;
 @Service
 @RequiredArgsConstructor
 public class AuthUseCaseImpl implements AuthUseCase {
-
-    /** UE-27: sus usuarios no pueden cambiar de país (candado anti-trampa del margen por país). */
-    private static final Set<String> EU_COUNTRIES = Set.of("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR",
-            "DE", "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE");
 
     private final UserUseCase userUseCase;
     private final AuthenticationManager authenticationManager;
@@ -336,7 +333,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
             String current = user.getCountry() != null ? user.getCountry().trim().toUpperCase() : null;
             // Candado anti-trampa: un usuario con país UE NO puede cambiar su país (evitar saltar a un país
             // con margen más favorable). Puede fijarlo si aún no tiene, o cambiarlo si su país actual no es UE.
-            if (current != null && EU_COUNTRIES.contains(current) && !newCountry.equals(current)) {
+            if (current != null && UnionEuropea.contiene(current) && !newCountry.equals(current)) {
                 throw new BusinessException("EU_COUNTRY_LOCKED",
                         "Los usuarios registrados en la UE no pueden cambiar su país");
             }

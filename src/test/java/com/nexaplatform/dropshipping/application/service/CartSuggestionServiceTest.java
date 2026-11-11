@@ -59,7 +59,7 @@ class CartSuggestionServiceTest {
         service = new CartSuggestionService(dutyBadges, storefrontRead, customsValuation, shippingQuotes,
                 currencyService, checkoutPreview, channelLimits, productRepository);
         // Sin tope de peso salvo que la prueba diga lo contrario: así el hueco no interfiere.
-        Mockito.when(channelLimits.resolve(Mockito.any(), Mockito.any()))
+        Mockito.when(channelLimits.resolve(Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenReturn(new CarrierChannelLimitService.ChannelLimit("", "", 0, 0, 0, 0, 0, 0, false, null));
         Mockito.when(productRepository.findAllById(Mockito.any())).thenReturn(List.of());
 
@@ -216,7 +216,7 @@ class CartSuggestionServiceTest {
     @DisplayName("Avisa del hueco que queda y propone primero lo que cabe en él")
     void aprovechaElHueco() {
         // Bulto de 2 kg y un carrito de 1,7 kg: quedan 300 g.
-        Mockito.when(channelLimits.resolve(Mockito.any(), Mockito.any()))
+        Mockito.when(channelLimits.resolve(Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenReturn(new CarrierChannelLimitService.ChannelLimit("", "", 2000, 0, 0, 0, 0, 0, false, null));
         UUID ligero = UUID.randomUUID();
         UUID pesado = UUID.randomUUID();

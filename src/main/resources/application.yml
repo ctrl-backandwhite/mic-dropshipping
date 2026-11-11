@@ -509,9 +509,15 @@ nexadrop:
     api-key: ${COINBASE_API_KEY:}
     webhook-secret: ${COINBASE_WEBHOOK_SECRET:}
 
-  # Sondeo del seguimiento del envío con el transportista activo (YunExpress). La integración con Cainiao
-  # se retiró —su aprobación quedó bloqueada— y su código se eliminó; solo sobrevive la tabla de zonas
-  # `cainiao_shipping_zone`, que YunExpress reutiliza como cobertura de países (base, por-kg y plazo).
+  # Sondeo del seguimiento del envío. Neutro: vale para cualquier transportista.
+  #
+  # Hoy el transportista activo es YunExpress y se está integrando 4PX (递四方, el del canal 联邮通),
+  # que conviven: el router pregunta a los dos y el comprador elige. Ver `fourpx` más abajo.
+  #
+  # OJO con la tabla `cainiao_shipping_zone`: es la cobertura de países (base, por-kg y plazo) y hoy la
+  # usa YunExpress. Lleva ese nombre de un intento de integración con Cainiao que se retiró en su día,
+  # NO del 4PX que se está integrando ahora. Y es GLOBAL —una fila por país, `country_code` UNIQUE—,
+  # así que mientras no se desdoble por transportista los dos comparten cobertura.
   fulfillment:
     sync-enabled: ${FULFILLMENT_SYNC_ENABLED:true}
     sync-interval-ms: ${FULFILLMENT_SYNC_INTERVAL_MS:60000}
@@ -522,6 +528,17 @@ nexadrop:
     # DESPUÉS de ordenar por precio, así que lo que sobrevive son siempre las más baratas. Cero o menos
     # = sin recorte, para depurar una cotización completa sin tocar el código.
     max-shipping-options: ${FULFILLMENT_MAX_SHIPPING_OPTIONS:5}
+    # Refresco de la tarifa guardada, para TODOS los transportistas que sepan medirse.
+    #
+    # Claves neutras: antes esto vivía bajo `yunexpress`, y era mentira desde que hay más de un
+    # transportista —el cron mide a todos—. Las viejas (`nexadrop.yunexpress.rate-sync-*`,
+    # YUNEXPRESS_RATE_SYNC_ENABLED / _CRON) siguen funcionando como respaldo para no romper los
+    # despliegues que ya las tienen puestas.
+    #
+    # El interruptor gobierna el CRON, no la capacidad de medir: el botón del panel mide aunque esté
+    # apagado, porque quien lo pulsa quiere medir ahora.
+    rate-sync-enabled: ${FULFILLMENT_RATE_SYNC_ENABLED:${YUNEXPRESS_RATE_SYNC_ENABLED:false}}
+    rate-sync-cron: ${FULFILLMENT_RATE_SYNC_CRON:${YUNEXPRESS_RATE_SYNC_CRON:0 10 */3 * * *}}
     # Almacén chino de Yunfulfillment donde el proveedor de 1688 entrega la mercancía.
     #
     # CNCHASHAN (Dongguan, Guangdong) es el almacén DEFINITIVO del negocio, decidido el 8-ago-2026.
@@ -613,6 +630,59 @@ nexadrop:
     # y las que lo aplican no dividen por lo mismo (la de carga general, entre 8000).
     volumetric-divisor: ${YUNEXPRESS_VOLUMETRIC_DIVISOR:6000}
     volumetric-min-cm3: ${YUNEXPRESS_VOLUMETRIC_MIN_CM3:6000}
+
+  # 4PX (递四方, open.4px.com): SEGUNDO transportista, el del canal 联邮通. Conviven con YunExpress.
+  #
+  # Contrato, firma y trampas medidas: `docs/cainiao/API-4PX.md`. Tres cosas de las que no hay que
+  # fiarse de su documentación y que ya están resueltas en `FourPxClient`:
+  #   · la cadena que se firma NO está documentada (sale de su SDK, confirmada contra su servidor);
+  #   · `secret_key` figura como parámetro común obligatorio y NO se manda: iría en la URL;
+  #   · el código HTTP es siempre 200, incluso con la firma mal. El estado real va en `result`.
+  fourpx:
+    # Apagado por defecto en los CUATRO entornos. Sin esto encendido —y sin credenciales— el
+    # transportista no se ofrece en el checkout, así que el código se puede desplegar antes de activarlo.
+    enabled: ${FOURPX_ENABLED:false}
+    # Entorno de PRUEBAS por defecto. Para producción basta cambiar el host a https://open.4px.com:
+    # la ruta del router es la misma y el contrato es idéntico.
+    #
+    # OJO: tres interfaces de 4PX SOLO funcionan en producción —运费试算 (cotización), 物流轨迹查询
+    # (seguimiento) y 更新预报重—. Contra open-test NO se puede certificar el precio del checkout.
+    base-url: ${FOURPX_BASE_URL:https://open-test.4px.com}
+    # AppKey y App Secret de la aplicación. El secreto solo se usa para firmar: nunca viaja.
+    app-key: ${FOURPX_APP_KEY:}
+    app-secret: ${FOURPX_APP_SECRET:}
+    # Idioma de los mensajes de 4PX: cn o en. Traduce el `msg` de éxito pero NO los errores del
+    # gateway, que llegan en chino de todas formas; por eso los rechazos se explican en
+    # `FourPxErrorCode` y no se reenvía su texto.
+    language: ${FOURPX_LANGUAGE:en}
+    # Canal (logistics_product_code) por el que se emite la guía. Vacío = manda el que eligió el
+    # cliente. NO se adivina: su formato de dos caracteres coincide con los códigos reales, pero el
+    # canal de la oferta no aparece en su catálogo público. Sale de ds.xms.logistics_product.getlist.
+    product-code: ${FOURPX_PRODUCT_CODE:}
+    # Canales contratados, separados por comas. Vacío = sin restricción.
+    allowed-product-codes: ${FOURPX_ALLOWED_PRODUCT_CODES:}
+    # Destinos donde 4PX tiene habilitado duty_type=F (DDP_Platform: recaudan y liquidan ellos el IVA).
+    #
+    # VACÍO A PROPÓSITO. Mientras 4PX no confirme por escrito que ese modo está habilitado para la
+    # cuenta y en qué países, todo sale DDU —el impuesto lo paga el destinatario—, que es lo que de
+    # verdad pasaría. Poner un país aquí sin tenerlo confirmado cobra el IVA en el checkout y deja que
+    # se lo reclamen otra vez al comprador en su puerta.
+    ddp-countries: ${FOURPX_DDP_COUNTRIES:}
+    # Número IOSS propio. Hoy no hay: es justo la negociación que sigue abierta.
+    ioss-number: ${FOURPX_IOSS_NUMBER:}
+    # Espera de la cotización en vivo. Corta a propósito: el checkout no puede quedarse colgado, y
+    # además esta interfaz NO existe en el entorno de pruebas, así que allí siempre agota o falla.
+    quote-timeout-seconds: ${FOURPX_QUOTE_TIMEOUT_SECONDS:6}
+    # Topes del reparto en bultos. El peso lo fija el canal en carrier_channel_limit; estos son el
+    # respaldo y los que el transportista no publica por país. 0 = sin tope.
+    max-parcel-value-cents: ${FOURPX_MAX_PARCEL_VALUE_CENTS:0}
+    max-parcel-units: ${FOURPX_MAX_PARCEL_UNITS:0}
+    max-parcel-weight-grams: ${FOURPX_MAX_PARCEL_WEIGHT_GRAMS:30000}
+    # Freno de ritmo del seguimiento: cada cuánto, como mínimo, se vuelve a preguntar por la MISMA guía.
+    # 4PX responde DS000006 (操作太频繁) si se le llama demasiado seguido y no hay webhook que evite el
+    # sondeo. El planificador recorre los pedidos activos cada minuto; una trayectoria no cambia cada
+    # minuto. 0 desactiva el freno.
+    track-min-interval-minutes: ${FOURPX_TRACK_MIN_INTERVAL_MINUTES:30}
 
   # Almacenamiento de objetos (MinIO/S3) para el mirror de imágenes de producto. El backend descarga
   # la imagen de origen (1688/alicdn, sin Referer) y la sube al bucket; el `public-url` es la base con

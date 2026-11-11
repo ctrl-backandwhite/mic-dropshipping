@@ -40,6 +40,9 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class CarrierChannelLimitServiceTest {
 
+    /** El nombre con el que YunExpress se identifica como transportista. */
+    private static final String NOMBRE_YUN = "YUNEXPRESS";
+
     private static final String ROPA = "FZZXR";
     private static final String CARGA_GENERAL = "THPHR";
     private static final String SANDBOX = "BPA";
@@ -74,8 +77,8 @@ class CarrierChannelLimitServiceTest {
     }
 
     private void hayFila(String canal, String pais, CarrierChannelLimitEntity fila) {
-        when(repository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais))
-                .thenReturn(Optional.ofNullable(fila));
+        when(repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, canal,
+                pais)).thenReturn(Optional.ofNullable(fila));
     }
 
     @Test
@@ -84,7 +87,7 @@ class CarrierChannelLimitServiceTest {
         hayFila(ROPA, "DK", fila(ROPA, "DK", 15000, 0));
         hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(ROPA, "DK");
+        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "DK");
 
         assertThat(limite.maxWeightGrams()).as("Dinamarca solo admite 15 kg en la línea de ropa").isEqualTo(15000);
         assertThat(limite.origen()).isEqualTo(Origen.EXACTA);
@@ -96,7 +99,7 @@ class CarrierChannelLimitServiceTest {
         hayFila(ROPA, "ES", null);
         hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(ROPA, "ES");
+        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "ES");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(30000);
         assertThat(limite.origen()).isEqualTo(Origen.CANAL);
@@ -110,7 +113,7 @@ class CarrierChannelLimitServiceTest {
         hayFila(SANDBOX, "ES", null);
         hayFila(SANDBOX, "*", null);
 
-        ChannelLimit limite = service.resolve(SANDBOX, "ES");
+        ChannelLimit limite = service.resolve(NOMBRE_YUN, SANDBOX, "ES");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(2000);
         assertThat(limite.volumetricDivisor()).isEqualTo(6000);
@@ -122,10 +125,11 @@ class CarrierChannelLimitServiceTest {
     void sinCanalConocidoNoSeConsultaLaTabla() {
         // Hay puntos del flujo donde todavía no se ha elegido canal. Preguntar por un canal vacío solo
         // gastaría una consulta para no encontrar nada.
-        assertThat(service.resolve(null, "ES").origen()).isEqualTo(Origen.GLOBAL);
-        assertThat(service.resolve("   ", "ES").origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(service.resolve(NOMBRE_YUN, null, "ES").origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(service.resolve(NOMBRE_YUN, "   ", "ES").origen()).isEqualTo(Origen.GLOBAL);
 
-        verify(repository, never()).findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(anyString(), anyString());
+        verify(repository, never()).findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(anyString(),
+                anyString(), anyString());
     }
 
     @Test
@@ -138,7 +142,7 @@ class CarrierChannelLimitServiceTest {
         hayFila(ROPA, "DK", apagada);
         hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
 
-        ChannelLimit limite = service.resolve(ROPA, "DK");
+        ChannelLimit limite = service.resolve(NOMBRE_YUN, ROPA, "DK");
 
         assertThat(limite.maxWeightGrams()).isEqualTo(30000);
         assertThat(limite.origen()).isEqualTo(Origen.CANAL);
@@ -149,7 +153,7 @@ class CarrierChannelLimitServiceTest {
     void elPaisSeNormalizaAntesDeBuscar() {
         hayFila(ROPA, "DK", fila(ROPA, "DK", 15000, 0));
 
-        assertThat(service.resolve(" fzzxr ", " dk ").maxWeightGrams()).isEqualTo(15000);
+        assertThat(service.resolve(NOMBRE_YUN, " fzzxr ", " dk ").maxWeightGrams()).isEqualTo(15000);
     }
 
     @Test
@@ -160,9 +164,9 @@ class CarrierChannelLimitServiceTest {
         hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
         hayFila(CARGA_GENERAL, "*", fila(CARGA_GENERAL, "*", 30000, 8000));
 
-        assertThat(service.resolve(ROPA, null).aplicaVolumetrico()).isFalse();
-        assertThat(service.resolve(CARGA_GENERAL, null).aplicaVolumetrico()).isTrue();
-        assertThat(service.resolve(CARGA_GENERAL, null).volumetricDivisor()).isEqualTo(8000);
+        assertThat(service.resolve(NOMBRE_YUN, ROPA, null).aplicaVolumetrico()).isFalse();
+        assertThat(service.resolve(NOMBRE_YUN, CARGA_GENERAL, null).aplicaVolumetrico()).isTrue();
+        assertThat(service.resolve(NOMBRE_YUN, CARGA_GENERAL, null).volumetricDivisor()).isEqualTo(8000);
     }
 
     @Test
@@ -170,7 +174,7 @@ class CarrierChannelLimitServiceTest {
     void sinPaisSeVaDirectoAlComodin() {
         hayFila(ROPA, "*", fila(ROPA, "*", 30000, 0));
 
-        assertThat(service.resolve(ROPA, null).origen()).isEqualTo(Origen.CANAL);
-        assertThat(service.resolve(ROPA, "").origen()).isEqualTo(Origen.CANAL);
+        assertThat(service.resolve(NOMBRE_YUN, ROPA, null).origen()).isEqualTo(Origen.CANAL);
+        assertThat(service.resolve(NOMBRE_YUN, ROPA, "").origen()).isEqualTo(Origen.CANAL);
     }
 }

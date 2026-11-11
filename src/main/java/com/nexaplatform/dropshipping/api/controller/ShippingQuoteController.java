@@ -35,7 +35,7 @@ import java.util.UUID;
  * TODO el cálculo y el formateo se hacen aquí (backend); el frontend solo pinta los strings, igual que
  * con el resto de precios (margen + tasa del día), para que el resumen coincida con lo que se cobra.
  */
-@Tag(name = "Storefront · Shipping", description = "Cotización de envío Cainiao + desglose de checkout")
+@Tag(name = "Storefront · Shipping", description = "Cotización de envío con los transportistas activos + desglose de checkout")
 @RestController
 @RequestMapping("/api/shipping")
 @RequiredArgsConstructor
@@ -200,7 +200,16 @@ public class ShippingQuoteController {
      */
     public enum NombreDelTransportista {
 
-        YUNEXPRESS("YUNEXPRESS", "YunExpress");
+        /** El transportista histórico, activo desde el principio. */
+        YUNEXPRESS("YUNEXPRESS", "YunExpress"),
+
+        /**
+         * 4PX (递四方), el de las líneas 联邮通. Entró en noviembre de 2026 al lado del anterior.
+         *
+         * <p>Sin esta entrada la opción se rotularía «Transporte estándar», indistinguible de la otra
+         * en el checkout — y con dos transportistas el comprador tiene que poder ver con cuál va.
+         */
+        FOURPX("FOURPX", "4PX");
 
         private final String interno;
         private final String visible;
@@ -284,8 +293,8 @@ public class ShippingQuoteController {
                 preview.couponCode(), preview.couponError(),
                 q.options().stream()
                         .map(o -> new ShippingOptionOut(o.code(), o.amountUsdCents(),
-                                currencyService.formatDisplay(currencyService
-                                        .usdToDisplay(java.math.BigDecimal.valueOf(o.amountUsdCents(), 2)), code),
+                                currencyService.formatDisplay(
+                                        currencyService.usdToDisplay(BigDecimal.valueOf(o.amountUsdCents(), 2)), code),
                                 o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier())))
                         .toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),

@@ -1521,9 +1521,9 @@ class CustomerJourneyIT extends BaseIntegration {
     private void insertarZona(String pais, String nombre, String zona, int base, int porKg, int etaMin, int etaMax,
             boolean activa) {
         jdbcTemplate.update(
-                "INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone, base_cents,"
+                "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone, base_cents,"
                         + " per_kg_cents, eta_min_days, eta_max_days, enabled, created_at, updated_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
+                        + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, ?, ?, ?, ?, ?, ?, now(), now())",
                 pais, nombre, zona, base, porKg, etaMin, etaMax, activa);
     }
 

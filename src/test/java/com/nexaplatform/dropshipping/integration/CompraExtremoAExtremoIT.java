@@ -445,9 +445,19 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
      *  Peticiones del administrador
      * ================================================================================== */
 
+    /**
+     * La cola de compras del administrador, ya desenvuelta de su página.
+     *
+     * <p><b>Esta vista pagina en servidor</b> y devuelve {@code {items, page, size, totalElements,
+     * totalPages}}, no un array. Leer la raíz como si fuera la lista no da un error que lo diga: la
+     * comprobación del tamaño veía los CINCO campos del sobre («expected size 1 but was 5») y el
+     * acceso por índice devolvía nulo, con lo que el segundo caso moría en un
+     * {@code NullPointerException} a cincuenta líneas de donde estaba el problema.
+     */
     private JsonNode colaDeCompras() {
-        return cuerpo(client.get().uri(COMPRAS_ADMIN).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)).exchange()
-                .expectStatus().isOk());
+        JsonNode pagina = cuerpo(client.get().uri(COMPRAS_ADMIN).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin))
+                .exchange().expectStatus().isOk());
+        return pagina.has("items") ? pagina.get("items") : pagina;
     }
 
     private JsonNode registrarCompra(UUID compraId) {

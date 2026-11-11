@@ -46,7 +46,6 @@ import com.nexaplatform.dropshipping.domain.model.Payment;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
@@ -140,7 +139,6 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private final StockService stockService;
     private final PaymentUseCase paymentUseCase;
     private final OrderEmailService orderEmailService;
-    private final FulfillmentProvider fulfillment;
     /**
      * Cotiza preguntando a TODOS los transportistas que puedan llevar el pedido. El proveedor de arriba
      * se queda para lo que todavía va por uno solo; la cotización ya no puede ir por ahí.
@@ -1224,9 +1222,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (addr == null) {
             throw new BusinessException("SHIPPING_ADDRESS_REQUIRED", "Shipping address is required");
         }
-        if (!fulfillment.isSupported(addr.country())) {
+        String destino = addr.country();
+        // Al ROUTER y no a un transportista suelto: con uno solo se rechazaban los destinos que únicamente
+        // cubre el otro. Ver FulfillmentRouter.algunoLlegaA.
+        if (!router.algunoLlegaA(destino)) {
             throw new BusinessException(
-                    "No realizamos envíos a este destino (" + addr.country() + "). Elige un país soportado.");
+                    "No realizamos envíos a este destino (" + destino + "). Elige un país soportado.");
         }
         // El código postal tiene que ser el del país elegido. Va ANTES del bloqueo de zonas y no es un
         // detalle de formulario: las zonas excluidas se comparan por número, así que un código con una
@@ -1602,7 +1603,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Mismo canal y mismo país que usará el despacho: el peso máximo por bulto sale de ese par y, si
         // aquí se contasen menos bultos, el derecho por partida cobrado se quedaría corto respecto al que
         // liquida la aduana — y la diferencia la pone el comercio.
-        return customsDutyLinesService.parcelsOf(lines, order.getShippingChannelCode(), order.getShippingCountry());
+        return customsDutyLinesService.parcelsOf(lines, order.getShippingCarrier(), order.getShippingChannelCode(),
+                order.getShippingCountry());
     }
 
     /**

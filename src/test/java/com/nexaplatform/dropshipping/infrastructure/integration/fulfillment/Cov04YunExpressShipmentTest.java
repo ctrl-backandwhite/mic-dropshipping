@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -13,9 +14,9 @@ import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -59,12 +60,15 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class Cov04YunExpressShipmentTest {
 
+    /** El nombre con el que YunExpress se identifica como transportista. */
+    private static final String NOMBRE_YUN = "YUNEXPRESS";
+
     private static final String PATH_CREATE = "/v1/order/package/create";
     private static final String PATH_SUBSCRIBE = "/v1/track-service/subscribe-by-order";
     private static final String PATH_PRICE_TRIAL = "/v1/price-trial/get";
 
     @Mock
-    CainiaoZoneRepository zoneRepository;
+    CarrierShippingZoneRepository zoneRepository;
     @Mock
     YunExpressClient client;
     @Mock
@@ -81,7 +85,7 @@ class Cov04YunExpressShipmentTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(), null,
-                null);
+                null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)));
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "productCode", "BPA");
         ReflectionTestUtils.setField(service, "productGroupCode", "");
@@ -99,9 +103,10 @@ class Cov04YunExpressShipmentTest {
         ReflectionTestUtils.setField(service, "maxParcelUnits", 0);
 
         when(client.hasCredentials()).thenReturn(true);
-        when(zoneRepository.findByCountryCodeIgnoreCase(anyString()))
-                .thenReturn(Optional.of(CainiaoZoneEntity.builder().countryCode("ES").countryName("España").zone("EU")
-                        .baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12).enabled(true).build()));
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString()))
+                .thenReturn(Optional.of(CarrierShippingZoneEntity.builder().carrier(NOMBRE_YUN).countryCode("ES")
+                        .countryName("España").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
+                        .enabled(true).build()));
         when(customsValuation.valuate(anyString(), anyInt(), anyInt(), anyList())).thenReturn(valoracion(false));
         when(client.post(eq(PATH_SUBSCRIBE), any(Object.class))).thenReturn(ok("{\"success\":true}"));
     }

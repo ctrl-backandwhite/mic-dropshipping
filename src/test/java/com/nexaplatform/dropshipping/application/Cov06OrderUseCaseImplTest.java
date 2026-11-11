@@ -159,7 +159,7 @@ class Cov06OrderUseCaseImplTest {
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
-        when(fulfillment.isSupported(anyString())).thenReturn(true);
+        when(router.algunoLlegaA(anyString())).thenReturn(true);
         when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
                 .thenReturn(ShippingQuote.unsupported("XX"));
         when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any()))
@@ -318,7 +318,7 @@ class Cov06OrderUseCaseImplTest {
     @Test
     void aUnDestinoSinTransporteNoSeCreaNiSeCobraNada() {
         UUID userId = UUID.randomUUID();
-        when(fulfillment.isSupported("CU")).thenReturn(false);
+        when(router.algunoLlegaA("CU")).thenReturn(false);
         MeCheckoutDtoIn req = checkout(UUID.randomUUID(), 1, "WALLET");
         req.setShippingAddressInline(direccion("CU"));
 

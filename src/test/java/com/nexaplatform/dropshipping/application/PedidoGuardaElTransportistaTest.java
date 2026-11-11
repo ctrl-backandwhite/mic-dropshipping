@@ -167,7 +167,7 @@ class PedidoGuardaElTransportistaTest {
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("1.34"), new BigDecimal("10.00"),
                         new BigDecimal("10.00"), "USD", "$", null, null, null, null, null, null, null, null, null));
 
-        when(fulfillment.isSupported(anyString())).thenReturn(true);
+        when(router.algunoLlegaA(anyString())).thenReturn(true);
         when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767,
                 "Transportista", "Standard", 8, 15, "EU", List.of(DE_SEGUNDO, DE_YUNEXPRESS)));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);

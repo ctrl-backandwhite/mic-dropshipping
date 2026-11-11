@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -44,7 +45,7 @@ class YunExpressCustomsBloqueoTest {
 
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null, null);
+                null, null, null, null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)));
     }
 
     /** Producto con todo lo obligatorio; cada test le quita justo el dato que quiere provocar. */

@@ -244,7 +244,9 @@ public class CartSuggestionService {
      * @return los gramos libres del bulto con más sitio, o {@code null} si ese destino no parte
      */
     private Integer huecoDelPaquete(List<Linea> carrito, String pais) {
-        int tope = channelLimits.resolve(null, pais).maxWeightGrams();
+        // Sin canal elegido todavia: el limite sale de la configuracion global y el transportista no
+        // interviene. Ver CarrierChannelLimitService.resolve.
+        int tope = channelLimits.resolve(null, null, pais).maxWeightGrams();
         if (tope <= 0) {
             return null;
         }

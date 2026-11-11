@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Puerto del proveedor de fulfillment/logística (cobertura, cotización, crear envío, tracking).
@@ -50,10 +51,17 @@ public interface FulfillmentProvider {
 
     /**
      * Una línea de la declaración aduanera tal como se transmitió: qué es (en inglés y en chino), bajo
-     * qué partida arancelaria, cuánto y por cuánto.
+     * qué partida arancelaria, de qué marca, de dónde viene, cuánto y por cuánto.
+     *
+     * <p>{@code brand} y {@code originCountry} existen porque <b>4PX los exige</b> —la marca en los dos
+     * sentidos, y {@code none} si no hay— y YunExpress no. El origen, además, ya se calculaba antes para
+     * agrupar las líneas de declaración y se tiraba sin transmitirlo: ahora viaja. Un transportista que
+     * no los pida simplemente no los manda, pero quedan archivados en la copia de lo declarado, que es
+     * lo que hay que poder mirar si la aduana retiene el paquete.
      */
-    record DeclaredLine(String nameEn, String nameLocal, String hsCode, int quantity, BigDecimal unitPrice,
-            String currency, BigDecimal unitWeightKg, String material, String purpose, String sku, String salesUrl) {
+    record DeclaredLine(String nameEn, String nameLocal, String hsCode, String brand, String originCountry,
+            int quantity, BigDecimal unitPrice, String currency, BigDecimal unitWeightKg, String material,
+            String purpose, String sku, String salesUrl) {
     }
 
     /**
@@ -130,6 +138,13 @@ public interface FulfillmentProvider {
         return "DESCONOCIDO";
     }
 
+    /**
+     * Lo que hace falta saber de un canal para poder ofrecerlo sin volver a preguntar: cuánto cobra en
+     * RMB, cómo se llama y cuánto tarda.
+     */
+    record Sondeo(BigDecimal importeRmb, String nombre, int diasMin, int diasMax) {
+    }
+
     /** ¿El proveedor envía a este país? */
     boolean isSupported(String countryCode);
 
@@ -177,6 +192,28 @@ public interface FulfillmentProvider {
      */
     default boolean readyToShip(Order order) {
         return true;
+    }
+
+    /**
+     * Lo que cotiza cada canal utilizable de este transportista para un peso limpio, en RMB:
+     * {@code canal -> importe}.
+     *
+     * <p>Es lo que el refresco de tarifas usa para MEDIR, y por eso está en el puerto y no en una
+     * implementación concreta: mientras estuvo solo en la clase de YunExpress, el refresco tenía que
+     * recibir el tipo concreto, y con eso un segundo transportista no podía tener tarifa guardada —ni se
+     * podía doblar el servicio en una prueba sin que el refresco dejara de arrancar—.
+     *
+     * <p>Se pide SIN dimensiones a propósito: lo que se mide es la tarifa por peso, y el volumétrico lo
+     * aplica después quien cotiza, con el divisor de cada canal.
+     *
+     * <p>El valor por defecto es <b>vacío</b>, que significa «no sé medirme». Un transportista que no
+     * sepa sondear su tarifa sigue siendo válido: simplemente cotizará en vivo o por la tarifa de
+     * reserva de su cobertura, que es lo que pasaba antes de que existiera la tabla.
+     *
+     * @see com.nexaplatform.dropshipping.application.service.CarrierRateSyncService
+     */
+    default Map<String, Sondeo> sondeaTarifaRmb(String countryCode, int gramos) {
+        return Map.of();
     }
 
     /** Consulta el tracking del envío (estado actual + pasos). */

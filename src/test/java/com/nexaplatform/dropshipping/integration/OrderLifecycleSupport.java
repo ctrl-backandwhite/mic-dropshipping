@@ -135,9 +135,9 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     /** Cobertura del transportista para el destino: sin fila, el checkout rechaza el país. */
     protected void habilitarEnvio(String pais, int baseCents) {
         jdbcTemplate.update(
-                "INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone,"
+                "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                         + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled, created_at)"
-                        + " VALUES (?, ?, ?, 'EU', ?, 0, 8, 18, true, now())",
+                        + " VALUES (?, 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 8, 18, true, now())",
                 UUID.randomUUID(), pais, "Pais de prueba", baseCents);
     }
 
