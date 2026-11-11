@@ -277,7 +277,11 @@ public class CheckoutPreviewService {
 
         // La forma de envío que se está cotizando: la elegida si sigue viva, si no la más barata. Su
         // tarifa manda sobre la de la cotización, que es siempre la de la opción más barata.
-        ShippingOption shippingOption = ShippingOptionResolver.resolve(quote, shippingOptionCode);
+        // Antes de elegir se retiran las líneas cuyo transportista no acepta el valor de este pedido: el
+        // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
+                checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, country, subtotalUsdCents));
+        ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
                 : 0;
@@ -297,8 +301,12 @@ public class CheckoutPreviewService {
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(country, region,
                 discountedSubtotalUsdCents, shippingBaseUsdCents, parcels,
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
-                // El transportista de la opción cotizada: es quien decide si el impuesto se cobra aquí.
-                shippingOption != null ? shippingOption.carrier() : null);
+                // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
+                // si acepta este valor declarado.
+                shippingOption == null
+                        ? null
+                        : new CheckoutTotalsService.Envio(shippingOption.carrier(), shippingOption.code(),
+                                subtotalUsdCents));
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
         // es la SUMA de esos componentes redondeados (igual que el detalle del pedido), para que el

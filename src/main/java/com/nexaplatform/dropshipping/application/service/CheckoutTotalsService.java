@@ -2,6 +2,8 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
+import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -33,6 +35,33 @@ public class CheckoutTotalsService {
     private final CountryTaxService taxService;
     private final CustomsValuationService customsValuationService;
     private final FulfillmentProviderSelector transportistas;
+    private final CarrierContractService contrato;
+
+    /**
+     * Por dónde sale el pedido: quién lo lleva, por qué línea y con qué valor declarado.
+     *
+     * <p>Las tres cosas deciden el desglose. El transportista, el régimen fiscal; el canal y el valor, si
+     * el contrato de ese transportista lo acepta. Van juntas porque separadas es fácil pasar dos y
+     * olvidar la tercera, y lo que se olvida aquí no da error: vuelve a leerse del país.
+     *
+     * @param valorDeclaradoCents el valor de la mercancía que se declara en aduana —la suma de las
+     *                            líneas, antes de cupones—, en céntimos de dólar
+     */
+    public record Envio(String carrier, String canal, int valorDeclaradoCents) {
+    }
+
+    /**
+     * Las opciones de una cotización que el contrato de su transportista no admite por valor.
+     *
+     * <p>Vive aquí —delegando en {@link CarrierContractService}— para que la vista previa y el cobro
+     * pregunten lo mismo al mismo sitio: si cada uno retirase opciones a su manera, el comprador elegiría
+     * una línea en el checkout y el cobro le aplicaría otra.
+     */
+    @Transactional(readOnly = true)
+    public List<ShippingOption> opcionesQueNoAdmitenElValor(ShippingQuote quote, String country,
+            int valorDeclaradoCents) {
+        return contrato.queNoAdmitenElValor(quote, country, valorDeclaradoCents);
+    }
 
     /**
      * Desglose del checkout, todo en céntimos USD.
@@ -176,7 +205,7 @@ public class CheckoutTotalsService {
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
             List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy) {
-        return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy, null);
+        return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy, (Envio) null);
     }
 
     /**
@@ -191,12 +220,20 @@ public class CheckoutTotalsService {
      * el impuesto incluido—, sino que se pregunta al transportista de la opción cotizada. Sin
      * transportista, o con uno que no está registrado, manda la regla del país, como siempre.
      *
-     * @param carrier el {@code nombre()} del transportista de la opción elegida, o {@code null}
+     * <p>Y con el canal y el valor declarado se comprueba además el <b>tope de valor del contrato</b> de
+     * ese transportista. Es suyo, no del país: Serbia admite 50 EUR por 4PX, y el checkout cotizó y
+     * habría cobrado un pedido de 116 USD que el transportista rechaza al recibirlo.
+     *
+     * @param envio la opción cotizada, o {@code null} si no hay canal (tarifa de tabla de zonas)
      */
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
-            List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, String carrier) {
+            List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, Envio envio) {
+        String carrier = envio == null ? null : envio.carrier();
         TaxMode regimen = regimenDe(country, carrier);
+        String topeDelTransportista = envio == null
+                ? null
+                : contrato.rechazoPorValor(carrier, envio.canal(), country, envio.valorDeclaradoCents()).orElse(null);
         int base = Math.max(0, shippingBaseCents);
         int intrinsic = Math.max(0, discountedSubtotalCents);
         int taxableBase = Math.addExact(intrinsic, base);
@@ -215,7 +252,8 @@ public class CheckoutTotalsService {
         int taxRateBps = seCobraAqui ? taxService.rateBpsFor(country, region) : 0;
         int taxCents = seCobraAqui ? taxService.taxCentsFor(country, region, taxableBase) : 0;
 
-        CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels, regimen);
+        CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels, regimen,
+                topeDelTransportista);
         int handling = customs.handlingFeeCents();
         if (log.isDebugEnabled() && (handling > 0 || customs.deMinimisExceeded())) {
             log.debug("Despacho {}: modo={} declarado={} umbralSuperado={} recargo={}", country, customs.taxMode(),

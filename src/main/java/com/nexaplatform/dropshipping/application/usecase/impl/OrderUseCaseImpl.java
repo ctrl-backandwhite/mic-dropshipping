@@ -473,7 +473,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
-        ShippingOption chosen = ShippingOptionResolver.resolve(quote, shippingOptionCode);
+        // Y sin las líneas cuyo transportista no acepta el valor de este pedido — las MISMAS que retiró la
+        // vista previa, preguntadas al mismo sitio.
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
+                checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, order.getShippingCountry(), subtotal));
+        ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode);
         if (chosen != null) {
             order.setShippingChannelCode(chosen.code());
             // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
@@ -534,9 +538,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(order.getShippingCountry(),
                 order.getShippingState(), discountedSubtotal, shippingCents, customsParcelsOf(order),
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
-                // El MISMO transportista que la vista previa: si aquí se leyera el régimen del país, el
-                // comprador aceptaría un total sin impuesto y se le cobraría otro con él.
-                order.getShippingCarrier());
+                // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
+                // aceptaría un total sin impuesto y se le cobraría otro con él.
+                chosen == null ? null : new CheckoutTotalsService.Envio(chosen.carrier(), chosen.code(), subtotal));
         // Destino cuya política prohíbe vender por encima del umbral: se rechaza ANTES de cobrar, en vez de
         // aceptar un pedido que costaría aranceles y despacho formal no repercutidos.
         if (totals.blocked()) {

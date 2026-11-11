@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.service;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -38,5 +39,27 @@ public final class ShippingOptionResolver {
         }
         // Las opciones vienen ordenadas de más barata a más cara.
         return quote.options().getFirst();
+    }
+
+    /**
+     * La cotización sin las opciones que hay que retirar.
+     *
+     * <p><b>Si no quedaría ninguna, no se retira nada.</b> No es indulgencia: una cotización sin opciones
+     * se lee en el resto del checkout como «tarifa de tabla de zonas, sin canal», y se cobraría un porte
+     * sin línea por la que despachar. En ese caso la opción se queda y es el cálculo del total quien
+     * rechaza el pedido, con el límite que lo impide escrito para el comprador.
+     */
+    public static ShippingQuote sin(ShippingQuote quote, List<ShippingOption> retiradas) {
+        if (quote == null || quote.options() == null || retiradas == null || retiradas.isEmpty()) {
+            return quote;
+        }
+        List<ShippingOption> quedan = quote.options().stream().filter(o -> !retiradas.contains(o)).toList();
+        if (quedan.isEmpty() || quedan.size() == quote.options().size()) {
+            return quote;
+        }
+        // La cabecera pasa a ser la de la más barata que queda: era la de una opción que ya no se ofrece.
+        ShippingOption primera = quedan.getFirst();
+        return new ShippingQuote(quote.supported(), quote.countryCode(), primera.amountUsdCents(), quote.carrier(),
+                quote.serviceName(), primera.etaMinDays(), primera.etaMaxDays(), quote.zone(), quedan);
     }
 }

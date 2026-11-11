@@ -137,12 +137,16 @@ public class CustomsValuationService {
     }
 
     /** Valoración neutra: sin regla configurada para el país no se altera nada del cálculo actual. */
-    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents, TaxMode regimenEfectivo) {
+    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents, TaxMode regimenEfectivo,
+            String topeDelTransportista) {
         // Sin regla el modo era siempre DDP. Sigue siéndolo salvo que el transportista imponga el suyo:
         // un destino sin regla que sale por quien no recauda es DDU, y decir DDP sería mentirle al comprador.
         TaxMode modo = regimenEfectivo != null ? regimenEfectivo : TaxMode.DDP;
+        // Un país sin regla de aduana puede tener igualmente un tope del transportista: Sudáfrica o Rusia
+        // por 4PX. Sin esto, «sin regla» significaba «sin límite».
+        boolean rechazado = topeDelTransportista != null;
         return new CustomsValuation(countryCode, modo, intrinsicValueCents, false, OverThresholdPolicy.SURCHARGE, 0,
-                false, "", false, null);
+                rechazado, rechazado ? topeDelTransportista : "", false, null);
     }
 
     /**
@@ -218,11 +222,25 @@ public class CustomsValuationService {
      */
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
             List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode regimenEfectivo) {
+        return valuate(countryCode, intrinsicValueCents, taxCents, parcels, regimenEfectivo, null);
+    }
+
+    /**
+     * La valoración sabiendo además si el TRANSPORTISTA de la opción cotizada rechaza ese valor.
+     *
+     * @param topeDelTransportista el límite que lo impide, ya escrito para el comprador («50 EUR»), o
+     *                             {@code null} si lo acepta. Lo resuelve {@link CarrierContractService}
+     *                             con el contrato de ese transportista: es SUYO, no del país.
+     */
+    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
+            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode regimenEfectivo, String topeDelTransportista) {
+        boolean loRechazaElTransportista = topeDelTransportista != null && !topeDelTransportista.isBlank();
         int intrinsic = Math.max(0, intrinsicValueCents);
         List<CustomsDutyLinesService.DutyParcel> bultos = parcels == null ? List.of() : parcels;
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
-            return neutral(countryCode, intrinsic, regimenEfectivo);
+            return neutral(countryCode, intrinsic, regimenEfectivo,
+                    loRechazaElTransportista ? topeDelTransportista : null);
         }
         CountryCustomsRuleEntity r = found.get();
         TaxMode mode = regimenEfectivo != null ? regimenEfectivo : TaxMode.from(r.getTaxMode());
@@ -245,7 +263,8 @@ public class CustomsValuationService {
         // encima de la franquicia, o que el TRANSPORTISTA no acepte ese valor. El segundo es más
         // estricto —rechaza «igual o mayor», no «mayor»—, así que un pedido en el borde exacto de la
         // franquicia está dentro del régimen fiscal y fuera de lo que el carrier transporta.
-        boolean blocked = (exceeded && policy == OverThresholdPolicy.BLOCK) || carrierRejects(r, intrinsic);
+        boolean blocked = (exceeded && policy == OverThresholdPolicy.BLOCK) || carrierRejects(r, intrinsic)
+                || loRechazaElTransportista;
 
         // El recargo solo existe en DDP: en DDU el impuesto y su gestión los asume el destinatario.
         int handling = 0;
@@ -268,7 +287,10 @@ public class CustomsValuationService {
             }
         }
         return new CustomsValuation(countryCode, mode, intrinsic, exceeded, policy, Math.max(0, handling), blocked,
-                blockingLimitLabel(r, intrinsic), r.isCarrierPrepaysVat(), r.getVatPrepayServiceCode());
+                // Si quien rechaza es el transportista de ESTA opción, el límite que hay que enseñar es
+                // el suyo: es el más bajo de los que están en juego y el único que el comprador puede cumplir.
+                loRechazaElTransportista ? topeDelTransportista : blockingLimitLabel(r, intrinsic),
+                r.isCarrierPrepaysVat(), r.getVatPrepayServiceCode());
     }
 
     /**

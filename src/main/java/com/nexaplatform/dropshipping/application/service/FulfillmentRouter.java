@@ -132,12 +132,19 @@ public class FulfillmentRouter {
             }
             List<ShippingOption> admitidas = new ArrayList<>();
             for (ShippingOption opcion : suya.options()) {
-                if (elegibilidad.admiteCanal(transportista.nombre(), opcion.code(), productos)) {
+                if (elegibilidad.admiteCanal(transportista.nombre(), opcion.code(), productos,
+                        bulto != null && bulto.withBattery())) {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.
                     admitidas.add(opcion.con(transportista.nombre()));
                 }
+            }
+            if (!suya.options().isEmpty() && admitidas.isEmpty()) {
+                // Ofrecía líneas y ninguna admite ESTA mercancía: este transportista no puede llevarla.
+                // Devolver su cotización sin opciones dejaba viva su cabecera —importe y plazo—, y el
+                // checkout cobraba ese porte sin ningún canal por el que despachar después.
+                return null;
             }
             return new ShippingQuote(suya.supported(), suya.countryCode(), suya.amountUsdCents(), suya.carrier(),
                     suya.serviceName(), suya.etaMinDays(), suya.etaMaxDays(), suya.zone(), admitidas);

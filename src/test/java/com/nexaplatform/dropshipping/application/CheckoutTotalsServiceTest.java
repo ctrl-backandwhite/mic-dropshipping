@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.CarrierContractService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
@@ -42,6 +43,8 @@ class CheckoutTotalsServiceTest {
     FulfillmentProviderSelector transportistas;
     @Mock
     FulfillmentProvider cuatroPx;
+    @Mock
+    CarrierContractService contrato;
     @InjectMocks
     CheckoutTotalsService service;
 
@@ -63,7 +66,7 @@ class CheckoutTotalsServiceTest {
     }
 
     private void givenCustoms(int handlingCents, boolean exceeded, boolean blocked) {
-        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any()))
+        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenReturn(new CustomsValuation("ES", TaxMode.DDP, 0, exceeded, OverThresholdPolicy.SURCHARGE,
                         handlingCents, blocked, "", false));
     }
@@ -426,7 +429,7 @@ class CheckoutTotalsServiceTest {
         elPaisEsDdpPeroEsteTransportistaNoRecauda();
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, "FOURPX");
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
 
         assertThat(totales.taxCents()).isZero();
         assertThat(totales.taxRateBps()).isZero();
@@ -439,10 +442,10 @@ class CheckoutTotalsServiceTest {
         elPaisEsDdpPeroEsteTransportistaNoRecauda();
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, "FOURPX");
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
 
         verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(),
-                org.mockito.ArgumentMatchers.eq(TaxMode.DDU));
+                org.mockito.ArgumentMatchers.eq(TaxMode.DDU), any());
     }
 
     @Test
@@ -456,7 +459,7 @@ class CheckoutTotalsServiceTest {
         when(yunExpress.taxModeFor("RS")).thenReturn(TaxMode.DDP);
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, "YUNEXPRESS");
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 100_00));
 
         assertThat(totales.taxCents()).isEqualTo(24_00);
         assertThat(totales.taxRateBps()).isEqualTo(2000);
@@ -471,8 +474,36 @@ class CheckoutTotalsServiceTest {
         when(transportistas.llamado("NADIE")).thenReturn(Optional.empty());
 
         CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, "NADIE");
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("NADIE", "X", 100_00));
 
         assertThat(totales.taxCents()).isEqualTo(25_20);
+    }
+
+    // ── El tope de valor es del contrato del transportista ───────────────────────────────────────
+
+    @Test
+    void elTopeDelTransportistaLlegaALaValoracionParaQueElPedidoSeRechace() {
+        // Serbia por 4PX admite 50 EUR. Si el límite no llegara a la valoración, el pedido se cobraría y
+        // el transportista lo rechazaría al recibirlo.
+        givenTax(2000, 24_00);
+        givenCustoms(0, false, false);
+        when(contrato.rechazoPorValor("FOURPX", "QC", "RS", 116_00)).thenReturn(Optional.of("50 EUR"));
+
+        service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 116_00));
+
+        verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(), any(),
+                org.mockito.ArgumentMatchers.eq("50 EUR"));
+    }
+
+    @Test
+    void sinOpcionCotizadaNoSePreguntaNingunTope() {
+        // La tarifa de la tabla de zonas no tiene canal: no hay contrato que consultar.
+        givenTax(2100, 25_20);
+        givenCustoms(0, false, false);
+
+        service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+
+        verify(contrato, never()).rechazoPorValor(any(), any(), any(), anyInt());
     }
 }

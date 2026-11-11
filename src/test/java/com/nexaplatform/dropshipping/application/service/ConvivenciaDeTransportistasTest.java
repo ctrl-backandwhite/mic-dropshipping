@@ -141,8 +141,8 @@ class ConvivenciaDeTransportistasTest {
         lenient().when(fourpx.supportedCountries())
                 .thenReturn(List.of(new SupportedCountry("ES", "España"), new SupportedCountry("KE", "Kenia")));
 
-        List<SupportedCountry> paises = new FulfillmentRouter(List.of(yun, fourpx), new CarrierEligibilityService(), 5)
-                .paisesCubiertos();
+        List<SupportedCountry> paises = new FulfillmentRouter(List.of(yun, fourpx),
+                new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas()), 5).paisesCubiertos();
 
         assertThat(paises).extracting(SupportedCountry::countryCode).containsExactly("ES", "KE", "TR");
     }
@@ -176,6 +176,7 @@ class ConvivenciaDeTransportistasTest {
     }
 
     private static FulfillmentRouter router(FulfillmentProvider... ts) {
-        return new FulfillmentRouter(List.of(ts), new CarrierEligibilityService(), 5);
+        return new FulfillmentRouter(List.of(ts),
+                new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas()), 5);
     }
 }

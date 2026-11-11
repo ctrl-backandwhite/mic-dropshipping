@@ -112,9 +112,10 @@ class CheckoutPreviewShippingOptionTest {
                 15, 17, "EU", List.of(new ShippingOption("QC", "Standard", 1819, 15, 17, "FOURPX"))));
         CheckoutPreviewService.Preview preview = previewCon("QC");
 
-        ArgumentCaptor<String> transportista = ArgumentCaptor.forClass(String.class);
-        verify(totals).compute(anyString(), any(), anyInt(), anyInt(), any(), any(), transportista.capture());
-        assertThat(transportista.getValue()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
+        ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
+        verify(totals).compute(anyString(), any(), anyInt(), anyInt(), any(), any(), envio.capture());
+        assertThat(envio.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
+        assertThat(envio.getValue().canal()).isEqualTo("QC");
     }
 
     @Test

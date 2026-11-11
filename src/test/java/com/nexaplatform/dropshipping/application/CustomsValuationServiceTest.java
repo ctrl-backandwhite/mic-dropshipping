@@ -393,4 +393,43 @@ class CustomsValuationServiceTest {
 
         assertThat(v.taxMode()).isEqualTo(TaxMode.DDU);
     }
+
+    // ===== El tope de valor del transportista =====
+
+    @Test
+    void siElTransportistaNoAceptaElValorElPedidoSeBloqueaConSuLimite() {
+        // El país no lo prohíbe (franquicia 150 EUR, política de recargo) y el pedido está por debajo.
+        // Quien lo rechaza es el contrato del transportista, y el límite que se enseña tiene que ser el
+        // suyo: es el único que el comprador puede cumplir.
+        givenRule(rule("RS"));
+        givenEurRate();
+
+        CustomsValuation v = service.valuate("RS", 116_00, 0, List.of(new DutyParcel(116_00, 1)), TaxMode.DDU,
+                "50 EUR");
+
+        assertThat(v.blocked()).isTrue();
+        assertThat(v.deMinimisLabel()).isEqualTo("50 EUR");
+    }
+
+    @Test
+    void unPaisSinReglaTambienRespetaElTopeDelTransportista() {
+        // Sudáfrica y Rusia no tienen regla de aduana. Sin esto, «sin regla» significaba «sin límite».
+        when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+
+        CustomsValuation v = service.valuate("RU", 200_00, 0, List.of(new DutyParcel(200_00, 1)), TaxMode.DDU,
+                "130 USD");
+
+        assertThat(v.blocked()).isTrue();
+        assertThat(v.deMinimisLabel()).isEqualTo("130 USD");
+    }
+
+    @Test
+    void sinTopeDelTransportistaTodoSigueComoEstaba() {
+        givenRule(rule("RS"));
+        givenEurRate();
+
+        CustomsValuation v = service.valuate("RS", 50_00, 0, List.of(new DutyParcel(50_00, 1)), TaxMode.DDU, null);
+
+        assertThat(v.blocked()).isFalse();
+    }
 }

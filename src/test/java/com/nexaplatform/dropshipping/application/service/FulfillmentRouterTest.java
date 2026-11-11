@@ -45,7 +45,8 @@ class FulfillmentRouterTest {
 
     private final FulfillmentProvider yunexpress = mock(FulfillmentProvider.class);
     private final FulfillmentProvider segundo = mock(FulfillmentProvider.class);
-    private final CarrierEligibilityService elegibilidad = new CarrierEligibilityService();
+    private final CarrierEligibilityService elegibilidad = new CarrierEligibilityService(
+            ContratoDePrueba.conLasLineasContratadas());
 
     private FulfillmentRouter enrutador;
 
@@ -310,5 +311,44 @@ class FulfillmentRouterTest {
                 .cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(camiseta())).options();
 
         assertThat(opciones).hasSize(9);
+    }
+
+    // ------------------------------------------------------------------ la batería y la mercancía
+
+    @Test
+    @DisplayName("con batería en el bulto desaparecen las líneas 普货 y queda la que la admite")
+    void conBateriaSoloQuedaLaLineaQueLaAdmite() {
+        // Lo que se rompía: `THPHR` es 特惠普货 y se ofrecía igual para un reloj con pila. La pareja con
+        // batería es `THZXR`. El transportista rechaza el bulto al recibirlo, con el pedido cobrado.
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global line", 900, 6, 10),
+                        new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+
+        List<ShippingOption> opciones = enrutador
+                .cotizar(PAIS, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true), List.of(taza())).options();
+
+        assertThat(opciones).extracting(ShippingOption::code).containsExactly("THZXR");
+    }
+
+    @Test
+    @DisplayName("un transportista sin ninguna línea que admita la mercancía no se ofrece, ni su precio")
+    void sinLineasValidasElTransportistaNoCuenta() {
+        // 4PX a un destino donde solo tiene líneas 普货, con un bulto con batería. Antes su cotización
+        // volvía «soportada» y sin opciones: la cabecera —importe y plazo— seguía viva y el checkout
+        // cobraba ese porte sin ningún canal por el que despachar.
+        FulfillmentProvider cuatroPx = mock(FulfillmentProvider.class);
+        when(cuatroPx.nombre()).thenReturn("FOURPX");
+        when(cuatroPx.isSupported(anyString())).thenReturn(true);
+        when(cuatroPx.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("QC", "Standard", 400, 15, 17)));
+        FulfillmentRouter soloCuatroPx = new FulfillmentRouter(List.of(cuatroPx), elegibilidad, 5);
+
+        ShippingQuote cotizado = soloCuatroPx.cotizar(PAIS, new FulfillmentProvider.ParcelSpec(500, 0, 0, 0, true),
+                List.of(taza()));
+
+        assertThat(cotizado.supported()).as("nadie puede llevarlo: el destino no se sirve para ESTE pedido").isFalse();
+        assertThat(cotizado.options()).isEmpty();
+        assertThat(cotizado.amountUsdCents()).isZero();
     }
 }
