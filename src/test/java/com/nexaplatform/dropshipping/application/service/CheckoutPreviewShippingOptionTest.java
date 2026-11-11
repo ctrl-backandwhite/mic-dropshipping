@@ -89,7 +89,7 @@ class CheckoutPreviewShippingOptionTest {
     /** La tarifa que el desglose ha usado como base del envío (y, con ella, de la base del impuesto). */
     private int tarifaUsada() {
         ArgumentCaptor<Integer> envio = ArgumentCaptor.forClass(Integer.class);
-        verify(totals).compute(anyString(), any(), anyInt(), envio.capture(), any(), any());
+        verify(totals).compute(anyString(), any(), anyInt(), envio.capture(), any(), any(), any());
         return envio.getValue();
     }
 
@@ -100,6 +100,21 @@ class CheckoutPreviewShippingOptionTest {
 
         assertThat(tarifaUsada()).isEqualTo(821);
         assertThat(preview.shippingOption().code()).isEqualTo("THPHR");
+    }
+
+    @Test
+    @DisplayName("el desglose se calcula con el transportista de la opción cotizada")
+    void elTransportistaDeLaOpcionLlegaAlCalculoDelImpuesto() {
+        // El régimen fiscal lo decide quien lleva el paquete. Si la vista previa no pasara el
+        // transportista, el impuesto volvería a salir del país y el resumen cobraría IVA en un envío
+        // que viaja con el impuesto a cargo del destinatario.
+        lenient().when(shipping.quote(anyString(), any())).thenReturn(new ShippingQuote(true, "RS", 1819, "4PX", "4PX",
+                15, 17, "EU", List.of(new ShippingOption("QC", "Standard", 1819, 15, 17, "FOURPX"))));
+        CheckoutPreviewService.Preview preview = previewCon("QC");
+
+        ArgumentCaptor<String> transportista = ArgumentCaptor.forClass(String.class);
+        verify(totals).compute(anyString(), any(), anyInt(), anyInt(), any(), any(), transportista.capture());
+        assertThat(transportista.getValue()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
     }
 
     @Test
@@ -142,7 +157,7 @@ class CheckoutPreviewShippingOptionTest {
 
         previewCon("THPHR");
 
-        verify(totals).compute(anyString(), any(), anyInt(), eq(0), any(), any());
+        verify(totals).compute(anyString(), any(), anyInt(), eq(0), any(), any(), any());
     }
 
     /**

@@ -361,4 +361,36 @@ class CustomsValuationServiceTest {
     void una_regla_nueva_nace_con_franquicia_para_no_bloquear_el_pais_sin_querer() {
         assertThat(CountryCustomsRuleEntity.builder().countryCode("ZZ").build().isDeMinimisApplies()).isTrue();
     }
+
+    // ===== El régimen que impone el transportista =====
+
+    @Test
+    void elRegimenDelTransportistaMandaSobreElDelPais() {
+        // El país despacha DDP con su recargo; el transportista que lleva ESTE paquete no recauda.
+        // Si la valoración siguiera leyendo el país, cobraría el recargo de un despacho que no hace.
+        CountryCustomsRuleEntity regla = rule("RS");
+        regla.setHandlingFeeCents(5_00);
+        givenRule(regla);
+        givenEurRate();
+
+        CustomsValuation conElPais = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)));
+        CustomsValuation conElTransportista = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)),
+                TaxMode.DDU);
+
+        assertThat(conElPais.taxMode()).isEqualTo(TaxMode.DDP);
+        assertThat(conElPais.handlingFeeCents()).isEqualTo(5_00);
+        assertThat(conElTransportista.taxMode()).isEqualTo(TaxMode.DDU);
+        assertThat(conElTransportista.handlingFeeCents()).isZero();
+    }
+
+    @Test
+    void sinReglaElRegimenDelTransportistaTambienSeRespeta() {
+        // Varios destinos que solo cubre 4PX no tienen regla de aduana. La valoración neutra decía
+        // siempre DDP: el resumen le habría prometido al comprador un impuesto incluido que no lo está.
+        when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+
+        CustomsValuation v = service.valuate("ZA", 50_00, 0, List.of(new DutyParcel(50_00, 1)), TaxMode.DDU);
+
+        assertThat(v.taxMode()).isEqualTo(TaxMode.DDU);
+    }
 }

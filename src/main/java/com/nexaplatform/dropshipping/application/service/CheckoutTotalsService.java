@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -31,6 +32,7 @@ public class CheckoutTotalsService {
 
     private final CountryTaxService taxService;
     private final CustomsValuationService customsValuationService;
+    private final FulfillmentProviderSelector transportistas;
 
     /**
      * Desglose del checkout, todo en céntimos USD.
@@ -174,14 +176,46 @@ public class CheckoutTotalsService {
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
             List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy) {
+        return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy, null);
+    }
+
+    /**
+     * El desglose sabiendo QUIÉN lleva el paquete, que es quien decide el régimen fiscal.
+     *
+     * <p><b>Qué se rompía.</b> El régimen se leía del PAÍS. Con un transportista era lo mismo; con dos,
+     * no: 4PX confirmó por escrito que no recauda el impuesto y su proveedor declara DDU, pero el
+     * checkout seguía cobrando el IVA del país porque su regla dice DDP. Medido en Serbia el
+     * 11-nov-2026: 20 % cobrado aquí y el paquete saliendo con el impuesto a cargo del destinatario.
+     *
+     * <p>Por eso no se cambia la regla del país —otro transportista puede llevar ese mismo destino con
+     * el impuesto incluido—, sino que se pregunta al transportista de la opción cotizada. Sin
+     * transportista, o con uno que no está registrado, manda la regla del país, como siempre.
+     *
+     * @param carrier el {@code nombre()} del transportista de la opción elegida, o {@code null}
+     */
+    @Transactional(readOnly = true)
+    public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
+            List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, String carrier) {
+        TaxMode regimen = regimenDe(country, carrier);
         int base = Math.max(0, shippingBaseCents);
         int intrinsic = Math.max(0, discountedSubtotalCents);
         int taxableBase = Math.addExact(intrinsic, base);
 
-        int taxRateBps = taxService.rateBpsFor(country, region);
-        int taxCents = taxService.taxCentsFor(country, region, taxableBase);
+        // DDU significa que el impuesto lo paga el DESTINATARIO en destino. Entonces no se le puede cobrar
+        // tambien aqui: seria cobrarle dos veces el mismo impuesto, una de ellas sin que nadie lo liquide.
+        //
+        // Hasta el 11-nov-2026 este calculo NO miraba el modo: el tipo salia de `country_tax_rate` y se
+        // cobraba siempre, mientras `tax_mode` gobernaba solo el arancel y el recargo de despacho. Con los
+        // 86 paises en DDP no se notaba. Se vio al abrir destinos sin IOSS ni prepago del transportista
+        // (JP, KR, PH, SG, TH, VN, ZA y los que anade 4PX): el checkout cobraba un IVA que ningun numero
+        // fiscal liquidaba alli, y el comprador podia pagarlo otra vez en su puerta.
+        boolean seCobraAqui = regimen == TaxMode.DDP;
+        // El tipo tambien se anula, no solo el importe: con tipo a 20 % e importe a cero el resumen
+        // pintaria una linea «IVA (20 %) 0,00», que es justo lo contrario de lo que hay que comunicar.
+        int taxRateBps = seCobraAqui ? taxService.rateBpsFor(country, region) : 0;
+        int taxCents = seCobraAqui ? taxService.taxCentsFor(country, region, taxableBase) : 0;
 
-        CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels);
+        CustomsValuation customs = customsValuationService.valuate(country, intrinsic, taxCents, parcels, regimen);
         int handling = customs.handlingFeeCents();
         if (log.isDebugEnabled() && (handling > 0 || customs.deMinimisExceeded())) {
             log.debug("Despacho {}: modo={} declarado={} umbralSuperado={} recargo={}", country, customs.taxMode(),
@@ -200,11 +234,19 @@ public class CheckoutTotalsService {
         // momento de la operación no forma parte de la base imponible: si el envío sale gratis no hay
         // envío que gravar, y seguir cobrando su IVA sería repercutirle al cliente el impuesto de un
         // importe que no ha pagado. El arancel nunca estuvo en esta base y sigue sin estarlo.
-        int taxCentsFinal = porteCobrado == base
+        int taxCentsFinal = porteCobrado == base || !seCobraAqui
                 ? taxCents
                 : taxService.taxCentsFor(country, region, Math.addExact(intrinsic, porteCobrado));
 
         return new CheckoutTotals(base, handling, porteCobrado + (handling - subvencionArancel), taxCentsFinal,
                 taxRateBps, customs, subvencionPorte, subvencionArancel);
+    }
+
+    /** El régimen del transportista que lleva el paquete; si no se sabe quién es, el del país. */
+    private TaxMode regimenDe(String country, String carrier) {
+        TaxMode delPais = customsValuationService.taxModeFor(country);
+        return transportistas.llamado(carrier).map(transportista -> transportista.taxModeFor(country))
+                // Un proveedor que no sepa contestar no puede dejar el cálculo sin régimen.
+                .filter(modo -> modo != null).orElse(delPais);
     }
 }

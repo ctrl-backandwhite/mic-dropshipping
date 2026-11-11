@@ -533,7 +533,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDelPedido(order));
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(order.getShippingCountry(),
                 order.getShippingState(), discountedSubtotal, shippingCents, customsParcelsOf(order),
-                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()));
+                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+                // El MISMO transportista que la vista previa: si aquí se leyera el régimen del país, el
+                // comprador aceptaría un total sin impuesto y se le cobraría otro con él.
+                order.getShippingCarrier());
         // Destino cuya política prohíbe vender por encima del umbral: se rechaza ANTES de cobrar, en vez de
         // aceptar un pedido que costaría aranceles y despacho formal no repercutidos.
         if (totals.blocked()) {

@@ -171,7 +171,8 @@ class CheckoutCartEmptiedTest {
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any())).thenReturn(totals);
+        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
+                .thenReturn(totals);
 
         // El pedido guardado se recuerda para que el findById posterior del checkout devuelva ESE pedido.
         when(orderRepository.save(any())).thenAnswer(i -> {

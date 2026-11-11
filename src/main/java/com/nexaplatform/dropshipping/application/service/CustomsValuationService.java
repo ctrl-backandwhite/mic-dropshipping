@@ -137,9 +137,12 @@ public class CustomsValuationService {
     }
 
     /** Valoración neutra: sin regla configurada para el país no se altera nada del cálculo actual. */
-    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents) {
-        return new CustomsValuation(countryCode, TaxMode.DDP, intrinsicValueCents, false, OverThresholdPolicy.SURCHARGE,
-                0, false, "", false, null);
+    private static CustomsValuation neutral(String countryCode, int intrinsicValueCents, TaxMode regimenEfectivo) {
+        // Sin regla el modo era siempre DDP. Sigue siéndolo salvo que el transportista imponga el suyo:
+        // un destino sin regla que sale por quien no recauda es DDU, y decir DDP sería mentirle al comprador.
+        TaxMode modo = regimenEfectivo != null ? regimenEfectivo : TaxMode.DDP;
+        return new CustomsValuation(countryCode, modo, intrinsicValueCents, false, OverThresholdPolicy.SURCHARGE, 0,
+                false, "", false, null);
     }
 
     /**
@@ -200,14 +203,29 @@ public class CustomsValuationService {
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
             List<CustomsDutyLinesService.DutyParcel> parcels) {
+        return valuate(countryCode, intrinsicValueCents, taxCents, parcels, null);
+    }
+
+    /**
+     * La valoración, con el régimen fiscal que impone QUIEN LLEVA el paquete.
+     *
+     * <p>La regla del país dice cómo se despacha allí «por defecto», y con un solo transportista eso
+     * bastaba. Con dos ya no: el mismo destino puede salir DDP por uno —que liquida el impuesto— y DDU
+     * por otro —que no lo recauda—. Si el recargo de despacho y el modo que se le enseña al comprador
+     * siguieran saliendo del país, dirían DDP mientras el impuesto se calcula como DDU.
+     *
+     * @param regimenEfectivo el del transportista de la opción cotizada; {@code null} = el del país
+     */
+    public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,
+            List<CustomsDutyLinesService.DutyParcel> parcels, TaxMode regimenEfectivo) {
         int intrinsic = Math.max(0, intrinsicValueCents);
         List<CustomsDutyLinesService.DutyParcel> bultos = parcels == null ? List.of() : parcels;
         Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
         if (found.isEmpty()) {
-            return neutral(countryCode, intrinsic);
+            return neutral(countryCode, intrinsic, regimenEfectivo);
         }
         CountryCustomsRuleEntity r = found.get();
-        TaxMode mode = TaxMode.from(r.getTaxMode());
+        TaxMode mode = regimenEfectivo != null ? regimenEfectivo : TaxMode.from(r.getTaxMode());
         OverThresholdPolicy policy = OverThresholdPolicy.from(r.getOverThresholdPolicy());
         // La franquicia se mide sobre el VALOR INTRÍNSECO DEL PEDIDO COMPLETO, nunca bulto a bulto.
         //

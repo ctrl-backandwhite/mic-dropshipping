@@ -130,7 +130,7 @@ class OrderUseCaseImplTest {
                 .thenReturn(ShippingQuote.unsupported("XX"));
         // Por defecto, sin impuesto ni recargo de despacho: total = subtotal + envío, como en los
         // tests de billing existentes. El envío devuelto es el mismo que entra (sin handling fee).
-        lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any()))
+        lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenAnswer(inv -> noCustomsTotals(inv.getArgument(3)));
     }
 
@@ -189,7 +189,7 @@ class OrderUseCaseImplTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(priced("12.50"));
         CustomsValuationService.CustomsValuation blocked = new CustomsValuationService.CustomsValuation("MX",
                 TaxMode.DDP, 0, true, OverThresholdPolicy.BLOCK, 0, true, "150 EUR", false);
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any()))
+        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenReturn(new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked));
 
         var req = new CreateOrderRequest("EXT-002",

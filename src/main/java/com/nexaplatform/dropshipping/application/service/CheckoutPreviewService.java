@@ -296,7 +296,9 @@ public class CheckoutPreviewService {
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDeLasLineas(items));
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(country, region,
                 discountedSubtotalUsdCents, shippingBaseUsdCents, parcels,
-                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()));
+                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+                // El transportista de la opción cotizada: es quien decide si el impuesto se cobra aquí.
+                shippingOption != null ? shippingOption.carrier() : null);
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
         // es la SUMA de esos componentes redondeados (igual que el detalle del pedido), para que el
