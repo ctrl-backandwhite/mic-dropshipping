@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
+import com.nexaplatform.dropshipping.domain.enums.NombreDePais;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -40,14 +41,15 @@ public class AdminCarrierLimitsController {
     private final CarrierChannelLimitService carrierChannelLimitService;
 
     /** Vista de salida del límite de un (transportista, canal, país). */
-    public record CarrierLimitDtoOut(String carrier, String channelCode, String countryCode, int maxWeightGrams,
-            int volumetricDivisor, int minBillableGrams, int maxLengthMm, int maxWidthMm, int maxHeightMm,
-            boolean singleParcelOnly, String notes, boolean active) {
+    public record CarrierLimitDtoOut(String carrier, String channelCode, String countryCode, String countryName,
+            int maxWeightGrams, int volumetricDivisor, int minBillableGrams, int maxLengthMm, int maxWidthMm,
+            int maxHeightMm, boolean singleParcelOnly, String notes, boolean active) {
 
         static CarrierLimitDtoOut from(CarrierChannelLimitEntity e) {
-            return new CarrierLimitDtoOut(e.getCarrier(), e.getChannelCode(), e.getCountryCode(), e.getMaxWeightGrams(),
-                    e.getVolumetricDivisor(), e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(),
-                    e.getMaxHeightMm(), e.isSingleParcelOnly(), e.getNotes(), e.isActive());
+            return new CarrierLimitDtoOut(e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
+                    NombreDePais.de(e.getCountryCode()), e.getMaxWeightGrams(), e.getVolumetricDivisor(),
+                    e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(), e.getMaxHeightMm(),
+                    e.isSingleParcelOnly(), e.getNotes(), e.isActive());
         }
     }
 

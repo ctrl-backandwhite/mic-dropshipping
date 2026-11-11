@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
 import com.nexaplatform.dropshipping.application.service.CarrierRateSyncService;
+import com.nexaplatform.dropshipping.domain.enums.NombreDePais;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,15 +54,17 @@ public class AdminCarrierRatesController {
     private final CarrierRateService rateService;
 
     /** Una fila de la tarifa, con lo que cuesta un bulto de muestra para poder leerla de un vistazo. */
-    public record CarrierRateDtoOut(UUID id, String carrier, String channelCode, String countryCode, String nombreCanal,
-            int hastaGramos, BigDecimal registroRmb, BigDecimal precioRmbKg, int minGramos, int diasMin, int diasMax,
-            BigDecimal desvioRmb, boolean activo, Instant medidoEn, BigDecimal ejemplo500gRmb, boolean vieja) {
+    public record CarrierRateDtoOut(UUID id, String carrier, String channelCode, String countryCode, String countryName,
+            String nombreCanal, int hastaGramos, BigDecimal registroRmb, BigDecimal precioRmbKg, int minGramos,
+            int diasMin, int diasMax, BigDecimal desvioRmb, boolean activo, Instant medidoEn, BigDecimal ejemplo500gRmb,
+            boolean vieja) {
 
         static CarrierRateDtoOut from(CarrierRateEntity e, boolean vieja) {
             BigDecimal ejemplo = ejemploDe(e);
             return new CarrierRateDtoOut(e.getId(), e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
-                    e.getNombreCanal(), e.getHastaGramos(), e.getRegistroRmb(), e.getPrecioRmbKg(), e.getMinGramos(),
-                    e.getDiasMin(), e.getDiasMax(), e.getDesvioRmb(), e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
+                    NombreDePais.de(e.getCountryCode()), e.getNombreCanal(), e.getHastaGramos(), e.getRegistroRmb(),
+                    e.getPrecioRmbKg(), e.getMinGramos(), e.getDiasMin(), e.getDiasMax(), e.getDesvioRmb(),
+                    e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
         }
 
         /** Lo que costaría medio kilo. Es la columna que hace comprensible una tabla de parámetros. */
