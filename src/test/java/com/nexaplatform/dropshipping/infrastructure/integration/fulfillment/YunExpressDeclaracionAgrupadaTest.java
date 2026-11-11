@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
+import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
@@ -35,7 +37,7 @@ class YunExpressDeclaracionAgrupadaTest {
 
     /** Solo se ejercita la declaración: el resto de colaboradores no participan en este cálculo. */
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null, null,
-            products, null, null, null, null);
+            products, null, null, null, null, new DeclaracionDelPedido(products, new CustomsDutyLinesService(null)));
 
     @Test
     void fusionaLasLineasQueSeDeclaranIgualYConservaElValorTotal() {

@@ -165,9 +165,11 @@ class ShippingQuoteServiceTest {
     }
 
     @Test
-    void supportedCountries_delegaEnElProveedor() {
+    void supportedCountries_esLaUnionDeTodosLosTransportistas() {
+        // Al ROUTER y no a un transportista: es quien tiene la lista, y la cobertura que se enseña es la
+        // UNIÓN. Preguntando a uno, un destino que solo cubre el otro no aparecía en el desplegable.
         FulfillmentProvider.SupportedCountry es = new FulfillmentProvider.SupportedCountry("ES", "Spain");
-        when(cainiao.supportedCountries()).thenReturn(List.of(es));
+        when(router.paisesCubiertos()).thenReturn(List.of(es));
 
         List<FulfillmentProvider.SupportedCountry> result = service.supportedCountries();
 

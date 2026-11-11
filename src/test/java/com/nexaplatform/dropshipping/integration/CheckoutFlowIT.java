@@ -66,7 +66,7 @@ class CheckoutFlowIT extends BaseIntegration {
 
     /** País con cobertura sembrada en cada prueba. */
     private static final String PAIS = "ES";
-    /** País deliberadamente SIN fila en {@code cainiao_shipping_zone}: destino no soportado. */
+    /** País deliberadamente SIN fila en {@code carrier_shipping_zone}: destino no soportado. */
     private static final String PAIS_SIN_COBERTURA = "FR";
 
     /** Tarifa plana del transportista: base fija y 0 por kilo, para que el porte no dependa del peso. */
@@ -1306,9 +1306,11 @@ class CheckoutFlowIT extends BaseIntegration {
 
     /** Cobertura del transportista. Con {@code per_kg_cents = 0} el porte es plano y no depende del peso. */
     private void insertarZona(String pais, int baseCents) {
-        jdbcTemplate.update("INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone,"
-                + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
-                + " VALUES (gen_random_uuid(), ?, ?, 'EU', ?, 0, 5, 10, true)", pais, pais, baseCents);
+        jdbcTemplate.update(
+                "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
+                        + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
+                        + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 5, 10, true)",
+                pais, pais, baseCents);
     }
 
     /**

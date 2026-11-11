@@ -42,9 +42,13 @@ public enum ConstraintMessage {
     UX_SUPPLIER_SOURCE_EXTERNAL("ux_supplier_source_external",
             "Ya existe un proveedor con ese externalId para el mismo origen."), WAREHOUSE_CODE_KEY("warehouse_code_key",
                     "Ya existe un almacén con ese código."), SHIPPING_ZONE("shipping_zone_supplier_id_country_code_key",
-                            "Ya existe una zona de envío para ese proveedor y país."), CAINIAO_ZONE(
-                                    "cainiao_shipping_zone_country_code_key",
-                                    "Ya existe una zona de envío Cainiao para ese país."),
+                            "Ya existe una zona de envío para ese proveedor y país."), CARRIER_ZONE(
+                                    "carrier_shipping_zone_unico",
+                                    "Ya existe una cobertura de ese transportista para ese país."), CARRIER_RATE(
+                                            "carrier_rate_unico",
+                                            "Ya existe una tarifa de ese transportista para ese canal, país y tramo."), CARRIER_CHANNEL_LIMIT(
+                                                    "ux_carrier_channel_limit_canal_pais",
+                                                    "Ya existe un límite de ese transportista para ese canal y país."),
 
     // --- Usuarios / pedidos / pagos / moneda ---
     USERS_EMAIL_KEY("users_email_key", "Ya existe un usuario con ese email."), NEWSLETTER_EMAIL_KEY(

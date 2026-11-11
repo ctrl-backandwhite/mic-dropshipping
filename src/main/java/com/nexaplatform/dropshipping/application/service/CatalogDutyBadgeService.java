@@ -183,7 +183,7 @@ public class CatalogDutyBadgeService {
 
     /** El derecho por línea de esas mercancías, repartidas en bultos como las repartirá el transportista. */
     private int arancelDe(List<Line> lineas, String countryCode) {
-        List<DutyParcel> bultos = customsDutyLines.parcelsOf(lineas, null, countryCode);
+        List<DutyParcel> bultos = customsDutyLines.parcelsOf(lineas, null, null, countryCode);
         return customsValuation.perLineDutyUsdCents(countryCode, bultos);
     }
 

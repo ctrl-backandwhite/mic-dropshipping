@@ -116,6 +116,11 @@ public abstract class AdminOrderMapper {
     // (externalOrderId, del tipo "ME-1784936692"): mostrar esa hacía que el admin viese en la ficha un
     // número distinto del que aparece en el bloque de seguimiento y del que se comunica al cliente.
     @Mapping(target = "trackingNumber", source = "trackingNumber")
+    // El transportista y el canal que el cliente ELIGIÓ y pagó, no el de la guía ya emitida. Desde que
+    // hay dos transportistas es el único dato que explica por qué un pedido salió por donde salió.
+    @Mapping(target = "shippingCarrier", source = "shippingCarrier")
+    @Mapping(target = "shippingChannelCode", source = "shippingChannelCode")
+    @Mapping(target = "shippingChannelName", source = "shippingChannelName")
     public abstract AdminOrderDetailDtoOut toDetail(Order order);
 
     @Mapping(target = "id", source = "id")

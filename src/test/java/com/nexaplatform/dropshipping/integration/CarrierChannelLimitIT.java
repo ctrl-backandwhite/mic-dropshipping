@@ -40,6 +40,8 @@ class CarrierChannelLimitIT extends BaseIntegration {
     private static final String MIGRACION = "db/changelog/schema-v145-limites-canal.sql";
 
     private static final String RUTA = "/api/admin/carrier-limits";
+    /** La ruta lleva el transportista desde la v183: un canal suelto ya no identifica un límite. */
+    private static final String RUTA_YUN = RUTA + "/YUNEXPRESS";
     private static final String ROPA = "FZZXR";
     private static final String CARGA_GENERAL = "THPHR";
 
@@ -83,19 +85,19 @@ class CarrierChannelLimitIT extends BaseIntegration {
     @Test
     @DisplayName("Dinamarca admite 15 kg y España 30 kg en la línea de ropa")
     void dinamarcaAdmiteLaMitadQueEspana() {
-        assertThat(limites.resolve(ROPA, "DK").maxWeightGrams()).isEqualTo(15000);
-        assertThat(limites.resolve(ROPA, "DK").origen()).isEqualTo(Origen.EXACTA);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "DK").maxWeightGrams()).isEqualTo(15000);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "DK").origen()).isEqualTo(Origen.EXACTA);
 
         // España no es excepción: hereda los 30 kg del canal.
-        assertThat(limites.resolve(ROPA, "ES").maxWeightGrams()).isEqualTo(30000);
-        assertThat(limites.resolve(ROPA, "ES").origen()).isEqualTo(Origen.CANAL);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "ES").maxWeightGrams()).isEqualTo(30000);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "ES").origen()).isEqualTo(Origen.CANAL);
     }
 
     @Test
     @DisplayName("la línea de ropa no aplica volumétrico y la de carga general divide entre 8000")
     void elVolumetricoDependeDelCanal() {
-        assertThat(limites.resolve(ROPA, "ES").aplicaVolumetrico()).as("«所有国家：包裹实际重量不计材积»").isFalse();
-        assertThat(limites.resolve(CARGA_GENERAL, "ES").volumetricDivisor()).isEqualTo(8000);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "ES").aplicaVolumetrico()).as("«所有国家：包裹实际重量不计材积»").isFalse();
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "ES").volumetricDivisor()).isEqualTo(8000);
     }
 
     @Test
@@ -103,17 +105,17 @@ class CarrierChannelLimitIT extends BaseIntegration {
     void losDestinosDeDosKiloEstanSembrados() {
         // Doce destinos con un tope de 2 kg. Tratarlos como 30 kg significa emitir guías que el
         // transportista rechaza en el almacén de origen.
-        assertThat(limites.resolve(CARGA_GENERAL, "PE").maxWeightGrams()).isEqualTo(2000);
-        assertThat(limites.resolve(CARGA_GENERAL, "PK").maxWeightGrams()).isEqualTo(2000);
-        assertThat(limites.resolve(CARGA_GENERAL, "TZ").maxWeightGrams()).isEqualTo(2000);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "PE").maxWeightGrams()).isEqualTo(2000);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "PK").maxWeightGrams()).isEqualTo(2000);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "TZ").maxWeightGrams()).isEqualTo(2000);
     }
 
     @Test
     @DisplayName("los mínimos facturables por país están sembrados")
     void losMinimosFacturablesEstanSembrados() {
-        assertThat(limites.resolve(ROPA, "US").minBillableGrams()).isEqualTo(30);
-        assertThat(limites.resolve(ROPA, "CA").minBillableGrams()).isEqualTo(50);
-        assertThat(limites.resolve(CARGA_GENERAL, "MX").minBillableGrams()).isEqualTo(20);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "US").minBillableGrams()).isEqualTo(30);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "CA").minBillableGrams()).isEqualTo(50);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "MX").minBillableGrams()).isEqualTo(20);
     }
 
     @Test
@@ -121,7 +123,7 @@ class CarrierChannelLimitIT extends BaseIntegration {
     void elCanalDelSandboxCaeALaConfiguracion() {
         // BPA no existe en producción. Que caiga a la configuración es lo que mantiene vivo el reparto en
         // el entorno de pruebas, cuyo canal no admite más de 2 kg.
-        ChannelLimit bpa = limites.resolve("BPA", "ES");
+        ChannelLimit bpa = limites.resolve("YUNEXPRESS", "BPA", "ES");
 
         assertThat(bpa.origen()).isEqualTo(Origen.GLOBAL);
     }
@@ -155,24 +157,24 @@ class CarrierChannelLimitIT extends BaseIntegration {
     void seCreaElLimiteDeUnParNuevo() {
         // Nueve columnas NOT NULL: si la entidad no las rellenara, el INSERT del ORM las nombraría a
         // nulo, el valor por defecto de la base no llegaría a aplicarse y esto respondería 409.
-        client.put().uri(RUTA + "/" + CARGA_GENERAL + "/PT").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+        client.put().uri(RUTA_YUN + "/" + CARGA_GENERAL + "/PT").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(limiteNuevo()).exchange().expectStatus().isOk();
 
-        assertThat(limites.resolve(CARGA_GENERAL, "PT").maxWeightGrams()).isEqualTo(12000);
-        assertThat(limites.resolve(CARGA_GENERAL, "PT").minBillableGrams()).isEqualTo(40);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "PT").maxWeightGrams()).isEqualTo(12000);
+        assertThat(limites.resolve("YUNEXPRESS", CARGA_GENERAL, "PT").minBillableGrams()).isEqualTo(40);
     }
 
     @Test
     @DisplayName("editar un límite ya sembrado lo actualiza en su sitio, sin duplicar la fila")
     void editarNoDuplicaLaFila() {
-        client.put().uri(RUTA + "/" + ROPA + "/DK").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+        client.put().uri(RUTA_YUN + "/" + ROPA + "/DK").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .contentType(MediaType.APPLICATION_JSON).bodyValue(limiteNuevo()).exchange().expectStatus().isOk();
 
         Integer filas = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM carrier_channel_limit" + " WHERE channel_code = 'FZZXR' AND country_code = 'DK'",
                 Integer.class);
         assertThat(filas).isEqualTo(1);
-        assertThat(limites.resolve(ROPA, "DK").maxWeightGrams()).isEqualTo(12000);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "DK").maxWeightGrams()).isEqualTo(12000);
     }
 
     @Test
@@ -180,17 +182,17 @@ class CarrierChannelLimitIT extends BaseIntegration {
     void borrarLaExcepcionDevuelveElDestinoAlValorDelCanal() {
         // Es lo que se quiere cuando el transportista retira una excepción: el país no se queda sin tope,
         // vuelve al del canal.
-        client.delete().uri(RUTA + "/" + ROPA + "/DK").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+        client.delete().uri(RUTA_YUN + "/" + ROPA + "/DK").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .exchange().expectStatus().isNoContent();
 
-        assertThat(limites.resolve(ROPA, "DK").maxWeightGrams()).isEqualTo(30000);
-        assertThat(limites.resolve(ROPA, "DK").origen()).isEqualTo(Origen.CANAL);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "DK").maxWeightGrams()).isEqualTo(30000);
+        assertThat(limites.resolve("YUNEXPRESS", ROPA, "DK").origen()).isEqualTo(Origen.CANAL);
     }
 
     @Test
     @DisplayName("borrar un par que no existe responde 404 y no finge que había algo")
     void borrarLoQueNoExisteResponde404() {
-        client.delete().uri(RUTA + "/" + ROPA + "/ZZ").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
+        client.delete().uri(RUTA_YUN + "/" + ROPA + "/ZZ").header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin()))
                 .exchange().expectStatus().isNotFound();
     }
 
@@ -201,7 +203,8 @@ class CarrierChannelLimitIT extends BaseIntegration {
         client.get().uri(RUTA).exchange().expectStatus().isEqualTo(401);
         client.get().uri(RUTA).header(HttpHeaders.AUTHORIZATION, bearer(jwt.userToken("USER"))).exchange()
                 .expectStatus().isEqualTo(403);
-        client.delete().uri(RUTA + "/" + ROPA + "/DK").header(HttpHeaders.AUTHORIZATION, bearer(jwt.userToken("USER")))
-                .exchange().expectStatus().isEqualTo(403);
+        client.delete().uri(RUTA_YUN + "/" + ROPA + "/DK")
+                .header(HttpHeaders.AUTHORIZATION, bearer(jwt.userToken("USER"))).exchange().expectStatus()
+                .isEqualTo(403);
     }
 }

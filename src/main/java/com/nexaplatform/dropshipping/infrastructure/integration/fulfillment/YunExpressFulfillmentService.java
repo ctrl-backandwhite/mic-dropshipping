@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsDataCheck;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
@@ -17,12 +18,11 @@ import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -52,8 +52,10 @@ import java.util.stream.Collectors;
 /**
  * Proveedor de fulfillment con <b>YunExpress</b> (云途) — carrier ACTIVO del sistema.
  *
- * <p>Implementa {@link FulfillmentProvider} y es la única implementación cableada (Cainiao queda fuera del
- * flujo). Sigue siendo <b>mock-first</b>: con {@code nexadrop.yunexpress.enabled=false} (por defecto) o sin
+ * <p>Implementa {@link FulfillmentProvider}. Fue la única implementación durante mucho tiempo; desde
+ * noviembre de 2026 convive con {@code FourPxFulfillmentService}, así que <b>nada de aquí puede dar por
+ * hecho que es el único</b>: la cobertura, la tarifa y los límites por canal se consultan ya por
+ * transportista. Sigue siendo <b>mock-first</b>: con {@code nexadrop.yunexpress.enabled=false} (por defecto) o sin
  * credenciales, genera datos deterministas — cobertura/tarifa desde la tabla de zonas y un tracking simulado
  * que avanza con el tiempo — para que TODO el flujo (despacho → en camino → entregado) funcione sin API real.
  * Activándolo, las ramas {@code real*} llaman a la Open Platform vía {@link YunExpressClient}:
@@ -101,7 +103,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     private static final String SUCCESS = "success";
     private static final String RESULT = "result";
 
-    /** Nombre de cara al cliente (sin exponer marca del carrier), igual que hacía Cainiao. */
+    /** Nombre de cara al cliente, sin exponer la marca del transportista. */
     private static final String CARRIER_NAME = "Standard Shipping";
     /**
      * La divisa en la que tarifa YunExpress, con el código que entiende la tabla de cambios.
@@ -119,7 +121,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     /** Prefijo de las propiedades que permiten reapuntar una ruta de la Open Platform sin tocar código. */
     private static final String ROUTE_PROPERTY_PREFIX = "nexadrop.yunexpress.path.";
 
-    private final CainiaoZoneRepository zoneRepository;
+    private final CarrierShippingZoneRepository zoneRepository;
     private final YunExpressClient client;
     private final CustomsValuationService customsValuation;
     private final CustomsDutyLinesService customsDutyLines;
@@ -142,6 +144,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * lo que se hacía antes de que esta tabla existiera.
      */
     private final CarrierRateService carrierRateService;
+    /**
+     * Qué se le declara a la aduana. Vive fuera del proveedor porque los DOS transportistas tienen que
+     * declarar exactamente lo mismo: el derecho de 3 EUR se cobra por línea de declaración, y la clave
+     * que agrupa esas líneas es la misma con la que el checkout contó lo que se le cobró al comprador.
+     */
+    private final DeclaracionDelPedido declaracion;
 
     @Value("${nexadrop.yunexpress.enabled:false}")
     private boolean enabled;
@@ -294,15 +302,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     @Override
     public List<SupportedCountry> supportedCountries() {
-        return zoneRepository.findByEnabledTrueOrderByCountryNameAsc().stream()
+        return zoneRepository.findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(NOMBRE).stream()
                 .map(z -> new SupportedCountry(z.getCountryCode(), z.getCountryName())).toList();
     }
 
     /**
      * Lo que cotiza cada canal utilizable para un peso limpio, en RMB: {@code canal -> importe}.
      *
-     * <p>Existe para que el refresco de tarifas pueda medir sin conocer los tipos internos de esta
-     * clase. Se pide SIN dimensiones a propósito: lo que se mide es la tarifa por peso, y el
+     * <p>Se pide SIN dimensiones a propósito: lo que se mide es la tarifa por peso, y el
      * volumétrico lo aplica después quien cotiza con el divisor de cada canal.
      *
      * <p>Devuelve ya filtrado por lo que el contrato permite y por lo que puede cumplir el DDP, que es
@@ -310,6 +317,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      *
      * @see com.nexaplatform.dropshipping.application.service.CarrierRateSyncService
      */
+    @Override
     public Map<String, Sondeo> sondeaTarifaRmb(String countryCode, int gramos) {
         Map<String, Sondeo> out = new LinkedHashMap<>();
         for (RateOption r : rateOptions(countryCode, ParcelSpec.ofWeight(gramos), gramos)) {
@@ -318,29 +326,23 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return out;
     }
 
-    /**
-     * Lo que hace falta saber de un canal para poder ofrecerlo sin volver a preguntar: cuánto cobra,
-     * cómo se llama y cuánto tarda.
-     */
-    public record Sondeo(BigDecimal importeRmb, String nombre, int diasMin, int diasMax) {
-    }
-
-    private Optional<CainiaoZoneEntity> zone(String countryCode) {
+    private Optional<CarrierShippingZoneEntity> zone(String countryCode) {
         if (countryCode == null || countryCode.isBlank()) {
             return Optional.empty();
         }
-        return zoneRepository.findByCountryCodeIgnoreCase(countryCode.trim()).filter(CainiaoZoneEntity::isEnabled);
+        return zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE, countryCode.trim())
+                .filter(CarrierShippingZoneEntity::isEnabled);
     }
 
     // ── Cotización ───────────────────────────────────────────────────────────────────────────────
 
     @Override
     public ShippingQuote quote(String countryCode, ParcelSpec parcel) {
-        Optional<CainiaoZoneEntity> z = zone(countryCode);
+        Optional<CarrierShippingZoneEntity> z = zone(countryCode);
         if (z.isEmpty()) {
             return ShippingQuote.unsupported(countryCode);
         }
-        CainiaoZoneEntity zn = z.get();
+        CarrierShippingZoneEntity zn = z.get();
         // Al cotizar todavía no hay canal elegido —se pregunta justo para saber cuáles hay—, así que se
         // pesa con el canal fijado en configuración; sin él, con la configuración global.
         int chargeableGrams = chargeableWeightGrams(parcel, defaultChannel(), zn.getCountryCode());
@@ -371,7 +373,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * <p>Lista vacía si el transportista no cotiza nada utilizable o si falla la llamada — nunca una
      * excepción: la cotización no puede tumbar el checkout, y el llamante cae a la tabla de zonas.
      */
-    List<ShippingOption> shippingOptions(CainiaoZoneEntity zone, ParcelSpec parcel, int chargeableGrams) {
+    List<ShippingOption> shippingOptions(CarrierShippingZoneEntity zone, ParcelSpec parcel, int chargeableGrams) {
         List<ShippingOption> deLaTabla = opcionesDeLaTarifaGuardada(zone.getCountryCode(), parcel);
         if (!deLaTabla.isEmpty()) {
             return deLaTabla;
@@ -412,13 +414,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         List<ShippingOption> out = new ArrayList<>();
         // UNA opción por canal, no una por fila: cada canal tiene dieciséis tramos guardados y
         // recorrerlos todos ofrecería el mismo canal dieciséis veces en el checkout.
-        for (String canal : carrierRateService.canalesDe(countryCode)) {
+        for (String canal : carrierRateService.canalesDe(NOMBRE, countryCode)) {
             int facturables = chargeableWeightGrams(parcel, canal, countryCode);
-            CarrierRateEntity tarifa = carrierRateService.tarifaPara(canal, countryCode, facturables).orElse(null);
+            CarrierRateEntity tarifa = carrierRateService.tarifaPara(NOMBRE, canal, countryCode, facturables)
+                    .orElse(null);
             if (tarifa == null) {
                 continue;
             }
-            BigDecimal rmb = carrierRateService.fleteRmb(canal, countryCode, facturables).orElse(null);
+            BigDecimal rmb = carrierRateService.fleteRmb(NOMBRE, canal, countryCode, facturables).orElse(null);
             if (rmb == null) {
                 continue;
             }
@@ -479,7 +482,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     private ChannelLimit limitsFor(String channelCode, String countryCode) {
         if (channelLimits != null) {
-            return channelLimits.resolve(channelCode, countryCode);
+            return channelLimits.resolve(NOMBRE, channelCode, countryCode);
         }
         return new ChannelLimit(channelCode, countryCode, maxParcelWeightGrams, (int) volumetricDivisor, 0, 0, 0, 0,
                 false, CarrierChannelLimitService.Origen.GLOBAL);
@@ -507,7 +510,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * Tarifa real vía YunExpress (céntimos USD), o {@code null} si no hay canal disponible o la llamada
      * falla — en ese caso el llamante cae a la tabla de zonas y el checkout sigue funcionando.
      */
-    private Integer tryRealShippingCents(CainiaoZoneEntity zone, ParcelSpec parcel, int chargeableGrams) {
+    private Integer tryRealShippingCents(CarrierShippingZoneEntity zone, ParcelSpec parcel, int chargeableGrams) {
         RateOption best = cheapestRate(zone.getCountryCode(), parcel, chargeableGrams);
         if (best == null) {
             return null;
@@ -765,27 +768,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     }
 
     private List<ParcelSplitter.Bin> splitOrder(Order order) {
-        List<ParcelSplitter.Unit> units = new ArrayList<>();
-        List<OrderItem> items = order.getItems();
-        for (int line = 0; line < items.size(); line++) {
-            OrderItem item = items.get(line);
-            ProductEntity product = item.getProductId() != null
-                    ? productRepository.findById(item.getProductId()).orElse(null)
-                    : null;
-            ProductVariantEntity variant = variantOf(product, item);
-            int unitWeight = product != null ? ParcelAggregator.unitWeightGrams(product, variant) : 500;
-            boolean battery = product != null && ParcelAggregator.hasBattery(product);
-            for (int q = 0; q < Math.max(1, item.getQuantity()); q++) {
-                units.add(new ParcelSplitter.Unit(line, unitWeight, item.getUnitPriceCents(),
-                        dimension(product, variant, Dimension.LENGTH), dimension(product, variant, Dimension.WIDTH),
-                        dimension(product, variant, Dimension.HEIGHT), battery));
-            }
-        }
         // El peso máximo NO es el escalar de configuración: lo fija el canal por el que va a salir la
         // guía y el país al que va. Los topes de valor y de unidades siguen siendo de configuración
         // porque el transportista no los publica por país.
         ChannelLimit limite = limitsFor(limitChannelOf(order), order.getShippingCountry());
-        return ParcelSplitter.split(units,
+        return ParcelSplitter.split(declaracion.unidadesDe(order),
                 new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits));
     }
 
@@ -806,39 +793,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return defaultChannel();
     }
 
-    /** Qué medida del paquete se está pidiendo; el producto manda sobre la variante. */
-    private enum Dimension {
-        LENGTH, WIDTH, HEIGHT
-    }
-
-    private static int dimension(ProductEntity product, ProductVariantEntity variant, Dimension which) {
-        Integer fromProduct = product == null ? null : switch (which) {
-            case LENGTH -> product.getLengthMm();
-            case WIDTH -> product.getWidthMm();
-            case HEIGHT -> product.getHeightMm();
-        };
-        if (fromProduct != null && fromProduct > 0) {
-            return fromProduct;
-        }
-        Integer fromVariant = variant == null ? null : switch (which) {
-            case LENGTH -> variant.getLengthMm();
-            case WIDTH -> variant.getWidthMm();
-            case HEIGHT -> variant.getHeightMm();
-        };
-        return fromVariant != null && fromVariant > 0 ? fromVariant : 0;
-    }
-
-    private ProductVariantEntity variantOf(ProductEntity product, OrderItem item) {
-        if (product == null || item.getVariantId() == null || product.getVariants() == null) {
-            return null;
-        }
-        return product.getVariants().stream().filter(v -> item.getVariantId().equals(v.getId())).findFirst()
-                .orElse(null);
-    }
-
     /** Crea la guía de UN bulto concreto del pedido. */
     private FulfillmentResult createShipmentForBin(Order order, ParcelSplitter.Bin bin, int sequenceNo) {
-        int etaMax = zone(order.getShippingCountry()).map(CainiaoZoneEntity::getEtaMaxDays).orElse(20);
+        int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         CustomsValuation valuation = declarationFor(order);
         // Destinatario y líneas se arman UNA vez y sirven para dos cosas: mandarlos y dejar constancia de
         // lo mandado. Construirlos dos veces abriría la puerta a que lo archivado no fuese lo transmitido,
@@ -896,8 +853,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             List<YunExpressRequests.DeclarationLine> lines) {
         List<FulfillmentProvider.DeclaredLine> declared = new ArrayList<>();
         for (YunExpressRequests.DeclarationLine line : lines) {
-            declared.add(new FulfillmentProvider.DeclaredLine(line.nameEn(), line.nameLocal(), line.hsCode(),
-                    line.quantity(), line.unitPrice(), line.currency(), line.unitWeight(), line.material(),
+            // Marca y origen van a NULO en la copia de YunExpress porque su API no los recibe, y esta
+            // copia es «lo que se transmitió», no «lo que se podría haber transmitido». Rellenarlos aquí
+            // haría creer, al investigar una retención en aduana, que viajaron.
+            declared.add(new FulfillmentProvider.DeclaredLine(line.nameEn(), line.nameLocal(), line.hsCode(), null,
+                    null, line.quantity(), line.unitPrice(), line.currency(), line.unitWeight(), line.material(),
                     line.purpose(), line.skuCode(), line.salesUrl()));
         }
         FulfillmentProvider.DeclaredReceiver to = new FulfillmentProvider.DeclaredReceiver(receiver.firstName(),
@@ -965,7 +925,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * quien rellena peso, valor declarado y canal de cada bulto.
      */
     public FulfillmentResult createShipment(Order order) {
-        int etaMax = zone(order.getShippingCountry()).map(CainiaoZoneEntity::getEtaMaxDays).orElse(20);
+        int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         CustomsValuation valuation = declarationFor(order);
         List<ParcelDeclaration> parcels = declaredParcels(order);
         requireCompleteCustoms(order);
@@ -991,9 +951,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * {@code InvoiceUsage} (用途, uso) figuran como opcionales, pero son justo lo que la aduana de destino
      * usa para clasificar y liquidar: sin ellos el despacho DDP se ralentiza o se liquida de más.
      */
-    public record ParcelDeclaration(String eName, String cName, String hsCode, int quantity, double unitPrice,
-            String currencyCode, double unitWeightKg, String invoicePart, String invoiceUsage, String productUrl,
-            String sku) {
+    public record ParcelDeclaration(String eName, String cName, String hsCode, String brand, String originCountry,
+            int quantity, double unitPrice, String currencyCode, double unitWeightKg, String invoicePart,
+            String invoiceUsage, String productUrl, String sku) {
     }
 
     /**
@@ -1013,166 +973,41 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * alterar la suma, no.
      */
     public List<ParcelDeclaration> declaredParcels(Order order) {
-        String currency = order.getCurrency() != null && !order.getCurrency().isBlank()
-                ? order.getCurrency().toUpperCase()
-                : "USD";
-        Map<String, DeclarationAccumulator> porLinea = new LinkedHashMap<>();
-        for (OrderItem item : order.getItems()) {
-            ProductEntity product = item.getProductId() != null
-                    ? productRepository.findById(item.getProductId()).orElse(null)
-                    : null;
-            String eName = englishName(item, product);
-            String hs = product != null ? product.getHsCode() : null;
-            String origen = product != null ? product.getCountryOfOrigin() : null;
-            int cantidad = Math.max(1, item.getQuantity());
-            porLinea.computeIfAbsent(
-                    CustomsDutyLinesService.claveDeLineaDeDeclaracion(hs, eName, origen, item.getProductId()),
-                    clave -> new DeclarationAccumulator(
-                            new ParcelDeclaration(eName, chineseName(item, product), hs, 0, 0.0, currency,
-                                    unitWeightKg(product, item), product != null ? product.getCustomsMaterial() : null,
-                                    product != null ? product.getCustomsUsage() : null, item.getProductSourceUrl(),
-                                    item.getSkuSnapshot())))
-                    .add(cantidad, (long) item.getUnitPriceCents() * cantidad);
-        }
         List<ParcelDeclaration> out = new ArrayList<>();
-        for (DeclarationAccumulator acumulado : porLinea.values()) {
-            out.add(acumulado.toDeclaration());
+        for (DeclaracionDelPedido.Linea linea : declaracion.lineasDe(order)) {
+            out.add(new ParcelDeclaration(linea.nombreEn(), linea.nombreLocal(), linea.partida(), linea.marca(),
+                    linea.origen(), linea.cantidad(), linea.unitario(), linea.moneda(), linea.pesoUnitarioKg(),
+                    linea.material(), linea.uso(), linea.urlVenta(), linea.sku()));
         }
         return out;
     }
 
     /**
-     * Va sumando lo que cae en una misma línea de declaración.
-     *
-     * <p>Guarda el valor en céntimos y solo divide al final: promediar unitarios sobre la marcha
-     * arrastraría el redondeo de cada paso al valor declarado, que es justo lo que no puede moverse.
-     */
-    private static final class DeclarationAccumulator {
-
-        private final ParcelDeclaration plantilla;
-        private int cantidad;
-        private long valorCents;
-
-        private DeclarationAccumulator(ParcelDeclaration plantilla) {
-            this.plantilla = plantilla;
-        }
-
-        private DeclarationAccumulator add(int cantidad, long valorCents) {
-            this.cantidad += cantidad;
-            this.valorCents += valorCents;
-            return this;
-        }
-
-        private ParcelDeclaration toDeclaration() {
-            double unitario = cantidad == 0 ? 0.0 : valorCents / 100.0 / cantidad;
-            return new ParcelDeclaration(plantilla.eName(), plantilla.cName(), plantilla.hsCode(), cantidad, unitario,
-                    plantilla.currencyCode(), plantilla.unitWeightKg(), plantilla.invoicePart(),
-                    plantilla.invoiceUsage(), plantilla.productUrl(), plantilla.sku());
-        }
-    }
-
-    /**
      * Qué le falta a la declaración para pasar aduana sin fricción (vacío = completa).
      *
-     * <p>Los cinco datos obligatorios los decide {@link CustomsDataCheck} y no este servicio: son los
-     * mismos que el panel exige para dar un producto por listo para vender, y tenerlos escritos dos veces
-     * era pedir que un día dejaran de coincidir. Aquí solo se les pone nombre y dueño para el mensaje.
+     * <p>Los cinco datos obligatorios los decide {@link CustomsDataCheck}, y la comprobación vive en
+     * {@link DeclaracionDelPedido}: son los mismos que el panel exige para dar un producto por listo
+     * para vender, y los mismos para los dos transportistas. Aquí solo se traduce la declaración de
+     * YunExpress a la forma neutra con la que se comprueba.
      */
     public List<String> customsGaps(List<ParcelDeclaration> parcels) {
-        List<String> gaps = new ArrayList<>();
+        List<DeclaracionDelPedido.Linea> lineas = new ArrayList<>();
         for (ParcelDeclaration p : parcels) {
-            String who = p.sku() != null ? p.sku() : p.eName();
-            for (CustomsDataCheck.CustomsField campo : CustomsDataCheck.faltantesEnLinea(p.eName(), p.cName(),
-                    p.hsCode(), p.unitWeightKg(), p.unitPrice())) {
-                gaps.add("sin " + campo.etiqueta() + ": " + who);
-            }
+            lineas.add(new DeclaracionDelPedido.Linea(p.eName(), p.cName(), p.hsCode(), p.brand(), p.originCountry(),
+                    p.quantity(), p.unitPrice(), p.currencyCode(), p.unitWeightKg(), p.invoicePart(), p.invoiceUsage(),
+                    p.sku(), p.productUrl()));
         }
-        return gaps;
-    }
-
-    /** Nombre declarado en inglés: traducción EN del pedido, luego la del producto, luego el título guardado. */
-    private String englishName(OrderItem item, ProductEntity product) {
-        // El snapshot manda: es la descripción con la que el checkout CONTÓ los derechos. Si aquí se
-        // transmitiera otra, la aduana armaría otras líneas y el número de derechos dejaría de cuadrar
-        // con lo que se le cobró al cliente.
-        if (item.getDeclaredDescription() != null && !item.getDeclaredDescription().isBlank()) {
-            return item.getDeclaredDescription();
-        }
-        if (item.getProductTitles() != null) {
-            String fromOrder = item.getProductTitles().get("en");
-            if (fromOrder != null && !fromOrder.isBlank()) {
-                return fromOrder;
-            }
-        }
-        if (product != null && product.getTranslations() != null) {
-            Optional<String> fromProduct = product.getTranslations().stream()
-                    .filter(t -> "en".equalsIgnoreCase(t.getLanguage())).map(ProductTranslationEntity::getTitle)
-                    .filter(t -> t != null && !t.isBlank()).findFirst();
-            if (fromProduct.isPresent()) {
-                return fromProduct.get();
-            }
-        }
-        return item.getTitleSnapshot();
-    }
-
-    /**
-     * Nombre declarado en chino (CName). No es un adorno: YunExpress lo valida al crear el envío
-     * ({@code 必填，且不得为纯数字或纯字母}) y rechaza la guía si falta o si no lleva ideogramas.
-     *
-     * <p>Por eso se exige que el texto contenga caracteres Han y se prefiere la <b>traducción {@code zh}
-     * del catálogo</b> antes que la columna {@code product.title_zh}: esa columna quedó poblada con el
-     * título en español en el catálogo actual, y mandarla haría fallar todos los envíos.
-     */
-    private String chineseName(OrderItem item, ProductEntity product) {
-        // El snapshot manda, igual que en inglés: es el CName con el que se congeló la línea. Resolverlo
-        // aquí del producto dejaría la línea fusionada con el genérico aprobado en inglés y el título
-        // concreto del primer artículo en chino, es decir, dos mercancías distintas en la misma línea.
-        if (hasChinese(item.getDeclaredDescriptionZh())) {
-            return item.getDeclaredDescriptionZh();
-        }
-        if (hasChinese(item.getProductTitleZh())) {
-            return item.getProductTitleZh();
-        }
-        if (product != null && product.getTranslations() != null) {
-            Optional<String> fromTranslation = product.getTranslations().stream()
-                    .filter(t -> "zh".equalsIgnoreCase(t.getLanguage())).map(ProductTranslationEntity::getTitle)
-                    .filter(YunExpressFulfillmentService::hasChinese).findFirst();
-            if (fromTranslation.isPresent()) {
-                return fromTranslation.get();
-            }
-        }
-        return product != null && hasChinese(product.getTitleZh()) ? product.getTitleZh() : null;
+        return declaracion.huecosAduaneros(lineas);
     }
 
     /**
      * ¿El texto lleva algún ideograma? Es lo que YunExpress comprueba para dar por válido el CName.
      *
-     * <p>Delega en {@link CustomsDataCheck} para que el catálogo y el despacho apliquen literalmente el
-     * mismo criterio: un título que el panel dé por chino tiene que serlo también al declarar.
+     * <p>El criterio es uno solo para toda la plataforma: un título que el panel dé por chino tiene que
+     * serlo también al declarar, y con los dos transportistas tiene que serlo igual para los dos.
      */
     static boolean hasChinese(String text) {
-        return CustomsDataCheck.tieneIdeogramas(text);
-    }
-
-    /** Peso unitario declarado en kg: el de la variante comprada si la hay, si no el del producto. */
-    private double unitWeightKg(ProductEntity product, OrderItem item) {
-        if (product == null) {
-            return 0.0;
-        }
-        if (item.getVariantId() != null && product.getVariants() != null) {
-            Optional<Integer> grams = product.getVariants().stream().filter(v -> item.getVariantId().equals(v.getId()))
-                    .map(v -> v.getPackageWeightGrams() != null && v.getPackageWeightGrams() > 0
-                            ? v.getPackageWeightGrams()
-                            : v.getWeightGrams())
-                    .filter(g -> g != null && g > 0).findFirst();
-            if (grams.isPresent()) {
-                return grams.get() / 1000.0;
-            }
-        }
-        Integer productGrams = product.getPackageWeightGrams() != null && product.getPackageWeightGrams() > 0
-                ? product.getPackageWeightGrams()
-                : product.getWeightGrams();
-        return productGrams != null && productGrams > 0 ? productGrams / 1000.0 : 0.0;
+        return DeclaracionDelPedido.tieneChino(text);
     }
 
     /**
@@ -1616,27 +1451,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return iossNumber != null && !iossNumber.isBlank() ? iossNumber.trim() : null;
     }
 
-    /** Bultos del pedido con sus partidas arancelarias, a partir del reparto real en bultos. */
-    private java.util.List<CustomsDutyLinesService.DutyParcel> dutyParcelsOf(Order order) {
-        java.util.List<CustomsDutyLinesService.Line> lines = new java.util.ArrayList<>();
-        for (OrderItem item : order.getItems()) {
-            ProductEntity product = item.getProductId() != null
-                    ? productRepository.findById(item.getProductId()).orElse(null)
-                    : null;
-            if (product == null) {
-                continue;
-            }
-            ProductVariantEntity variant = variantOf(product, item);
-            lines.add(new CustomsDutyLinesService.Line(product.getId(), product.getHsCode(),
-                    CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(),
-                    Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ParcelAggregator.unitWeightGrams(product, variant), dimension(product, variant, Dimension.LENGTH),
-                    dimension(product, variant, Dimension.WIDTH), dimension(product, variant, Dimension.HEIGHT),
-                    ParcelAggregator.hasBattery(product)));
-        }
-        // Con el MISMO canal y país que usa el reparto real: si el derecho se contase sobre otro número de
-        // bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
-        return customsDutyLines.parcelsOf(lines, limitChannelOf(order), order.getShippingCountry());
+    /**
+     * Bultos del pedido con sus partidas arancelarias, a partir del reparto real en bultos.
+     *
+     * <p>Se cuentan con el MISMO transportista y canal que usa el reparto: si el derecho se contase
+     * sobre otro número de bultos, lo cobrado al cliente y lo liquidado en aduana dejarían de coincidir.
+     */
+    private List<CustomsDutyLinesService.DutyParcel> dutyParcelsOf(Order order) {
+        return declaracion.bultosArancelarios(order, NOMBRE, limitChannelOf(order));
     }
 
 }

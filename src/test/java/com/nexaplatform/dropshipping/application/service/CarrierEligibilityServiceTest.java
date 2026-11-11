@@ -119,9 +119,9 @@ class CarrierEligibilityServiceTest {
     void losCanalesSinRestriccionAdmitenTodo() {
         List<ProductEntity> taza = List.of(con("691200"));
 
-        assertThat(servicio.admiteCanal("THPHR", taza)).isTrue();
-        assertThat(servicio.admiteCanal("CANAL_LIBRE", taza)).isTrue();
-        assertThat(servicio.admiteCanal("FZZXR", taza))
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THPHR", taza)).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "CANAL_LIBRE", taza)).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR", taza))
                 .as("la de ropa es la única con restricción, y por eso es la única que se pregunta").isFalse();
     }
 
@@ -130,15 +130,15 @@ class CarrierEligibilityServiceTest {
     void laVarianteAmazonDeLaLineaDeRopaTambienEstaRestringida() {
         List<ProductEntity> taza = List.of(con("691200"));
 
-        assertThat(servicio.admiteCanal("FZZXR-AMZ", taza))
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR-AMZ", taza))
                 .as("es la misma línea con otro nombre: admite lo mismo, y una taza no entra").isFalse();
-        assertThat(servicio.admiteCanal("FZZXR-AMZ", List.of(con("610910")))).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR-AMZ", List.of(con("610910")))).isTrue();
     }
 
     @Test
     @DisplayName("el nombre del canal se compara sin distinguir mayúsculas")
     void elCanalSeComparaSinMayusculas() {
-        assertThat(servicio.admiteCanal("fzzxr", List.of(con("691200")))).isFalse();
-        assertThat(servicio.admiteCanal("fzzxr", List.of(con("610910")))).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "fzzxr", List.of(con("691200")))).isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "fzzxr", List.of(con("610910")))).isTrue();
     }
 }

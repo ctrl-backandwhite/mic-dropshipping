@@ -373,3 +373,5 @@ databaseChangeLog:
       file: db/changelog/schema-v181-cerrojo-de-trabajos.sql
   - include:
       file: db/changelog/schema-v182-ein-de-la-sociedad.sql
+  - include:
+      file: db/changelog/schema-v183-transportista-en-tarifa-y-cobertura.sql

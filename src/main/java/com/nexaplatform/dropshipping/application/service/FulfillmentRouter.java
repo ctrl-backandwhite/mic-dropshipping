@@ -12,6 +12,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Una sola lista de formas de envío, preguntando a todos los transportistas que puedan llevar el pedido.
@@ -50,6 +52,38 @@ public class FulfillmentRouter {
         this.transportistas = transportistas;
         this.elegibilidad = elegibilidad;
         this.maxOpciones = maxOpciones;
+    }
+
+    /**
+     * ¿Llega ALGÚN transportista a ese país?
+     *
+     * <p>Vive aquí y no en quien pregunta porque esta clase es la que tiene la lista de transportistas.
+     * Antes la respondía un {@code FulfillmentProvider} suelto inyectado en el caso de uso del pedido,
+     * que Spring resolvía al {@code @Primary}: con eso, una dirección a un destino que solo cubre el
+     * segundo transportista se rechazaba en el checkout con «No realizamos envíos a este destino»,
+     * aunque sí los realizáramos. Y no daba ningún error: simplemente se perdía la venta.
+     */
+    public boolean algunoLlegaA(String pais) {
+        return transportistas.stream().anyMatch(t -> t.isSupported(pais));
+    }
+
+    /**
+     * Los países a los que llega CUALQUIER transportista, sin repetir y ordenados por nombre.
+     *
+     * <p>Se deduplica por código ISO porque los dos pueden servir el mismo país, y el aviso de cobertura
+     * del escaparate enseña países, no transportistas: quién lo lleva se decide al cotizar.
+     */
+    public List<FulfillmentProvider.SupportedCountry> paisesCubiertos() {
+        Map<String, FulfillmentProvider.SupportedCountry> porPais = new LinkedHashMap<>();
+        for (FulfillmentProvider t : transportistas) {
+            for (FulfillmentProvider.SupportedCountry c : t.supportedCountries()) {
+                if (c.countryCode() != null && !c.countryCode().isBlank()) {
+                    porPais.putIfAbsent(c.countryCode().trim().toUpperCase(Locale.ROOT), c);
+                }
+            }
+        }
+        return porPais.values().stream().sorted(Comparator.comparing(FulfillmentProvider.SupportedCountry::countryName,
+                Comparator.nullsLast(String::compareToIgnoreCase))).toList();
     }
 
     /**
@@ -98,7 +132,7 @@ public class FulfillmentRouter {
             }
             List<ShippingOption> admitidas = new ArrayList<>();
             for (ShippingOption opcion : suya.options()) {
-                if (elegibilidad.admiteCanal(opcion.code(), productos)) {
+                if (elegibilidad.admiteCanal(transportista.nombre(), opcion.code(), productos)) {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.

@@ -286,8 +286,11 @@ public class CheckoutPreviewService {
         // Con el canal que se está cotizando: el peso máximo por bulto lo fija el par (canal, país), así
         // que la vista previa tiene que repartir igual que después el despacho o el derecho por partida
         // mostrado y el liquidado contarían bultos distintos.
+        // Y con SU transportista: dos transportistas pueden tener canales con el mismo código y límites
+        // distintos, así que el canal suelto no identifica el tope de peso.
         List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLinesService.parcelsOf(
-                customsLines(items, country), shippingOption != null ? shippingOption.code() : null, country);
+                customsLines(items, country), shippingOption != null ? shippingOption.carrier() : null,
+                shippingOption != null ? shippingOption.code() : null, country);
         // Impuesto + despacho aduanero por el MISMO servicio que usa el cobro (CheckoutTotalsService), para
         // que el desglose mostrado coincida al céntimo con el pedido.
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDeLasLineas(items));

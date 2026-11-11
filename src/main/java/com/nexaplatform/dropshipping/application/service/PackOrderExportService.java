@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -62,6 +63,17 @@ public class PackOrderExportService {
 
     /** Los números YT del transportista empiezan siempre por «YT». Sirve para detectar campos cruzados. */
     private static final String YT_PREFIX = "YT";
+
+    /**
+     * ¿El pedido viaja con YunExpress?
+     *
+     * <p>Un pedido sin transportista anotado es anterior a que hubiera más de uno, así que se da por
+     * suyo: era el único que despachaba. Con dos transportistas, en cambio, el valor está siempre.
+     */
+    private static boolean esDeYunExpress(Order order) {
+        String transportista = order.getShippingCarrier();
+        return isBlank(transportista) || YunExpressFulfillmentService.NOMBRE.equalsIgnoreCase(transportista.trim());
+    }
 
     private final SupplierPurchaseService supplierPurchaseService;
     private final OrderRepository orderRepository;
@@ -130,6 +142,15 @@ public class PackOrderExportService {
      */
     public List<String> validate(Order order, List<SupplierPurchaseEntity> purchases) {
         List<String> problems = new ArrayList<>();
+        // Esta plantilla es la del OMS de YunExpress, y el re-empaquetado es SU servicio de almacén. Un
+        // pedido que viaja con otro transportista no tiene nada que hacer en este fichero: su mercancía
+        // va a otro almacén. Se dice así y no se deja caer en la comprobación del prefijo YT de abajo,
+        // que acusaría a su guía de «no parecer un YT» — cierto, y completamente irrelevante.
+        if (!esDeYunExpress(order)) {
+            problems.add("El pedido viaja con " + order.getShippingCarrier() + ": su re-empaquetado no se pide con"
+                    + " este fichero, que es la plantilla del almacén de YunExpress");
+            return problems;
+        }
         List<SupplierPurchaseEntity> pending = purchases.stream()
                 .filter(p -> p.getStatus() != SupplierPurchaseStatus.CANCELLED).toList();
         if (pending.isEmpty()) {

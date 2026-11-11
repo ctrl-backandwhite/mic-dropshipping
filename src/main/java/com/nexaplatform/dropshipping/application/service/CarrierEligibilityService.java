@@ -74,23 +74,34 @@ public class CarrierEligibilityService {
     private enum CanalRestringido {
 
         /** Línea de ropa de YunExpress: textil en bolsa, prohibida la caja de cartón. */
-        LINEA_DE_ROPA("FZZXR");
+        LINEA_DE_ROPA("YUNEXPRESS", "FZZXR");
 
+        private final String transportista;
         private final String prefijo;
 
-        CanalRestringido(String prefijo) {
+        CanalRestringido(String transportista, String prefijo) {
+            this.transportista = transportista;
             this.prefijo = prefijo;
         }
 
         /**
-         * ¿Este código de canal es esta línea?
+         * ¿Este código de canal es esta línea, de este transportista?
          *
          * <p>Se compara por prefijo porque la misma línea se publica con sufijos —{@code FZZXR-AMZ} es
          * la de ropa para Amazon— y todas arrastran la misma restricción. Comparar por igualdad exacta
          * dejaría pasar las variantes, que es justo el descuido que cuesta una guía rechazada.
+         *
+         * <p><b>Y se compara también el transportista</b>, desde que hay dos: un prefijo no identifica a
+         * nadie por sí solo. Hoy ningún canal de 4PX podría colarse —sus códigos son de dos caracteres y
+         * no caben en un prefijo de cinco—, pero la restricción es de una línea concreta de un
+         * transportista concreto, y dejarla escrita como «cualquier canal que empiece por FZZXR» es
+         * pedir que algún día aplique donde no toca. Un transportista vacío equivale al histórico, que
+         * era el único.
          */
-        boolean esteEs(String canal) {
-            return canal.toUpperCase(Locale.ROOT).startsWith(prefijo);
+        boolean esteEs(String carrier, String canal) {
+            boolean mismoTransportista = carrier == null || carrier.isBlank()
+                    || transportista.equalsIgnoreCase(carrier.trim());
+            return mismoTransportista && canal.toUpperCase(Locale.ROOT).startsWith(prefijo);
         }
     }
 
@@ -103,11 +114,11 @@ public class CarrierEligibilityService {
      * <p>Un canal sin restricción admite cualquier mercancía; la comprobación cara solo se hace para los
      * que la tienen.
      */
-    public boolean admiteCanal(String canal, List<ProductEntity> productos) {
+    public boolean admiteCanal(String carrier, String canal, List<ProductEntity> productos) {
         if (canal == null || canal.isBlank()) {
             return false;
         }
-        if (!CanalRestringido.LINEA_DE_ROPA.esteEs(canal)) {
+        if (!CanalRestringido.LINEA_DE_ROPA.esteEs(carrier, canal)) {
             return true;
         }
         return admiteLaLineaDeRopa(productos);

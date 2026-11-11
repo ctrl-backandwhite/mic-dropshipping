@@ -82,6 +82,9 @@ class Cov08FulfillmentShipmentsTest {
         orderRepository = mock(OrderRepository.class);
         trackingRepository = mock(OrderTrackingEventRepository.class);
         provider = mock(FulfillmentProvider.class);
+        // Un transportista de verdad SIEMPRE tiene nombre, y es lo que se graba como origen del
+        // hito. Sin esto el origen cae al valor neutro y el timeline no dice de quién vino el paso.
+        lenient().when(provider.nombre()).thenReturn("YUNEXPRESS");
         shipmentRepository = mock(OrderShipmentRepository.class);
         shipmentItemRepository = mock(OrderShipmentItemRepository.class);
         trackingViewMapper = mock(TrackingViewMapper.class);
@@ -108,7 +111,7 @@ class Cov08FulfillmentShipmentsTest {
         return new FulfillmentProvider.ShipmentDeclaration(
                 new FulfillmentProvider.DeclaredReceiver("Ana", "López", "ES", "Zaragoza", "Zaragoza",
                         List.of("Calle Mayor 1"), "50001", "+34600000000", "ana@example.com"),
-                List.of(new FulfillmentProvider.DeclaredLine("Cotton T-shirt", "棉T恤", "610910", 2,
+                List.of(new FulfillmentProvider.DeclaredLine("Cotton T-shirt", "棉T恤", "610910", "none", "CN", 2,
                         new BigDecimal("15.00"), "USD", new BigDecimal("0.400"), "cotton", "daily use", "SKU-1",
                         "https://detail.1688.com/offer/1.html")));
     }

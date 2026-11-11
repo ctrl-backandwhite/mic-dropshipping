@@ -148,7 +148,7 @@ class CheckoutInvariantsTest {
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
-        when(fulfillment.isSupported(anyString())).thenReturn(true);
+        when(router.algunoLlegaA(anyString())).thenReturn(true);
     }
 
     private static AddressInput address(String country) {
@@ -233,7 +233,7 @@ class CheckoutInvariantsTest {
     @Test
     void noSeCobraSiNoSePuedeEnviarAEseDestino() {
         // Cobrar y luego descubrir que no hay transporte deja un reembolso y un cliente enfadado.
-        when(fulfillment.isSupported("XX")).thenReturn(false);
+        when(router.algunoLlegaA("XX")).thenReturn(false);
         MeCheckoutDtoIn req = request("WALLET", null);
         req.setShippingAddressInline(address("XX"));
 

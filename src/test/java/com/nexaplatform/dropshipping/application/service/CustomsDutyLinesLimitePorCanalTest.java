@@ -62,8 +62,8 @@ class CustomsDutyLinesLimitePorCanalTest {
         e.setCountryCode(pais);
         e.setMaxWeightGrams(pesoMaximo);
         e.setActive(true);
-        when(limitRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais))
-                .thenReturn(Optional.of(e));
+        when(limitRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
+                canal, pais)).thenReturn(Optional.of(e));
     }
 
     /** Cinco abrigos de 4 kg: 20 kg de una sola partida arancelaria. */
@@ -74,8 +74,8 @@ class CustomsDutyLinesLimitePorCanalTest {
     @Test
     @DisplayName("a Dinamarca el mismo carrito declara en dos bultos y a España en uno")
     void dinamarcaDeclaraEnDosBultosYEspanaEnUno() {
-        List<DutyParcel> espana = service.parcelsOf(cincoAbrigos(), ROPA, "ES");
-        List<DutyParcel> dinamarca = service.parcelsOf(cincoAbrigos(), ROPA, "DK");
+        List<DutyParcel> espana = service.parcelsOf(cincoAbrigos(), "YUNEXPRESS", ROPA, "ES");
+        List<DutyParcel> dinamarca = service.parcelsOf(cincoAbrigos(), "YUNEXPRESS", ROPA, "DK");
 
         assertThat(espana).hasSize(1);
         assertThat(dinamarca).as("dos declaraciones, y por tanto dos veces el derecho de esa partida").hasSize(2);
