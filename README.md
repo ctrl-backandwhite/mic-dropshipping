@@ -105,7 +105,8 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
 
 ### Aduana
 
-Derecho de la Unión de 3 EUR **por línea de declaración**, no por producto. Los productos que
+En la Unión se cobran 5 EUR **por línea de declaración** (3 del derecho fijo más 2 de la tasa de
+gestión de paquetes), no por producto. Los productos que
 comparten partida, material y uso se agrupan en una sola línea, y esa agrupación la aprueba una
 persona a mano en `/admin/declaration-groups`: aprobar es firmar lo que se declara ante 27 aduanas.
 

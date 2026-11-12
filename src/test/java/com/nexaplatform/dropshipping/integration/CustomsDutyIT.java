@@ -40,14 +40,17 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Certificación CALC-ADU: el dinero que se cobra por el despacho de aduana, comprobado AL CÉNTIMO contra
  * un importe calculado a mano y contra los umbrales REALES de la base de datos.
  *
- * <p><b>Por qué existe esta clase.</b> El derecho temporal de 3 EUR de la Unión Europea estuvo semanas
+ * <p><b>Por qué existe esta clase.</b> El derecho temporal de 5 EUR de la Unión Europea estuvo semanas
  * cobrándose POR PRODUCTO en vez de POR PARTIDA ARANCELARIA con la suite entera en verde: había pruebas de
  * que «se cobraba algo», ninguna de «se cobraba ESTO». Aquí no se comprueba que el cálculo devuelva un
  * número, sino que devuelve EXACTAMENTE el número que sale de aplicar la norma a mano.
  *
+ * <p><b>Desde la v187 (12-nov-2026) el importe por línea son 5 EUR</b>: 3 del derecho fijo de la Unión más
+ * 2 de la tasa de gestión de paquetes, que es lo que el transportista precobra. La mecánica es la misma.
+ *
  * <p><b>Las tres cifras de referencia</b> (con la tasa sembrada EUR = 0,92 USD, {@code currency_rate}):
  * <ul>
- *   <li>Derecho por línea: 3 EUR / 0,92 = 3,2609 USD → <b>326 céntimos USD</b>.</li>
+ *   <li>Derecho por línea: 5 EUR / 0,92 = 5,4348 USD → <b>543 céntimos USD</b>.</li>
  *   <li>Franquicia UE: 150 EUR / 0,92 = 163,0435 USD → <b>16.304 céntimos USD</b>.</li>
  *   <li>Límites del canal contratado (BPA de YunExpress): <b>2.000 g</b> y <b>15.500 céntimos</b>, los
  *       mismos que {@code infra/docker/.env} pone en producción.</li>
@@ -65,7 +68,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         "nexadrop.yunexpress.max-parcel-units=0"})
 class CustomsDutyIT extends BaseIntegration {
 
-    /** Los 27 Estados miembros: lista LEGAL, no un importe. Solo ellos llevan el derecho de 3 EUR. */
+    /** Los 27 Estados miembros: lista LEGAL, no un importe. Solo ellos llevan el derecho de 5 EUR. */
     private static final Set<String> UE_27 = Set.of("AT", "BE", "BG", "HR", "CY", "CZ", "DK", "EE", "FI", "FR", "DE",
             "GR", "HU", "IE", "IT", "LV", "LT", "LU", "MT", "NL", "PL", "PT", "RO", "SK", "SI", "ES", "SE");
 
@@ -95,11 +98,11 @@ class CustomsDutyIT extends BaseIntegration {
     }
 
     /* ==================================================================================
-     * 1. El derecho de 3 EUR: por PARTIDA ARANCELARIA y por BULTO
+     * 1. El derecho de 5 EUR: por PARTIDA ARANCELARIA y por BULTO
      * ================================================================================== */
 
     @Test
-    @DisplayName("Un pedido con una sola referencia a España paga UN derecho de 3 EUR (326 céntimos USD)")
+    @DisplayName("Un pedido con una sola referencia a España paga UN derecho de 5 EUR (543 céntimos USD)")
     void unaSolaReferenciaPagaUnSoloDerecho() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 1, 1000, 500)));
 
@@ -108,39 +111,39 @@ class CustomsDutyIT extends BaseIntegration {
 
         CustomsValuation v = valoracion.valuate("ES", 1000, 0, bultos);
 
-        // 3 EUR ÷ 0,92 = 3,2609 USD → 326 céntimos. Ni 300 (tratar el euro como dólar) ni 3 (confundir
+        // 5 EUR ÷ 0,92 = 5,4348 USD → 543 céntimos. Ni 500 (tratar el euro como dólar) ni 5 (confundir
         // unidades): el importe exacto, y comprobado además contra la tasa que hay en la tabla.
-        assertThat(v.handlingFeeCents()).isEqualTo(326);
-        assertThat(v.handlingFeeCents()).isEqualTo(aCentimosUsd(new BigDecimal("3.00"), "EUR"));
+        assertThat(v.handlingFeeCents()).isEqualTo(543);
+        assertThat(v.handlingFeeCents()).isEqualTo(aCentimosUsd(new BigDecimal("5.00"), "EUR"));
         assertThat(v.deMinimisExceeded()).isFalse();
         assertThat(v.blocked()).isFalse();
     }
 
     @Test
-    @DisplayName("Cinco unidades de la misma referencia son UNA línea: 326 céntimos, no 1.630")
+    @DisplayName("Cinco unidades de la misma referencia son UNA línea: 543 céntimos, no 2.715")
     void laCantidadNoMultiplicaElDerecho() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 5, 200, 300)));
 
         assertThat(bultos).hasSize(1);
         assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
-        assertThat(valoracion.valuate("ES", 1000, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 1000, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
-    @DisplayName("Productos DISTINTOS con la misma subpartida HS6 son UNA sola línea: 326, no 978")
+    @DisplayName("Productos DISTINTOS con la misma subpartida HS6 son UNA sola línea: 543, no 1629")
     void productosDistintosConLaMismaSubpartidaSonUnaLinea() {
         // El ejemplo de la propia guía de la Comisión: anorak, cortavientos y cazadora comparten la
-        // subpartida 6104 19 y pagan 3 EUR EN TOTAL. Contarlos como tres productos cobraba 9 EUR.
+        // subpartida 6104 19 y pagan 5 EUR EN TOTAL. Contarlos como tres productos cobraba 15 EUR.
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_ANORAKS + "0000", 1, 300, 400),
                 linea(HS_ANORAKS + "9010", 1, 300, 400), linea(HS_ANORAKS, 1, 300, 400)));
 
         assertThat(bultos).hasSize(1);
         assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
-        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
-    @DisplayName("Muchas referencias distintas con el mismo HS6 siguen siendo UNA línea (326)")
+    @DisplayName("Muchas referencias distintas con el mismo HS6 siguen siendo UNA línea (543)")
     void muchasReferenciasConElMismoHs6SiguenSiendoUnaLinea() {
         List<Line> lineas = new ArrayList<>();
         for (int i = 0; i < 8; i++) {
@@ -150,17 +153,17 @@ class CustomsDutyIT extends BaseIntegration {
 
         assertThat(bultos).hasSize(1);
         assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
-        assertThat(valoracion.valuate("ES", 1600, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 1600, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
-    @DisplayName("Dos subpartidas distintas son dos líneas: 652 céntimos exactos")
+    @DisplayName("Dos subpartidas distintas son dos líneas: 1086 céntimos exactos")
     void dosSubpartidasDistintasSonDosLineas() {
         List<DutyParcel> bultos = lineasAduaneras
                 .parcelsOf(List.of(linea(HS_CAMISETAS, 3, 200, 200), linea(HS_VAQUEROS, 2, 500, 400)));
 
         assertThat(bultos.get(0).tariffLines()).isEqualTo(2);
-        assertThat(valoracion.valuate("ES", 1600, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 1600, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
@@ -170,11 +173,11 @@ class CustomsDutyIT extends BaseIntegration {
                 .parcelsOf(List.of(linea(HS_CAMISETAS, 1, 300, 200), linea(null, 1, 300, 200)));
 
         assertThat(bultos.get(0).tariffLines()).isEqualTo(2);
-        assertThat(valoracion.valuate("ES", 600, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 600, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
-    @DisplayName("Dos productos con un HS de menos de 6 dígitos NO se agrupan: dos líneas (652)")
+    @DisplayName("Dos productos con un HS de menos de 6 dígitos NO se agrupan: dos líneas (1086)")
     void unHsIncompletoNoAgrupaConNadie() {
         // "6109" no llega a subpartida: no se puede afirmar que dos productos compartan clasificación, así
         // que cada uno declara por su cuenta. Cobrar de más es recuperable; infradeclarar, no.
@@ -182,17 +185,17 @@ class CustomsDutyIT extends BaseIntegration {
                 .parcelsOf(List.of(linea("6109", 1, 300, 200), linea("6109", 1, 300, 200)));
 
         assertThat(bultos.get(0).tariffLines()).isEqualTo(2);
-        assertThat(valoracion.valuate("ES", 600, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 600, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
-    @DisplayName("Un HS con puntos o espacios se normaliza y SÍ agrupa: una línea (326)")
+    @DisplayName("Un HS con puntos o espacios se normaliza y SÍ agrupa: una línea (543)")
     void unHsConSeparadoresSeNormaliza() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea("6109.10.00", 1, 300, 200),
                 linea(" 6109 10 ", 1, 300, 200), linea(HS_CAMISETAS, 1, 300, 200)));
 
         assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
-        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
@@ -218,53 +221,53 @@ class CustomsDutyIT extends BaseIntegration {
      * ================================================================================== */
 
     @Test
-    @DisplayName("Peso EXACTO de 2 kg: un solo bulto y un solo derecho (326)")
+    @DisplayName("Peso EXACTO de 2 kg: un solo bulto y un solo derecho (543)")
     void elPesoExactoDelLimiteCabeEnUnBulto() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 4, 100, 500)));
 
         assertThat(bultos).hasSize(1);
-        assertThat(valoracion.valuate("ES", 400, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 400, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
-    @DisplayName("2 kg más 4 g: se parte en dos bultos y el derecho se cobra DOS veces (652)")
+    @DisplayName("2 kg más 4 g: se parte en dos bultos y el derecho se cobra DOS veces (1086)")
     void unGramoDeMasParteElPedidoYDuplicaElDerecho() {
         // 4 × 501 g = 2.004 g. El primer bulto admite tres unidades (1.503 g); la cuarta abre bulto nuevo.
-        // Cada bulto lleva su propia declaración, así que cada uno paga su línea: 2 × 326 = 652.
+        // Cada bulto lleva su propia declaración, así que cada uno paga su línea: 2 × 543 = 1086.
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 4, 100, 501)));
 
         assertThat(bultos).hasSize(2);
         assertThat(bultos).allMatch(b -> b.tariffLines() == 1);
-        assertThat(valoracion.valuate("ES", 400, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 400, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
-    @DisplayName("Valor EXACTO de 155 USD: un solo bulto (326)")
+    @DisplayName("Valor EXACTO de 155 USD: un solo bulto (543)")
     void elValorExactoDelLimiteCabeEnUnBulto() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 2, 7750, 400)));
 
         assertThat(bultos).hasSize(1);
         assertThat(bultos.get(0).valueCents()).isEqualTo(15500);
-        assertThat(valoracion.valuate("ES", 15500, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 15500, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
-    @DisplayName("155 USD más 2 céntimos: dos bultos y dos derechos (652)")
+    @DisplayName("155 USD más 2 céntimos: dos bultos y dos derechos (1086)")
     void unCentimoDeMasEnValorParteElPedido() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 2, 7751, 400)));
 
         assertThat(bultos).hasSize(2);
-        assertThat(valoracion.valuate("ES", 15502, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 15502, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
-    @DisplayName("Un artículo que por sí solo excede el bulto viaja igual y paga UN derecho (326)")
+    @DisplayName("Un artículo que por sí solo excede el bulto viaja igual y paga UN derecho (543)")
     void unArticuloQueNoCabeEnElCanalViajaSoloYPagaUnaLinea() {
         List<DutyParcel> bultos = lineasAduaneras.parcelsOf(List.of(linea(HS_VAQUEROS, 1, 900, 2500)));
 
         assertThat(bultos).hasSize(1);
         assertThat(bultos.get(0).tariffLines()).isEqualTo(1);
-        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(326);
+        assertThat(valoracion.valuate("ES", 900, 0, bultos).handlingFeeCents()).isEqualTo(543);
     }
 
     @Test
@@ -274,20 +277,20 @@ class CustomsDutyIT extends BaseIntegration {
 
         List<DutyParcel> cinco = lineasAduaneras.parcelsOf(List.of(linea(HS_CAMISETAS, 5, 100, 0)));
         assertThat(cinco).hasSize(2);
-        assertThat(valoracion.valuate("ES", 500, 0, cinco).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 500, 0, cinco).handlingFeeCents()).isEqualTo(1086);
     }
 
     @Test
     @DisplayName("Dos subpartidas repartidas en dos bultos: cada bulto declara SOLO lo que lleva")
     void cadaBultoDeclaraSusPropiasLineas() {
         // Dos unidades de 1.100 g cada una: no caben juntas (2.200 > 2.000), así que va una por bulto y
-        // cada bulto tiene UNA sola clasificación. Total 2 líneas = 652, no 4 líneas = 1.304.
+        // cada bulto tiene UNA sola clasificación. Total 2 líneas = 1086, no 4 líneas = 2.172.
         List<DutyParcel> bultos = lineasAduaneras
                 .parcelsOf(List.of(linea(HS_CAMISETAS, 1, 500, 1100), linea(HS_VAQUEROS, 1, 500, 1100)));
 
         assertThat(bultos).hasSize(2);
         assertThat(bultos).allMatch(b -> b.tariffLines() == 1);
-        assertThat(valoracion.valuate("ES", 1000, 0, bultos).handlingFeeCents()).isEqualTo(652);
+        assertThat(valoracion.valuate("ES", 1000, 0, bultos).handlingFeeCents()).isEqualTo(1086);
     }
 
     /* ==================================================================================
@@ -400,7 +403,7 @@ class CustomsDutyIT extends BaseIntegration {
         assertThat(valoracion.valuate("CH", 6813, 0, List.of(new DutyParcel(6813, 1))).deMinimisExceeded()).isFalse();
         assertThat(valoracion.valuate("CH", 6814, 0, List.of(new DutyParcel(6814, 1))).deMinimisExceeded()).isTrue();
 
-        // Reino Unido: 135 GBP ÷ 0,79 = 170,8861 USD → 17.089 céntimos. Y NO lleva el derecho de 3 EUR.
+        // Reino Unido: 135 GBP ÷ 0,79 = 170,8861 USD → 17.089 céntimos. Y NO lleva el derecho de 5 EUR.
         assertThat(aCentimosUsd(new BigDecimal("135.00"), "GBP")).isEqualTo(17089);
         CustomsValuation uk = valoracion.valuate("GB", 17089, 0, List.of(new DutyParcel(17089, 1)));
         assertThat(uk.deMinimisExceeded()).isFalse();
@@ -426,9 +429,9 @@ class CustomsDutyIT extends BaseIntegration {
         // 160 USD supera sus 155 USD. Que el pedido no se pueda vender no depende de la tasa del día.
         assertThat(valoracion.valuate("ES", 16000, 0, List.of(new DutyParcel(16000, 1))).blocked()).isTrue();
 
-        // Y el derecho por línea también se mueve: 3 EUR ÷ 0,95 = 3,1579 USD → 316 céntimos.
+        // Y el derecho por línea también se mueve: 5 EUR ÷ 0,95 = 5,2632 USD → 526 céntimos.
         assertThat(valoracion.valuate("ES", 1000, 0, List.of(new DutyParcel(1000, 1))).handlingFeeCents())
-                .isEqualTo(316);
+                .isEqualTo(526);
     }
 
     @Test
@@ -482,8 +485,8 @@ class CustomsDutyIT extends BaseIntegration {
         for (String pais : UE_27) {
             CustomsValuation una = valoracion.valuate(pais, 5000, 0, List.of(new DutyParcel(5000, 1)));
             CustomsValuation tres = valoracion.valuate(pais, 5000, 0, List.of(new DutyParcel(5000, 3)));
-            anota(descuadres, pais, "una partida", 326, una.handlingFeeCents());
-            anota(descuadres, pais, "tres partidas", 978, tres.handlingFeeCents());
+            anota(descuadres, pais, "una partida", 543, una.handlingFeeCents());
+            anota(descuadres, pais, "tres partidas", 1629, tres.handlingFeeCents());
         }
         assertThat(descuadres).as("países de la UE con importe incorrecto").isEmpty();
 
@@ -505,7 +508,7 @@ class CustomsDutyIT extends BaseIntegration {
     }
 
     @Test
-    @DisplayName("HALLAZGO Mónaco: mismo umbral de 150 EUR que la UE-27, pero sin el derecho de 3 EUR")
+    @DisplayName("HALLAZGO Mónaco: mismo umbral de 150 EUR que la UE-27, pero sin el derecho de 5 EUR")
     void monacoTieneUmbralDeLaUnionPeroNoSuDerecho() {
         List<DutyParcel> bultos = List.of(new DutyParcel(5000, 2));
 
@@ -515,7 +518,7 @@ class CustomsDutyIT extends BaseIntegration {
         // Mismo umbral legal…
         assertThat(monaco.deMinimisLabel()).isEqualTo(francia.deMinimisLabel()).isEqualTo("150 EUR");
         // …y sin embargo un pedido idéntico cuesta 6,52 USD más en Francia que en Mónaco.
-        assertThat(francia.handlingFeeCents()).isEqualTo(652);
+        assertThat(francia.handlingFeeCents()).isEqualTo(1086);
         assertThat(monaco.handlingFeeCents()).isZero();
 
         // Mónaco está en el territorio aduanero de la UE (unión aduanera con Francia) y sus envíos se
@@ -547,20 +550,20 @@ class CustomsDutyIT extends BaseIntegration {
         dameTasaDeImpuesto("ES", 2100);
 
         // Subtotal descontado 100,00 $ + envío base 5,00 $ → base imponible 105,00 $ → IVA 21% = 22,05 $.
-        // Aduana: un bulto con DOS partidas → 2 × 3,26 = 6,52 $, que se suma al envío DESPUÉS del IVA.
+        // Aduana: un bulto con DOS partidas → 2 × 5,43 = 10,86 $, que se suma al envío DESPUÉS del IVA.
         List<DutyParcel> bultos = List.of(new DutyParcel(10_000, 2));
         CheckoutTotals t = totalesCheckout.compute("ES", null, 10_000, 500, bultos);
 
         assertThat(t.taxRateBps()).isEqualTo(2100);
         assertThat(t.taxCents()).isEqualTo(2205);
-        assertThat(t.customsHandlingCents()).isEqualTo(652);
+        assertThat(t.customsHandlingCents()).isEqualTo(1086);
         assertThat(t.shippingBaseCents()).isEqualTo(500);
-        assertThat(t.shippingCents()).isEqualTo(1152);
-        assertThat(t.totalCents(10_000)).isEqualTo(13_357);
+        assertThat(t.shippingCents()).isEqualTo(1586);
+        assertThat(t.totalCents(10_000)).isEqualTo(13_791);
 
-        // Si el recargo entrase en la base, el IVA sería (10.500 + 652) × 21% = 2.342 y el total 13.494:
-        // 1,37 $ de más por pedido cobrados sobre la comisión del transportista.
-        assertThat(t.taxCents()).isNotEqualTo(2342);
+        // Si el recargo entrase en la base, el IVA sería (10.500 + 1.086) × 21% = 2.433 y el total 14.019:
+        // 2,28 $ de más por pedido cobrados sobre la comisión del transportista.
+        assertThat(t.taxCents()).isNotEqualTo(2433);
     }
 
     @Test
@@ -592,9 +595,9 @@ class CustomsDutyIT extends BaseIntegration {
 
         assertThat(cobro).isEqualTo(previa);
         assertThat(previa.taxCents()).isEqualTo(1706); // (7.777 + 349) × 21% = 1.706,46 → 1.706
-        assertThat(previa.customsHandlingCents()).isEqualTo(978); // 3 partidas × 3,26 $
-        assertThat(previa.shippingCents()).isEqualTo(1327); // 349 + 978
-        assertThat(previa.totalCents(7_777)).isEqualTo(10_810); // 7.777 + 1.327 + 1.706
+        assertThat(previa.customsHandlingCents()).isEqualTo(1629); // 3 partidas × 5,43 $
+        assertThat(previa.shippingCents()).isEqualTo(1978); // 349 + 1.629
+        assertThat(previa.totalCents(7_777)).isEqualTo(11_461); // 7.777 + 1.1629 + 1.706
     }
 
     @Test

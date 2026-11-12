@@ -381,3 +381,5 @@ databaseChangeLog:
       file: db/changelog/schema-v185-limites-de-canal-4px.sql
   - include:
       file: db/changelog/schema-v186-reglas-de-canal-y-condiciones-de-destino.sql
+  - include:
+      file: db/changelog/schema-v187-cargo-por-linea-ue-5-eur.sql

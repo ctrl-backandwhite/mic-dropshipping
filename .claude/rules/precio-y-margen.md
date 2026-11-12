@@ -45,9 +45,12 @@ producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente 
 
 ## Aduana
 
-- **El derecho de la UE de 3 EUR se cobra por partida arancelaria y por bulto**, no por producto ni
-  por unidad. Por eso un producto **sin país de origen abre su propia línea** y cuesta 3 EUR más: el
-  origen forma parte de la terna que decide si dos productos comparten línea.
+- **En la UE se cobran 5 EUR por partida arancelaria y por bulto** (v187, 12-nov-2026), no por
+  producto ni por unidad: 3 del derecho fijo de la Unión más 2 de la tasa de gestión de paquetes, que
+  es lo que los dos transportistas nos precobran desde el 1-nov-2026. Hasta la v187 se cobraban 3. El
+  importe es DATO (`country_customs_rule.per_article_fee_amount`), editable desde el panel. Por eso
+  un producto **sin país de origen abre su propia línea** y cuesta 5 EUR más: el origen forma parte
+  de la terna que decide si dos productos comparten línea.
 - El arancel se calcula **íntegro** y la subvención se descuenta después: **lo declarado no baja
   nunca** con la subvención. Abarata lo que el cliente paga, no lo que se declara.
 
@@ -68,7 +71,7 @@ catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y
   `YUNEXPRESS_ALLOWED_PRODUCT_CODES` **sin sembrar su fila** deja el peso facturable inflado.
 - Eso sí, **el precio cotizado no depende de ese divisor**: a `price-trial` se le mandan también las
   dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
-  reparto en bultos — y cada bulto son 3 EUR de arancel en la UE.
+  reparto en bultos — y cada bulto son 5 EUR por línea en la UE.
 
 ## La tarifa está GUARDADA, y no es una recta en todas partes
 

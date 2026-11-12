@@ -47,4 +47,4 @@ De ahí salen dos trampas que no son evidentes:
 - **`verified` lo controla SOLO el titular** desde su cola de revisión. Ningún proceso automático lo
   pone a `true`.
 - **El país de origen es obligatorio y siempre `CN`.** Vacío no vale: un producto sin origen abre su
-  propia línea de aduana y cuesta 3 EUR más.
+  propia línea de aduana y cuesta 5 EUR más.
