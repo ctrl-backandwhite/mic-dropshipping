@@ -24,15 +24,30 @@ public final class ShippingOptionResolver {
     private ShippingOptionResolver() {
     }
 
-    /** La opción a cobrar, o {@code null} si la cotización no ofrece ninguna (tarifa de tabla de zonas). */
-    public static ShippingOption resolve(ShippingQuote quote, String requestedCode) {
+    /**
+     * La opción a cobrar, o {@code null} si la cotización no ofrece ninguna.
+     *
+     * <p>Casa por (transportista, código): dos transportistas pueden usar el mismo código de canal para
+     * líneas distintas, y casar solo por código devolvía SIEMPRE la primera —la más barata—, así que el
+     * comprador elegía una y se le cobraba y enviaba la del otro. Si la petición no trae transportista
+     * (el front y el móvil todavía no lo mandan) se conserva el comportamiento anterior, por código.
+     *
+     * <p>Con transportista, la coincidencia ha de ser exacta: un código que ese transportista no ofrece
+     * NO se toma por el de otro, y se cae a la más barata como con cualquier código desconocido.
+     */
+    public static ShippingOption resolve(ShippingQuote quote, String requestedCode, String requestedCarrier) {
         if (quote == null || quote.options() == null || quote.options().isEmpty()) {
             return null;
         }
         if (requestedCode != null && !requestedCode.isBlank()) {
             String wanted = requestedCode.trim().toUpperCase(Locale.ROOT);
+            boolean porTransportista = requestedCarrier != null && !requestedCarrier.isBlank();
+            String wantedCarrier = porTransportista ? requestedCarrier.trim().toUpperCase(Locale.ROOT) : null;
             for (ShippingOption option : quote.options()) {
-                if (option.code() != null && option.code().toUpperCase(Locale.ROOT).equals(wanted)) {
+                boolean mismoCodigo = option.code() != null && option.code().toUpperCase(Locale.ROOT).equals(wanted);
+                boolean mismoTransportista = !porTransportista || (option.carrier() != null
+                        && option.carrier().toUpperCase(Locale.ROOT).equals(wantedCarrier));
+                if (mismoCodigo && mismoTransportista) {
                     return option;
                 }
             }

@@ -154,7 +154,8 @@ public class FulfillmentRouter {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.
-                    admitidas.add(opcion.con(transportista.nombre()));
+                    admitidas.add(opcion.con(transportista.nombre())
+                            .conLinea(elegibilidad.tipoDeLinea(transportista.nombre(), opcion.code())));
                 }
             }
             if (admitidas.isEmpty()) {

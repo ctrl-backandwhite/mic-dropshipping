@@ -29,7 +29,8 @@ class ShippingOptionResolverSinTest {
         assertThat(queda.options()).containsExactly(CARA);
         assertThat(queda.amountUsdCents()).isEqualTo(700);
         assertThat(queda.etaMinDays()).isEqualTo(5);
-        assertThat(ShippingOptionResolver.resolve(queda, "QC")).as("la retirada ya no se puede elegir").isEqualTo(CARA);
+        assertThat(ShippingOptionResolver.resolve(queda, "QC", null)).as("la retirada ya no se puede elegir")
+                .isEqualTo(CARA);
     }
 
     @Test

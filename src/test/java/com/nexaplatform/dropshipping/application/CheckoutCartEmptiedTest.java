@@ -24,6 +24,7 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
@@ -163,8 +164,8 @@ class CheckoutCartEmptiedTest {
                         "USD", "$", null, null, null, null, null, null, null, null, null));
 
         when(router.algunoLlegaA("ES")).thenReturn(true);
-        when(router.cotizar(anyString(), any(), anyList()))
-                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU"));
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+                "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);

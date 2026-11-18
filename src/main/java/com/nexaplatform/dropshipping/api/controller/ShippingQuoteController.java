@@ -4,7 +4,9 @@ import com.nexaplatform.dropshipping.application.service.CheckoutPreviewService;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ShippingQuoteService;
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.PostalCodeFormat;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
@@ -69,7 +71,13 @@ public class ShippingQuoteController {
              * cotiza la primera vez. Se revalida contra la cotización recién hecha: un canal que ya no
              * está no abarata el envío, se cae a la más barata (ver {@code ShippingOptionResolver}).
              */
-            String shippingOptionCode) {
+            String shippingOptionCode,
+            /**
+             * Transportista de la forma de envío elegida ({@code carrier} de la opción cotizada). Opcional:
+             * dos transportistas pueden usar el mismo código de canal, y con él la opción se casa por
+             * (transportista, código). Sin él se casa solo por código, como hasta ahora.
+             */
+            String shippingCarrier) {
     }
 
     /** Región (estado/provincia) para el dropdown del checkout. */
@@ -171,7 +179,17 @@ public class ShippingQuoteController {
              * que el cobro rechaza después: el cliente confirma, se crea el pedido y el cargo falla con
              * el envío y el impuesto por medio.
              */
-            int totalUsdCents) {
+            int totalUsdCents,
+            /**
+             * Transportista de la forma de envío con la que está calculado este desglose: junto con
+             * {@code selectedShippingOptionCode} identifica la opción, que por código solo no basta.
+             */
+            String selectedShippingCarrier,
+            /**
+             * Por qué no hay ningún canal cuando {@code supported} es falso por culpa de la mercancía
+             * ({@code PRODUCTO_SIN_PARTIDA}, {@code SIN_CANAL_ADMISIBLE}); nulo en el resto de casos.
+             */
+            MotivoSinEnvio shippingBlockedReason) {
     }
 
     /**
@@ -188,7 +206,11 @@ public class ShippingQuoteController {
      * correos.
      */
     public record ShippingOptionOut(String code, int amountUsdCents, String amountFormatted, int etaMinDays,
-            int etaMaxDays, String carrierName) {
+            int etaMaxDays, String carrierName,
+            /** Identificador interno del transportista ({@code YUNEXPRESS}, {@code FOURPX}): la otra mitad de la clave. */
+            String carrier,
+            /** Qué clase de línea es; el front lo traduce («Línea de ropa · YunExpress»). */
+            TipoDeLinea lineType) {
     }
 
     /**
@@ -251,7 +273,7 @@ public class ShippingQuoteController {
         CheckoutPreviewService.Preview preview = checkoutPreview.compute(
                 req.country(), req.region(), items.stream()
                         .map(i -> new CheckoutPreviewService.Line(i.productId(), i.variantId(), i.quantity())).toList(),
-                userId, req.couponCode(), req.shippingOptionCode());
+                userId, req.couponCode(), req.shippingOptionCode(), req.shippingCarrier());
 
         ShippingQuote q = preview.quote();
         String code = pricingService.displayCurrencyCode();
@@ -295,7 +317,8 @@ public class ShippingQuoteController {
                         .map(o -> new ShippingOptionOut(o.code(), o.amountUsdCents(),
                                 currencyService.formatDisplay(
                                         currencyService.usdToDisplay(BigDecimal.valueOf(o.amountUsdCents(), 2)), code),
-                                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier())))
+                                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier()),
+                                o.carrier(), o.lineType()))
                         .toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),
                 preview.totals().customsHandlingCents(), shippingBaseFmt, customsFmt,
@@ -307,7 +330,8 @@ public class ShippingQuoteController {
                 subsidyFmt, preview.totals().shippingSubsidyPercent(), customsSubsidyFmt,
                 preview.totals().customsSubsidyPercent(), shippingNetFmt, customsNetFmt,
                 preview.totals().freeShipping(),
-                preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()));
+                preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
+                preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason());
         return ResponseEntity.ok(body);
     }
 

@@ -43,18 +43,20 @@ public final class PartnerDtos {
 
     public record CreateOrderRequest(String externalOrderId, @Valid @NotNull AddressInput shippingAddress,
             @Valid AddressInput billingAddress, @NotEmpty List<@Valid OrderItemInput> items, String notes,
-            String couponCode, String shippingOptionCode) {
+            String couponCode, String shippingOptionCode,
+            /** Transportista de la forma de envío elegida; opcional, y sin él se casa solo por código. */
+            String shippingCarrier) {
 
         /** Sin cupón. Los pedidos de socio y los manuales no teclean códigos. */
         public CreateOrderRequest(String externalOrderId, AddressInput shippingAddress, AddressInput billingAddress,
                 List<OrderItemInput> items, String notes) {
-            this(externalOrderId, shippingAddress, billingAddress, items, notes, null, null);
+            this(externalOrderId, shippingAddress, billingAddress, items, notes, null, null, null);
         }
 
         /** Sin forma de envío elegida: solo el checkout del storefront ofrece elegir. */
         public CreateOrderRequest(String externalOrderId, AddressInput shippingAddress, AddressInput billingAddress,
                 List<OrderItemInput> items, String notes, String couponCode) {
-            this(externalOrderId, shippingAddress, billingAddress, items, notes, couponCode, null);
+            this(externalOrderId, shippingAddress, billingAddress, items, notes, couponCode, null, null);
         }
     }
 

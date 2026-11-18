@@ -36,6 +36,7 @@ import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
@@ -259,7 +260,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         requireMinimumOrderQuantities(order.getItems());
         cuponAplicado = applyTotals(order, userId, subtotal, subtotalRebajable, gross.cents(), parcel, req.couponCode(),
-                grossByProduct, margenPorProducto, req.shippingOptionCode());
+                grossByProduct, margenPorProducto, req.shippingOptionCode(), req.shippingCarrier());
 
         Order saved = orderRepository.save(order);
         // El canje se apunta con el pedido ya guardado: si el guardado falla, el cupón no se gasta.
@@ -453,6 +454,25 @@ public class OrderUseCaseImpl implements OrderUseCase {
     }
 
     /**
+     * Rechaza la cotización que no deja ningún canal por el que despachar: destino no soportado, sin
+     * opciones (tarifa de reserva de la tabla de zonas) o sin partida arancelaria en algún producto.
+     *
+     * <p>El error es el que el comprador puede entender: si falta la partida de un producto es un
+     * problema del catálogo que se arregla en otro sitio, y no se le dice «no enviamos a tu país».
+     */
+    private static void requireShippableQuote(ShippingQuote quote) {
+        if (quote.supported() && quote.options() != null && !quote.options().isEmpty()) {
+            return;
+        }
+        if (quote.blockedReason() == MotivoSinEnvio.PRODUCTO_SIN_PARTIDA) {
+            throw new BusinessException(ErrorCode.SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE.name(),
+                    "Algún producto del pedido no tiene partida arancelaria: no se puede declarar en aduana.");
+        }
+        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
+                "Ningún canal de transporte admite este pedido para el destino indicado.");
+    }
+
+    /**
      * Cierra los importes del pedido: envío por destino, descuento de referido, impuesto y despacho.
      *
      * <p>Se calculan con los MISMOS servicios que la vista previa del checkout para que lo mostrado
@@ -460,16 +480,20 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private UUID applyTotals(Order order, UUID userId, int subtotal, int subtotalRebajable, int grossSubtotal,
             ParcelAggregator parcel, String couponCode, Map<UUID, Integer> grossByProduct,
-            Map<UUID, Integer> margenPorProducto, String shippingOptionCode) {
-        // Envío: tarifa por destino del carrier. Si el país no está cubierto, el envío queda en 0 aquí
-        // (el checkout del storefront bloquea antes el destino no soportado). El bulto se arma con el
-        // MISMO agregador que la vista previa del checkout: peso, medidas del paquete y batería.
+            Map<UUID, Integer> margenPorProducto, String shippingOptionCode, String shippingCarrier) {
+        // Envío: el bulto se arma con el MISMO agregador que la vista previa del checkout: peso, medidas
+        // del paquete y batería.
         // Se cotiza con el ENRUTADOR, el mismo que usó la vista previa, y no con un transportista
         // suelto. Preguntarle solo a uno tiene una consecuencia que no se ve venir: la opción que el
         // cliente eligió del OTRO no aparecería en esta cotización, el resolutor la daría por inválida y
         // caería a la más barata de quien sí contestó. El cliente elegiría una cosa y se le cobraría y
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
         ShippingQuote quote = router.cotizar(order.getShippingCountry(), parcel.build(), productosDe(order));
+        // El pedido NO nace sin un canal por el que despacharlo. Antes, con una cotización no soportada o
+        // sin opciones, se creaba igualmente con envío 0 y sin canal ni transportista, y solo lo frenaba
+        // el front: quien llamase a la API directamente obtenía mercancía enviada gratis por un canal que
+        // nadie había elegido, y al despachar caía en el transportista por defecto sin mirar qué llevaba.
+        requireShippableQuote(quote);
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
@@ -477,16 +501,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // vista previa, preguntadas al mismo sitio.
         ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
                 checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, order.getShippingCountry(), subtotal));
-        ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode);
-        if (chosen != null) {
-            order.setShippingChannelCode(chosen.code());
-            // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
-            // transportistas no se parecen en nada y no hay forma de deducirlo del código.
-            order.setShippingCarrier(chosen.carrier());
-            // El nombre, además del código: es lo que el transportista exige para emitir la guía.
-            order.setShippingChannelName(chosen.name());
-        }
-        int shippingCents = quote.supported() ? (chosen != null ? chosen.amountUsdCents() : quote.amountUsdCents()) : 0;
+        ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
+        order.setShippingChannelCode(chosen.code());
+        // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
+        // transportistas no se parecen en nada y no hay forma de deducirlo del código.
+        order.setShippingCarrier(chosen.carrier());
+        // El nombre, además del código: es lo que el transportista exige para emitir la guía.
+        order.setShippingChannelName(chosen.name());
+        int shippingCents = chosen.amountUsdCents();
 
         // Descuento de referido para el COMPRADOR: 10% del subtotal de producto si tiene una atribución
         // de afiliado viva (y no es su propio código). El envío y el IVA se calculan sobre (subtotal −
@@ -1124,7 +1146,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     .orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
         } else {
             CreateOrderRequest orderReq = new CreateOrderRequest("ME-" + Instant.now().getEpochSecond(), addr, null,
-                    items, req.getNotes(), req.getCouponCode(), req.getShippingOptionCode());
+                    items, req.getNotes(), req.getCouponCode(), req.getShippingOptionCode(), req.getShippingCarrier());
             created = newOrder(null, userId, orderReq);
         }
 

@@ -125,7 +125,7 @@ public class CheckoutPreviewService {
      * descuento, que es la regla del sistema. Encadenarlos daría un porcentaje que nadie ha decidido.
      */
     public Preview compute(String country, String region, List<Line> items, UUID userId, String couponCode) {
-        return compute(country, region, items, userId, couponCode, null);
+        return compute(country, region, items, userId, couponCode, null, null);
     }
 
     /**
@@ -138,9 +138,10 @@ public class CheckoutPreviewService {
      * en vez de tumbar la compra por algo que cambió mientras el cliente rellenaba la dirección.
      *
      * @param shippingOptionCode canal elegido en el checkout; nulo o desconocido = el más barato
+     * @param shippingCarrier    transportista de la opción elegida; nulo = se casa solo por código
      */
     public Preview compute(String country, String region, List<Line> items, UUID userId, String couponCode,
-            String shippingOptionCode) {
+            String shippingOptionCode, String shippingCarrier) {
         List<Line> lines = items == null ? List.of() : items;
         ShippingQuote quote = shippingQuoteService.quote(country, lines.stream()
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity())).toList());
@@ -281,7 +282,7 @@ public class CheckoutPreviewService {
         // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
         ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
                 checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, country, subtotalUsdCents));
-        ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode);
+        ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
                 : 0;

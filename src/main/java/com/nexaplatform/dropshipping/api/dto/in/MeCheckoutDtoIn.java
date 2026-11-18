@@ -56,6 +56,15 @@ public class MeCheckoutDtoIn {
     @Size(max = 32)
     private String shippingOptionCode;
 
+    /**
+     * Transportista de la forma de envío elegida ({@code YUNEXPRESS}, {@code FOURPX}), el mismo
+     * {@code carrier} que devolvió la cotización. OPCIONAL: dos transportistas pueden usar el mismo código
+     * de canal, y con él la opción se casa por (transportista, código). Sin él se casa solo por código,
+     * que es lo que hacen los clientes que todavía no lo mandan.
+     */
+    @Size(max = 32)
+    private String shippingCarrier;
+
     @Data
     @NoArgsConstructor
     @AllArgsConstructor

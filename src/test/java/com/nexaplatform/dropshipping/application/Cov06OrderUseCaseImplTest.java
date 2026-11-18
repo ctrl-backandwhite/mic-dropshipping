@@ -27,6 +27,7 @@ import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -161,7 +162,8 @@ class Cov06OrderUseCaseImplTest {
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         when(router.algunoLlegaA(anyString())).thenReturn(true);
         when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
-                .thenReturn(ShippingQuote.unsupported("XX"));
+                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenAnswer(inv -> totalesNeutros(inv.getArgument(3)));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
@@ -278,7 +280,8 @@ class Cov06OrderUseCaseImplTest {
         prepararCatalogo(producto, "100.00");
         when(affiliateProgramService.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
         when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
-                .thenReturn(new ShippingQuote(true, "ES", 500, "YUN", "STD", 5, 10, "EU"));
+                .thenReturn(new ShippingQuote(true, "ES", 500, "YUN", "STD", 5, 10, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 500, 5, 10, "YUNEXPRESS"))));
 
         useCase.checkout(userId, checkout(producto.getId(), 1, "CARD"), null);
 

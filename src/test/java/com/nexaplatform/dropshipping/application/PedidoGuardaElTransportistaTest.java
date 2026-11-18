@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nexaplatform.dropshipping.api.dto.in.MeCheckoutDtoIn;
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.AffiliateProgramService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
@@ -18,6 +19,7 @@ import com.nexaplatform.dropshipping.application.service.WebhookDispatcherServic
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
@@ -51,6 +53,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
@@ -197,9 +200,14 @@ class PedidoGuardaElTransportistaTest {
     }
 
     private void comprarEligiendo(String codigoDeEnvio) {
+        comprarEligiendo(codigoDeEnvio, null);
+    }
+
+    private void comprarEligiendo(String codigoDeEnvio, String transportista) {
         MeCheckoutDtoIn req = new MeCheckoutDtoIn();
         req.setPaymentMethod("WALLET");
         req.setShippingOptionCode(codigoDeEnvio);
+        req.setShippingCarrier(transportista);
         req.setShippingAddressInline(new AddressInput("Nombre Apellido", "+34600000000", "comprador@example.com",
                 "Calle 1", null, "Madrid", "Madrid", "28001", "ES"));
         MeCheckoutDtoIn.Item item = new MeCheckoutDtoIn.Item();
@@ -258,5 +266,95 @@ class PedidoGuardaElTransportistaTest {
 
         assertThat(guardado.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
         assertThat(guardado.getShippingCarrier()).isEqualTo("SEGUNDO");
+    }
+
+    // ------------------------------------------------------------------ el pedido no nace sin canal
+
+    @Test
+    @DisplayName("con la cotización no soportada el pedido se rechaza: no nace con envío 0 y sin canal")
+    void unaCotizacionNoSoportadaNoCreaPedido() {
+        // Lo que se rompía: el backend creaba el pedido igualmente, con envío 0 y sin canal ni
+        // transportista, y solo lo frenaba el front. Quien llamase a la API directamente —o un front
+        // desfasado— obtenía mercancía enviada gratis por un canal que nadie había elegido.
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(ShippingQuote.unsupported("ES"));
+
+        assertThatThrownBy(() -> comprarEligiendo(null)).isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode()).isEqualTo("SHIPPING_NOT_AVAILABLE");
+        assertThat(guardado).as("no se llegó a guardar ningún pedido").isNull();
+    }
+
+    @Test
+    @DisplayName("una cotización soportada pero SIN opciones (tabla de zonas) tampoco crea pedido")
+    void unaCotizacionSinOpcionesNoCreaPedido() {
+        when(router.cotizar(anyString(), any(), anyList()))
+                .thenReturn(new ShippingQuote(true, "ES", 1200, "YUNEXPRESS", "Standard", 8, 15, "EU"));
+
+        assertThatThrownBy(() -> comprarEligiendo(null)).isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode()).isEqualTo("SHIPPING_NOT_AVAILABLE");
+        assertThat(guardado).isNull();
+    }
+
+    @Test
+    @DisplayName("si el motivo es un producto sin partida, el error lo dice con su propio código")
+    void unProductoSinPartidaTieneSuPropioError() {
+        when(router.cotizar(anyString(), any(), anyList()))
+                .thenReturn(ShippingQuote.unsupported("ES", MotivoSinEnvio.PRODUCTO_SIN_PARTIDA));
+
+        assertThatThrownBy(() -> comprarEligiendo(null)).isInstanceOf(BusinessException.class)
+                .extracting(e -> ((BusinessException) e).getCode()).isEqualTo("SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE");
+    }
+
+    // ------------------------------------------------------------------ por (transportista, código)
+
+    /** El mismo código de canal ofrecido por dos transportistas distintos, a precios distintos. */
+    private void dosTransportistasConElMismoCodigo() {
+        ShippingOption deUno = new ShippingOption("QC", "Standard", 500, 8, 15, "SEGUNDO");
+        ShippingOption deOtro = new ShippingOption("QC", "Standard", 900, 5, 8, "YUNEXPRESS");
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(
+                new ShippingQuote(true, "ES", 500, "Transportista", "Standard", 8, 15, "EU", List.of(deUno, deOtro)));
+    }
+
+    /** El porte base con el que el pedido calculó sus totales: el de la opción que se resolvió. */
+    private int envioBaseCobrado() {
+        org.mockito.ArgumentCaptor<Integer> porte = org.mockito.ArgumentCaptor.forClass(Integer.class);
+        org.mockito.Mockito.verify(checkoutTotalsService).compute(any(), any(), anyInt(), porte.capture(), anyList(),
+                any(), any());
+        return porte.getValue();
+    }
+
+    @Test
+    @DisplayName("con el mismo código en dos transportistas, el que eligió el cliente es el que se cobra")
+    void elMismoCodigoSeDistinguePorTransportista() {
+        // Lo que se rompía: el resolutor casaba solo por código y devolvía SIEMPRE el primero. Elegir la
+        // opción de 9,00 € de YunExpress cobraba la de 5,00 € del otro —y el pedido salía por quien nadie
+        // había elegido, con otro régimen fiscal—.
+        dosTransportistasConElMismoCodigo();
+
+        comprarEligiendo("QC", "YUNEXPRESS");
+
+        assertThat(guardado.getShippingCarrier()).isEqualTo("YUNEXPRESS");
+        assertThat(envioBaseCobrado()).as("el porte cobrado es el de la opción de YunExpress").isEqualTo(900);
+    }
+
+    @Test
+    @DisplayName("sin transportista en la petición se conserva el comportamiento por código")
+    void sinTransportistaSeCasaPorCodigo() {
+        // El front y el móvil todavía no mandan el transportista: no se les puede romper la compra.
+        dosTransportistasConElMismoCodigo();
+
+        comprarEligiendo("QC", null);
+
+        assertThat(guardado.getShippingCarrier()).isEqualTo("SEGUNDO");
+        assertThat(envioBaseCobrado()).isEqualTo(500);
+    }
+
+    @Test
+    @DisplayName("un transportista que no ofrece ese código no se toma por otro: cae a la más barata")
+    void unTransportistaQueNoOfreceElCodigoCaeALaMasBarata() {
+        comprarEligiendo(DE_YUNEXPRESS.code(), "SEGUNDO");
+
+        assertThat(guardado.getShippingCarrier()).as("FZZXR es de YunExpress; SEGUNDO no lo ofrece")
+                .isEqualTo("SEGUNDO");
+        assertThat(guardado.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
     }
 }

@@ -21,6 +21,7 @@ import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
@@ -157,8 +158,8 @@ class PedidoPaisDelMargenTest {
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         precioUnitario(new BigDecimal("10.00"));
         when(router.algunoLlegaA(anyString())).thenReturn(true);
-        when(router.cotizar(anyString(), any(), anyList()))
-                .thenReturn(new ShippingQuote(true, DESTINO, 0, "YunExpress", "Standard", 7, 15, "EU"));
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, DESTINO, 0, "YunExpress",
+                "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
         ProductEntity p = new ProductEntity();

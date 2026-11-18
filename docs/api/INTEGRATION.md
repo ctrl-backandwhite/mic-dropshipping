@@ -242,10 +242,40 @@ no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **p
 |---|---|
 | Valor declarado supera el umbral de minimis del país y su política es `BLOCK` | `422 CUSTOMS_THRESHOLD_EXCEEDED` (se rechaza **antes** de cobrar) |
 | Producto/variante sin match | `422` |
+| Ningún canal de transporte admite el pedido para ese destino (mercancía, batería, tope de valor) | `422 SHIPPING_NOT_AVAILABLE` (el pedido **no se crea**, ya no nace con envío 0 y sin canal) |
+| Algún producto no tiene partida arancelaria | `422 SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE` |
 | Falta scope `orders.write` | `403` |
 
 > El desglose de aduana es información interna: no viaja en el detalle de producto de un JWT partner
 > (`catalog.read`). Lo que sí recibes es el arancel ya resuelto del pedido.
+
+### 5.5 Envío: cotizar y elegir canal (storefront)
+
+`POST /api/shipping/quote` cotiza el carrito y devuelve las formas de envío entre las que se puede elegir.
+**Un pedido solo se crea si hay un canal que admita su mercancía**: se comprueba al cotizar, al crear el pedido y
+otra vez justo antes de emitir cada guía, con la misma función.
+
+Petición (campos nuevos en negrita, ambos opcionales):
+
+| Campo | Qué es |
+|---|---|
+| `shippingOptionCode` | Código del canal elegido (`options[].code`) |
+| **`shippingCarrier`** | Transportista de la opción elegida (`options[].carrier`: `YUNEXPRESS`, `FOURPX`). Con él la opción se casa por (transportista, código); sin él, solo por código, que es lo anterior y puede confundir dos canales que usan el mismo código. El mismo campo se acepta en `POST /api/me/orders/checkout` |
+
+Cada elemento de `options[]`: `code`, `amountUsdCents`, `amountFormatted`, `etaMinDays`, `etaMaxDays`,
+`carrierName` (nombre visible), **`carrier`** (identificador interno) y **`lineType`** (`ROPA`, `GENERAL`,
+`CON_BATERIA`, `DESCONOCIDA`: la clase de línea, derivada de la regla del canal en `carrier_channel_rule`).
+
+Campos nuevos de la respuesta: **`selectedShippingCarrier`** (transportista de la opción con la que se calculó el
+desglose) y **`shippingBlockedReason`** (`PRODUCTO_SIN_PARTIDA` o `SIN_CANAL_ADMISIBLE` cuando `supported` es
+`false` por culpa de la mercancía y no del destino; `null` en el resto).
+
+Reglas que cierran en falso (lo que no se sabe, no pasa):
+
+- Un canal sin regla activa en `carrier_channel_rule` no se ofrece ni se emite.
+- `battery_type` vacío o nulo se trata como «con batería»: solo `NONE` explícito va por las líneas 普货.
+- Un producto sin partida arancelaria no cotiza por ningún canal.
+- La tarifa de reserva por tabla de zonas (sin canal) ya no se ofrece.
 
 ---
 

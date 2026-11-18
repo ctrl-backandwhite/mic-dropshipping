@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.application.service.CarrierContractService.ReglaDeCanal;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -59,6 +60,14 @@ public class CarrierEligibilityService {
             return true;
         }
         return todoEntraEn(regla, productos);
+    }
+
+    /**
+     * Qué clase de línea es este canal, para enseñárselo al comprador y al panel. Sale de la MISMA regla
+     * que decide la admisibilidad: así lo que se rotula y lo que se permite no pueden contradecirse.
+     */
+    public TipoDeLinea tipoDeLinea(String carrier, String canal) {
+        return contrato.reglaDe(carrier, canal).tipo();
     }
 
     /**

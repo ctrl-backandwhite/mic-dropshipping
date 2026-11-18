@@ -83,7 +83,7 @@ class CheckoutPreviewShippingOptionTest {
 
     private CheckoutPreviewService.Preview previewCon(String shippingOptionCode) {
         return service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 1)), null, null,
-                shippingOptionCode);
+                shippingOptionCode, null);
     }
 
     /** La tarifa que el desglose ha usado como base del envío (y, con ella, de la base del impuesto). */
