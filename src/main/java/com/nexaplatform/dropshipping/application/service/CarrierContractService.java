@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -19,6 +20,8 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Optional;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Lo que el CONTRATO de cada transportista fija para cada línea: qué mercancía admite y hasta qué valor
@@ -43,6 +46,13 @@ public class CarrierContractService {
     private static final String CUALQUIER_CANAL = "*";
     private static final String USD = "USD";
 
+    /**
+     * Canales sin regla de los que ya se avisó. Un aviso por cotización inundaría el registro (se cotiza
+     * en cada pantalla del checkout) y taparía el resto; uno solo basta para que alguien siembre la fila.
+     * Es memoria por réplica: cada una avisa una vez, que es suficiente.
+     */
+    private final Set<String> canalesYaAvisados = ConcurrentHashMap.newKeySet();
+
     private final CarrierChannelRuleRepository reglas;
     private final CarrierDestinationTermsRepository condiciones;
     private final CurrencyRateService divisas;
@@ -52,22 +62,43 @@ public class CarrierContractService {
      *
      * @param prefijosAdmitidos prefijos de partida arancelaria; vacío = mercancía general
      * @param admiteBateria     falso en las líneas 普货
+     * @param conocida          falso cuando el contrato no dice nada de esta línea: ni fila, ni fila activa
      */
-    public record ReglaDeCanal(List<String> prefijosAdmitidos, boolean admiteBateria) {
+    public record ReglaDeCanal(List<String> prefijosAdmitidos, boolean admiteBateria, boolean conocida) {
 
-        /** Lo que vale para un canal del que el contrato no dice nada: cualquier mercancía. */
-        public static final ReglaDeCanal SIN_RESTRICCION = new ReglaDeCanal(List.of(), true);
+        /**
+         * Lo que vale para un canal del que no hay regla activa: NO admisible.
+         *
+         * <p>Antes era «cualquier mercancía, con batería». Un canal nuevo que nadie sembró se ofrecía para
+         * todo, y el transportista lo rechazaba en su almacén con el pedido ya cobrado. Lo que no se sabe
+         * no pasa: la ausencia de regla es un fallo de datos y se trata como tal.
+         */
+        public static final ReglaDeCanal DESCONOCIDA = new ReglaDeCanal(List.of(), false, false);
 
         public boolean esMercanciaGeneral() {
             return prefijosAdmitidos.isEmpty();
         }
+
+        /** El tipo de línea que se le enseña al comprador y al panel, derivado de esta misma regla. */
+        public TipoDeLinea tipo() {
+            if (!conocida) {
+                return TipoDeLinea.DESCONOCIDA;
+            }
+            if (!esMercanciaGeneral()) {
+                return TipoDeLinea.ROPA;
+            }
+            return admiteBateria ? TipoDeLinea.CON_BATERIA : TipoDeLinea.GENERAL;
+        }
     }
 
-    /** La regla de mercancía de un canal. Un canal sin fila —o con la fila desactivada— no restringe. */
+    /**
+     * La regla de mercancía de un canal. Un canal sin fila —o con la fila desactivada— es
+     * {@link ReglaDeCanal#DESCONOCIDA}: no admisible, con un aviso en el registro una vez por canal.
+     */
     @Transactional(readOnly = true)
     public ReglaDeCanal reglaDe(String carrier, String canal) {
         if (estaVacio(carrier) || estaVacio(canal)) {
-            return ReglaDeCanal.SIN_RESTRICCION;
+            return ReglaDeCanal.DESCONOCIDA;
         }
         String codigo = canal.trim();
         Optional<CarrierChannelRuleEntity> regla = reglaActiva(carrier.trim(), codigo);
@@ -78,8 +109,19 @@ public class CarrierContractService {
             // acordara de sembrarla.
             regla = reglaActiva(carrier.trim(), codigo.substring(0, guion));
         }
-        return regla.map(r -> new ReglaDeCanal(prefijosDe(r.getCapitulosAdmitidos()), r.isAdmiteBateria()))
-                .orElse(ReglaDeCanal.SIN_RESTRICCION);
+        if (regla.isEmpty()) {
+            avisaUnaVez(carrier.trim(), codigo);
+            return ReglaDeCanal.DESCONOCIDA;
+        }
+        CarrierChannelRuleEntity fila = regla.get();
+        return new ReglaDeCanal(prefijosDe(fila.getCapitulosAdmitidos()), fila.isAdmiteBateria(), true);
+    }
+
+    private void avisaUnaVez(String carrier, String canal) {
+        if (canalesYaAvisados.add((carrier + "|" + canal).toUpperCase(Locale.ROOT))) {
+            log.warn("El canal {} de {} no tiene regla activa en carrier_channel_rule: no se ofrece ni se emite"
+                    + " hasta que se siembre su fila", canal, carrier);
+        }
     }
 
     private Optional<CarrierChannelRuleEntity> reglaActiva(String carrier, String canal) {

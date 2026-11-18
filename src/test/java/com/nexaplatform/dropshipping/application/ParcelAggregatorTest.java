@@ -62,9 +62,24 @@ class ParcelAggregatorTest {
     void sinBateriaElBultoVaComoCargaGeneral() {
         ParcelAggregator agg = new ParcelAggregator();
         agg.add(product(200, 320, 240, 50, "NONE"), null, 1);
-        agg.add(product(450, 280, 200, 110, null), null, 1);
+        agg.add(product(450, 280, 200, 110, "none"), null, 1);
 
         assertThat(agg.build().withBattery()).isFalse();
+    }
+
+    @Test
+    void unaBateriaSinDeclararSeTrataComoDesconocidaYNoComoAusente() {
+        // Lo que se rompía: nulo o vacío se leía como «sin batería» y el producto se ofrecía por las
+        // líneas 普货, que no aceptan ninguna. Solo `NONE` explícito es una afirmación de que no hay.
+        ParcelAggregator conNulo = new ParcelAggregator();
+        conNulo.add(product(450, 280, 200, 110, null), null, 1);
+        ParcelAggregator conVacio = new ParcelAggregator();
+        conVacio.add(product(450, 280, 200, 110, "  "), null, 1);
+
+        assertThat(conNulo.build().withBattery()).isTrue();
+        assertThat(conVacio.build().withBattery()).isTrue();
+        assertThat(ParcelAggregator.hasBattery(product(1, 1, 1, 1, null))).isTrue();
+        assertThat(ParcelAggregator.hasBattery(product(1, 1, 1, 1, " NONE "))).isFalse();
     }
 
     @Test

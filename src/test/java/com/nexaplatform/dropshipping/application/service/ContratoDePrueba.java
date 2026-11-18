@@ -29,6 +29,18 @@ final class ContratoDePrueba {
 
     /** Las doce líneas de la v186, sin condiciones de destino (no hay topes de valor). */
     static CarrierContractService conLasLineasContratadas() {
+        return conLasLineasContratadasYLibres();
+    }
+
+    /**
+     * Las doce líneas de la v186 y, además, mercancía general sin batería para CUALQUIER otro canal de los
+     * transportistas indicados.
+     *
+     * <p>Para las pruebas que inventan canales de relleno («cara», «y1», un código numérico de un
+     * transportista de mentira) y no van de qué admite cada línea: desde que un canal sin regla no se
+     * admite, sin esto no ofrecerían nada. Las doce reales siguen mandando con su regla verdadera.
+     */
+    static CarrierContractService conLasLineasContratadasYLibres(String... transportistasLibres) {
         Map<String, CarrierChannelRuleEntity> filas = new HashMap<>();
         pon(filas, "YUNEXPRESS", "FZZXR", "61,62,64,65", false);
         pon(filas, "YUNEXPRESS", "THPHR", null, false);
@@ -44,8 +56,20 @@ final class ContratoDePrueba {
         pon(filas, "FOURPX", "S5554", null, false);
 
         CarrierChannelRuleRepository reglas = mock(CarrierChannelRuleRepository.class);
-        lenient().when(reglas.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(any(), any())).thenAnswer(
-                llamada -> Optional.ofNullable(filas.get(clave(llamada.getArgument(0), llamada.getArgument(1)))));
+        java.util.Set<String> libres = new java.util.HashSet<>();
+        for (String libre : transportistasLibres) {
+            libres.add(libre.toUpperCase(Locale.ROOT));
+        }
+        lenient().when(reglas.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(any(), any())).thenAnswer(llamada -> {
+            String carrier = llamada.getArgument(0);
+            String canal = llamada.getArgument(1);
+            CarrierChannelRuleEntity fila = filas.get(clave(carrier, canal));
+            if (fila == null && libres.contains(carrier.toUpperCase(Locale.ROOT))) {
+                fila = CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(canal).admiteBateria(false)
+                        .active(true).build();
+            }
+            return Optional.ofNullable(fila);
+        });
         return new CarrierContractService(reglas, mock(CarrierDestinationTermsRepository.class),
                 mock(CurrencyRateService.class));
     }

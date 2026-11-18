@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -45,8 +46,9 @@ class FulfillmentRouterTest {
 
     private final FulfillmentProvider yunexpress = mock(FulfillmentProvider.class);
     private final FulfillmentProvider segundo = mock(FulfillmentProvider.class);
+    /** Con canales de relleno admitidos: casi todas las pruebas inventan códigos y no van de la regla. */
     private final CarrierEligibilityService elegibilidad = new CarrierEligibilityService(
-            ContratoDePrueba.conLasLineasContratadas());
+            ContratoDePrueba.conLasLineasContratadasYLibres("YUNEXPRESS", "SEGUNDO"));
 
     private FulfillmentRouter enrutador;
 
@@ -62,6 +64,11 @@ class FulfillmentRouterTest {
         ProductEntity p = new ProductEntity();
         p.setHsCode("691200");
         return p;
+    }
+
+    /** Un producto al que le falta la partida arancelaria. */
+    private static ProductEntity sinPartida() {
+        return new ProductEntity();
     }
 
     @BeforeEach
@@ -350,5 +357,71 @@ class FulfillmentRouterTest {
         assertThat(cotizado.supported()).as("nadie puede llevarlo: el destino no se sirve para ESTE pedido").isFalse();
         assertThat(cotizado.options()).isEmpty();
         assertThat(cotizado.amountUsdCents()).isZero();
+    }
+
+    // ------------------------------------------------------------------ lo que no se sabe, no pasa
+
+    @Test
+    @DisplayName("un pedido con un producto sin partida no cotiza por ningún canal, y dice por qué")
+    void unProductoSinPartidaNoCotiza() {
+        // Lo que se rompía: por una línea general la partida vacía no se miraba, el checkout cobraba y
+        // la guía fallaba después en la declaración de aduana, con el dinero ya recibido.
+        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(camiseta(), sinPartida()));
+
+        assertThat(cotizacion.supported()).isFalse();
+        assertThat(cotizacion.options()).isEmpty();
+        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        verify(yunexpress, never()).quote(anyString(), any());
+        verify(segundo, never()).quote(anyString(), any());
+    }
+
+    @Test
+    @DisplayName("si ninguna línea admite la mercancía, el motivo es que no hay canal admisible")
+    void sinCanalAdmisibleSeDiceAsi() {
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("FZZXR", "Apparel line", 785, 5, 8)));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+
+        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(taza()));
+
+        assertThat(cotizacion.supported()).isFalse();
+        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+    }
+
+    @Test
+    @DisplayName("un canal que el contrato no conoce no se ofrece aunque el transportista lo cotice")
+    void unCanalSinReglaNoSeOfrece() {
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("CANAL_NUEVO", "Sin sembrar", 500, 3, 5),
+                        new ShippingOption("THPHR", "Global", 900, 6, 10)));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+        // Aquí el contrato es el estricto: las doce líneas reales y nada más.
+        FulfillmentRouter estricto = new FulfillmentRouter(List.of(yunexpress, segundo),
+                new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas()), 5);
+
+        List<ShippingOption> opciones = estricto
+                .cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500), List.of(taza())).options();
+
+        assertThat(opciones).extracting(ShippingOption::code).containsExactly("THPHR");
+    }
+
+    @Test
+    @DisplayName("la cotización de reserva por tabla de zonas no es comprable: no trae opciones ni se ofrece")
+    void laCotizacionDeReservaNoEsComprable() {
+        // Lo que se rompía: sin opciones el filtro de mercancía no se aplicaba, y la tarifa de la tabla de
+        // zonas llegaba al checkout como si fuera un envío contratable. Con ella se creaba un pedido sin
+        // canal que al despachar caía en el transportista por defecto, sin mirar qué llevaba.
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(new ShippingQuote(true, PAIS, 1200, "YUNEXPRESS", "YUNEXPRESS", 8, 15, "EU"));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+
+        ShippingQuote cotizacion = enrutador.cotizar(PAIS, FulfillmentProvider.ParcelSpec.ofWeight(500),
+                List.of(camiseta()));
+
+        assertThat(cotizacion.supported()).as("no hay ningún canal por el que despachar").isFalse();
+        assertThat(cotizacion.options()).isEmpty();
+        assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
     }
 }

@@ -1,8 +1,13 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierChannelRuleEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierDestinationTermsEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierChannelRuleRepository;
@@ -10,6 +15,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Carri
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -136,5 +142,92 @@ class CarrierContractServiceTest {
 
         assertThat(contrato.queNoAdmitenElValor(cotizacion, "RS", 116_00)).containsExactly(deCuatroPx);
         assertThat(contrato.queNoAdmitenElValor(cotizacion, "RS", 30_00)).isEmpty();
+    }
+
+    // ------------------------------------------------------------------ la regla de mercancía
+
+    private void fila(String carrier, String canal, String capitulos, boolean bateria, boolean activa) {
+        lenient().when(reglas.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(carrier, canal))
+                .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(carrier).channelCode(canal)
+                        .capitulosAdmitidos(capitulos).admiteBateria(bateria).active(activa).build()));
+    }
+
+    @Test
+    @DisplayName("un canal sin fila en la tabla de reglas NO es «admite todo»: es desconocido")
+    void unCanalSinFilaEsDesconocido() {
+        // Lo que se rompía: sin fila, la regla era SIN_RESTRICCION —cualquier mercancía, con batería— y un
+        // canal nuevo que alguien olvidó sembrar se ofrecía para todo. No daba ningún error: el
+        // transportista rechazaba el bulto en su almacén, con el pedido ya cobrado.
+        assertThat(contrato.reglaDe("FOURPX", "NUEVO").conocida()).isFalse();
+    }
+
+    @Test
+    @DisplayName("un canal con la fila desactivada también es desconocido")
+    void unCanalConLaFilaInactivaEsDesconocido() {
+        fila("FOURPX", "QC", null, false, false);
+
+        assertThat(contrato.reglaDe("FOURPX", "QC").conocida())
+                .as("desactivar la fila retira el canal; no lo convierte en uno sin restricciones").isFalse();
+    }
+
+    @Test
+    @DisplayName("sin transportista o sin canal tampoco se sabe qué admite")
+    void sinTransportistaOSinCanalEsDesconocido() {
+        assertThat(contrato.reglaDe(null, "QC").conocida()).isFalse();
+        assertThat(contrato.reglaDe("FOURPX", null).conocida()).isFalse();
+        assertThat(contrato.reglaDe("FOURPX", "  ").conocida()).isFalse();
+    }
+
+    @Test
+    @DisplayName("un canal con fila activa es conocido y trae su regla")
+    void unCanalConFilaActivaEsConocido() {
+        fila("FOURPX", "S1427", "61,62,65,6302", false, true);
+
+        CarrierContractService.ReglaDeCanal regla = contrato.reglaDe("FOURPX", "S1427");
+
+        assertThat(regla.conocida()).isTrue();
+        assertThat(regla.esMercanciaGeneral()).isFalse();
+        assertThat(regla.admiteBateria()).isFalse();
+        assertThat(regla.prefijosAdmitidos()).containsExactly("61", "62", "65", "6302");
+    }
+
+    @Test
+    @DisplayName("la variante XXX-YYY hereda la regla de XXX cuando XXX está activa")
+    void laVarianteHeredaDeSuLinea() {
+        fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, true);
+
+        CarrierContractService.ReglaDeCanal regla = contrato.reglaDe("YUNEXPRESS", "FZZXR-AMZ");
+
+        assertThat(regla.conocida()).isTrue();
+        assertThat(regla.prefijosAdmitidos()).containsExactly("61", "62", "64", "65");
+    }
+
+    @Test
+    @DisplayName("la variante de una línea sin fila o desactivada es desconocida")
+    void laVarianteDeUnaLineaDesconocidaEsDesconocida() {
+        fila("YUNEXPRESS", "FZZXR", "61,62,64,65", false, false);
+
+        assertThat(contrato.reglaDe("YUNEXPRESS", "FZZXR-AMZ").conocida()).isFalse();
+        assertThat(contrato.reglaDe("YUNEXPRESS", "OTRA-AMZ").conocida()).isFalse();
+    }
+
+    @Test
+    @DisplayName("el aviso de canal sin regla sale UNA vez por canal, no en cada cotización")
+    void elAvisoDeCanalSinReglaSaleUnaVezPorCanal() {
+        Logger logger = (Logger) LoggerFactory.getLogger(CarrierContractService.class);
+        ListAppender<ILoggingEvent> registro = new ListAppender<>();
+        registro.start();
+        logger.addAppender(registro);
+        try {
+            contrato.reglaDe("FOURPX", "SINFILA");
+            contrato.reglaDe("FOURPX", "SINFILA");
+            contrato.reglaDe("fourpx", "sinfila");
+            contrato.reglaDe("FOURPX", "OTROSIN");
+
+            assertThat(registro.list).filteredOn(e -> e.getLevel() == Level.WARN)
+                    .as("dos canales distintos, dos avisos; las repeticiones del primero no suman").hasSize(2);
+        } finally {
+            logger.detachAppender(registro);
+        }
     }
 }

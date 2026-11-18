@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -94,6 +95,12 @@ public class FulfillmentRouter {
      * {@code options}, que es de donde el cliente elige.
      */
     public ShippingQuote cotizar(String pais, FulfillmentProvider.ParcelSpec bulto, List<ProductEntity> productos) {
+        if (!elegibilidad.sinPartida(productos).isEmpty()) {
+            // Ni se pregunta a los transportistas: sin partida arancelaria no hay declaración posible y
+            // cualquier porte que se cotizase se cobraría para después fallar al emitir la guía.
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        }
         List<ShippingOption> todas = new ArrayList<>();
         ShippingQuote cabecera = null;
         for (FulfillmentProvider transportista : transportistas) {
@@ -108,7 +115,8 @@ public class FulfillmentRouter {
         }
         List<ShippingOption> ofrecibles = lasMasBaratas(ordenar(sinLineasRepetidas(todas)));
         if (cabecera == null) {
-            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles);
+            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+                    MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
         }
         return new ShippingQuote(cabecera.supported(), pais, cabecera.amountUsdCents(), cabecera.carrier(),
                 cabecera.serviceName(), cabecera.etaMinDays(), cabecera.etaMaxDays(), cabecera.zone(), ofrecibles);
@@ -130,6 +138,15 @@ public class FulfillmentRouter {
             if (suya == null || !suya.supported()) {
                 return null;
             }
+            if (suya.options().isEmpty()) {
+                // Cotización de reserva por tabla de zonas: da un precio pero ningún canal. Antes se
+                // saltaba el filtro de mercancía y llegaba al checkout como si fuese contratable; con
+                // ella nacía un pedido sin canal que al despachar caía en el transportista por defecto,
+                // sin mirar qué llevaba. Sin canal por el que despachar no hay nada que vender.
+                log.warn("{} solo cotiza a {} por su tabla de zonas, sin ningún canal: no se ofrece",
+                        transportista.nombre(), pais);
+                return null;
+            }
             List<ShippingOption> admitidas = new ArrayList<>();
             for (ShippingOption opcion : suya.options()) {
                 if (elegibilidad.admiteCanal(transportista.nombre(), opcion.code(), productos,
@@ -140,7 +157,7 @@ public class FulfillmentRouter {
                     admitidas.add(opcion.con(transportista.nombre()));
                 }
             }
-            if (!suya.options().isEmpty() && admitidas.isEmpty()) {
+            if (admitidas.isEmpty()) {
                 // Ofrecía líneas y ninguna admite ESTA mercancía: este transportista no puede llevarla.
                 // Devolver su cotización sin opciones dejaba viva su cabecera —importe y plazo—, y el
                 // checkout cobraba ese porte sin ningún canal por el que despachar después.

@@ -42,6 +42,16 @@ public class CarrierEligibilityService {
             return false;
         }
         ReglaDeCanal regla = contrato.reglaDe(carrier, canal);
+        if (!regla.conocida()) {
+            // Un canal del que el contrato no dice nada no se ofrece ni se emite: lo que no se sabe, no pasa.
+            return false;
+        }
+        if (!sinPartida(productos).isEmpty()) {
+            // Sin partida no se puede declarar en aduana, así que ningún canal —tampoco los de mercancía
+            // general— puede llevarlo. Antes solo se miraba en las líneas restringidas, y el pedido se
+            // cobraba para fallar después en la declaración.
+            return false;
+        }
         if (conBateria && !regla.admiteBateria()) {
             return false;
         }
@@ -49,6 +59,21 @@ public class CarrierEligibilityService {
             return true;
         }
         return todoEntraEn(regla, productos);
+    }
+
+    /**
+     * Los productos a los que les falta una partida arancelaria utilizable.
+     *
+     * <p>Vive aquí, junto a quien decide la admisibilidad, para que cotizar, crear el pedido y emitir la
+     * guía lean la partida con el mismo criterio —y para que el comprador pueda saber que es esto lo que
+     * lo bloquea, y no una línea concreta—.
+     */
+    public List<ProductEntity> sinPartida(List<ProductEntity> productos) {
+        if (productos == null) {
+            return List.of();
+        }
+        return productos.stream()
+                .filter(p -> normalizar(p == null ? null : p.getHsCode()).length() < CIFRAS_DEL_CAPITULO).toList();
     }
 
     /**
