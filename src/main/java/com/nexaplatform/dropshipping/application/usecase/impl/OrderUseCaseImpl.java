@@ -88,6 +88,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 /**
@@ -782,7 +783,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
             return new OrderPage(items, page, size, idx.get().total());
         }
         // Fallback (OpenSearch caído): listado BD filtrado/ordenado + página en memoria (dataset acotado).
-        List<Order> all = adminOrders(status, q, dates);
+        return pageInMemory(adminOrders(status, q, dates), page, size);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filtro,
+            int page, int size) {
+        // El índice no conoce una propiedad calculada: se filtra sobre la lista de la base de datos.
+        return pageInMemory(adminOrders(status, q, dates).stream().filter(filtro).toList(), page, size);
+    }
+
+    private static OrderPage pageInMemory(List<Order> all, int page, int size) {
         int from = Math.min(Math.max(0, page) * size, all.size());
         int to = Math.min(from + size, all.size());
         return new OrderPage(all.subList(from, to), page, size, all.size());

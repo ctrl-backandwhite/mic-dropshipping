@@ -277,6 +277,29 @@ Reglas que cierran en falso (lo que no se sabe, no pasa):
 - Un producto sin partida arancelaria no cotiza por ningún canal.
 - La tarifa de reserva por tabla de zonas (sin canal) ya no se ofrece.
 
+### 5.6 Panel de administración: el canal de cada pedido
+
+Contrato de `GET /api/admin/orders` y `GET /api/admin/orders/{id}` (rol admin). Un pedido no emite su guía si su
+canal no admite su mercancía: al emitir se revalida el pedido y **cada bulto** con la misma función que cotiza, y
+si no pasa se anota un fallo **permanente** en `fulfillmentError` que empieza por `CANAL_NO_ADMISIBLE:`. Tampoco
+se emite un pedido sin transportista o sin canal anotados: ya no cae en el transportista por defecto con el canal
+de configuración.
+
+Listado (`GET /api/admin/orders`):
+
+| Parámetro / campo | Qué es |
+|---|---|
+| `canalProblema` (parámetro, opcional) | `true` = solo pedidos vivos y sin guía cuyo canal falta o no admitiría su mercancía; `false` = solo los que lo tienen en regla; ausente = sin filtrar. Se filtra y pagina en el servidor (no usa el índice de búsqueda) |
+| `shippingCarrier`, `shippingChannelCode` | Transportista y canal por los que se cobró el envío; vacíos en un pedido sin canal |
+| `canalAdmisible`, `canalMotivo` | Si el pedido saldría hoy por su canal, y por qué no (`SIN_TRANSPORTISTA`, `SIN_CANAL`, `TRANSPORTISTA_DISTINTO`, `PRODUCTO_NO_LOCALIZABLE`, `MERCANCIA_NO_ADMITIDA`, `VALOR_FUERA_DEL_TOPE`) |
+
+Ficha (`GET /api/admin/orders/{id}`), además de lo anterior: `shippingCarrierName` (nombre visible),
+`shippingChannelCode` y `shippingChannelName` (código **y** nombre del canal), `shippingLineType` (`ROPA`,
+`GENERAL`, `CON_BATERIA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
+entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
+`trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
+el bulto salió por un canal distinto del cobrado).
+
 ---
 
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)

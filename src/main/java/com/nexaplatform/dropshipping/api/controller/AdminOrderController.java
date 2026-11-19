@@ -7,10 +7,12 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminImportOrdersDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminImportResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminOrderDetailDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminOrderRowDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.AdminOrderShipmentDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.PartnerOrderDtoOut;
 import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.PartnerOrderDtoMapper;
+import com.nexaplatform.dropshipping.application.service.AdminOrderCanalService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
@@ -47,14 +49,21 @@ public class AdminOrderController implements AdminOrderApi {
     private final AdminOrderMapper adminOrderMapper;
     private final PartnerOrderDtoMapper partnerOrderDtoMapper;
     private final OrderIndexer orderIndexer;
+    /** El canal de cada pedido, calculado con la misma función que cotiza y emite. */
+    private final AdminOrderCanalService canalDelPedido;
 
     @Override
     public ResponseEntity<PageResponse<AdminOrderRowDtoOut>> list(String status, String q, String from, String to,
-            Integer year, Integer month, Integer day, int page, int size) {
+            Integer year, Integer month, Integer day, Boolean canalProblema, int page, int size) {
         OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(parseDate(from), parseDate(to),
                 year, month, day);
-        OrderUseCase.OrderPage p = orderUseCase.pageAdminOrders(status, q, dates, page, size);
-        List<AdminOrderRowDtoOut> items = adminOrderMapper.toRows(p.items());
+        // Ausente = no filtres; true = solo los pedidos con el canal sin anotar o no admisible; false = solo
+        // los que sí lo tienen en regla. Los dos últimos se resuelven en el servidor.
+        OrderUseCase.OrderPage p = canalProblema == null
+                ? orderUseCase.pageAdminOrders(status, q, dates, page, size)
+                : orderUseCase.pageAdminOrders(status, q, dates,
+                        pedido -> canalDelPedido.tieneProblemaDeCanal(pedido) == canalProblema, page, size);
+        List<AdminOrderRowDtoOut> items = conSuCanal(p.items(), adminOrderMapper.toRows(p.items()));
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));
     }
@@ -77,9 +86,32 @@ public class AdminOrderController implements AdminOrderApi {
         return ResponseEntity.ok(Map.of("indexed", orderIndexer.reindexAll()));
     }
 
+    /** Cada fila del listado con el indicador de si su canal saldría hoy. */
+    private List<AdminOrderRowDtoOut> conSuCanal(List<Order> pedidos, List<AdminOrderRowDtoOut> filas) {
+        List<AdminOrderRowDtoOut> out = new ArrayList<>(filas.size());
+        for (int i = 0; i < filas.size(); i++) {
+            AdminOrderCanalService.CanalDelPedido canal = canalDelPedido.de(pedidos.get(i));
+            out.add(filas.get(i).toBuilder().canalAdmisible(canal.admisible()).canalMotivo(canal.motivo()).build());
+        }
+        return out;
+    }
+
     @Override
     public ResponseEntity<AdminOrderDetailDtoOut> detail(UUID id, String lang) {
-        return ResponseEntity.ok(adminOrderMapper.toDetail(orderUseCase.getAdminOrderDetail(id, lang)));
+        Order pedido = orderUseCase.getAdminOrderDetail(id, lang);
+        AdminOrderCanalService.CanalDelPedido canal = canalDelPedido.de(pedido);
+        List<AdminOrderShipmentDtoOut> bultos = canalDelPedido.bultosDe(pedido).stream()
+                .map(b -> AdminOrderShipmentDtoOut.builder().sequenceNo(b.sequenceNo()).carrier(b.carrier())
+                        .productCode(b.productCode()).trackingNumber(b.trackingNumber())
+                        .waybillNumber(b.waybillNumber()).status(b.status()).weightGrams(b.weightGrams())
+                        .declaredValueCents(b.declaredValueCents()).coincideConElCanal(b.coincideConElCanal()).build())
+                .toList();
+        return ResponseEntity.ok(adminOrderMapper.toDetail(pedido).toBuilder()
+                .shippingCarrierName(pedido.getShippingCarrier() == null
+                        ? null
+                        : ShippingQuoteController.NombreDelTransportista.visibleDe(pedido.getShippingCarrier()))
+                .shippingLineType(canal.tipoDeLinea()).canalAdmisible(canal.admisible()).canalMotivo(canal.motivo())
+                .canalDetalle(canal.detalle()).shipments(bultos).build());
     }
 
     @Override

@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.api.dto.out;
 
+import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import lombok.Builder;
 import lombok.Value;
 
@@ -13,7 +15,7 @@ import java.util.UUID;
  * controller previously placed into its detail {@code Map<String,Object>}.
  */
 @Value
-@Builder
+@Builder(toBuilder = true)
 public class AdminOrderDetailDtoOut {
 
     UUID id;
@@ -55,4 +57,19 @@ public class AdminOrderDetailDtoOut {
     String shippingChannelCode;
     /** Nombre del canal tal como lo nombra el transportista. Es lo que permite reconocerlo en su panel. */
     String shippingChannelName;
+    /** Nombre del transportista tal como se le enseña a una persona ({@code YunExpress}, {@code 4PX}). */
+    String shippingCarrierName;
+    /** Clase de línea del canal cobrado ({@code ROPA}, {@code GENERAL}, {@code CON_BATERIA}, {@code DESCONOCIDA}). */
+    TipoDeLinea shippingLineType;
+    /**
+     * Si el pedido saldría HOY por su canal, calculado con la misma función que cotiza y emite. Falso es lo
+     * que hay que ver: el pedido no tiene canal, o el contrato ya no admite su mercancía.
+     */
+    boolean canalAdmisible;
+    /** Por qué no es admisible; nulo si lo es. */
+    MotivoCanalNoAdmisible canalMotivo;
+    /** El motivo escrito para una persona; nulo si es admisible. */
+    String canalDetalle;
+    /** Los bultos emitidos, cada uno con el canal por el que realmente salió. */
+    List<AdminOrderShipmentDtoOut> shipments;
 }

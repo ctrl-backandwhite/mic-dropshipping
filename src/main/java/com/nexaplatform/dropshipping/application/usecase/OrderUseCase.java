@@ -9,6 +9,7 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Use-case port for customer orders; operates on the {@link Order} domain model.
@@ -76,6 +77,17 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
      * {@link AdminOrderDateFilter}); {@code null} equivale a {@link AdminOrderDateFilter#EMPTY}.
      */
     OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, int page, int size);
+
+    /**
+     * Igual que el anterior, pero además solo con los pedidos que cumplan {@code filtro}.
+     *
+     * <p>El filtro es una propiedad CALCULADA —p. ej. «el canal ya no admitiría su mercancía»—, que el
+     * índice de OpenSearch no conoce, así que aquí NO se sirve del índice: se filtra la lista de la base de
+     * datos y la página y el total salen de ese resultado. Más lento que el listado normal, y por eso solo
+     * se usa cuando el panel pide el filtro.
+     */
+    OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filtro, int page,
+            int size);
 
     /** Admin order detail (enriched, with items + shipping address), localised to {@code lang}. */
     Order getAdminOrderDetail(UUID id, String lang);

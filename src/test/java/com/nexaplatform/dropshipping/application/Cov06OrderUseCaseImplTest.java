@@ -583,6 +583,27 @@ class Cov06OrderUseCaseImplTest {
         assertThat(useCase.pageAdminOrders(null, null, null, 0, 10).items()).containsExactly(a);
     }
 
+    /**
+     * Con un filtro calculado el índice NO sirve: no conoce lo que decide el contrato de cada canal. Se
+     * filtra en el servidor sobre la lista de la base de datos y la página y el total salen de ESE
+     * resultado, no de los del índice.
+     */
+    @Test
+    void unFiltroCalculadoSePaginaEnElServidorSinPasarPorElIndice() {
+        Order sinCanal = pedidoDeAdmin("NX-1", null, null, OrderStatus.PAID, Instant.now());
+        Order conCanal = pedidoDeAdmin("NX-2", null, null, OrderStatus.PAID, Instant.now().minusSeconds(60));
+        conCanal.setShippingChannelCode("FZZXR");
+        Order otroSinCanal = pedidoDeAdmin("NX-3", null, null, OrderStatus.PAID, Instant.now().minusSeconds(120));
+        when(orderRepository.findAll()).thenReturn(List.of(sinCanal, conCanal, otroSinCanal));
+
+        OrderUseCase.OrderPage pagina = useCase.pageAdminOrders(null, null, null,
+                o -> o.getShippingChannelCode() == null, 0, 1);
+
+        assertThat(pagina.items()).containsExactly(sinCanal);
+        assertThat(pagina.total()).as("el total es el del filtro completo, no el de la página").isEqualTo(2);
+        verify(orderSearchService, never()).pageIds(any(), any(), any(), anyInt(), anyInt());
+    }
+
     /** Índice caído: se pagina en memoria y una página fuera de rango devuelve vacío, no una excepción. */
     @Test
     void sinIndiceSePaginaEnMemoriaYLaPaginaFueraDeRangoVieneVacia() {

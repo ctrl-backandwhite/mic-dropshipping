@@ -37,7 +37,8 @@ public interface AdminOrderApi {
             @RequestParam(required = false) String q, @RequestParam(required = false) String from,
             @RequestParam(required = false) String to, @RequestParam(required = false) Integer year,
             @RequestParam(required = false) Integer month, @RequestParam(required = false) Integer day,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size);
+            @RequestParam(required = false) Boolean canalProblema, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size);
 
     @Operation(summary = "Get admin order detail by id")
     @ApiResponse(responseCode = "200", description = "Order found")

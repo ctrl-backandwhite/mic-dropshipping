@@ -84,6 +84,11 @@ public abstract class AdminOrderMapper {
     @Mapping(target = "shopName", source = "shopName")
     @Mapping(target = "shopHandle", source = "shopHandle")
     @Mapping(target = "supplierName", source = "supplierName")
+    @Mapping(target = "shippingCarrier", source = "shippingCarrier")
+    @Mapping(target = "shippingChannelCode", source = "shippingChannelCode")
+    // El indicador de canal lo calcula el listado con el servicio de canales, no el mapper.
+    @Mapping(target = "canalAdmisible", ignore = true)
+    @Mapping(target = "canalMotivo", ignore = true)
     public abstract AdminOrderRowDtoOut toRow(Order order);
 
     public abstract List<AdminOrderRowDtoOut> toRows(List<Order> orders);
@@ -121,6 +126,13 @@ public abstract class AdminOrderMapper {
     @Mapping(target = "shippingCarrier", source = "shippingCarrier")
     @Mapping(target = "shippingChannelCode", source = "shippingChannelCode")
     @Mapping(target = "shippingChannelName", source = "shippingChannelName")
+    // Lo que sale del contrato del canal lo rellena el controlador con el servicio de canales.
+    @Mapping(target = "shippingCarrierName", ignore = true)
+    @Mapping(target = "shippingLineType", ignore = true)
+    @Mapping(target = "canalAdmisible", ignore = true)
+    @Mapping(target = "canalMotivo", ignore = true)
+    @Mapping(target = "canalDetalle", ignore = true)
+    @Mapping(target = "shipments", ignore = true)
     public abstract AdminOrderDetailDtoOut toDetail(Order order);
 
     @Mapping(target = "id", source = "id")

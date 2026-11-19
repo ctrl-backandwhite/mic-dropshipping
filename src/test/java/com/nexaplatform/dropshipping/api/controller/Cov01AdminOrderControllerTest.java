@@ -4,12 +4,16 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminCreateOrderDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminImportOrdersDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminImportResultDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.AdminOrderDetailDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminOrderRowDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.AdminOrderShipmentDtoOut;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.PartnerOrderDtoMapper;
+import com.nexaplatform.dropshipping.application.service.AdminOrderCanalService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
+import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import org.junit.jupiter.api.Test;
@@ -24,12 +28,14 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -51,9 +57,19 @@ class Cov01AdminOrderControllerTest {
     PartnerOrderDtoMapper partnerOrderDtoMapper;
     @Mock
     OrderIndexer orderIndexer;
+    @Mock
+    AdminOrderCanalService canalDelPedido;
 
     @InjectMocks
     AdminOrderController controller;
+
+    @org.junit.jupiter.api.BeforeEach
+    void pedidosConElCanalEnRegla() {
+        // Por defecto todo pedido sale por su canal: las pruebas del listado no van de eso.
+        org.mockito.Mockito.lenient().when(canalDelPedido.de(any()))
+                .thenReturn(new AdminOrderCanalService.CanalDelPedido(
+                        com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.GENERAL, true, null, null));
+    }
 
     private static AdminCreateOrderDtoIn row(String email) {
         return new AdminCreateOrderDtoIn(email, null, null, null, List.of(), null);
@@ -69,13 +85,99 @@ class Cov01AdminOrderControllerTest {
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
 
         ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list("PAID", "NX", null, null, null, null,
-                null, 0, 20);
+                null, null, 0, 20);
 
         assertThat(resp.getBody()).isNotNull();
         assertThat(resp.getBody().totalElements()).isEqualTo(137L);
         assertThat(resp.getBody().items()).hasSize(1);
         assertThat(resp.getBody().page()).isZero();
         assertThat(resp.getBody().size()).isEqualTo(20);
+    }
+
+    @Test
+    void sinFiltroDeCanalElListadoNoPasaPorElFiltroCalculado() {
+        // Ausente no es lo mismo que false: ausente = no filtres, y el índice sigue sirviendo la página.
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
+
+        controller.list(null, null, null, null, null, null, null, null, 0, 20);
+
+        verify(orderUseCase, never()).pageAdminOrders(any(), any(), any(), any(Predicate.class), anyInt(), anyInt());
+    }
+
+    @Test
+    void conCanalProblemaTrueSeFiltraEnElServidorPorLosPedidosSinCanalOInadmisibles() {
+        // El panel pide «sin canal o canal no admisible»: lo decide la misma función que cotiza y emite.
+        Order malo = Order.builder().id(UUID.randomUUID()).build();
+        Order bueno = Order.builder().id(UUID.randomUUID()).build();
+        when(canalDelPedido.tieneProblemaDeCanal(malo)).thenReturn(true);
+        when(canalDelPedido.tieneProblemaDeCanal(bueno)).thenReturn(false);
+        ArgumentCaptor<Predicate<Order>> filtro = ArgumentCaptor.forClass(Predicate.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), filtro.capture(), eq(0), eq(20)))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(malo), 0, 20, 1L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
+
+        ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list(null, null, null, null, null, null,
+                null, true, 0, 20);
+
+        assertThat(resp.getBody().totalElements()).isEqualTo(1L);
+        assertThat(filtro.getValue().test(malo)).isTrue();
+        assertThat(filtro.getValue().test(bueno)).isFalse();
+    }
+
+    @Test
+    void conCanalProblemaFalseSeFiltraAlReves() {
+        Order malo = Order.builder().id(UUID.randomUUID()).build();
+        Order bueno = Order.builder().id(UUID.randomUUID()).build();
+        when(canalDelPedido.tieneProblemaDeCanal(malo)).thenReturn(true);
+        when(canalDelPedido.tieneProblemaDeCanal(bueno)).thenReturn(false);
+        ArgumentCaptor<Predicate<Order>> filtro = ArgumentCaptor.forClass(Predicate.class);
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), filtro.capture(), eq(0), eq(20)))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(bueno), 0, 20, 1L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
+
+        controller.list(null, null, null, null, null, null, null, false, 0, 20);
+
+        assertThat(filtro.getValue().test(malo)).isFalse();
+        assertThat(filtro.getValue().test(bueno)).isTrue();
+    }
+
+    @Test
+    void cadaFilaDelListadoLlevaSuIndicadorDeCanalAdmisible() {
+        Order pedido = Order.builder().id(UUID.randomUUID()).build();
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(pedido), 0, 20, 1L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of(AdminOrderRowDtoOut.builder().build()));
+        when(canalDelPedido.de(pedido)).thenReturn(new AdminOrderCanalService.CanalDelPedido(
+                com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.DESCONOCIDA, false,
+                MotivoCanalNoAdmisible.SIN_CANAL, "no anota canal"));
+
+        AdminOrderRowDtoOut fila = controller.list(null, null, null, null, null, null, null, null, 0, 20).getBody()
+                .items().get(0);
+
+        assertThat(fila.getCanalAdmisible()).isFalse();
+        assertThat(fila.getCanalMotivo()).isEqualTo(MotivoCanalNoAdmisible.SIN_CANAL);
+    }
+
+    @Test
+    void laFichaDelPedidoEnsenaTransportistaLineaYBultos() {
+        UUID id = UUID.randomUUID();
+        Order pedido = Order.builder().id(id).shippingCarrier("FOURPX").shippingChannelCode("QC").build();
+        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(pedido);
+        when(adminOrderMapper.toDetail(pedido)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
+        when(canalDelPedido.de(pedido)).thenReturn(new AdminOrderCanalService.CanalDelPedido(
+                com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.GENERAL, true, null, null));
+        when(canalDelPedido.bultosDe(pedido)).thenReturn(List.of(
+                new AdminOrderCanalService.BultoDelPedido(1, "4PX", "QC", "T1", "W1", "FORWARDED", 500, 1000, true)));
+
+        AdminOrderDetailDtoOut ficha = controller.detail(id, "es").getBody();
+
+        assertThat(ficha.getShippingCarrierName()).isEqualTo("4PX");
+        assertThat(ficha.getShippingLineType())
+                .isEqualTo(com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.GENERAL);
+        assertThat(ficha.isCanalAdmisible()).isTrue();
+        assertThat(ficha.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
     }
 
     @Test
@@ -87,7 +189,7 @@ class Cov01AdminOrderControllerTest {
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
         ResponseEntity<PageResponse<AdminOrderRowDtoOut>> resp = controller.list(null, null, null, null, null, null,
-                null, -3, 0);
+                null, null, -3, 0);
 
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getBody()).isNotNull();
@@ -104,7 +206,7 @@ class Cov01AdminOrderControllerTest {
                 .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
-        controller.list(null, null, "2026-10-01", "2026-10-21", 2026, 3, 15, 0, 20);
+        controller.list(null, null, "2026-10-01", "2026-10-21", 2026, 3, 15, null, 0, 20);
 
         OrderUseCase.AdminOrderDateFilter dates = captor.getValue();
         assertThat(dates.from()).isEqualTo(LocalDate.parse("2026-10-01"));
@@ -122,7 +224,7 @@ class Cov01AdminOrderControllerTest {
                 .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, 20, 0L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
-        controller.list(null, null, "no-es-fecha", "   ", null, null, null, 0, 20);
+        controller.list(null, null, "no-es-fecha", "   ", null, null, null, null, 0, 20);
 
         assertThat(captor.getValue().from()).isNull();
         assertThat(captor.getValue().to()).isNull();
