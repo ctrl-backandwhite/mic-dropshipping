@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -113,6 +114,9 @@ public class FulfillmentRouter {
             }
             todas.addAll(suya.options());
         }
+        if (bulto == null || !bulto.withBattery()) {
+            todas = sinLineasDeBateriaSiHayOtra(todas);
+        }
         List<ShippingOption> ofrecibles = lasMasBaratas(ordenar(sinLineasRepetidas(todas)));
         if (cabecera == null) {
             return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
@@ -170,6 +174,21 @@ public class FulfillmentRouter {
             log.warn("El transportista {} no pudo cotizar a {}: {}", transportista.nombre(), pais, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Para una cesta SIN batería, retira las líneas de batería siempre que quede otra que la lleve.
+     *
+     * <p>Decisión del titular (19-nov-2026). Una línea 带电 admite batería pero no la exige, así que es
+     * admisible para cualquier mercancía y salía en el checkout de una camiseta rotulada «Mercancía con
+     * batería»: más cara y desconcertante. <b>Solo se retira si hay alternativa</b>, de este
+     * transportista o de otro: medido en PRE ese día, a Chile y a Malta es la única línea para mercancía
+     * general, y quitarla sin más dejaba a los dos destinos sin envío.
+     */
+    private static List<ShippingOption> sinLineasDeBateriaSiHayOtra(List<ShippingOption> opciones) {
+        List<ShippingOption> sinBateria = opciones.stream()
+                .filter(opcion -> opcion.lineType() != TipoDeLinea.CON_BATERIA).toList();
+        return sinBateria.isEmpty() ? opciones : new ArrayList<>(sinBateria);
     }
 
     /**

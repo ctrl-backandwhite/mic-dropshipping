@@ -265,6 +265,8 @@ Petición (campos nuevos en negrita, ambos opcionales):
 Cada elemento de `options[]`: `code`, `amountUsdCents`, `amountFormatted`, `etaMinDays`, `etaMaxDays`,
 `carrierName` (nombre visible), **`carrier`** (identificador interno) y **`lineType`** (`ROPA`, `GENERAL`,
 `CON_BATERIA`, `DESCONOCIDA`: la clase de línea, derivada de la regla del canal en `carrier_channel_rule`).
+Una opción `CON_BATERIA` solo se ofrece a una cesta SIN batería cuando es la única línea que llega al
+destino (hoy, Chile y Malta para mercancía general); si hay otra, se retira.
 
 Campos nuevos de la respuesta: **`selectedShippingCarrier`** (transportista de la opción con la que se calculó el
 desglose) y **`shippingBlockedReason`** (`PRODUCTO_SIN_PARTIDA` o `SIN_CANAL_ADMISIBLE` cuando `supported` es

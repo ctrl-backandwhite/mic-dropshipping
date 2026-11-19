@@ -424,4 +424,42 @@ class FulfillmentRouterTest {
         assertThat(cotizacion.options()).isEmpty();
         assertThat(cotizacion.blockedReason()).isEqualTo(MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
     }
+
+    @Test
+    @DisplayName("sin batería en la cesta no se ofrece la línea de batería si hay otra que la lleve")
+    void sinBateriaNoSeOfreceLaLineaDeBateria() {
+        // Decisión del titular (19-nov-2026). `THZXR` admite batería pero no la exige, así que para una
+        // camiseta era admisible y salía en el checkout rotulada «Mercancía con batería»: una opción más
+        // cara que al comprador le hacía dudar de qué estaba comprando.
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global line", 900, 6, 10),
+                        new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+
+        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code).containsExactly("THPHR");
+    }
+
+    @Test
+    @DisplayName("si la línea de batería es la ÚNICA que llega al destino, se ofrece aunque la cesta no la lleve")
+    void laLineaDeBateriaSeOfreceSiEsLaUnica() {
+        // Medido en PRE el 19-nov-2026: a Chile y a Malta, `THZXR` es la única línea para mercancía
+        // general. Retirarla sin más dejaba a esos dos destinos sin envío, que es perder la venta.
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+        when(segundo.quote(anyString(), any())).thenReturn(null);
+
+        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code).containsExactly("THZXR");
+    }
+
+    @Test
+    @DisplayName("la línea de batería de un transportista se retira si OTRO transportista lleva la cesta sin ella")
+    void laAlternativaPuedeSerDeOtroTransportista() {
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THZXR", "Battery", 950, 2, 25)));
+        when(segundo.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("1564849338719199233", "Segundo Ordinary", 990, 4, 8)));
+
+        assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code)
+                .containsExactly("1564849338719199233");
+    }
 }
