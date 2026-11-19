@@ -1390,8 +1390,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (o.getUserId() == null) {
             return;
         }
+        // REFUNDED también, y es el caso normal: cuando se manda el correo, el reembolso en el proveedor
+        // ya ha pasado el pago de SUCCEEDED a REFUNDED. Buscar solo SUCCEEDED no lo encontraba y el correo
+        // caía a los valores por defecto —«billetera» y la divisa del pedido— para un dinero que había
+        // vuelto a la tarjeta en otra moneda (visto en preproducción el 19-nov-2026).
         Payment paid = paymentUseCase.listOrderPayments(o.getId()).stream()
-                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED).findFirst().orElse(null);
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED)
+                .findFirst().orElse(null);
         String method = paid != null && paid.getMethod() != null ? paid.getMethod().name() : WALLET;
         // Se devuelve en la divisa en que se COBRÓ; si el pago no la fijó, la del pedido.
         String ccy = Texts.firstNonBlankOr("USD", paid != null ? paid.getSettlementCurrency() : null, o.getCurrency());

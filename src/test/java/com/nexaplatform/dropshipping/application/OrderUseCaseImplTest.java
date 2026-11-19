@@ -461,6 +461,43 @@ class OrderUseCaseImplTest {
     }
 
     @Test
+    @org.junit.jupiter.api.DisplayName("el correo de reembolso dice la moneda y el método con que se cobró, aunque el pago ya figure reembolsado")
+    void cancelOrder_elCorreoDeReembolsoUsaElPagoYaReembolsado() {
+        // Lo que se rompía (visto en preproducción el 19-nov-2026): un pedido de 19,23 EUR pagado con
+        // tarjeta se devolvió a la tarjeta, y el correo decía «$21.18 · Billetera (inmediato)». El correo
+        // buscaba el pago SUCCEEDED para saber método y moneda, pero para entonces el reembolso ya lo
+        // había pasado a REFUNDED: no lo encontraba y caía a los valores por defecto. El comprador leía
+        // que el dinero estaba en un saldo que no tenía, y en otra moneda.
+        UUID id = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-19").totalCents(2118)
+                .currency("USD").build();
+        order.setId(id);
+        com.nexaplatform.dropshipping.domain.model.Payment cobrado = com.nexaplatform.dropshipping.domain.model.Payment
+                .builder().id(paymentId).status(com.nexaplatform.dropshipping.domain.enums.PaymentStatus.SUCCEEDED)
+                .provider("stripe").method(com.nexaplatform.dropshipping.domain.enums.PaymentMethod.CARD)
+                .settlementCurrency("EUR").build();
+        com.nexaplatform.dropshipping.domain.model.Payment devuelto = com.nexaplatform.dropshipping.domain.model.Payment
+                .builder().id(paymentId).status(com.nexaplatform.dropshipping.domain.enums.PaymentStatus.REFUNDED)
+                .provider("stripe").method(com.nexaplatform.dropshipping.domain.enums.PaymentMethod.CARD)
+                .settlementCurrency("EUR").build();
+        com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity();
+        comprador.setEmail("comprador@example.com");
+        comprador.setLanguage("es");
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Primero el pago está cobrado; tras el reembolso en el proveedor, ya figura reembolsado.
+        when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(cobrado)).thenReturn(List.of(devuelto));
+        when(userRepository.findById(buyer)).thenReturn(Optional.of(comprador));
+
+        orderUseCase.cancelOrder(id);
+
+        verify(paymentUseCase).refundOrderPayment(id, paymentId, 0);
+        verify(orderEmailService).refunded(order, "comprador@example.com", "es", false, "EUR", "CARD");
+    }
+
+    @Test
     void cancelOrder_noRefundWhenUnpaid() {
         UUID id = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.PENDING).userId(UUID.randomUUID()).totalCents(1000).build();
