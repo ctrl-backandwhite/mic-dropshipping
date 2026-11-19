@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.2</version>
         <relativePath/>
     </parent>
 
@@ -19,13 +19,6 @@
 
     <properties>
         <shedlock.version>7.10.1</shedlock.version>
-        <!-- kafka-clients 4.2.0 y 4.2.1 llevan tres avisos de Snyk, uno CRITICO
-             (SNYK-JAVA-ORGAPACHEKAFKA-22150294, verificacion de firma; 22150240 y 22150295, altos).
-             Los corrige la 4.2.2. Subir solo spring-kafka a 4.1.2 NO bastaba: resuelve la 4.2.1, que
-             sigue afectada (comprobado en CI el 19-nov-2026). Quitar las dos lineas cuando el parent de
-             Boot gestione kafka >= 4.2.2. -->
-        <spring-kafka.version>4.1.2</spring-kafka.version>
-        <kafka.version>4.2.2</kafka.version>
         <sonar.organization>ctrl-backandwhite</sonar.organization>
         <!-- Proyecto en SonarQube Cloud. El TOKEN nunca va aquí: se pasa por la variable de entorno
              SONAR_TOKEN (en CI viene del secret del repositorio). -->
@@ -94,11 +87,12 @@
              dependencia transitiva sin tocar el árbol. Cada una arregla vulnerabilidades reales del
              escaneo. El 23-oct-2026 el escaneo volvió a dar 54 issues (varias CRÍTICAS en Tomcat,
              Netty y Bouncy Castle): CVEs PUBLICADOS después de julio contra las versiones ya pinchadas,
-             no deuda nueva nuestra. Se re-subieron todas a su último parche. -->
-        <!-- vulnerabilidades repartidas por netty-codec-http/http2/http3/dns/compression. -->
-        <netty.version>4.2.19.Final</netty.version>
-        <!-- CRÍTICAS + altas en tomcat-embed-core/websocket: es el servidor que atiende TODAS las peticiones. -->
-        <tomcat.version>11.0.27</tomcat.version>
+             no deuda nueva nuestra. Se re-subieron todas a su último parche.
+             El 19-nov-2026, al subir a Spring Boot 4.1.2, se RETIRARON las de netty (4.2.19), tomcat
+             (11.0.27), postgresql (42.7.14), spring-kafka (4.1.2) y kafka (4.2.2): el parent ya gestiona
+             exactamente esas, y una propiedad fijada a mano que iguala a la gestionada no protege de
+             nada y congela la siguiente subida. Una de estas solo se mantiene si va POR DELANTE del
+             parent; antes de quitarla o añadirla, `mvn help:evaluate -Dexpression=<prop>` sin ella. -->
         <!-- Jackson 3 (tools.jackson) es el que serializa toda la API en Spring Boot 4: altas de DoS. -->
         <jackson-bom.version>3.2.4</jackson-bom.version>
         <!-- Jackson 2 sigue en el árbol por dependencias de terceros. Son properties distintas
@@ -110,8 +104,6 @@
              (MapMessage.asJson) no es alcanzable aquí —el layout vive en log4j-core, solo scope test, y
              no se usa MapMessage— pero se sube al último parche publicado por higiene. Ver .snyk. -->
         <log4j2.version>2.25.5</log4j2.version>
-        <!-- altas en el driver de PostgreSQL. -->
-        <postgresql.version>42.7.14</postgresql.version>
         <!-- Expression Language Injection (media) en hibernate-validator; 9.1.5 la cierra dentro de la línea 9.1.x. -->
         <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
         <!-- 1 alta en httpcore5-h2. -->
