@@ -19,10 +19,13 @@
 
     <properties>
         <shedlock.version>7.10.1</shedlock.version>
-        <!-- spring-kafka 4.1.1 (la de Spring Boot 4.1.1) arrastra un kafka-clients con tres avisos de
-             Snyk, uno CRITICO (SNYK-JAVA-ORGAPACHEKAFKA-22150294, verificacion de firma). La 4.1.2 trae
-             el cliente corregido. Quitar esta linea cuando el parent de Boot ya gestione >= 4.1.2. -->
+        <!-- kafka-clients 4.2.0 y 4.2.1 llevan tres avisos de Snyk, uno CRITICO
+             (SNYK-JAVA-ORGAPACHEKAFKA-22150294, verificacion de firma; 22150240 y 22150295, altos).
+             Los corrige la 4.2.2. Subir solo spring-kafka a 4.1.2 NO bastaba: resuelve la 4.2.1, que
+             sigue afectada (comprobado en CI el 19-nov-2026). Quitar las dos lineas cuando el parent de
+             Boot gestione kafka >= 4.2.2. -->
         <spring-kafka.version>4.1.2</spring-kafka.version>
+        <kafka.version>4.2.2</kafka.version>
         <sonar.organization>ctrl-backandwhite</sonar.organization>
         <!-- Proyecto en SonarQube Cloud. El TOKEN nunca va aquí: se pasa por la variable de entorno
              SONAR_TOKEN (en CI viene del secret del repositorio). -->
