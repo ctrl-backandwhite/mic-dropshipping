@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.application.service.ShippingQuoteService;
 import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.PostalCodeFormat;
 import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
@@ -210,7 +211,13 @@ public class ShippingQuoteController {
             /** Identificador interno del transportista ({@code YUNEXPRESS}, {@code FOURPX}): la otra mitad de la clave. */
             String carrier,
             /** Qué clase de línea es; el front lo traduce («Línea de ropa · YunExpress»). */
-            TipoDeLinea lineType) {
+            TipoDeLinea lineType,
+            /**
+             * Lo que el comprador PAGA por esta opción: su precio menos la bolsa de envío, sin bajar de
+             * cero. Es el precio que enseña el checkout (decisión del titular, 19-nov-2026): la tarjeta de
+             * la opción decía «5,61 €» y el resumen «a pagar 2,34 €», dos cifras para el mismo envío.
+             */
+            int netAmountUsdCents, String netAmountFormatted) {
     }
 
     /**
@@ -313,13 +320,7 @@ public class ShippingQuoteController {
                 preview.totals().customs().deMinimisExceeded(), preview.totals().blocked(),
                 preview.totals().customs().taxMode().name(), preview.totals().customs().deMinimisLabel(),
                 preview.couponCode(), preview.couponError(),
-                q.options().stream()
-                        .map(o -> new ShippingOptionOut(o.code(), o.amountUsdCents(),
-                                currencyService.formatDisplay(
-                                        currencyService.usdToDisplay(BigDecimal.valueOf(o.amountUsdCents(), 2)), code),
-                                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier()),
-                                o.carrier(), o.lineType()))
-                        .toList(),
+                q.options().stream().map(o -> opcionPublicada(o, preview.shippingBagUsdCents(), code)).toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),
                 preview.totals().customsHandlingCents(), shippingBaseFmt, customsFmt,
                 currencyService.formatDisplay(preview.subtotalDisplay(), code),
@@ -333,6 +334,18 @@ public class ShippingQuoteController {
                 preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
                 preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason());
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Una opción tal como la ve el checkout: con su precio íntegro y con lo que se paga por ella una vez
+     * descontada la bolsa de envío. La resta es la misma que {@code CheckoutTotals.shippingNetCents()},
+     * para que el neto de la opción aplicada y la línea «Envío» del resumen sean el mismo importe.
+     */
+    private ShippingOptionOut opcionPublicada(ShippingOption o, int bolsaDeEnvio, String code) {
+        int neto = Math.max(0, o.amountUsdCents() - bolsaDeEnvio);
+        return new ShippingOptionOut(o.code(), o.amountUsdCents(), importeExacto(o.amountUsdCents(), code),
+                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier()), o.carrier(),
+                o.lineType(), neto, importeExacto(neto, code));
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */

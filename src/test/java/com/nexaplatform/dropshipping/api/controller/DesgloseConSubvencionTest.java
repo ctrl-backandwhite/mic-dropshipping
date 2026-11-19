@@ -115,6 +115,6 @@ class DesgloseConSubvencionTest {
         return new CheckoutPreviewService.Preview(quote, SUBTOTAL, 0, cobrado, IVA, 2100,
                 BigDecimal.valueOf(SUBTOTAL, 2), BigDecimal.ZERO, BigDecimal.valueOf(cobrado, 2),
                 BigDecimal.valueOf(IVA, 2), BigDecimal.valueOf(SUBTOTAL + cobrado + IVA, 2), totals, null, null, null,
-                List.of(), null);
+                List.of(), null, 0);
     }
 }

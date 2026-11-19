@@ -78,7 +78,13 @@ public class CheckoutPreviewService {
              * verdad se está cobrando en vez de dejar señalada una que ya no vale. Nula cuando la
              * tarifa sale de la tabla de zonas: ahí no hay entre qué elegir.
              */
-            ShippingOption shippingOption) {
+            ShippingOption shippingOption,
+            /**
+             * La bolsa de envío ENTERA de la cesta, no lo gastado de ella en la opción aplicada (eso es
+             * {@code totals.shippingSubsidyCents()}). Hace falta entera para decir cuánto se pagaría por
+             * cada una de las OTRAS opciones: una más cara puede gastar más bolsa que la aplicada.
+             */
+            int shippingBagUsdCents) {
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -87,7 +93,7 @@ public class CheckoutPreviewService {
                 CheckoutTotalsService.CheckoutTotals totals) {
             this(quote, subtotalUsdCents, discountUsdCents, shippingUsdCents, taxUsdCents, taxRateBps, subtotalDisplay,
                     discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, null, null, null, List.of(),
-                    null);
+                    null, 0);
         }
     }
 
@@ -324,7 +330,7 @@ public class CheckoutPreviewService {
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
                 totals.taxRateBps(), subDisp, discDisp, shipDisp, taxDisp, totalDisp, totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
-                List.copyOf(previewLines), shippingOption);
+                List.copyOf(previewLines), shippingOption, Math.max(0, bolsas.shippingCents()));
     }
 
     /**

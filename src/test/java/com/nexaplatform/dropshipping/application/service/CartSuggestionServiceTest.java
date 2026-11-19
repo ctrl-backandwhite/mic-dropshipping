@@ -78,7 +78,7 @@ class CartSuggestionServiceTest {
     /** Un presupuesto de checkout con el subtotal indicado; lo demás no interviene aquí. */
     private static CheckoutPreviewService.Preview preview(int subtotalUsdCents) {
         return new CheckoutPreviewService.Preview(null, subtotalUsdCents, 0, 0, 0, 0, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, 0);
     }
 
     /** Un producto de verdad, con su peso: es lo que el servicio usa para saber si cabe. */

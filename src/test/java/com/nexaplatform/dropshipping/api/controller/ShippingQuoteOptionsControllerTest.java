@@ -65,7 +65,7 @@ class ShippingQuoteOptionsControllerTest {
                 customs);
         return new CheckoutPreviewService.Preview(quote, 1000, 0, 785, 375, 2100, new BigDecimal("10.00"),
                 BigDecimal.ZERO, new BigDecimal("7.85"), new BigDecimal("3.75"), new BigDecimal("21.60"), totals, null,
-                null, null, List.of(), elegida);
+                null, null, List.of(), elegida, 0);
     }
 
     @BeforeEach
@@ -135,7 +135,7 @@ class ShippingQuoteOptionsControllerTest {
                 nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(new CheckoutPreviewService.Preview(sinCanal, 1000, 0, 0, 0, 0, new BigDecimal("10.00"),
                         BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"), totals, null, null,
-                        null, List.of(), null));
+                        null, List.of(), null, 0));
 
         ShippingQuoteController.QuoteResponse res = cotizar(null);
 
@@ -159,11 +159,84 @@ class ShippingQuoteOptionsControllerTest {
                 nullable(java.util.UUID.class), nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785, 375, 2100, new BigDecimal("10.00"),
                         BigDecimal.ZERO, new BigDecimal("7.85"), new BigDecimal("3.75"), new BigDecimal("21.60"),
-                        totals, null, null, null, List.of(), null));
+                        totals, null, null, null, List.of(), null, 0));
 
         ShippingQuoteController.QuoteResponse res = cotizar(null);
 
         assertThat(res.options().getFirst().carrierName()).isNotBlank();
+    }
+
+    /** Vista previa con una bolsa de envío de {@code bolsa} céntimos y la primera opción aplicada. */
+    private void conBolsaDeEnvio(int bolsa) {
+        ShippingQuote quote = new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+                OPCIONES);
+        CustomsValuation customs = new CustomsValuation("ES", TaxMode.DDP, 1000, false, null, 0, false, "150 EUR",
+                true);
+        int gastado = Math.min(bolsa, 785);
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(785, 0, 785 - gastado,
+                375, 2100, customs, gastado, 0);
+        when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
+                nullable(String.class), nullable(String.class), nullable(String.class)))
+                .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785 - gastado, 375, 2100,
+                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.valueOf(785 - gastado, 2),
+                        new BigDecimal("3.75"), new BigDecimal("21.60"), totals, null, null, null, List.of(),
+                        OPCIONES.getFirst(), bolsa));
+    }
+
+    @Test
+    @DisplayName("cada opción publica lo que el comprador paga por ella, con la bolsa de envío ya descontada")
+    void cadaOpcionPublicaSuPrecioNeto() {
+        // Decisión del titular (19-nov-2026): el checkout enseña UN precio de envío, el que se paga. La
+        // tarjeta de la opción decía «5,61 €» y el resumen «a pagar 2,34 €»: dos cifras para lo mismo. El
+        // neto de cada opción no lo puede deducir el navegador, porque necesita la bolsa entera y no lo
+        // gastado en la opción elegida.
+        conBolsaDeEnvio(327);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(458, 494);
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
+                .containsExactly("4.58 €", "4.94 €");
+        // El bruto sigue viajando: la app móvil y los socios lo leen.
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::amountUsdCents)
+                .containsExactly(785, 821);
+    }
+
+    @Test
+    @DisplayName("el neto de la opción aplicada es el mismo importe que la línea de envío del resumen")
+    void elNetoDeLaOpcionAplicadaCoincideConElResumen() {
+        // Si divergieran, la tarjeta y el resumen volverían a enseñar dos precios para el mismo envío.
+        conBolsaDeEnvio(327);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options().getFirst().netAmountFormatted()).isEqualTo(res.shippingNetFormatted());
+    }
+
+    @Test
+    @DisplayName("una bolsa mayor que el porte deja la opción en cero, nunca en negativo")
+    void laBolsaNoDejaElEnvioEnNegativo() {
+        // La bolsa cubre la opción barata entera y sobra: lo que sobra se descuenta de la cara, pero
+        // ninguna puede bajar de cero —el sobrante es ganancia, no dinero a devolver—.
+        conBolsaDeEnvio(800);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(0, 21);
+        assertThat(res.options().getFirst().netAmountFormatted()).isEqualTo("0.00 €");
+    }
+
+    @Test
+    @DisplayName("sin bolsa de envío el neto de cada opción es su precio íntegro")
+    void sinBolsaElNetoEsElBruto() {
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(785, 821);
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
+                .containsExactly("7.85 €", "8.21 €");
     }
 
     @Test

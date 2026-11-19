@@ -268,6 +268,14 @@ Cada elemento de `options[]`: `code`, `amountUsdCents`, `amountFormatted`, `etaM
 Una opción `CON_BATERIA` solo se ofrece a una cesta SIN batería cuando es la única línea que llega al
 destino (hoy, Chile y Malta para mercancía general); si hay otra, se retira.
 
+Desde el 19-nov-2026 cada opción lleva además **`netAmountUsdCents`** y **`netAmountFormatted`**: lo que el
+comprador PAGA por ella, es decir, su precio menos la bolsa de envío de la cesta, sin bajar de cero. Es el
+precio que enseña el checkout web, tanto en la tarjeta de la opción como en la línea «Envío» del resumen
+(el neto de la opción aplicada coincide con `shippingNetFormatted`). `amountUsdCents`/`amountFormatted`
+siguen siendo el precio íntegro, y los campos `shippingSubsidy*`/`customsSubsidy*` siguen viajando, pero el
+checkout web ya no los pinta: enseña un solo importe por concepto (`shippingNetFormatted`,
+`customsNetFormatted`).
+
 Campos nuevos de la respuesta: **`selectedShippingCarrier`** (transportista de la opción con la que se calculó el
 desglose) y **`shippingBlockedReason`** (`PRODUCTO_SIN_PARTIDA` o `SIN_CANAL_ADMISIBLE` cuando `supported` es
 `false` por culpa de la mercancía y no del destino; `null` en el resto).
