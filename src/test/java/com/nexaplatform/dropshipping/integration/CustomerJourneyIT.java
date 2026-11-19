@@ -1103,9 +1103,8 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(201);
                     assertThat(saldo()).as("pagar el importe justo deja el monedero a cero").isZero();
                     // Ese pedido era solo para probar el borde: se descarta devolviendo el importe.
-                    llamar(HttpMethod.POST,
-                            "/api/me/orders/" + r.cuerpo().get("id").asText() + "/cancel?refundToWallet=true",
-                            tokenCliente, null);
+                    llamar(HttpMethod.POST, "/api/me/orders/" + r.cuerpo().get("id").asText() + "/cancel", tokenCliente,
+                            null);
                     assertThat(saldo()).isEqualTo(totalPedidoCentimos);
                 }),
 
@@ -1289,8 +1288,7 @@ class CustomerJourneyIT extends BaseIntegration {
 
     private List<DynamicTest> bloqueCancelacionYReembolso() {
         return List.of(paso("Cancela el pedido y elige que le devuelvan el dinero al monedero", () -> {
-            Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/" + idPedido + "/cancel?refundToWallet=true",
-                    tokenCliente, null);
+            Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/" + idPedido + "/cancel", tokenCliente, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.cuerpo().get("status").asText()).isEqualTo("CANCELLED");
             assertThat(r.cuerpo().get("cancelledAt").isNull()).isFalse();
@@ -1311,8 +1309,7 @@ class CustomerJourneyIT extends BaseIntegration {
 
                 paso("Cancelar un pedido YA cancelado se rechaza y no devuelve dinero otra vez", () -> {
                     long antes = saldo();
-                    Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/" + idPedido + "/cancel?refundToWallet=true",
-                            tokenCliente, null);
+                    Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/" + idPedido + "/cancel", tokenCliente, null);
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(r.cuerpo().get("code").asText()).isEqualTo("ORDER_NOT_CANCELLABLE");
                     assertThat(saldo()).as("un estado imposible no puede pagar dos veces").isEqualTo(antes);

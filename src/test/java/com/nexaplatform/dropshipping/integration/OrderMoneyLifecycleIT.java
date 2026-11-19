@@ -185,6 +185,25 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     }
 
     @Test
+    @DisplayName("cancelar un pedido que tiene una fila de pago responde 200, no 500")
+    void cancelarUnPedidoConFilaDePagoRespondeBien() {
+        // Visto en el navegador el 19-nov-2026: el pedido se cancelaba y se reembolsaba, pero la respuesta
+        // era un 500 y la pantalla decía «error inesperado». El detalle calcula si hay factura leyendo el
+        // pago, y esa lectura —fuera de transacción— reventaba al tocar el usuario del pago (LAZY). Las
+        // demás pruebas pagan con saldo en el checkout, que NO crea fila en `payment`, y por eso no lo veían.
+        UUID productoId = sembrarEscenarioDeCompra();
+        UUID compradorId = crearCompradorConSaldo();
+        UUID pedidoId = pedidoPagado(compradorId, productoId, 1);
+        jdbcTemplate.update(
+                "INSERT INTO payment (id, user_id, order_id, method, status, amount_usd_cents, settlement_currency,"
+                        + " provider, purpose) VALUES (?, ?, ?, 'CARD', 'SUCCEEDED', ?, 'USD', 'wallet', 'ORDER_PAYMENT')",
+                UUID.randomUUID(), compradorId, pedidoId, totalDe(pedidoId));
+
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
+        assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
+    }
+
+    @Test
     @DisplayName("la cancelación del cliente al monedero devuelve el total exacto y solo una vez")
     void laCancelacionDelClienteDevuelveElTotal() {
         UUID productoId = sembrarEscenarioDeCompra();
@@ -192,14 +211,14 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         int esperado = totalEsperadoCents(2);
         UUID pedidoId = pedidoPagado(compradorId, productoId, 2);
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).isEqualTo(200);
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
 
         assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
         assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
         assertThat(sumaMovimientos(compradorId)).isZero();
 
         // Reintentar la cancelación ya no procede (el pedido está CANCELLED) y no puede abonar de nuevo.
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).isEqualTo(422);
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(422);
         assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
         assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
         assertThat(totalDe(pedidoId)).as("el total del pedido no se toca al cancelar").isEqualTo(esperado);
@@ -314,7 +333,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         UUID pedidoId = pedidoPagado(compradorId, productoId, 2);
         assertThat(gananciasAfiliado(afiliadoId)).isEqualTo(450L);
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).isEqualTo(200);
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
 
         assertThat(estadoComisionAfiliado(pedidoId)).isEqualTo("REJECTED");
         assertThat(estadoConversionAfiliado(pedidoId)).isEqualTo("CANCELLED");
@@ -448,7 +467,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
                 .isEqualTo(stockInicial);
 
         UUID segundoPedido = pedidoPagadoConVariante(compradorId, productoId, varianteId, 3);
-        assertThat(cancelarComoCliente(compradorId, segundoPedido, true)).isEqualTo(200);
+        assertThat(cancelarComoCliente(compradorId, segundoPedido)).isEqualTo(200);
         assertThat(stockDe(varianteId)).as("mismo resultado por la vía de la cancelación del cliente")
                 .isEqualTo(stockInicial);
     }

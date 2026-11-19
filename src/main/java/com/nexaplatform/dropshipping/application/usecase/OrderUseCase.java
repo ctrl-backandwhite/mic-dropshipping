@@ -124,8 +124,8 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /**
      * Customer self-cancellation from their orders panel. Only allowed while the order is {@code PAID}
      * (paid but not yet forwarded to the supplier): refunds the money and marks the order CANCELLED.
-     * {@code refundToWallet} = true credits the wallet (immediate); false refunds to the original method
-     * (card/PayPal via the provider, with its own processing time).
+     * The money always goes back to the original method: card/PayPal via the provider (with its own
+     * processing time), or the wallet when the order was paid with it.
      */
-    Order cancelMyOrder(UUID userId, UUID orderId, boolean refundToWallet);
+    Order cancelMyOrder(UUID userId, UUID orderId);
 }

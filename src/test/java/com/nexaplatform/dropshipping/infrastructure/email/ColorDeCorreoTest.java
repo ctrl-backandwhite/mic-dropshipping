@@ -33,6 +33,9 @@ class ColorDeCorreoTest {
     void lasInsigniasDeEstadoDeLaFacturaCumplenAA() {
         assertThat(ratio(ColorDeCorreo.PAGADA_TEXTO, ColorDeCorreo.PAGADA_FONDO)).isGreaterThanOrEqualTo(AA);
         assertThat(ratio(ColorDeCorreo.PENDIENTE_TEXTO, ColorDeCorreo.PENDIENTE_FONDO)).isGreaterThanOrEqualTo(AA);
+        assertThat(ratio(ColorDeCorreo.ANULADA_TEXTO, ColorDeCorreo.ANULADA_FONDO)).isGreaterThanOrEqualTo(AA);
+        // La línea de reembolso va en el texto anulado sobre la tarjeta blanca.
+        assertThat(ratio(ColorDeCorreo.ANULADA_TEXTO, ColorDeCorreo.SUPERFICIE)).isGreaterThanOrEqualTo(AA);
     }
 
     @Test

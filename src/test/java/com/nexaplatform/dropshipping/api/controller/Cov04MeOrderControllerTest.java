@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.out.MeOrderDetailDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.MeOrderDtoMapper;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
@@ -56,6 +57,8 @@ class Cov04MeOrderControllerTest {
     PaymentJpaRepositoryAdapter paymentRepository;
     @Mock
     com.nexaplatform.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    @Mock
+    OrderChargeService orderChargeService;
 
     @InjectMocks
     MeOrderController controller;
@@ -194,10 +197,10 @@ class Cov04MeOrderControllerTest {
         // Al revés devolvería el estado anterior a la cancelación y el front pintaría el pedido vivo.
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
 
-        controller.cancel(auth, orderId, "es", true);
+        controller.cancel(auth, orderId, "es");
 
         InOrder orden = inOrder(orderUseCase);
-        orden.verify(orderUseCase).cancelMyOrder(userId, orderId, true);
+        orden.verify(orderUseCase).cancelMyOrder(userId, orderId);
         orden.verify(orderUseCase).getMyOrderDetail(userId, orderId, "es");
     }
 
@@ -207,9 +210,36 @@ class Cov04MeOrderControllerTest {
         when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
                 .thenReturn(List.of(pago(PaymentMethod.USDT, PaymentStatus.SUCCEEDED)));
 
-        ResponseEntity<MeOrderDetailDtoOut> resp = controller.cancel(auth, orderId, null, false);
+        ResponseEntity<MeOrderDetailDtoOut> resp = controller.cancel(auth, orderId, null);
 
         assertThat(resp.getBody().getPaymentMethod()).isEqualTo("USDT");
+    }
+
+    @Test
+    void elDetalleDiceSiHayFacturaSegunSeHayaCobradoElPedido() {
+        // Un cancelado cobrado conserva la factura; uno cancelado sin cobro no la tiene. Lo decide el
+        // servidor (OrderChargeService), el front no lo deduce del estado.
+        when(meOrderDtoMapper.toDetailDtoOut(any(Order.class))).thenReturn(
+                MeOrderDetailDtoOut.builder().id(orderId).orderNumber("NX-100").status("CANCELLED").build());
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(orderChargeService.invoiceAvailable(orderId, OrderStatus.CANCELLED)).thenReturn(true);
+
+        assertThat(controller.detail(auth, orderId, "es").getBody().isInvoiceAvailable()).isTrue();
+
+        when(orderChargeService.invoiceAvailable(orderId, OrderStatus.CANCELLED)).thenReturn(false);
+
+        assertThat(controller.detail(auth, orderId, "es").getBody().isInvoiceAvailable()).isFalse();
+    }
+
+    @Test
+    void trasReembolsarLaTarjetaElMetodoDePagoSigueSiendoLaTarjeta() {
+        // Al cancelar, el pago pasa de SUCCEEDED a REFUNDED. Mirando solo SUCCEEDED el detalle decía
+        // «WALLET» de un pedido cobrado y devuelto en la tarjeta, y la pantalla hablaba de la billetera.
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
+                .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.REFUNDED)));
+
+        assertThat(controller.cancel(auth, orderId, "es").getBody().getPaymentMethod()).isEqualTo("CARD");
     }
 
     @Test

@@ -70,8 +70,11 @@ public class OrderEmailService {
             // imágenes remotas por defecto. Se saca del modelo para no pasarla a la plantilla.
             @SuppressWarnings("unchecked")
             Map<String, String> inlineImages = (Map<String, String>) vars.remove(InvoiceService.INLINE_IMAGES_KEY);
+            // La factura también va ADJUNTA en PDF (estado «Pagada»). Si el PDF falla, el correo sale igual.
+            Pdf pdf = invoicePdf(o, locale, cur);
             emailQueue.enqueue(email, null, String.valueOf(vars.get("subject")), "emails/invoice", vars,
-                    inlineImages != null ? inlineImages : Map.of());
+                    inlineImages != null ? inlineImages : Map.of(), pdf != null ? pdf.bytes() : null,
+                    pdf != null ? pdf.filename() : null);
         } catch (RuntimeException e) {
             log.warn("payment-confirmed email failed for order {}: {}", o.getOrderNumber(), e.getMessage());
         }
@@ -168,10 +171,31 @@ public class OrderEmailService {
         details.add(
                 new String[]{OrderEmailLabel.REFUND_L_DEST.of(lang), refundDestination(lang, toWallet, paymentMethod)});
 
+        // La misma factura que recibió al pagar, ya anulada (CANCELADA/REEMBOLSADA, con su línea de
+        // reembolso): el pedido ya está guardado en su estado nuevo cuando se manda este correo.
         notify(email, o,
                 new Notice(OrderEmailLabel.REFUNDED_TITLE.of(lang),
                         OrderEmailLabel.REFUNDED_BODY.of(lang, o.getOrderNumber()),
-                        OrderEmailLabel.CTA_VIEW_ORDER.of(lang), "money-bill-transfer", lang, details));
+                        OrderEmailLabel.CTA_VIEW_ORDER.of(lang), "money-bill-transfer", lang, details),
+                invoicePdf(o, locale, cur));
+    }
+
+    /** Un PDF adjunto con su nombre de fichero. */
+    private record Pdf(byte[] bytes, String filename) {
+    }
+
+    /**
+     * La factura del pedido en PDF, en la divisa indicada. Si no se puede generar devuelve nulo y lo
+     * registra: un PDF roto no puede dejar al comprador sin el aviso de su pago o su reembolso.
+     */
+    private Pdf invoicePdf(Order o, String locale, String currency) {
+        try {
+            byte[] bytes = invoiceService.renderPdf(o, locale, currency);
+            return bytes != null && bytes.length > 0 ? new Pdf(bytes, "factura-" + o.getOrderNumber() + ".pdf") : null;
+        } catch (RuntimeException e) {
+            log.error("invoice PDF failed for order {}: the email goes out without attachment", o.getOrderNumber(), e);
+            return null;
+        }
     }
 
     /** Texto del destino del reembolso: billetera (inmediato) o el método original (tarjeta/PayPal). */
@@ -246,6 +270,10 @@ public class OrderEmailService {
     }
 
     private void notify(String email, Order o, Notice notice) {
+        notify(email, o, notice, null);
+    }
+
+    private void notify(String email, Order o, Notice notice, Pdf pdf) {
         try {
             Map<String, Object> vars = new HashMap<>();
             vars.put("title", notice.title());
@@ -266,7 +294,12 @@ public class OrderEmailService {
             boolean socio = "INTEGRATION".equalsIgnoreCase(o.getSource());
             vars.put("tagline",
                     socio ? BrandTagline.of(UserRole.PARTNER, notice.lang()) : BrandTagline.of(notice.lang()));
-            emailQueue.enqueue(email, notice.title(), "emails/notification", vars);
+            if (pdf == null) {
+                emailQueue.enqueue(email, notice.title(), "emails/notification", vars);
+            } else {
+                emailQueue.enqueue(email, null, notice.title(), "emails/notification", vars, Map.of(), pdf.bytes(),
+                        pdf.filename());
+            }
         } catch (RuntimeException e) {
             log.warn("order email '{}' failed for {}: {}", notice.title(), o.getOrderNumber(), e.getMessage());
         }

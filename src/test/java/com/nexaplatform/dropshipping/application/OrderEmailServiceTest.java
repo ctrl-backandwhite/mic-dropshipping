@@ -57,7 +57,7 @@ class OrderEmailServiceTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
         verify(emailQueue).enqueue(eq("buyer@x.com"), isNull(), eq("Invoice NX-100"), eq("emails/invoice"),
-                varsCap.capture(), anyMap());
+                varsCap.capture(), anyMap(), any(), any());
         Map<String, Object> vars = varsCap.getValue();
         assertThat(vars).containsEntry("paymentMethod", "PayPal").containsEntry("ctaLabel", "Ver pedido y factura");
     }
@@ -71,7 +71,8 @@ class OrderEmailServiceTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueue).enqueue(any(), any(), any(), eq("emails/invoice"), varsCap.capture(), anyMap());
+        verify(emailQueue).enqueue(any(), any(), any(), eq("emails/invoice"), varsCap.capture(), anyMap(), any(),
+                any());
         assertThat(varsCap.getValue()).containsEntry("ctaLabel", "View order & invoice");
     }
 
@@ -83,7 +84,7 @@ class OrderEmailServiceTest {
         service.paymentConfirmed(o, "buyer@x.com", "es", "Stripe");
 
         verify(invoiceService).model(eq(o), eq("es"), any(), eq("USD"));
-        verify(emailQueue).enqueue(any(), any(), any(), eq("emails/invoice"), anyMap(), anyMap());
+        verify(emailQueue).enqueue(any(), any(), any(), eq("emails/invoice"), anyMap(), anyMap(), any(), any());
     }
 
     @Test

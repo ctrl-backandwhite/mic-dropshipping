@@ -38,7 +38,7 @@
               <div th:style="|color:${tema['texto']};font-size:26px;font-weight:700;letter-spacing:.3px;|" th:text="${labelInvoice}">Factura</div>
               <div th:style="|color:${tema['texto_secundario']};font-size:12px;letter-spacing:.5px;margin-top:3px;font-variant-numeric:tabular-nums;|" th:text="${orderNumber}">NX-000</div>
               <div th:if="${statusLabel != ''}" style="margin-top:9px;">
-                <span th:text="${statusLabel}" th:style="|display:inline-block;padding:3px 11px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;${statusPaid ? 'background:' + tema['pagada_fondo'] + ';color:' + tema['pagada_texto'] + ';' : 'background:' + tema['pendiente_fondo'] + ';color:' + tema['pendiente_texto'] + ';'}|">Pagada</span>
+                <span th:text="${statusLabel}" th:style="|display:inline-block;padding:3px 11px;border-radius:6px;font-size:11px;font-weight:700;letter-spacing:.6px;text-transform:uppercase;${statusTone == 'paid' ? 'background:' + tema['pagada_fondo'] + ';color:' + tema['pagada_texto'] + ';' : (statusTone == 'void' ? 'background:' + tema['anulada_fondo'] + ';color:' + tema['anulada_texto'] + ';' : 'background:' + tema['pendiente_fondo'] + ';color:' + tema['pendiente_texto'] + ';')}|">Pagada</span>
               </div>
             </td>
           </tr>
@@ -138,6 +138,9 @@
           <tr>
             <td align="left"  th:style="|padding:12px 0 4px;font-weight:700;font-size:15px;color:${tema['texto']};border-top:2px solid ${tema['borde']};|" th:text="${labelTotal}">Total</td>
             <td align="right" th:style="|padding:12px 0 4px;font-weight:700;font-size:17px;color:${tema['primario']};border-top:2px solid ${tema['borde']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${total}">$0.00</td>
+          </tr>
+          <tr th:if="${refundLine != null}">
+            <td colspan="2" align="right" th:style="|padding:8px 0 0;font-size:12px;font-weight:700;color:${tema['anulada_texto']};|" th:text="${refundLine}">Reembolsado el 19/11/2026 · 10,00 € · Tarjeta</td>
           </tr>
         </table>
       </td></tr>

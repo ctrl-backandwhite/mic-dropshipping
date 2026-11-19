@@ -59,6 +59,8 @@ class Cov01AdminOrderControllerTest {
     OrderIndexer orderIndexer;
     @Mock
     AdminOrderCanalService canalDelPedido;
+    @Mock
+    com.nexaplatform.dropshipping.application.service.OrderChargeService orderChargeService;
 
     @InjectMocks
     AdminOrderController controller;
@@ -178,6 +180,20 @@ class Cov01AdminOrderControllerTest {
                 .isEqualTo(com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.GENERAL);
         assertThat(ficha.isCanalAdmisible()).isTrue();
         assertThat(ficha.getShipments()).extracting(AdminOrderShipmentDtoOut::getProductCode).containsExactly("QC");
+    }
+
+    @Test
+    void laFichaDelPedidoDiceSiHayFacturaSegunSeHayaCobrado() {
+        UUID id = UUID.randomUUID();
+        Order pedido = Order.builder().id(id).status(com.nexaplatform.dropshipping.domain.enums.OrderStatus.CANCELLED)
+                .build();
+        when(orderUseCase.getAdminOrderDetail(id, "es")).thenReturn(pedido);
+        when(adminOrderMapper.toDetail(pedido)).thenReturn(AdminOrderDetailDtoOut.builder().id(id).build());
+        when(canalDelPedido.bultosDe(pedido)).thenReturn(List.of());
+        when(orderChargeService.invoiceAvailable(id, com.nexaplatform.dropshipping.domain.enums.OrderStatus.CANCELLED))
+                .thenReturn(true);
+
+        assertThat(controller.detail(id, "es").getBody().isInvoiceAvailable()).isTrue();
     }
 
     @Test

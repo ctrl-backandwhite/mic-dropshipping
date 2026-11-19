@@ -317,7 +317,7 @@ class OrderUseCaseImplTest {
     // ---------------- cancelación por el cliente (cancelMyOrder) ----------------
 
     @Test
-    void cancelMyOrder_toWallet_refundsWalletAndCancels() {
+    void cancelMyOrder_pagadoConBilletera_abonaLaBilleteraYCancela() {
         UUID id = UUID.randomUUID();
         UUID buyer = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-9").totalCents(1500)
@@ -326,7 +326,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        orderUseCase.cancelMyOrder(buyer, id, true); // reembolso a la wallet (inmediato)
+        orderUseCase.cancelMyOrder(buyer, id); // sin pago externo: vuelve a la billetera, al instante
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(1500L),
@@ -334,8 +334,11 @@ class OrderUseCaseImplTest {
                 org.mockito.ArgumentMatchers.anyString());
     }
 
+    // El comprador ya no elige destino: lo pagado con tarjeta vuelve a la tarjeta, como cuando cancela el
+    // administrador. En preproducción (19-nov-2026) una cancelación pagada con tarjeta se abonó en la
+    // billetera porque la pantalla lo preguntaba con «Confirmar/Cancelar», y Stripe seguía con el cobro.
     @Test
-    void cancelMyOrder_toOriginal_refundsCardViaProvider() {
+    void cancelMyOrder_pagadoConTarjeta_reembolsaEnElProveedorYNoTocaLaBilletera() {
         UUID id = UUID.randomUUID();
         UUID buyer = UUID.randomUUID();
         UUID paymentId = UUID.randomUUID();
@@ -349,7 +352,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(card));
 
-        orderUseCase.cancelMyOrder(buyer, id, false); // reembolso al método original (tarjeta → Stripe)
+        orderUseCase.cancelMyOrder(buyer, id);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(paymentUseCase).refundOrderPayment(id, paymentId, 0);
@@ -365,8 +368,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         UUID otroUsuario = UUID.randomUUID();
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(otroUsuario, id, true))
-                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(otroUsuario, id)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -377,7 +379,7 @@ class OrderUseCaseImplTest {
         order.setId(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id, true)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -394,7 +396,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(supplierPurchaseService.anyBought(id)).thenReturn(true);
 
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id, true)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id)).isInstanceOf(BusinessException.class)
                 // El CÓDIGO es el contrato: es lo que el front traduce al idioma del comprador.
                 .hasFieldOrPropertyWithValue("code", "ORDER_NOT_CANCELLABLE").hasMessageContaining("already purchased");
 
@@ -415,7 +417,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(supplierPurchaseService.anyBought(id)).thenReturn(false);
 
-        orderUseCase.cancelMyOrder(buyer, id, true);
+        orderUseCase.cancelMyOrder(buyer, id);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
@@ -434,7 +436,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(supplierPurchaseService.anyBought(id)).thenReturn(false);
 
-        orderUseCase.cancelMyOrder(buyer, id, true);
+        orderUseCase.cancelMyOrder(buyer, id);
 
         verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.anyString());

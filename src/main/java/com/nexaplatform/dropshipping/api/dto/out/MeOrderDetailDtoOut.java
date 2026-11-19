@@ -33,6 +33,13 @@ public class MeOrderDetailDtoOut {
      * peor que no ofrecerlo.
      */
     boolean cancellable;
+    /**
+     * ¿Existe factura de este pedido? Solo la hay si el pedido se llegó a cobrar: los estados cobrados
+     * (PAID, FORWARDED, SHIPPED, DELIVERED) siempre; CANCELLED/REFUNDED únicamente si hubo cobro (la
+     * factura sigue existiendo, anulada). Un pedido cancelado sin cobrar no tiene factura. El front NO debe
+     * deducirlo del estado.
+     */
+    boolean invoiceAvailable;
     BigDecimal subtotal;
     BigDecimal shipping;
     // Derecho de aduana, APARTE del porte aunque en la base vivan sumados. El comprador lo ve separado

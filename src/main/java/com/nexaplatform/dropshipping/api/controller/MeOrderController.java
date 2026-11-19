@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.api.dto.out.MeOrderDetailDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.MeOrderDtoMapper;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
@@ -41,6 +42,7 @@ public class MeOrderController implements MeOrderApi {
     private final AdminOrderMapper adminOrderMapper;
     private final PaymentJpaRepositoryAdapter paymentRepository;
     private final SupplierPurchaseService supplierPurchaseService;
+    private final OrderChargeService orderChargeService;
 
     @Override
     public ResponseEntity<MeOrderDetailDtoOut> checkout(Authentication auth, MeCheckoutDtoIn req, String idem) {
@@ -79,10 +81,9 @@ public class MeOrderController implements MeOrderApi {
     }
 
     @Override
-    public ResponseEntity<MeOrderDetailDtoOut> cancel(Authentication auth, UUID id, String lang,
-            boolean refundToWallet) {
+    public ResponseEntity<MeOrderDetailDtoOut> cancel(Authentication auth, UUID id, String lang) {
         UUID userId = UUID.fromString(auth.getName());
-        orderUseCase.cancelMyOrder(userId, id, refundToWallet);
+        orderUseCase.cancelMyOrder(userId, id);
         return ResponseEntity.ok(withPaymentMethod(
                 meOrderDtoMapper.toDetailDtoOut(orderUseCase.getMyOrderDetail(userId, id, lang)), id));
     }
@@ -98,13 +99,20 @@ public class MeOrderController implements MeOrderApi {
         // pantalla no ofrezca un botón que el servidor va a rechazar.
         boolean cancelable = OrderStatus.PAID.name().equals(dto.getStatus())
                 && !supplierPurchaseService.anyBought(orderId);
-        return dto.toBuilder().paymentMethod(resolvePaymentMethod(orderId)).cancellable(cancelable).build();
+        OrderStatus status = dto.getStatus() == null ? null : OrderStatus.valueOf(dto.getStatus());
+        boolean invoiceAvailable = orderChargeService.invoiceAvailable(orderId, status);
+        return dto.toBuilder().paymentMethod(resolvePaymentMethod(orderId)).cancellable(cancelable)
+                .invoiceAvailable(invoiceAvailable).build();
     }
 
-    /** Método de pago ORIGINAL (CARD/PAYPAL/USDT) del pago satisfactorio; WALLET si no hubo pago externo. */
+    /**
+     * Método de pago ORIGINAL (CARD/PAYPAL/USDT) del pago cobrado; WALLET si no hubo pago externo. Cuenta
+     * también el ya REEMBOLSADO: es el mismo cobro, devuelto, y sigue diciendo con qué se pagó.
+     */
     private String resolvePaymentMethod(UUID orderId) {
         return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
-                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED).map(PaymentEntity::getMethod)
-                .filter(Objects::nonNull).map(PaymentMethod::name).findFirst().orElse("WALLET");
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED)
+                .map(PaymentEntity::getMethod).filter(Objects::nonNull).map(PaymentMethod::name).findFirst()
+                .orElse("WALLET");
     }
 }

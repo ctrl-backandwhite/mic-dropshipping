@@ -47,10 +47,9 @@ public interface MeOrderApi {
     ResponseEntity<MeOrderDetailDtoOut> detail(Authentication auth, @PathVariable UUID id,
             @RequestParam(defaultValue = "es") String lang);
 
-    @Operation(summary = "Cancel the authenticated user's order (only while PAID, not yet forwarded) and refund")
+    @Operation(summary = "Cancel the authenticated user's order (only while PAID, not yet forwarded) and refund to the original payment method")
     @ApiResponse(responseCode = "200", description = "Order cancelled and refunded")
     @PostMapping("/{id}/cancel")
     ResponseEntity<MeOrderDetailDtoOut> cancel(Authentication auth, @PathVariable UUID id,
-            @RequestParam(defaultValue = "es") String lang,
-            @RequestParam(defaultValue = "true") boolean refundToWallet);
+            @RequestParam(defaultValue = "es") String lang);
 }

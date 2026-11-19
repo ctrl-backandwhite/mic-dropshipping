@@ -21,6 +21,8 @@ public class AdminOrderDetailDtoOut {
     UUID id;
     String orderNumber;
     String status;
+    /** ¿Hay factura? Mismo criterio que {@code MeOrderDetailDtoOut.invoiceAvailable}: solo si se llegó a cobrar. */
+    boolean invoiceAvailable;
     UUID partnerAppId;
     /** Origen: PLATFORM (tienda propia) o INTEGRATION (tienda conectada). */
     String source;

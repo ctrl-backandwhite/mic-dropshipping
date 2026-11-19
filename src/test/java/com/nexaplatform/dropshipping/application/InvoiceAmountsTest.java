@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -73,7 +74,7 @@ class InvoiceAmountsTest {
         // un doble el test dejaría de medir precisamente eso.
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 payments, mock(ProductRepository.class), mock(ProductVariantRepository.class),
-                mock(ObjectStorageService.class));
+                mock(ObjectStorageService.class), mock(OrderChargeService.class));
     }
 
     /** Pedido de 2 × 40,00 + 10,00 de envío + 5,40 de impuesto, sin descuento. */

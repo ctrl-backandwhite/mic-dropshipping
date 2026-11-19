@@ -9,6 +9,19 @@ import java.util.Locale;
  */
 public enum InvoiceLabel {
 
+    /** Insignia de la factura de un pedido cancelado: el documento sigue existiendo, anulado. */
+    CANCELLED(new Translations("Cancelada", "Cancelled", "Cancelada", "已取消", "Annulée", "Storniert", "Annullata",
+            "Geannuleerd")),
+    /** Insignia de la factura de un pedido reembolsado. */
+    REFUNDED(new Translations("Reembolsada", "Refunded", "Reembolsada", "已退款", "Remboursée", "Erstattet", "Rimborsata",
+            "Terugbetaald")),
+    /** Línea de la factura anulada. Marcadores: {date}, {amount} y {destination}. */
+    REFUND_LINE(new Translations("Reembolsado el {date} · {amount} · {destination}",
+            "Refunded on {date} · {amount} · {destination}", "Reembolsado em {date} · {amount} · {destination}",
+            "已于 {date} 退款 · {amount} · {destination}", "Remboursé le {date} · {amount} · {destination}",
+            "Erstattet am {date} · {amount} · {destination}", "Rimborsato il {date} · {amount} · {destination}",
+            "Terugbetaald op {date} · {amount} · {destination}")),
+
     INVOICE(new Translations("Factura", "Invoice", "Fatura", "发票", "Facture", "Rechnung", "Fattura",
             "Factuur")), TITLE_PAID(
                     new Translations("Pago confirmado", "Payment confirmed", "Pagamento confirmado", "付款已确认",

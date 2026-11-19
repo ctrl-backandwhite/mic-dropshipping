@@ -13,6 +13,7 @@ import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.PartnerOrderDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AdminOrderCanalService;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
@@ -51,6 +52,8 @@ public class AdminOrderController implements AdminOrderApi {
     private final OrderIndexer orderIndexer;
     /** El canal de cada pedido, calculado con la misma función que cotiza y emite. */
     private final AdminOrderCanalService canalDelPedido;
+    /** Si el pedido se llegó a cobrar: sin cobro no hay factura. */
+    private final OrderChargeService orderChargeService;
 
     @Override
     public ResponseEntity<PageResponse<AdminOrderRowDtoOut>> list(String status, String q, String from, String to,
@@ -111,7 +114,8 @@ public class AdminOrderController implements AdminOrderApi {
                         ? null
                         : ShippingQuoteController.NombreDelTransportista.visibleDe(pedido.getShippingCarrier()))
                 .shippingLineType(canal.tipoDeLinea()).canalAdmisible(canal.admisible()).canalMotivo(canal.motivo())
-                .canalDetalle(canal.detalle()).shipments(bultos).build());
+                .canalDetalle(canal.detalle()).shipments(bultos)
+                .invoiceAvailable(orderChargeService.invoiceAvailable(id, pedido.getStatus())).build());
     }
 
     @Override

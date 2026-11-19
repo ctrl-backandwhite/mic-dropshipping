@@ -300,7 +300,7 @@ Ficha (`GET /api/admin/orders/{id}`), además de lo anterior: `shippingCarrierNa
 `GENERAL`, `CON_BATERIA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
 entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
 `trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
-el bulto salió por un canal distinto del cobrado).
+el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAvailable`** (ver 5.8).
 
 
 ### 5.7 Panel de administración: anuncio de productos al bus de catálogo
@@ -317,6 +317,32 @@ el bulto salió por un canal distinto del cobrado).
 - Carga masiva (`/products/bulk`, NDJSON): cada variante admite `active` (opcional; ausente = no se toca).
 
 ---
+
+### 5.8 Factura del pedido: cancelación, estados y verificación pública
+
+**La factura no es una tabla**: se pinta desde el pedido, y un pedido cancelado o reembolsado **conserva su
+factura** (mismo número) pero **anulada**.
+
+- **`invoiceAvailable`** (booleano) en `GET /api/me/orders/{id}` (y en `POST /api/me/orders/{id}/cancel`, que
+  devuelve el mismo detalle) y en `GET /api/admin/orders/{id}`. Cierto si el pedido está cobrado (`PAID`,
+  `FORWARDED`, `SHIPPED`, `DELIVERED`) o si está `CANCELLED`/`REFUNDED` **y se llegó a cobrar**. Un pedido
+  cancelado sin cobro no tiene factura. El front **no debe deducirlo del estado**. «Se cobró» = existe un pago del
+  pedido en `SUCCEEDED`/`REFUNDED` **o** el cargo de la billetera con clave `order-charge-{orderId}` (el checkout
+  con billetera cobra en el acto sin crear fila en `payment`). No está en el listado ni en las filas de admin.
+- `GET /api/me/orders/{id}/invoice.pdf` y `GET /api/admin/orders/{id}/invoice.pdf` no cambian de comportamiento:
+  generan el PDF de cualquier pedido propio (admin: cualquiera), también sin cobrar (sale «Pendiente» o
+  «Cancelada»). La pantalla decide si ofrecer el enlace con `invoiceAvailable`.
+- **Insignia del documento**: `Pagada` (PAID/FORWARDED/SHIPPED/DELIVERED), `Pendiente`, `Cancelada` (CANCELLED) o
+  `Reembolsada` (REFUNDED), en los 8 idiomas. Si el pedido se cobró lleva la línea «Reembolsado el {fecha} ·
+  {importe en la divisa cobrada} · {tarjeta | PayPal | billetera}» (fecha = `cancelledAt`, o la del pago reembolsado).
+- **Verificación pública** `GET /api/v1/invoices/{orderNumber}/verify` (destino del QR): además de `valid`,
+  `orderNumber`, `status` (estado del pedido), `issuedAt` e `issuer`, devuelve **`invoiceStatus`** (`PAID`,
+  `PENDING`, `CANCELLED` o `REFUNDED`) y **`voidedAt`** (fecha de cancelación; nulo si no está anulada o no consta).
+  Un pedido cancelado sigue siendo `valid: true` con `invoiceStatus: CANCELLED`.
+- **Correos**: el de pago confirmado adjunta `factura-{orderNumber}.pdf` (Pagada) y el de reembolso/cancelación
+  adjunta el mismo PDF ya anulado. Si el PDF falla, el correo sale igual sin adjunto y el error queda en el log.
+- **`POST /api/me/orders/{id}/cancel` ya no acepta `refundToWallet`**: el reembolso va SIEMPRE al método original
+  (tarjeta/PayPal por el proveedor; billetera si se pagó con ella). Era un parámetro de consulta: si llega, se ignora.
 
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)
 

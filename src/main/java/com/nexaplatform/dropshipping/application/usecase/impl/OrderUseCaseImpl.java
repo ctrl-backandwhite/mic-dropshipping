@@ -983,8 +983,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // al cliente (a su método de pago original o al wallet). Los no pagados no generan reembolso.
         boolean wasPaid = o.getStatus() == OrderStatus.PAID || o.getStatus() == OrderStatus.FORWARDED
                 || o.getStatus() == OrderStatus.SHIPPED || o.getStatus() == OrderStatus.DELIVERED;
+        boolean aLaBilletera = false;
         if (wasPaid) {
-            issueRefund(o, "cancel-", false); // admin: reembolso al método original del cliente
+            aLaBilletera = issueRefund(o, "cancel-");
             stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         }
         // Solo lo que aún no se ha comprado: lo ya pagado al proveedor sigue en el tablero porque esa
@@ -995,7 +996,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
         if (wasPaid) {
-            sendRefundEmail(o, false); // admin: reembolso al método original del cliente
+            sendRefundEmail(o, aLaBilletera);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
@@ -1010,13 +1011,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (o.getStatus() == OrderStatus.CANCELLED) {
             throw new BusinessException("Cannot refund a cancelled order");
         }
-        issueRefund(o, "refund-", false); // admin: reembolso al método original del cliente
+        boolean aLaBilletera = issueRefund(o, "refund-");
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         supplierPurchaseService.cancelUnbought(id, "Pedido reembolsado");
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        sendRefundEmail(o, false); // admin: reembolso al método original del cliente
+        sendRefundEmail(o, aLaBilletera);
         return publishAndEnrich(o, "order.refunded");
     }
 
@@ -1025,10 +1026,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * está {@code PAID} (pagado pero aún NO enviado al proveedor): se le devuelve el dinero y el pedido
      * queda {@code CANCELLED}. Si ya avanzó (enviado a proveedor/en camino/entregado) NO se puede cancelar
      * — eso sería una devolución, que se gestiona manualmente cuando recibimos el producto de vuelta.
+     *
+     * <p>El dinero vuelve SIEMPRE por donde vino, igual que cuando cancela el administrador (decisión del
+     * titular, 19-nov-2026). Antes el comprador elegía entre billetera y método original, y la pantalla
+     * lo preguntaba con «Confirmar/Cancelar»: una cancelación pagada con tarjeta acabó abonada en la
+     * billetera sin que quien la pidió lo supiera, y Stripe seguía con el cobro entero.
      */
     @Override
     @Transactional
-    public Order cancelMyOrder(UUID userId, UUID orderId, boolean refundToWallet) {
+    public Order cancelMyOrder(UUID userId, UUID orderId) {
         // Los mensajes son un fallback técnico (en inglés, para logs); el texto que ve el usuario lo
         // localiza el front a partir del CODE devuelto, en su idioma de navegación.
         Order o = orderRepository.findById(orderId)
@@ -1049,8 +1055,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException("ORDER_NOT_CANCELLABLE",
                     "The order can no longer be cancelled: the goods were already purchased from the supplier.");
         }
-        // El cliente elige: wallet (inmediato) o su método original (tarjeta/PayPal, con sus tiempos).
-        issueRefund(o, "cancel-", refundToWallet);
+        boolean aLaBilletera = issueRefund(o, "cancel-");
         stockService.restoreForOrder(o); // estaba PAID (stock ya descontado) → lo devolvemos al no concretarse
         // Sin esto la compra se quedaba en el tablero y el admin acababa comprándola en 1688.
         supplierPurchaseService.cancelUnbought(orderId, "Pedido cancelado por el cliente");
@@ -1058,32 +1063,25 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId());
-        sendRefundEmail(o, refundToWallet); // el cliente recibe el aviso de reembolso (destino que eligió)
+        sendRefundEmail(o, aLaBilletera);
         return publishAndEnrich(o, "order.cancelled");
     }
 
     /**
-     * Devuelve el importe del pedido al destino que corresponda:
-     * <ul>
-     *   <li>{@code toWallet == true}: se acredita el WALLET del comprador (inmediato), sea cual sea el
-     *       método original. Es la opción "sugerida" que el cliente puede elegir.</li>
-     *   <li>{@code toWallet == false}: se devuelve al MÉTODO ORIGINAL — si se pagó con tarjeta/PayPal el
-     *       reembolso se hace EN el proveedor (Stripe/PayPal, con sus tiempos); si se pagó con wallet (o
-     *       sin pago externo) se acredita el wallet.</li>
-     * </ul>
-     * {@code refPrefix} identifica el movimiento (idempotencia del abono al wallet).
+     * Devuelve el importe del pedido al MÉTODO ORIGINAL: si se pagó con tarjeta o PayPal, el reembolso se
+     * hace EN el proveedor (con sus tiempos); si se pagó con la billetera —o no hubo pago externo— se
+     * abona la billetera, al instante. {@code refPrefix} identifica el movimiento (idempotencia del abono).
+     *
+     * @return cierto si el dinero fue a la billetera; falso si se devolvió en el proveedor de pago.
      */
-    private void issueRefund(Order o, String refPrefix, boolean toWallet) {
-        if (!toWallet) {
-            Payment external = paymentUseCase.listOrderPayments(o.getId()).stream()
-                    .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
-                    .filter(p -> "stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())).findFirst()
-                    .orElse(null);
-            if (external != null) {
-                paymentUseCase.refundOrderPayment(o.getId(), external.getId(), 0); // reembolso total en el proveedor
-                return;
-            }
-            // Sin pago externo (pago con wallet): no hay nada que reembolsar en proveedor → wallet.
+    private boolean issueRefund(Order o, String refPrefix) {
+        Payment external = paymentUseCase.listOrderPayments(o.getId()).stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
+                .filter(p -> "stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())).findFirst()
+                .orElse(null);
+        if (external != null) {
+            paymentUseCase.refundOrderPayment(o.getId(), external.getId(), 0); // reembolso total en el proveedor
+            return false;
         }
         // El arancel de la UE no lo reintegra el transportista una vez el paquete entra en su almacén.
         // En desistimiento lo asume el comercio —la Directiva obliga a devolver todo—; si la devolución
@@ -1093,6 +1091,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             walletUseCase.deposit(o.getUserId(), amountCents, o.getId(), refPrefix + o.getId(),
                     "Refund order " + o.getOrderNumber());
         }
+        return true;
     }
 
     @Override

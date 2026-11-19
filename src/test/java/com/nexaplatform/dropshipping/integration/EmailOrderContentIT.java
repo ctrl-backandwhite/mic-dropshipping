@@ -14,7 +14,6 @@ import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.User;
 import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -472,45 +471,26 @@ class EmailOrderContentIT extends EmailITSupport {
     }
 
     /**
-     * Contrato ACTUAL de la factura del pedido: viaja en el CUERPO del correo (con sus fotos incrustadas)
-     * y con un botón para descargar el PDF; el mensaje no lleva ningún fichero adjunto. Se fija aquí para
-     * que un cambio en esa decisión no pase inadvertido.
+     * Contrato ACTUAL de la factura del pedido (desde el 19-nov-2026): viaja en el CUERPO del correo (con
+     * sus fotos incrustadas y un botón a la web) Y adjunta el PDF {@code factura-{pedido}.pdf}.
      */
     @Test
-    @DisplayName("la factura del pedido va en el cuerpo con enlace de descarga, sin fichero adjunto")
-    void laFacturaDelPedidoVaEnElCuerpoYNoComoFichero() {
+    @DisplayName("la factura del pedido va en el cuerpo con enlace de descarga y ADJUNTA en PDF")
+    void laFacturaDelPedidoVaEnElCuerpoYAdjuntaEnPdf() {
         Order pedido = pedidoDeUnaLinea();
 
         orderEmailService.paymentConfirmed(pedido, CLIENTE, "es", "CARD");
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
-        assertThat(ficherosAdjuntos(correo)).isEmpty();
         assertThat(cuerpoHtml(correo)).contains(InvoiceLabel.INVOICE.of("es"))
                 .contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of("es")))
                 .contains("http://localhost:3003/orders/" + pedido.getId());
-    }
-
-    @Test
-    @Disabled("""
-            No se puede ejecutar: hoy el correo de pago confirmado NO adjunta el PDF de la factura del
-            PEDIDO. La plataforma sabe generarlo (InvoiceService.renderPdf) y la cola sabe adjuntarlo
-            (EmailQueueService.enqueueWithAttachment, que sí usa la factura del PLAN), pero
-            OrderEmailService.paymentConfirmed solo encola el HTML con un enlace de descarga, que exige
-            volver a la web e iniciar sesión. Cuando se decida adjuntarlo, quitar @Disabled: el caso ya
-            comprueba que el adjunto existe, se llama como el pedido y viaja como application/pdf.""")
-    @DisplayName("el correo de pago confirmado debería llevar la factura del pedido ADJUNTA en PDF")
-    void laFacturaDelPedidoDeberiaViajarAdjuntaEnPdf() {
-        Order pedido = pedidoDeUnaLinea();
-
-        orderEmailService.paymentConfirmed(pedido, CLIENTE, "es", "CARD");
-        despacharCola();
-
-        List<Part> adjuntos = ficherosAdjuntos(unicoCorreoPara(CLIENTE));
+        List<Part> adjuntos = ficherosAdjuntos(correo);
         assertThat(adjuntos).hasSize(1);
-        assertThat(nombreDe(adjuntos.get(0))).contains(pedido.getOrderNumber()).endsWith(".pdf");
+        assertThat(nombreDe(adjuntos.get(0))).isEqualTo("factura-" + pedido.getOrderNumber() + ".pdf");
         assertThat(tipoMimeDe(adjuntos.get(0))).containsIgnoringCase("application/pdf");
-        assertThat(bytesDe(adjuntos.get(0))).isNotEmpty();
+        assertThat(new String(bytesDe(adjuntos.get(0)), 0, 4, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
     }
 
     /* ==================================================================================

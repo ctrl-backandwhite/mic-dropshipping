@@ -8,6 +8,8 @@ import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
+import com.nexaplatform.dropshipping.domain.enums.InvoiceStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentMethodLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -39,9 +41,10 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /**
  * Genera la factura de un pedido: un modelo de plantilla (i18n) que se renderiza como HTML (para el
@@ -57,12 +60,6 @@ public class InvoiceService {
     private static final String EMAILS_INVOICE = "emails/invoice";
     private static final String TITLE = "title";
 
-    /**
-     * Estados con los que la factura se sella como PAGADA. Cualquier otro (incluido un estado nuevo que
-     * no se añada aquí) sale como pendiente, que es el lado seguro: nunca decimos "pagada" sin serlo.
-     */
-    private static final Set<String> PAID_STATUSES = Set.of("PAID", "SHIPPED", "DELIVERED", "FULFILLED", "COMPLETED");
-
     private final TemplateEngine templateEngine;
     private final CurrencyRateService currencyRateService;
     private final EuComplianceService euComplianceService;
@@ -72,6 +69,8 @@ public class InvoiceService {
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
     private final ObjectStorageService storage;
+    /** Para la línea de reembolso de la factura anulada: a dónde volvió el dinero y cuándo. */
+    private final OrderChargeService orderChargeService;
 
     /** Importe realmente cobrado (settlement) del pago satisfactorio si coincide con la moneda de la factura. */
     private BigDecimal settlementTotal(UUID orderId, String ccy) {
@@ -79,7 +78,8 @@ public class InvoiceService {
             return null;
         }
         return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
-                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
+                // REFUNDED también: la factura anulada tiene que seguir diciendo lo que se cobró.
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED)
                 .filter(p -> p.getSettlementAmount() != null && ccy.equalsIgnoreCase(p.getSettlementCurrency()))
                 .map(p -> p.getSettlementAmount()).findFirst().orElse(null);
     }
@@ -186,11 +186,12 @@ public class InvoiceService {
         m.put("invoiceDate", formatDate(when));
         m.put("labelIssueDate", InvoiceLabel.ISSUE_DATE.of(lang));
         m.put("paymentMethod", null);
-        // Estado del pedido como insignia (PAGADA en verde si está pagado/cumplido).
-        String statusName = o.getStatus() != null ? o.getStatus().name() : "";
-        boolean paid = PAID_STATUSES.contains(statusName);
-        m.put("statusPaid", paid);
-        m.put("statusLabel", statusLabel(statusName, paid, lang));
+        // Estado del pedido como insignia: PAGADA (verde), PENDIENTE (ámbar) o, si el pedido se cancelló o
+        // se reembolsó, CANCELADA/REEMBOLSADA (anulada). El documento es el mismo y conserva su número.
+        InvoiceStatus invoiceStatus = InvoiceStatus.of(o.getStatus());
+        m.put("statusTone", statusTone(invoiceStatus));
+        m.put("statusLabel", statusLabel(o, invoiceStatus, lang));
+        m.put("refundLine", refundLine(o, invoiceStatus, locale, lang, fmt(totalDisp, cur)));
         m.put("shipName", nz(o.getShippingFullName()));
         m.put("shipEmail", nz(o.getShippingEmail()));
         m.put("shipPhone", nz(o.getShippingPhone()));
@@ -492,7 +493,8 @@ public class InvoiceService {
         m.put("invoiceDate", DATE.format(when.atZone(ZoneId.systemDefault())));
         m.put("labelIssueDate", InvoiceLabel.ISSUE_DATE.of(lang));
         m.put("paymentMethod", null);
-        m.put("statusPaid", d.paid());
+        m.put("statusTone", d.paid() ? TONE_PAID : TONE_PENDING);
+        m.put("refundLine", null);
         m.put("statusLabel", d.paid() ? InvoiceLabel.PAID.of(lang) : InvoiceLabel.PENDING.of(lang));
         m.put("shipName", nz(d.customerName()));
         m.put("shipEmail", nz(d.customerEmail()));
@@ -529,15 +531,49 @@ public class InvoiceService {
         return m;
     }
 
+    private static final String TONE_PAID = "paid";
+    private static final String TONE_PENDING = "pending";
+    private static final String TONE_VOID = "void";
+
+    /** Tono de la insignia en la plantilla: pagada / pendiente / anulada. */
+    private static String statusTone(InvoiceStatus status) {
+        if (status == InvoiceStatus.PAID) {
+            return TONE_PAID;
+        }
+        return status.voided() ? TONE_VOID : TONE_PENDING;
+    }
+
     /**
      * Insignia de estado. Un pedido sin estado (no debería ocurrir) se queda SIN insignia en lugar de
      * mostrar "pendiente": afirmar que no está cobrado cuando no lo sabemos sería peor que no decir nada.
      */
-    private static String statusLabel(String statusName, boolean paid, String lang) {
-        if (statusName.isEmpty()) {
+    private static String statusLabel(Order o, InvoiceStatus status, String lang) {
+        if (o.getStatus() == null) {
             return "";
         }
-        return paid ? InvoiceLabel.PAID.of(lang) : InvoiceLabel.PENDING.of(lang);
+        return switch (status) {
+            case PAID -> InvoiceLabel.PAID.of(lang);
+            case PENDING -> InvoiceLabel.PENDING.of(lang);
+            case CANCELLED -> InvoiceLabel.CANCELLED.of(lang);
+            case REFUNDED -> InvoiceLabel.REFUNDED.of(lang);
+        };
+    }
+
+    /**
+     * «Reembolsado el {fecha} · {importe} · {destino}» en la factura anulada de un pedido que SE LLEGÓ A
+     * COBRAR; nulo en cualquier otro caso (un cancelado sin cobro no tiene nada que reembolsar). La fecha
+     * es la de la cancelación, o la del pago reembolsado, o la última modificación del pedido.
+     */
+    private String refundLine(Order o, InvoiceStatus status, String locale, String lang, String amount) {
+        if (!status.voided()) {
+            return null;
+        }
+        return orderChargeService.findCharge(o.getId()).map(charge -> {
+            Instant when = Stream.of(o.getCancelledAt(), charge.refundedAt(), o.getUpdatedAt()).filter(Objects::nonNull)
+                    .findFirst().orElse(null);
+            return InvoiceLabel.REFUND_LINE.of(lang).replace("{date}", formatDate(when)).replace("{amount}", amount)
+                    .replace("{destination}", PaymentMethodLabel.localize(charge.refundDestination(), locale));
+        }).orElse(null);
     }
 
     /** Moneda de emisión normalizada a mayúsculas; USD cuando no se indica ninguna. */
