@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.infrastructure.email.PlantillaDeCorreo;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -23,7 +24,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import java.io.ByteArrayOutputStream;
 import java.math.BigDecimal;
@@ -55,7 +55,6 @@ public class InvoiceService {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String EMAILS_INVOICE = "emails/invoice";
-    private static final String BODYBG = "bodyBg";
     private static final String TITLE = "title";
 
     /**
@@ -231,8 +230,6 @@ public class InvoiceService {
         m.put("qr", qrDataUri(verifyUrl));
         m.put("labelVerify", InvoiceLabel.VERIFY.of(lang));
         m.put("verifyNote", InvoiceLabel.VERIFY_NOTE.of(lang));
-        // Color del lienzo (fuera del cuadro): lavanda en el email; el PDF lo sobreescribe a blanco.
-        m.put(BODYBG, "#F4F1FB");
         m.put("ctaUrl", downloadUrl);
         m.put("ctaLabel", InvoiceLabel.CTA_DOWNLOAD.of(lang));
         m.put("footer", "NX036 · " + InvoiceLabel.RECEIPT_NOTE.of(lang));
@@ -331,9 +328,7 @@ public class InvoiceService {
 
     /** Renderiza la factura HTML en la moneda indicada. */
     public String renderHtml(Order o, String locale, String downloadUrl, String currency) {
-        Context ctx = new Context();
-        model(o, locale, downloadUrl, currency).forEach(ctx::setVariable);
-        return templateEngine.process(EMAILS_INVOICE, ctx);
+        return PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, model(o, locale, downloadUrl, currency));
     }
 
     /**
@@ -415,13 +410,10 @@ public class InvoiceService {
         // El PDF es un documento descargable → lienzo BLANCO (no el lavanda del email). Sin CTA.
         // embedImages=true: incrusta cada imagen en base64 (openhtmltopdf no puede descargarla del storage).
         Map<String, Object> m = model(o, locale, null, currency, true);
-        m.put(BODYBG, "#ffffff");
         m.put("pdf", true); // documento de factura: sin saludo de email ni CTA
         // El nombre del producto se muestra COMPLETO (la celda hace wrap); antes se truncaba a 40
         // caracteres pero la factura debe llevar la descripción íntegra del artículo.
-        Context ctx = new Context();
-        m.forEach(ctx::setVariable);
-        String html = templateEngine.process(EMAILS_INVOICE, ctx);
+        String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
@@ -448,9 +440,7 @@ public class InvoiceService {
     /** Renderiza la factura de un plan con la MISMA plantilla y diseño que la de productos. */
     public byte[] renderPlanInvoicePdf(PlanInvoiceData d, String locale) {
         Map<String, Object> m = planModel(d, locale);
-        Context ctx = new Context();
-        m.forEach(ctx::setVariable);
-        String html = templateEngine.process(EMAILS_INVOICE, ctx);
+        String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
         try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
             PdfRendererBuilder builder = new PdfRendererBuilder();
             builder.useFastMode();
@@ -490,7 +480,6 @@ public class InvoiceService {
 
         Map<String, Object> m = new HashMap<>();
         m.put("pdf", true);
-        m.put(BODYBG, "#ffffff");
         m.put("subject", InvoiceLabel.INVOICE.of(lang) + " " + nz(d.number()));
         m.put(TITLE, InvoiceLabel.TITLE_PAID.of(lang));
         m.put("icon", "circle-check");

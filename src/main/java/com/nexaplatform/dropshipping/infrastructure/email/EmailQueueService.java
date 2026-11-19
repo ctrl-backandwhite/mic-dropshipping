@@ -21,7 +21,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -106,9 +105,7 @@ public class EmailQueueService {
      */
     private OutboundEmailEntity doEnqueue(String to, String replyTo, String subject, String template,
             Map<String, Object> vars, Map<String, String> inlineImages, byte[] attachment, String attachmentFilename) {
-        Context ctx = new Context();
-        vars.forEach(ctx::setVariable);
-        String html = templateEngine.process(template, ctx);
+        String html = PlantillaDeCorreo.renderizar(templateEngine, template, vars);
         OutboundEmailEntity email = OutboundEmailEntity.builder().toAddress(to).replyTo(replyTo).subject(subject)
                 .bodyHtml(html).template(template).status("PENDING").inlineImages(writeInlineImages(inlineImages))
                 .attachmentBytes(attachment != null && attachment.length > 0 ? attachment : null)

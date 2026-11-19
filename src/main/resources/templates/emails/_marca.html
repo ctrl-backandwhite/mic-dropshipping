@@ -1,0 +1,79 @@
+<!--/*
+  Base común de los correos: marco de página, cabecera con logo, botón principal y pie.
+
+  Los colores NO se escriben aquí ni en ninguna plantilla: salen de ${tema[...]}, que inyecta
+  PlantillaDeCorreo desde ColorDeCorreo (la paleta del escaparate). El logo viaja por CID
+  (cid:circle-nodes), nunca por URL: ver la memoria email-imagenes-inline-cid. El descriptor de la
+  cabecera lo decide quien envía (BrandTagline), nunca se escribe a mano.
+
+  Este fichero está entre comentarios de parser: no sale en el correo que recibe el cliente.
+*/-->
+<!--/* Marco completo. `filas` son los <tr> propios de cada correo, que van dentro de la tarjeta.
+       `fondo` es el color del lienzo (el PDF de la factura lo pide blanco).
+       color-scheme: light, en meta Y en CSS, para que el modo oscuro del cliente no invierta a medias. */-->
+<html th:fragment="pagina(titulo, preheader, fondo, filas)" lang="es">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
+    <meta name="color-scheme" content="light" />
+    <meta name="supported-color-schemes" content="light" />
+    <title th:text="${titulo}">NX036</title>
+    <style>
+        :root { color-scheme: light; }
+        @page { size: A4; margin: 24px; }
+        body { margin: 0; padding: 0; }
+        a { text-decoration: none; }
+    </style>
+</head>
+<body th:style="|margin:0;padding:0;background:${fondo};font-family:Arial,Helvetica,sans-serif;color:${tema['texto']};|">
+<div th:if="${preheader != null}" style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;" th:text="${preheader}"></div>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" th:style="|background:${fondo};padding:28px 12px;|">
+  <tr><td align="center">
+    <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" th:style="|width:600px;max-width:600px;margin:0 auto;background:${tema['superficie']};border-radius:16px;overflow:hidden;border:1px solid ${tema['borde']};|">
+      <th:block th:replace="${filas}"></th:block>
+    </table>
+  </td></tr>
+</table>
+</body>
+</html>
+
+<!--/* Logo + nombre. El aro es el de la web (utilidad marca-icono) ya dentro del PNG, a 28 px (PNG de 112:
+       nítido a 4x). `tam` es el cuerpo del texto. */-->
+<span th:fragment="marca(tam)" th:style="|color:${tema['texto']};font-size:${tam}px;font-weight:700;letter-spacing:.3px;|"><img src="cid:circle-nodes" width="28" height="28" alt="" style="vertical-align:-8px;margin-right:8px;border:0;display:inline-block;" />NX036</span>
+
+<!--/* Cabecera: logo y, si se pasa, el descriptor (BrandTagline). */-->
+<tr th:fragment="cabecera(descriptor)"><td th:style="|background:${tema['fondo']};border-bottom:1px solid ${tema['borde']};padding:20px 32px;|">
+  <span th:replace="~{emails/_marca :: marca(19)}"></span>
+  <span th:if="${descriptor != null}" th:style="|color:${tema['texto_secundario']};font-size:14px;font-weight:400;|"> &#183; <span th:text="${descriptor}">Moda y complementos</span></span>
+</td></tr>
+
+<!--/* Botón principal con su gemelo VML para Outlook de escritorio (que ignora border-radius y padding de
+       un <a>). `ancho` es el del gemelo VML; `arriba` el aire por encima. */-->
+<tr th:fragment="boton(url, etiqueta, ancho, arriba)"><td align="center" th:style="|padding:${arriba}px 32px 8px;|">
+  <!--[if mso]>
+  <v:roundrect xmlns:v="urn:schemas-microsoft-com:vml" xmlns:w="urn:schemas-microsoft-com:office:word" th:attr="href=${url},fillcolor=${tema['primario']}" th:style="|height:46px;v-text-anchor:middle;width:${ancho}px;|" arcsize="22%" stroke="f">
+    <w:anchorlock/>
+    <center th:style="|color:${tema['sobre_primario']};font-family:Arial,Helvetica,sans-serif;font-size:14px;font-weight:bold;|" th:text="${etiqueta}">Ver</center>
+  </v:roundrect>
+  <![endif]-->
+  <!--[if !mso]><!-->
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
+    <tr><td align="center" th:style="|border-radius:10px;background:${tema['primario']};|">
+      <a th:href="${url}" th:text="${etiqueta}" th:style="|display:inline-block;padding:13px 32px;color:${tema['sobre_primario']};font-size:14px;font-weight:700;text-decoration:none;border-radius:10px;font-family:Arial,Helvetica,sans-serif;|">Ver</a>
+    </td></tr>
+  </table>
+  <!--<![endif]-->
+</td></tr>
+
+<!--/* Enlace con aspecto de botón para dos acciones lado a lado (aviso legal). `relleno` = true es el
+       principal; false, el de contorno. Sin VML a propósito: van dentro de celdas de una tabla y el
+       gemelo de Outlook no admite ese reparto. */-->
+<a th:fragment="botonDeCelda(url, etiqueta, relleno)" th:href="${url}" th:text="${etiqueta}" th:style="|display:block;text-align:center;padding:12px 18px;font-size:13px;font-weight:700;text-decoration:none;border-radius:10px;font-family:Arial,Helvetica,sans-serif;| + (${relleno} ? |background:${tema['primario']};color:${tema['sobre_primario']};| : |background:${tema['superficie']};color:${tema['primario']};border:1px solid ${tema['primario']};|)">Leer</a>
+
+<!--/* Pie: línea de marca, nota y, si hay, el enlace de baja. Cada parte es opcional. */-->
+<tr th:fragment="pie(linea, nota, bajaUrl, bajaEtiqueta)"><td th:style="|padding:24px 32px;border-top:1px solid ${tema['borde']};background:${tema['fondo']};|">
+  <p th:if="${linea != null}" th:style="|margin:0;color:${tema['texto_secundario']};font-size:12px;line-height:1.6;|"><span th:text="${linea}">NX036</span><span th:if="${bajaUrl != null and linea != null}"> &#183; <a th:href="${bajaUrl}" th:text="${bajaEtiqueta}" th:style="|color:${tema['texto_tenue']};text-decoration:underline;|">Darse de baja</a></span></p>
+  <p th:if="${nota != null}" th:style="|margin:8px 0 0;color:${tema['texto_tenue']};font-size:11px;line-height:1.5;|" th:text="${nota}">Mensaje automático.</p>
+  <p th:if="${bajaUrl != null and linea == null}" th:style="|margin:8px 0 0;font-size:11px;line-height:1.5;|"><a th:href="${bajaUrl}" th:text="${bajaEtiqueta}" th:style="|color:${tema['texto_tenue']};text-decoration:underline;|">Darse de baja</a></p>
+</td></tr>

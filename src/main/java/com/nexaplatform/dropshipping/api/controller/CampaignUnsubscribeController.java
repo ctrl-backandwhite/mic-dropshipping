@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.domain.enums.UnsubscribeLabel;
 import com.nexaplatform.dropshipping.infrastructure.campaign.MarketingUnsubscribeService;
+import com.nexaplatform.dropshipping.infrastructure.email.PlantillaDeCorreo;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -12,11 +13,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 
@@ -71,13 +72,9 @@ public class CampaignUnsubscribeController {
     }
 
     private String page(String language, String title, String message, String actionUrl, String actionLabel) {
-        Context ctx = new Context();
-        ctx.setVariable("lang", language);
-        ctx.setVariable("title", title);
-        ctx.setVariable("message", message);
-        ctx.setVariable("actionUrl", actionUrl);
-        ctx.setVariable("actionLabel", actionLabel);
-        return templateEngine.process("pages/unsubscribe-result", ctx);
+        Map<String, Object> vars = Map.of("lang", language, "title", title, "message", message, "actionUrl", actionUrl,
+                "actionLabel", actionLabel);
+        return PlantillaDeCorreo.renderizar(templateEngine, "pages/unsubscribe-result", vars);
     }
 
     private ResponseEntity<String> html(String body) {
