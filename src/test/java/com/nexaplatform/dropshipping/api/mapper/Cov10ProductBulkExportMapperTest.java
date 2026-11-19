@@ -403,4 +403,33 @@ class Cov10ProductBulkExportMapperTest {
     private static ProductImageEntity imagenConRol(int position, String sourceUrl, String cdnUrl, String role) {
         return ProductImageEntity.builder().position(position).sourceUrl(sourceUrl).cdnUrl(cdnUrl).role(role).build();
     }
+
+    /**
+     * Las variantes salen en un orden ESTABLE y cada una lleva su estado.
+     *
+     * <p>Qué se rompía: sin orden propio salían como las devolviera la base, y el destino numeraba por
+     * posición las que no tenían SKU, así que los datos de una variante acababan en otra. Y sin el estado,
+     * una variante desactivada en origen llegaba ACTIVA a producción (22 productos el 19-nov-2026).
+     */
+    @Test
+    void lasVariantesSalenEnOrdenEstableYConSuEstado() {
+        ProductEntity p = ProductEntity.builder().externalId("1688-9").build();
+        ProductVariantEntity b = ProductVariantEntity.builder().product(p).externalId("1688-9-b").active(false)
+                .options(Map.of("Color", "Azul")).build();
+        ProductVariantEntity a = ProductVariantEntity.builder().product(p).externalId("1688-9-a").active(true)
+                .options(Map.of("Color", "Rojo")).build();
+        ProductVariantEntity sinId = ProductVariantEntity.builder().product(p).active(true)
+                .options(Map.of("Color", "Verde")).build();
+        p.setVariants(new ArrayList<>(List.of(sinId, b, a)));
+        ProductEntity alReves = ProductEntity.builder().externalId("1688-9").build();
+        alReves.setVariants(new ArrayList<>(List.of(a, sinId, b)));
+
+        BulkProductDtoIn d = mapper.toBulk(p, null, null, null, null);
+
+        assertThat(d.getVariants()).extracting(v -> v.getOptionValues().get("Color")).containsExactly("Rojo", "Azul",
+                "Verde");
+        assertThat(d.getVariants()).extracting(BulkVariant::getActive).containsExactly(true, false, true);
+        // El mismo producto con las variantes en otro orden produce EXACTAMENTE el mismo mensaje.
+        assertThat(mapper.toBulk(alReves, null, null, null, null).getVariants()).isEqualTo(d.getVariants());
+    }
 }

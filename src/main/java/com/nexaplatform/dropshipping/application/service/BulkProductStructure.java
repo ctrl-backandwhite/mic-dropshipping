@@ -11,10 +11,12 @@ import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn.BulkVariant;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
  * Estructura de venta que se deriva de una fila de carga: ejes de variación, variantes y tramos de precio.
@@ -114,16 +116,35 @@ public final class BulkProductStructure {
             return variants;
         }
         int index = 0;
+        Set<String> usados = new HashSet<>();
         for (BulkVariant v : r.getVariants()) {
-            // Sin SKU del proveedor se genera uno estable a partir del identificador externo: hace falta
-            // para poder emparejar la variante en una reimportación posterior.
-            String sku = has(v.getSku()) ? v.getSku() : externalId + "-" + (index + 1);
+            // Sin SKU del proveedor se genera un identificador estable para poder emparejar la variante en
+            // una reimportación posterior. Estable de verdad: sale de la FIRMA de sus opciones, no de su
+            // posición en la lista, porque el orden cambia entre un export y el siguiente y un
+            // identificador por posición escribía los datos de una variante en otra.
+            String sku = has(v.getSku()) ? v.getSku() : generado(externalId, v, index, usados);
+            usados.add(sku);
             variants.add(new IngestVariant(sku, sku, title, v.getPrice() != null ? v.getPrice() : fallbackPrice,
                     v.getStock() != null ? v.getStock() : 0, v.getImageUrl(),
                     v.getOptionValues() != null ? v.getOptionValues() : Map.of()));
             index++;
         }
         return variants;
+    }
+
+    /**
+     * Identificador de una variante sin SKU. Con opciones, el de su firma; sin ellas, o si la firma ya la
+     * usa otra variante de la misma fila, el de su posición (el único dato que queda para distinguirla).
+     */
+    private static String generado(String externalId, BulkVariant v, int index, Set<String> usados) {
+        String firma = FirmaDeVariante.de(v.getOptionValues());
+        if (!firma.isEmpty()) {
+            String porFirma = externalId + "-" + FirmaDeVariante.identificadorCorto(firma);
+            if (!usados.contains(porFirma)) {
+                return porFirma;
+            }
+        }
+        return externalId + "-" + (index + 1);
     }
 
     /**

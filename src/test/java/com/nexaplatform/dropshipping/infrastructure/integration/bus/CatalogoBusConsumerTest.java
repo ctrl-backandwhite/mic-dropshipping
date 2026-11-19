@@ -1,9 +1,8 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.bus;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
-import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
+import com.nexaplatform.dropshipping.application.service.FichaRechazadaException;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
@@ -13,16 +12,22 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.kafka.core.KafkaTemplate;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,14 +48,18 @@ class CatalogoBusConsumerTest {
     private CatalogUseCase catalogo;
     private com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository categorias;
     private ProductRepository productos;
+    private KafkaTemplate<String, Object> bus;
     private CatalogoBusConsumer consumidor;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
+        bus = mock(KafkaTemplate.class);
+        when(bus.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
         catalogo = mock(CatalogUseCase.class);
         categorias = mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository.class);
         productos = mock(ProductRepository.class);
-        consumidor = new CatalogoBusConsumer(catalogo, categorias, productos);
+        consumidor = new CatalogoBusConsumer(catalogo, categorias, productos, bus);
     }
 
     @Test
@@ -59,15 +68,11 @@ class CatalogoBusConsumerTest {
         consumidor.recibirCategoria(json(
                 CategoriaPublicada.de("moda-mujer", Map.of("es", "Mujer", "en", "Women", "zh", "女装"), null, true)));
 
-        ArgumentCaptor<IngestCategoryRequest> captor = ArgumentCaptor.captor();
-        verify(catalogo).upsertCategory(captor.capture());
-        IngestCategoryRequest req = captor.getValue();
-        assertThat(req.slug()).isEqualTo("moda-mujer");
-        assertThat(req.parentId()).isNull();
-        assertThat(req.nameZh()).isEqualTo("女装");
+        ArgumentCaptor<Map<String, String>> nombres = ArgumentCaptor.captor();
+        verify(catalogo).aplicarCategoriaDelBus(eq("moda-mujer"), isNull(), eq("女装"), eq(true), nombres.capture());
         // El chino va en su propio campo; repetirlo entre las traducciones crearía una fila de
         // traducción al chino que el escaparate no espera.
-        assertThat(req.nameTranslations()).containsEntry("es", "Mujer").doesNotContainKey("zh");
+        assertThat(nombres.getValue()).containsEntry("es", "Mujer").doesNotContainKey("zh");
     }
 
     @Test
@@ -81,9 +86,7 @@ class CatalogoBusConsumerTest {
         consumidor.recibirCategoria(
                 json(CategoriaPublicada.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true)));
 
-        ArgumentCaptor<IngestCategoryRequest> captor = ArgumentCaptor.captor();
-        verify(catalogo).upsertCategory(captor.capture());
-        assertThat(captor.getValue().parentId()).isEqualTo(idPadre);
+        verify(catalogo).aplicarCategoriaDelBus(eq("moda-mujer-abrigos"), eq(idPadre), isNull(), eq(true), any());
     }
 
     @Test
@@ -96,28 +99,79 @@ class CatalogoBusConsumerTest {
         assertThatThrownBy(() -> consumidor.recibirCategoria(
                 json(CategoriaPublicada.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("moda-mujer");
-        verify(catalogo, never()).upsertCategory(any());
+        verify(catalogo, never()).aplicarCategoriaDelBus(any(), any(), any(), anyBoolean(), any());
     }
 
     @Test
     @DisplayName("El producto se aplica con el importador de siempre, que ya espeja las imágenes")
     void productoSeAplicaConElImportador() {
-        when(catalogo.bulkCreateProducts(anyList())).thenReturn(new BulkResultDtoOut(1, 0, List.of()));
-
         consumidor.recibirProducto(json(ProductoCertificado.de(ficha())));
 
-        ArgumentCaptor<List<BulkProductDtoIn>> captor = ArgumentCaptor.captor();
-        verify(catalogo).bulkCreateProducts(captor.capture());
-        assertThat(captor.getValue()).hasSize(1);
-        assertThat(captor.getValue().get(0).getExternalId()).isEqualTo("1688-987");
+        ArgumentCaptor<BulkProductDtoIn> captor = ArgumentCaptor.captor();
+        verify(catalogo).aplicarFichaDelBus(captor.capture(), eq(EventoBus.VERSION));
+        assertThat(captor.getValue().getExternalId()).isEqualTo("1688-987");
+    }
+
+    @Test
+    @DisplayName("La versión del evento llega al importador: decide si lo recibido manda")
+    void laVersionDelEventoLlegaAlImportador() {
+        // Qué se rompería: un mensaje de la v3 que sigue en el tema (retiene 30 días) se trataría como v4 y
+        // vaciaría campos que esa ficha simplemente no traía.
+        String antiguo = json(ProductoCertificado.de(ficha())).replace("\"version\":" + EventoBus.VERSION,
+                "\"version\":3");
+
+        consumidor.recibirProducto(antiguo);
+
+        verify(catalogo).aplicarFichaDelBus(any(), eq(3));
+    }
+
+    @Test
+    @DisplayName("Un campo que este consumidor no conoce no vuelve ilegible el mensaje")
+    void unCampoDeUnaVersionPosteriorNoRompeLaLectura() {
+        String conCampoNuevo = json(ProductoCertificado.de(ficha())).replace("\"evento\":",
+                "\"campoDelFuturo\":1,\"evento\":");
+
+        consumidor.recibirProducto(conCampoNuevo);
+
+        verify(catalogo).aplicarFichaDelBus(any(), anyInt());
     }
 
     @Test
     @DisplayName("Si el producto no entra, NO se da por bueno: se reintenta")
     void productoFallidoSeReintenta() {
         // Confirmarlo lo perdería para siempre, sin más rastro que una línea de registro.
-        when(catalogo.bulkCreateProducts(anyList()))
-                .thenReturn(new BulkResultDtoOut(0, 1, List.of("categoría desconocida")));
+        doThrow(new IllegalStateException("No se pudo aplicar el producto 1688-987: categoría desconocida"))
+                .when(catalogo).aplicarFichaDelBus(any(), anyInt());
+
+        assertThatThrownBy(() -> consumidor.recibirProducto(json(ProductoCertificado.de(ficha()))))
+                .isInstanceOf(IllegalStateException.class).hasMessageContaining("1688-987");
+        verify(bus, never()).send(anyString(), anyString(), any());
+    }
+
+    @Test
+    @DisplayName("Una ficha con la aduana incompleta se descarta YA, con su identificador y su motivo")
+    void fichaRechazadaVaADescartesConSuMotivo() {
+        // Qué se rompería: la ficha incompleta entraba ACTIVE en producción y el fallo aparecía con un
+        // pedido cobrado; o, si solo se lanzaba, se reintentaba cinco veces sin dejar motivo propio.
+        doThrow(new FichaRechazadaException("1688-987", "ADUANA_INCOMPLETA: 1688-987: falta partida arancelaria"))
+                .when(catalogo).aplicarFichaDelBus(any(), anyInt());
+
+        consumidor.recibirProducto(json(ProductoCertificado.de(ficha())));
+
+        ArgumentCaptor<Object> descarte = ArgumentCaptor.captor();
+        verify(bus).send(eq(EventoBus.DESCARTES), eq("1688-987"), descarte.capture());
+        ProductoDescartado enviado = (ProductoDescartado) descarte.getValue();
+        assertThat(enviado.externalId()).isEqualTo("1688-987");
+        assertThat(enviado.motivo()).startsWith("ADUANA_INCOMPLETA");
+    }
+
+    @Test
+    @DisplayName("Si el descarte no llega al broker el mensaje NO se da por procesado")
+    void sinConfirmacionDelDescarteSeReintenta() {
+        doThrow(new FichaRechazadaException("1688-987", "ADUANA_INCOMPLETA: x")).when(catalogo)
+                .aplicarFichaDelBus(any(), anyInt());
+        when(bus.send(anyString(), anyString(), any()))
+                .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker caído")));
 
         assertThatThrownBy(() -> consumidor.recibirProducto(json(ProductoCertificado.de(ficha()))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1688-987");

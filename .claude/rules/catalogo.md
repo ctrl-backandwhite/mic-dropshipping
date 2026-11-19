@@ -15,6 +15,9 @@ opciones, atributos, fichas técnicas y tramos, y **los escalares que no mandes 
   guardada que apuntara a ellas.
 - Para tocar unas pocas columnas de un producto ya cargado, **SQL directo**: más seguro y mucho más
   barato.
+- **Por el bus NO es tan destructivo** (v4, 19-nov-2026): solo se reconstruye lo que viaja en el mensaje.
+  Reseñas de compradores, listados de tienda, stock y señales de PRO se conservan, y las variantes casan
+  por SKU o por firma de opciones conservando su id. La carga manual sigue igual.
 - **NORMA: el export/import masivo y su JSON de ejemplo tienen que funcionar y estar al día
   siempre.** Es la vía por la que entra el catálogo; si se rompe, no entra nada.
 

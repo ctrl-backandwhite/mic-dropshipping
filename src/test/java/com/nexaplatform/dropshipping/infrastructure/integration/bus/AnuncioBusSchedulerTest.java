@@ -3,8 +3,10 @@ package com.nexaplatform.dropshipping.infrastructure.integration.bus;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +21,7 @@ import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.lang.reflect.Field;
+import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
@@ -151,6 +154,83 @@ class AnuncioBusSchedulerTest {
 
         verify(bus, never()).publicarCertificado(any());
         verify(productRepository, never()).anotarFalloDeAnuncio(any(), anyString());
+    }
+
+    // ────────────────────────────────────────────── la puerta de origen
+
+    /**
+     * Un producto verificado con la aduana incompleta NO se anuncia, y se dice por qué.
+     *
+     * <p>Qué se rompería: el destino lo daría de alta ACTIVE sin partida y el fallo aparecería con el
+     * pedido ya cobrado. Verificar sigue permitido (es decisión del titular); lo que se frena es el
+     * anuncio, y el motivo queda en {@code bus_error} para el panel de anuncios fallidos.
+     */
+    @Test
+    void unProductoVerificadoSinPartidaNoSeAnunciaYQuedaConSuMotivo() {
+        ProductEntity p = pendiente(true);
+        p.setHsCode(null);
+        cuandoSeBusquenPendientes(p);
+
+        assertThat(scheduler.anunciarLote()).isZero();
+
+        verify(bus, never()).publicarCertificado(any());
+        verify(bus, never()).publicarCategoriaConAncestros(any());
+        verify(productRepository, never()).marcarBusAnunciado(any(), any());
+        verify(productRepository).bloquearAnuncio(eq(p.getId()),
+                org.mockito.ArgumentMatchers.argThat(m -> m.startsWith("ADUANA_INCOMPLETA") && m.contains("HSCode")));
+        // No es un fallo pasajero: no se gastan intentos reintentando lo que no se arregla esperando.
+        verify(productRepository, never()).anotarFalloDeAnuncio(any(), anyString());
+    }
+
+    /** Un producto sin peso en producto NI en variantes tampoco sale: es lo que la guía exige. */
+    @Test
+    void unProductoSinPesoNoSeAnuncia() {
+        ProductEntity p = pendiente(true);
+        p.setWeightGrams(null);
+        p.setPackageWeightGrams(null);
+        cuandoSeBusquenPendientes(p);
+
+        scheduler.anunciarLote();
+
+        verify(bus, never()).publicarCertificado(any());
+        verify(productRepository).bloquearAnuncio(eq(p.getId()),
+                org.mockito.ArgumentMatchers.argThat(m -> m.contains("UnitWeight")));
+    }
+
+    /** La puerta no frena lo que sale como retirada: retirar un producto defectuoso debe poder hacerse siempre. */
+    @Test
+    void retirarUnProductoDescertificadoNoExigeAduana() {
+        ProductEntity p = pendiente(false);
+        p.setHsCode(null);
+        cuandoSeBusquenPendientes(p);
+
+        assertThat(scheduler.anunciarLote()).isEqualTo(1);
+
+        verify(bus).publicarRetirado(eq(p), anyString());
+    }
+
+    /**
+     * PAUSADO o ARCHIVADO en origen equivale a RETIRADA en destino, aunque siga verificado.
+     *
+     * <p>Qué se rompería: el producto llegaba como alta y el destino lo dejaba ACTIVE (el writer publica
+     * siempre ACTIVE), vendiendo en producción lo que aquí se había retirado.
+     */
+    @Test
+    void unProductoVerificadoPeroPausadoSeAnunciaComoRetirado() {
+        ProductEntity pausado = pendiente(true);
+        pausado.setStatus(ProductStatus.PAUSED);
+        ProductEntity archivado = pendiente(true);
+        archivado.setStatus(ProductStatus.ARCHIVED);
+        when(productRepository.findTop50ByBusEstadoOrderByUpdatedAtAsc(BusAnuncioEstado.PENDIENTE))
+                .thenReturn(List.of(pausado, archivado));
+        when(productRepository.findById(pausado.getId())).thenReturn(Optional.of(pausado));
+        when(productRepository.findById(archivado.getId())).thenReturn(Optional.of(archivado));
+
+        assertThat(scheduler.anunciarLote()).isEqualTo(2);
+
+        verify(bus).publicarRetirado(eq(pausado), anyString());
+        verify(bus).publicarRetirado(eq(archivado), anyString());
+        verify(bus, never()).publicarCertificado(any());
     }
 
     // ────────────────────────────────────────────── qué pasa cuando falla
@@ -318,6 +398,14 @@ class AnuncioBusSchedulerTest {
         p.setExternalId("1688-" + UUID.randomUUID());
         p.setSlug("un-producto");
         p.setVerified(certificado);
+        p.setStatus(ProductStatus.ACTIVE);
+        // Los cinco datos que exige la aduana, para que la puerta de origen deje pasar al producto base.
+        p.setHsCode("611241");
+        p.setWeightGrams(300);
+        p.setBasePrice(new BigDecimal("12.50"));
+        p.setTitleZh("连衣裙");
+        p.setTranslations(new java.util.ArrayList<>(
+                List.of(ProductTranslationEntity.builder().product(p).language("en").title("Dress").build())));
         p.setBusEstado(BusAnuncioEstado.PENDIENTE);
         p.setBusIntentos(0);
         return p;

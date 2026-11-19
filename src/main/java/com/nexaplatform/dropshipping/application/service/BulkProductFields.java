@@ -41,8 +41,27 @@ public final class BulkProductFields {
         return s != null && !s.isBlank();
     }
 
+    private static String trimOrNull(String s) {
+        return has(s) ? s.trim() : null;
+    }
+
     /** Peso y medidas del paquete: lo que el transportista necesita para cotizar. */
     public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r) {
+        applyPackageDimensions(p, r, OrigenDeFicha.CARGA_MANUAL);
+    }
+
+    /**
+     * Por el bus (versión 4) las medidas llegan EXACTAS: un peso que preproducción ya no tiene deja de
+     * existir también en producción, en vez de conservar el valor viejo.
+     */
+    public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
+        if (origen.loRecibidoManda()) {
+            p.setPackageWeightGrams(r.getPackageWeightGrams());
+            p.setLengthMm(r.getLengthMm());
+            p.setWidthMm(r.getWidthMm());
+            p.setHeightMm(r.getHeightMm());
+            return;
+        }
         if (r.getPackageWeightGrams() != null) {
             p.setPackageWeightGrams(r.getPackageWeightGrams());
         }
@@ -62,6 +81,24 @@ public final class BulkProductFields {
      * decidir si el bulto viaja por un canal restringido.
      */
     public static void applyCustomsFields(ProductEntity p, BulkProductDtoIn r) {
+        applyCustomsFields(p, r, OrigenDeFicha.CARGA_MANUAL);
+    }
+
+    /**
+     * Datos de aduana según el camino de llegada. Por el bus (versión 4) lo recibido MANDA: un campo
+     * vacío en el mensaje vacía el de destino —conservar el viejo dejaba a producción declarando una
+     * partida o un material que preproducción ya había corregido—. La batería es la excepción
+     * obligada: la columna no admite nulo, así que vacío significa {@code NONE}.
+     */
+    public static void applyCustomsFields(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
+        if (origen.loRecibidoManda()) {
+            p.setCountryOfOrigin(trimOrNull(r.getCountryOfOrigin()));
+            p.setHsCode(trimOrNull(r.getHsCode()));
+            p.setCustomsMaterial(trimOrNull(r.getCustomsMaterial()));
+            p.setCustomsUsage(trimOrNull(r.getCustomsUsage()));
+            p.setBatteryType(has(r.getBatteryType()) ? r.getBatteryType().trim().toUpperCase() : "NONE");
+            return;
+        }
         if (has(r.getCountryOfOrigin())) {
             p.setCountryOfOrigin(r.getCountryOfOrigin());
         }
@@ -186,14 +223,33 @@ public final class BulkProductFields {
      * transportista cotice mal y reclame la diferencia después.
      */
     public static void applyVariantLogistics(ProductEntity p, BulkProductDtoIn r) {
-        Map<String, BulkProductDtoIn.BulkVariant> bySku = variantsBySku(r);
-        if (bySku.isEmpty()) {
+        applyVariantLogistics(p, r, OrigenDeFicha.CARGA_MANUAL);
+    }
+
+    /**
+     * Lo mismo, emparejando por SKU y, si la variante no lo trae, por la FIRMA de sus opciones.
+     *
+     * <p>Solo por SKU, las variantes sin SKU —la mayoría desde el 8-oct-2026— quedaban fuera y su peso se
+     * perdía en destino. Por el bus, además, el peso llega exacto (lo ausente se vacía) y la variante
+     * lleva su {@code active}.
+     */
+    public static void applyVariantLogistics(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
+        if (r.getVariants() == null || r.getVariants().isEmpty()) {
             return;
         }
+        Map<String, BulkProductDtoIn.BulkVariant> bySku = variantsBySku(r);
+        Map<String, BulkProductDtoIn.BulkVariant> byFirma = variantsByFirma(r);
         for (ProductVariantEntity pv : p.getVariants()) {
             BulkProductDtoIn.BulkVariant v = bySku.get(pv.getSku());
+            if (v == null) {
+                String firma = FirmaDeVariante.de(pv.getOptions());
+                v = firma.isEmpty() ? null : byFirma.get(firma);
+            }
             if (v != null) {
-                copyVariantLogistics(pv, v, r.getSupplierShipping());
+                copyVariantLogistics(pv, v, r.getSupplierShipping(), origen);
+                if (v.getActive() != null) {
+                    pv.setActive(v.getActive());
+                }
             }
         }
     }
@@ -285,12 +341,8 @@ public final class BulkProductFields {
         return bySku;
     }
 
-    /** Copia campo a campo; cada uno sólo si la fila lo trae, porque un null es "no hablo de esto". */
-    private static void copyVariantLogistics(ProductVariantEntity pv, BulkProductDtoIn.BulkVariant v,
-            BulkProductDtoIn.BulkSupplierShipping delProducto) {
-        if (has(v.getSupplierSkuId())) {
-            pv.setSupplierSkuId(v.getSupplierSkuId());
-        }
+    /** Las medidas que la fila trae; las que no, se dejan como estaban. */
+    private static void copyMeasuresPresent(ProductVariantEntity pv, BulkProductDtoIn.BulkVariant v) {
         if (v.getWeightGrams() != null) {
             pv.setWeightGrams(v.getWeightGrams());
         }
@@ -305,6 +357,40 @@ public final class BulkProductFields {
         }
         if (v.getHeightMm() != null) {
             pv.setHeightMm(v.getHeightMm());
+        }
+    }
+
+    /**
+     * Índice firma de opciones → variante de la fila. Si dos variantes de la fila firman igual manda la
+     * primera: son la misma combinación y no hay forma de saber cuál es cuál.
+     */
+    private static Map<String, BulkProductDtoIn.BulkVariant> variantsByFirma(BulkProductDtoIn r) {
+        Map<String, BulkProductDtoIn.BulkVariant> byFirma = new HashMap<>();
+        for (BulkProductDtoIn.BulkVariant v : r.getVariants()) {
+            String firma = FirmaDeVariante.de(v.getOptionValues());
+            if (!firma.isEmpty()) {
+                byFirma.putIfAbsent(firma, v);
+            }
+        }
+        return byFirma;
+    }
+
+    /** Copia campo a campo; cada uno sólo si la fila lo trae, porque un null es "no hablo de esto". */
+    private static void copyVariantLogistics(ProductVariantEntity pv, BulkProductDtoIn.BulkVariant v,
+            BulkProductDtoIn.BulkSupplierShipping delProducto, OrigenDeFicha origen) {
+        if (has(v.getSupplierSkuId())) {
+            pv.setSupplierSkuId(v.getSupplierSkuId());
+        }
+        if (origen.loRecibidoManda()) {
+            // Por el bus el peso y las medidas de la variante son EXACTOS: lo que la variante no tiene en
+            // preproducción no puede quedarse con el valor viejo de producción.
+            pv.setWeightGrams(v.getWeightGrams());
+            pv.setPackageWeightGrams(v.getPackageWeightGrams());
+            pv.setLengthMm(v.getLengthMm());
+            pv.setWidthMm(v.getWidthMm());
+            pv.setHeightMm(v.getHeightMm());
+        } else {
+            copyMeasuresPresent(pv, v);
         }
         // El cero SÍ se guarda: un proveedor con envío gratis declara 0, y tratarlo como ausencia
         // dejaría puesto el importe anterior y cobraría un flete que nadie paga.

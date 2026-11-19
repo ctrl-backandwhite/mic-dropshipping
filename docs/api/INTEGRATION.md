@@ -302,6 +302,20 @@ entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con e
 `trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
 el bulto salió por un canal distinto del cobrado).
 
+
+### 5.7 Panel de administración: anuncio de productos al bus de catálogo
+
+- `GET /api/admin/catalog/bus/anuncios-fallidos`: añade `estado` a cada fila (`FALLIDO` = este entorno no pudo
+  anunciarlo, incluido `error` que empieza por `ADUANA_INCOMPLETA:`; `RECHAZADO_EN_DESTINO` = el destino lo
+  rechazó, motivo en `error`). Antes solo salía `FALLIDO`.
+- `POST /api/admin/catalog/bus/reanunciar` (nuevo, rol admin). Cuerpo: `{"externalIds": ["…"],
+  "cambiadosDesdeElAnuncio": true, "limite": 500}`; máx. 2000 ids y 2000 de límite por llamada. Marca en cola
+  los productos **verificados** (el barrido los publica de 50 en 50). Respuesta: `{"marcados": n,
+  "noMarcados": ["ids inexistentes o sin verificar"], "quedanMas": bool}`; si `quedanMas`, repetir.
+  `cambiadosDesdeElAnuncio` re-anuncia los verificados con `updated_at > bus_anunciado_at`.
+- `POST /api/admin/catalog/bus/anuncios-fallidos/reintentar` también reencola los `RECHAZADO_EN_DESTINO`.
+- Carga masiva (`/products/bulk`, NDJSON): cada variante admite `active` (opcional; ausente = no se toca).
+
 ---
 
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)

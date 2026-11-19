@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -33,8 +34,8 @@ public final class CustomsDataCheck {
     public enum CustomsField {
 
         ENGLISH_NAME("nombre en inglés (EName)"), CHINESE_NAME("nombre en chino (CName)"), HS_CODE(
-                "partida arancelaria (HSCode)"), UNIT_WEIGHT(
-                        "peso unitario (UnitWeight)"), DECLARED_VALUE("valor declarado (UnitPrice)");
+                "partida arancelaria (HSCode)"), UNIT_WEIGHT("peso unitario (UnitWeight)"), DECLARED_VALUE(
+                        "valor declarado (UnitPrice)"), ORIGIN_COUNTRY("país de origen (CountryOfOrigin)");
 
         private final String etiqueta;
 
@@ -118,6 +119,41 @@ public final class CustomsDataCheck {
             faltantes.add(CustomsField.DECLARED_VALUE);
         }
         return faltantes;
+    }
+
+    /**
+     * Lo que el DESTINO exige de una ficha que llega por el bus para darla de alta ACTIVE: partida, país
+     * de origen y un peso declarable. Es lo que, faltando, convierte un pedido cobrado en una guía
+     * rechazada; el resto de datos ({@link #faltantesDe(ProductEntity)}) se exige al anunciar, en origen.
+     *
+     * <p>Se mira la ficha y no la entidad porque la decisión hay que tomarla ANTES de escribir nada: una
+     * vez reconstruidas las variantes ya no hay vuelta atrás limpia.
+     */
+    public static List<CustomsField> faltantesDeFicha(BulkProductDtoIn ficha) {
+        List<CustomsField> faltantes = new ArrayList<>();
+        if (estaVacio(ficha.getHsCode())) {
+            faltantes.add(CustomsField.HS_CODE);
+        }
+        if (estaVacio(ficha.getCountryOfOrigin())) {
+            faltantes.add(CustomsField.ORIGIN_COUNTRY);
+        }
+        if (!tienePesoDeclarable(ficha)) {
+            faltantes.add(CustomsField.UNIT_WEIGHT);
+        }
+        return faltantes;
+    }
+
+    /** Mismo criterio de peso que para la entidad: el del producto sirve a todas; si no, cada variante el suyo. */
+    private static boolean tienePesoDeclarable(BulkProductDtoIn ficha) {
+        if (esPositivo(ficha.getPackageWeightGrams()) || esPositivo(ficha.getWeightGrams())) {
+            return true;
+        }
+        List<BulkProductDtoIn.BulkVariant> variantes = ficha.getVariants();
+        if (variantes == null || variantes.isEmpty()) {
+            return false;
+        }
+        return variantes.stream()
+                .allMatch(v -> esPositivo(v.getPackageWeightGrams()) || esPositivo(v.getWeightGrams()));
     }
 
     /**

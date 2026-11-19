@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.UpdateProductStatusRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
@@ -21,6 +22,7 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.DeleteProductImagesDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.ReanunciarAlBusDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
@@ -277,6 +279,12 @@ public interface AdminCatalogApi {
             + "response: this is where the admin panel sees it.")
     @GetMapping("/bus/anuncios-fallidos")
     ResponseEntity<List<AnuncioBusFallidoView>> anunciosAlBusFallidos();
+
+    @Operation(summary = "Re-announce verified products to the catalogue bus, by external id and/or 'changed since "
+            + "their last announcement', capped per call. For changes made by direct SQL, which the automatic "
+            + "marking cannot see.")
+    @PostMapping("/bus/reanunciar")
+    ResponseEntity<ReanuncioView> reanunciarAlBus(@Valid @RequestBody ReanunciarAlBusDtoIn req);
 
     @Operation(summary = "Put the given-up announcements back in the queue and reset their attempt counter")
     @PostMapping("/bus/anuncios-fallidos/reintentar")

@@ -366,6 +366,16 @@ public class BulkProductDtoIn {
         private Integer lengthMm;
         private Integer widthMm;
         private Integer heightMm;
+
+        /**
+         * Si la variante se puede comprar. Nulo = «no hablo de ello» (los JSON de carga de siempre no lo
+         * traen y siguen dejando todas activas); {@code false} la deja inactiva en destino.
+         *
+         * <p>Lo manda el export, y por tanto el bus: sin él, una variante que preproducción había
+         * desactivado llegaba a producción ACTIVA, porque el importador activa todo lo que recibe
+         * (22 productos el 19-nov-2026).
+         */
+        private Boolean active;
     }
 
     /**

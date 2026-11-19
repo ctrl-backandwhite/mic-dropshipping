@@ -61,6 +61,9 @@ nexadrop:
     # guardarse y se realimentaría sin fin.
     publicar: ${BUS_PUBLICAR:false}
     consumir: ${BUS_CONSUMIR:true}
+    # Los descartes los lee SOLO el entorno que publica: es quien tiene que enterarse de que un producto
+    # verificado no llegó. Distinto de `consumir`, que aplica productos sobre el propio catálogo.
+    consumir-descartes: ${BUS_CONSUMIR_DESCARTES:false}
     group-id: ${BUS_GROUP_ID:nexadrop-catalogo-pro}
   storefront:
     base-url: ${NX_WEB_URL:https://nx036.com}

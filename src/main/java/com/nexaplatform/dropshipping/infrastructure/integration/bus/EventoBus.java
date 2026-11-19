@@ -41,13 +41,21 @@ public final class EventoBus {
      * el del producto como el de cada tramo. La 2 fue el mismo cambio para el margen interno, que dejó
      * de ser {@code ivaCny}.
      *
-     * <p>El consumidor NO la mira, y es a propósito: aplica la ficha con el importador de la carga
+     * <p><b>Versión 4 (19-nov-2026):</b> la ficha del producto es el estado COMPLETO de preproducción y por
+     * eso manda entera: un campo aduanero o un peso vacío vacía el de destino, un {@code NONE} de batería no se
+     * sustituye por el perfil de la categoría, cada variante lleva su {@code active} y el producto
+     * PAUSED/ARCHIVED sale como retirada. Lo que el destino no recibe en el mensaje (reseñas de compradores,
+     * listados de tienda, stock de almacén, señales) ya no se borra al re-anunciar. Para leer un mensaje
+     * de la 3 o anterior el consumidor sigue el comportamiento antiguo ({@code OrigenDeFicha.BUS_ANTERIOR}):
+     * por eso SÍ mira la versión, pero solo para eso.
+     *
+     * <p>El consumidor no RECHAZA ninguna versión, y es a propósito: aplica la ficha con el importador de la carga
      * masiva, que entiende los campos viejos y los nuevos y convierte el importe a porcentaje contra el
      * precio de la propia fila. Así los eventos de las versiones anteriores que siguen en el tema —30
      * días de retención— se consumen sin tocar nada y sin mover ningún precio. La versión está para que
      * quede escrito cuándo cambió la forma, no para rechazar nada.
      */
-    public static final int VERSION = 3;
+    public static final int VERSION = 4;
 
     private EventoBus() {
     }

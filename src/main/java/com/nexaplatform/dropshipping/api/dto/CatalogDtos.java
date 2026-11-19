@@ -200,9 +200,22 @@ public final class CatalogDtos {
      * <p>Existe para que el fallo SE VEA. El admin marca un producto como certificado, la petición
      * responde al instante y el envío se hace después: si ese envío no llega, sin esta lista nadie se
      * enteraría hasta echar en falta el producto en producción, semanas más tarde.
+     *
+     * <p>{@code estado} distingue lo que este entorno no pudo anunciar ({@code FALLIDO}, incluida la
+     * puerta de aduana incompleta) de lo que el destino rechazó ({@code RECHAZADO_EN_DESTINO}).
      */
     public record AnuncioBusFallidoView(UUID id, String externalId, String slug, String title, int intentos,
-            String error, Instant actualizadoEn) {
+            String error, Instant actualizadoEn, String estado) {
+    }
+
+    /**
+     * Resultado de re-anunciar productos al bus.
+     *
+     * @param marcados     cuántos quedaron en cola; el barrido los publica de 50 en 50
+     * @param noMarcados   identificadores pedidos que no existen o no están verificados (no se anuncian)
+     * @param quedanMas    hay más «cambiados desde el anuncio» de los que cupieron en el tope: repetir la llamada
+     */
+    public record ReanuncioView(int marcados, List<String> noMarcados, boolean quedanMas) {
     }
 
     public record ProductSummaryView(UUID id, String slug, String title, String mainImage, BigDecimal basePrice, // legacy display in CNY (kept for back-compat)
