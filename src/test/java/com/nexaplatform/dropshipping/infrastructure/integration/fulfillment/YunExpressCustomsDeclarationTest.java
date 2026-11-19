@@ -21,7 +21,7 @@ class YunExpressCustomsDeclarationTest {
 
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null,
             new CustomsDutyLinesService(null), null, null, null, null, null,
-            new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)));
+            new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
 
     private static ParcelDeclaration linea(String eName, String cName) {
         return new ParcelDeclaration(eName, cName, "6109100000", "none", "CN", 1, 12.5, "USD", 0.3, "Cotton",

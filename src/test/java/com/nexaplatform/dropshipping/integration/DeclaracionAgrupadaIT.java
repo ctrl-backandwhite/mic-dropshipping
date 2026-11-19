@@ -250,7 +250,7 @@ class DeclaracionAgrupadaIT extends BaseIntegration {
      */
     private List<ParcelDeclaration> declaracionDe(UUID pedidoId) {
         YunExpressFulfillmentService despacho = new YunExpressFulfillmentService(null, null, null, null, productos,
-                null, null, null, null, new DeclaracionDelPedido(productos, new CustomsDutyLinesService(null)));
+                null, null, null, null, new DeclaracionDelPedido(productos, new CustomsDutyLinesService(null)), null);
         return new TransactionTemplate(transacciones)
                 .execute(estado -> despacho.declaredParcels(pedidos.findById(pedidoId).orElseThrow()));
     }

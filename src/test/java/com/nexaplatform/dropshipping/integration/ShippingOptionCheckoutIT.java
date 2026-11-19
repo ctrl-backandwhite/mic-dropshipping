@@ -108,6 +108,8 @@ class ShippingOptionCheckoutIT extends BaseIntegration {
                 "Standard Shipping", "Standard Shipping", 5, 8, "EU", COTIZADAS));
         // El checkout rechaza el destino que el transportista no cubre, antes incluso de cotizarlo.
         when(fulfillment.isSupported(anyString())).thenReturn(true);
+        // Sin nombre no hay transportista al que sellar las opciones, ni regla de canal que las admita.
+        when(fulfillment.nombre()).thenReturn("YUNEXPRESS");
     }
 
     @Test

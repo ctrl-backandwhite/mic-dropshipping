@@ -45,7 +45,8 @@ class YunExpressCustomsBloqueoTest {
 
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null, null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)));
+                null, null, null, null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)),
+                org.mockito.Mockito.mock(com.nexaplatform.dropshipping.application.service.CanalDelEnvio.class));
     }
 
     /** Producto con todo lo obligatorio; cada test le quita justo el dato que quiere provocar. */

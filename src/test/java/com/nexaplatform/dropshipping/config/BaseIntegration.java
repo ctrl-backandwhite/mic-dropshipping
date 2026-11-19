@@ -83,6 +83,7 @@ public abstract class BaseIntegration {
         client = WebTestClient.bindToServer().baseUrl("http://localhost:" + port)
                 .responseTimeout(Duration.ofSeconds(30)).build();
         cleanAllTables();
+        sembrarElContratoDeLasLineas();
         vaciarCaches();
         if (rateLimitFilter != null) {
             rateLimitFilter.reset();
@@ -142,6 +143,39 @@ public abstract class BaseIntegration {
             if (cache != null) {
                 cache.clear();
             }
+        }
+    }
+
+    /**
+     * Repone lo que el {@code TRUNCATE} se lleva y un pedido ya no puede vender sin: el contrato de las
+     * líneas de transporte y una partida arancelaria por defecto en los productos.
+     *
+     * <p><b>Por qué.</b> Un canal sin fila en {@code carrier_channel_rule} ya NO es «admite todo»: no se
+     * ofrece ni se emite, y un producto sin partida no cotiza por ningún canal. Antes las pruebas de
+     * integración no sembraban ni lo uno ni lo otro y creaban pedidos igualmente, que es justo el hueco
+     * que se cerró. Las doce líneas son las de la migración v186, para que las pruebas vean el contrato
+     * real; la partida por defecto (6912, cerámica: mercancía general) la ponen los productos que los
+     * tests insertan sin ella. Un test que quiera un producto sin partida la anula con un
+     * {@code UPDATE ... SET hs_code = NULL} tras insertarlo.
+     */
+    protected void sembrarElContratoDeLasLineas() {
+        jdbcTemplate.update("""
+                INSERT INTO carrier_channel_rule (carrier, channel_code, capitulos_admitidos, admite_bateria) VALUES
+                ('YUNEXPRESS', 'FZZXR', '61,62,64,65', false), ('YUNEXPRESS', 'THPHR', NULL, false),
+                ('YUNEXPRESS', 'THZXR', NULL, true), ('YUNEXPRESS', 'ZBZXRPH', NULL, false),
+                ('YUNEXPRESS', 'DHZXRPH', NULL, false), ('FOURPX', 'S1427', '61,62,65,6302', false),
+                ('FOURPX', 'S5234', '61,62,65,6302', false), ('FOURPX', 'S5537', '61,62,65,6302', false),
+                ('FOURPX', 'QC', NULL, false), ('FOURPX', 'O5', NULL, false), ('FOURPX', 'S5058', NULL, false),
+                ('FOURPX', 'S5554', NULL, false)
+                ON CONFLICT (carrier, channel_code) DO NOTHING
+                """);
+        // Solo se altera la tabla cuando falta: el ALTER pide un cerrojo exclusivo y el trabajo de fondo
+        // de la aplicación sigue vivo mientras se limpia.
+        String porDefecto = jdbcTemplate
+                .queryForObject("SELECT column_default FROM information_schema.columns WHERE table_name = 'product' "
+                        + "AND column_name = 'hs_code' AND table_schema = 'public'", String.class);
+        if (porDefecto == null) {
+            jdbcTemplate.execute("ALTER TABLE product ALTER COLUMN hs_code SET DEFAULT '691200'");
         }
     }
 

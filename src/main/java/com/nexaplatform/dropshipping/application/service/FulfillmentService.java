@@ -164,11 +164,15 @@ public class FulfillmentService {
         // enviar por quien el cliente no eligió. Se deja en la bandeja para que alguien lo mire.
         FulfillmentProvider transportista = transportistas.para(o).orElse(null);
         if (transportista == null) {
+            boolean sinAnotar = o.getShippingCarrier() == null || o.getShippingCarrier().isBlank();
+            // Sin transportista no se emite NADA, ni siquiera por el primario con el canal de
+            // configuración: ninguno de los dos mira qué lleva el pedido.
             recordFailure(o,
-                    new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT,
-                            "El pedido " + o.getOrderNumber() + " se cobró por el transportista "
-                                    + o.getShippingCarrier() + ", que ahora mismo no está disponible. No se despacha"
-                                    + " por otro: habría que cobrar de nuevo. Actívalo o corrige el pedido."));
+                    FulfillmentFailure.canalNoAdmisible(o.getOrderNumber(), sinAnotar
+                            ? "El pedido no anota qué transportista lo lleva: no se puede saber a quién pedirle la guía"
+                            : "Se cobró por el transportista " + o.getShippingCarrier()
+                                    + ", que ahora mismo no está disponible. No se despacha por otro:"
+                                    + " habría que cobrar de nuevo. Actívalo o corrige el pedido"));
             return;
         }
         // Lo que solo el transportista sabe: no puede emitir la guía mientras no tenga la mercancía

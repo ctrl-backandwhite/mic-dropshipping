@@ -41,6 +41,16 @@ final class ContratoDePrueba {
      * admite, sin esto no ofrecerían nada. Las doce reales siguen mandando con su regla verdadera.
      */
     static CarrierContractService conLasLineasContratadasYLibres(String... transportistasLibres) {
+        return conLasLineasContratadasYLibres(mock(CarrierDestinationTermsRepository.class), transportistasLibres);
+    }
+
+    /** Las doce líneas reales con las condiciones de destino que la prueba monte en {@code condiciones}. */
+    static CarrierContractService conLasLineasContratadasYCondiciones(CarrierDestinationTermsRepository condiciones) {
+        return conLasLineasContratadasYLibres(condiciones);
+    }
+
+    private static CarrierContractService conLasLineasContratadasYLibres(CarrierDestinationTermsRepository condiciones,
+            String... transportistasLibres) {
         Map<String, CarrierChannelRuleEntity> filas = new HashMap<>();
         pon(filas, "YUNEXPRESS", "FZZXR", "61,62,64,65", false);
         pon(filas, "YUNEXPRESS", "THPHR", null, false);
@@ -70,8 +80,7 @@ final class ContratoDePrueba {
             }
             return Optional.ofNullable(fila);
         });
-        return new CarrierContractService(reglas, mock(CarrierDestinationTermsRepository.class),
-                mock(CurrencyRateService.class));
+        return new CarrierContractService(reglas, condiciones, mock(CurrencyRateService.class));
     }
 
     private static void pon(Map<String, CarrierChannelRuleEntity> filas, String carrier, String canal, String capitulos,

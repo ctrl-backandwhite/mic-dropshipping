@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nexaplatform.dropshipping.application.service.CanalDelEnvio;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
@@ -131,6 +132,11 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * la mercancía va ya camino de su almacén y con qué guía interna la va a reconocer.
      */
     private final SupplierPurchaseRepository compras;
+    /**
+     * Revalida el canal del pedido contra el contrato justo antes de emitir cada guía. Es lo que impide
+     * que un pedido salga por un canal que ya no admite su mercancía —o por uno elegido a ciegas.
+     */
+    private final CanalDelEnvio canalDelEnvio;
 
     @Value("${nexadrop.fourpx.enabled:false}")
     private boolean enabled;
@@ -555,13 +561,19 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                     "4PX no está operativo (enabled=" + enabled + ", credenciales=" + client.hasCredentials()
                             + "). El pedido queda pendiente en vez de despacharse por otro transportista.");
         }
-        // Lo PRIMERO, antes de repartir y antes de llamar a nadie: una declaración incompleta no sale, y
-        // sin canal no se emite nada. Las dos cosas son del PEDIDO y no de cada bulto, así que se
+        // Lo PRIMERO, antes de repartir y antes de llamar a nadie: el pedido lleva transportista y canal,
+        // y una declaración incompleta no sale. Son cosas del PEDIDO y no de cada bulto, así que se
         // comprueban aquí: dentro del bucle, el fallo saldría envuelto en un «envío parcial» de cero
         // bultos, que no es lo que ha pasado y confunde a quien lo mire en la bandeja de incidencias.
+        canalDelEnvio.exigeCanal(order, NOMBRE);
         requireCompleteCustoms(order);
-        String canal = canalExigido(order);
+        String canal = canalDe(order);
         List<ParcelSplitter.Bin> bultos = splitOrder(order);
+        // TODOS los bultos se revalidan antes de emitir NINGUNA guía: si el segundo no es admisible y el
+        // primero ya se emitió, esa guía está pagada y hay que anularla a mano.
+        for (ParcelSplitter.Bin bulto : bultos) {
+            canalDelEnvio.exige(order, NOMBRE, bulto);
+        }
         if (bultos.size() > 1) {
             log.info("4PX: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
                     bultos.size());
@@ -604,16 +616,21 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     /**
-     * Canal por el que se emite la guía. Manda lo que <b>eligió el cliente</b>: entre el pedido y el
-     * despacho la tarifa cambia, así que recalcular «el más barato» ahora significaría cobrar una forma
-     * de envío y usar otra, con otro plazo.
+     * Canal por el que se emite la guía: el que <b>eligió el cliente</b> y quedó anotado en el pedido, y
+     * ninguno más. Entre el pedido y el despacho la tarifa cambia, así que recalcular «el más barato»
+     * ahora significaría cobrar una forma de envío y usar otra, con otro plazo.
+     *
+     * <p>Un pedido sin canal NO cae en el {@code product-code} de configuración: no mira qué lleva el
+     * pedido. Se corta con un fallo PERMANENTE; {@link CanalDelEnvio} ya lo habría parado antes y este es
+     * el cinturón por si alguien llega aquí sin pasar por él.
      */
     private String canalDe(Order order) {
         String elegido = order.getShippingChannelCode();
-        if (elegido != null && !elegido.isBlank()) {
-            return elegido.trim();
+        if (elegido == null || elegido.isBlank()) {
+            throw FulfillmentFailure.canalNoAdmisible(order.getOrderNumber(),
+                    "El pedido no anota por qué canal se cobró el envío");
         }
-        return defaultChannel();
+        return elegido.trim();
     }
 
     /**
@@ -659,23 +676,6 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         }
         JsonNode data = respuesta.data();
         return data.isArray() ? data.get(0) : data;
-    }
-
-    /**
-     * Canal con el que se emite la guía, exigido de verdad.
-     *
-     * <p>Si no hay canal no se inventa uno ni se cotiza en el momento: sin él el alta se rechazaría, y
-     * resolverlo aquí por «el más barato de ahora» emitiría una guía distinta de la que se cobró. Se
-     * corta con un fallo PERMANENTE que dice qué hay que configurar.
-     */
-    private String canalExigido(Order order) {
-        String canal = canalDe(order);
-        if (canal == null || canal.isBlank()) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT,
-                    "El pedido " + order.getOrderNumber() + " no lleva canal de 4PX y no hay ninguno configurado."
-                            + " Fija nexadrop.fourpx.product-code con un canal del contrato.");
-        }
-        return canal;
     }
 
     /** El resultado del puerto a partir de los números que devuelve 4PX, en el alta o en la consulta. */

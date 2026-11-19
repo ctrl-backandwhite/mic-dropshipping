@@ -373,6 +373,9 @@ class PrepaidVatShipmentIT extends BaseIntegration {
         pedido.setOrderNumber("NX-PREPAGO-" + pais);
         pedido.setCurrency("USD");
         pedido.setShippingCountry(pais);
+        // Con su transportista y su canal: sin ellos la guía no se emite.
+        pedido.setShippingCarrier("YUNEXPRESS");
+        pedido.setShippingChannelCode("THPHR");
         pedido.setShippingFullName("Ana López");
         pedido.setShippingLine1("Calle Mayor 1");
         pedido.setShippingCity("Zaragoza");

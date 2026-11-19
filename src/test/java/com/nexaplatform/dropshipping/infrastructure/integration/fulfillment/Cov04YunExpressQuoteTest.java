@@ -77,7 +77,7 @@ class Cov04YunExpressQuoteTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null, null,
-                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)));
+                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "quoteTimeoutSeconds", 5L);
         ReflectionTestUtils.setField(service, "volumetricDivisor", 6000.0);
@@ -185,6 +185,35 @@ class Cov04YunExpressQuoteTest {
     }
 
     @Test
+    void enModoSimuladoLaTablaDeZonasSeOfreceComoUnaOpcionDeMercanciaGeneral() {
+        // Sin transportista real (local y pruebas) la tabla de zonas ES la tarifa: sin una opción con
+        // canal no se podría crear ni un pedido de prueba, ahora que un pedido exige canal.
+        zonaEspana();
+
+        ShippingQuote quote = service.quote("ES", ParcelSpec.ofWeight(250));
+
+        assertThat(quote.options()).singleElement().satisfies(o -> {
+            assertThat(o.code()).isEqualTo("THPHR");
+            assertThat(o.amountUsdCents()).isEqualTo(750);
+        });
+    }
+
+    @Test
+    void enPreYProLaTablaDeZonasNoSeOfreceComoOpcion() {
+        // Allí la tabla de zonas es solo una reserva: sin canal real no hay nada que vender, y simular uno
+        // vendería envíos que ningún transportista va a recoger.
+        zonaEspana();
+        MockEnvironment pre = new MockEnvironment();
+        pre.setActiveProfiles("pre");
+        ReflectionTestUtils.setField(service, "environment", pre);
+
+        ShippingQuote quote = service.quote("ES", ParcelSpec.ofWeight(250));
+
+        assertThat(quote.amountUsdCents()).isEqualTo(750);
+        assertThat(quote.options()).isEmpty();
+    }
+
+    @Test
     void unBultoLigerisimoSeCobraComoSiPesaraCienGramos() {
         // Sin este suelo un bulto de 10 g se cotizaría casi a coste cero y el envío lo pagaría el margen.
         zonaEspana();
@@ -224,7 +253,7 @@ class Cov04YunExpressQuoteTest {
         when(tarifas.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
         YunExpressFulfillmentService conTabla = new YunExpressFulfillmentService(zoneRepository, client,
                 customsValuation, new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(),
-                null, tarifas, new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)));
+                null, tarifas, new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(conTabla, "enabled", true);
         when(client.hasCredentials()).thenReturn(true);
         ReflectionTestUtils.setField(conTabla, "volumetricDivisor", 6000.0);

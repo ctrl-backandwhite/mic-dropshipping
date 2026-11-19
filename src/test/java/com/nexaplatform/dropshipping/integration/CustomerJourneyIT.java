@@ -1479,6 +1479,8 @@ class CustomerJourneyIT extends BaseIntegration {
         producto.put("shippingCny", 16.0); // 2,00 USD, se suman SIN margen
         producto.put("ivaCny", 8.0); // 1,00 USD, se suman SIN margen
         producto.put("moq", 1);
+        // Una camiseta con su partida (prendas de punto): sin ella ningún canal la admite y no se cotiza.
+        producto.put("hsCode", "610910");
         producto.put("packageWeightGrams", 500);
         producto.put("imageUrls", List.of("https://cert.local/camiseta.jpg"));
         producto.put("variantAxes", List.of(Map.of("name", "Color", "values", List.of("Rojo"))));

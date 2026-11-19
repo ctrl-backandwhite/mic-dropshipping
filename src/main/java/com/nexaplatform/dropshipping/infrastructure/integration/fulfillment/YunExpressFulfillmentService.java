@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.nexaplatform.dropshipping.application.service.CanalDelEnvio;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
@@ -105,6 +106,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** Nombre de cara al cliente, sin exponer la marca del transportista. */
     private static final String CARRIER_NAME = "Standard Shipping";
+
+    /** Canal de mercancía general que se ofrece en modo simulado cuando no hay uno fijado en configuración. */
+    static final String CANAL_SIMULADO = "THPHR";
     /**
      * La divisa en la que tarifa YunExpress, con el código que entiende la tabla de cambios.
      *
@@ -150,6 +154,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * que agrupa esas líneas es la misma con la que el checkout contó lo que se le cobró al comprador.
      */
     private final DeclaracionDelPedido declaracion;
+    /**
+     * Revalida el canal del pedido contra el contrato justo antes de emitir cada guía. Es lo que impide
+     * que un pedido salga por un canal que ya no admite su mercancía —o por uno elegido a ciegas.
+     */
+    private final CanalDelEnvio canalDelEnvio;
 
     @Value("${nexadrop.yunexpress.enabled:false}")
     private boolean enabled;
@@ -359,6 +368,17 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         }
         double kg = Math.max(0.1, chargeableGrams / 1000.0);
         int amount = zn.getBaseCents() + (int) Math.round(zn.getPerKgCents() * kg);
+        if (!isActive() && mockAllowed()) {
+            // Modo simulado (local y pruebas): sin transportista real la tabla de zonas ES la tarifa, y se
+            // ofrece como UNA opción con un canal de mercancía general. Sin esto no habría ningún canal
+            // por el que despachar y no se podría crear ni un pedido de prueba. Nunca llega a pre ni pro:
+            // allí la tabla de zonas es solo una reserva y NO es comprable (ver FulfillmentRouter).
+            String canal = defaultChannel().isBlank() ? CANAL_SIMULADO : defaultChannel();
+            ShippingOption simulada = new ShippingOption(canal, "Simulado (sin transportista real)", amount,
+                    zn.getEtaMinDays(), zn.getEtaMaxDays());
+            return new ShippingQuote(true, zn.getCountryCode(), amount, CARRIER_NAME, CARRIER_NAME, zn.getEtaMinDays(),
+                    zn.getEtaMaxDays(), zn.getZone(), List.of(simulada));
+        }
         return new ShippingQuote(true, zn.getCountryCode(), amount, CARRIER_NAME, CARRIER_NAME, zn.getEtaMinDays(),
                 zn.getEtaMaxDays(), zn.getZone());
     }
@@ -732,10 +752,19 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     @Override
     public List<FulfillmentResult> createShipments(Order order) {
-        // Lo PRIMERO, antes de repartir bultos y antes de llamar a nadie: una declaración incompleta no
-        // sale. Antes solo se dejaba un aviso en el registro y la guía se transmitía igual.
+        // Lo PRIMERO: el pedido lleva el transportista y el canal por los que se cobró. Sin ellos no hay
+        // nada que revalidar ni por dónde emitir, y caer en el canal de configuración o en «el más
+        // barato de ahora» es emitir sin mirar qué lleva el pedido.
+        canalDelEnvio.exigeCanal(order, NOMBRE);
+        // Antes de repartir bultos y antes de llamar a nadie: una declaración incompleta no sale. Antes
+        // solo se dejaba un aviso en el registro y la guía se transmitía igual.
         requireCompleteCustoms(order);
         List<ParcelSplitter.Bin> bins = splitOrder(order);
+        // TODOS los bultos se revalidan antes de emitir NINGUNA guía: si el segundo no es admisible y el
+        // primero ya se emitió, esa guía está pagada y hay que anularla a mano.
+        for (ParcelSplitter.Bin bin : bins) {
+            canalDelEnvio.exige(order, NOMBRE, bin);
+        }
         if (bins.size() > 1) {
             log.info("YunExpress: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
                     bins.size());
@@ -812,9 +841,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // en desarrollo, y el mock está prohibido en pre/pro, así que no puede confundir a nadie.
             String hex = order.getId().toString().replace("-", "").substring(0, 10).toUpperCase() + sequenceNo;
             return new FulfillmentResult(CARRIER_NAME, "YT" + hex + "YE", "YE" + hex, etaMax, sequenceNo,
-                    bin.spec().weightGrams(), bin.valueCents(), productCode, contentsOf(bin), declared);
+                    bin.spec().weightGrams(), bin.valueCents(), channelFor(order), contentsOf(bin), declared);
         }
-        String channel = channelFor(order, bin.spec());
+        String channel = channelFor(order);
         // El número de cliente debe ser único por guía: el mismo para dos envíos lo rechaza el carrier.
         YunExpressRequests.CreateShipment payload = createPayload(order, bin.spec(), channel, valuation,
                 order.getOrderNumber() + "-" + sequenceNo, lines, receiver);
@@ -925,6 +954,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * quien rellena peso, valor declarado y canal de cada bulto.
      */
     public FulfillmentResult createShipment(Order order) {
+        canalDelEnvio.exigeCanal(order, NOMBRE);
         int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         CustomsValuation valuation = declarationFor(order);
         List<ParcelDeclaration> parcels = declaredParcels(order);
@@ -1036,7 +1066,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     private FulfillmentResult realCreateShipment(Order order, int etaMax, CustomsValuation valuation) {
         ParcelSpec parcel = parcelOf(order);
-        String channel = channelFor(order, parcel);
+        String channel = channelFor(order);
         YunExpressRequests.CreateShipment payload = createPayload(order, parcel, channel, valuation);
         JsonNode response;
         try {
@@ -1213,37 +1243,28 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 parcel.productUrl(), parcel.sku());
     }
 
-    /** Canal a usar: el fijado en configuración o, si no hay, el más barato que cotice el destino. */
     /**
-     * Canal por el que se emite la guía. Manda lo que <b>eligió el cliente</b>: entre el pedido y el
-     * despacho la tarifa cambia, así que recalcular «el más barato» ahora significaría cobrar una forma
-     * de envío y usar otra, con otro plazo. Si no eligió, se usa el fijado en configuración y, en su
-     * defecto, el más barato utilizable del momento.
+     * Canal por el que se emite la guía: el que <b>eligió el cliente</b> y quedó anotado en el pedido, y
+     * ninguno más. Entre el pedido y el despacho la tarifa cambia, así que recalcular «el más barato»
+     * ahora significaría cobrar una forma de envío y usar otra, con otro plazo.
+     *
+     * <p>Un pedido sin canal NO cae en el {@code product-code} de configuración ni en la simulación de
+     * tarifa, como hacía antes: ninguno de los dos mira qué lleva el pedido, y un reloj con pila acababa
+     * por una línea sin batería. Se corta con un fallo PERMANENTE; {@link CanalDelEnvio} ya lo habría
+     * parado antes, y este es el cinturón por si alguien llama aquí sin pasar por él.
      */
-    String channelFor(Order order, ParcelSpec parcel) {
+    String channelFor(Order order) {
         String chosen = order.getShippingChannelCode();
-        if (chosen != null && !chosen.isBlank()) {
-            return chosen.trim();
+        if (chosen == null || chosen.isBlank()) {
+            throw FulfillmentFailure.canalNoAdmisible(order.getOrderNumber(),
+                    "El pedido no anota por qué canal se cobró el envío");
         }
-        return resolveProductCode(order.getShippingCountry(), parcel);
+        return chosen.trim();
     }
 
-    /** Canal fijado en configuración, o vacío si se deja elegir al transportista. */
+    /** Canal fijado en configuración, o vacío si se deja elegir al transportista. Solo sirve para cotizar. */
     private String defaultChannel() {
         return productCode != null ? productCode.trim() : "";
-    }
-
-    private String resolveProductCode(String countryCode, ParcelSpec parcel) {
-        if (productCode != null && !productCode.isBlank()) {
-            return productCode.trim();
-        }
-        RateOption best = cheapestRate(countryCode, parcel,
-                chargeableWeightGrams(parcel, defaultChannel(), countryCode));
-        if (best == null) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT, "YunExpress no ofrece ningún canal para "
-                    + countryCode + "; fija nexadrop.yunexpress.product-code con un canal del contrato");
-        }
-        return best.productCode();
     }
 
     /** Reconstruye el bulto del pedido con las mismas reglas que la vista previa del checkout. */

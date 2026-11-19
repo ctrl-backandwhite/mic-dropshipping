@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.CanalDelEnvio;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
@@ -92,6 +93,9 @@ class FourPxFulfillmentServiceTest {
     SupplierPurchaseRepository compras;
     @Mock
     ProductRepository productos;
+    /** Un simulacro no hace nada: admite todo. Las pruebas de la revalidación le dicen lo contrario. */
+    @Mock
+    CanalDelEnvio canalDelEnvio;
 
     private FourPxFulfillmentService service;
 
@@ -99,7 +103,7 @@ class FourPxFulfillmentServiceTest {
     void preparar() {
         service = new FourPxFulfillmentService(zonas, client, valoracionAduanera,
                 new DeclaracionDelPedido(productos, new CustomsDutyLinesService(null)), divisas, limites, tarifas,
-                compras);
+                compras, canalDelEnvio);
         enciende();
         // Sin volumétrico y sin mínimo facturable, que es lo que publica la línea 联邮通 (A6 declara
         // billing_volume_weight = N): así el peso facturable es el real y las cifras se leen.
@@ -649,6 +653,43 @@ class FourPxFulfillmentServiceTest {
         }
 
         /**
+         * Lo que se rompía: nada revalidaba el canal al emitir. Entre la cotización y la guía el contrato
+         * puede cambiar o el pedido ser antiguo, y salía por donde decía la columna, sin mirar qué llevaba.
+         */
+        @Test
+        void antesDeEmitirSeRevalidaElPedidoYCadaBulto() {
+            Order o = pedido("KE");
+            cubre("KE");
+            conCompraEnCamino(o);
+            sinValoracionEspecial("KE");
+            when(client.call(eq("ds.xms.order.get"), anyString(), any()))
+                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[]}"));
+            when(client.call(eq("ds.xms.order.create"), anyString(), any()))
+                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":{\"ds_consignment_no\":\"DS1\"}}"));
+
+            service.createShipments(o);
+
+            org.mockito.Mockito.verify(canalDelEnvio).exigeCanal(o, FourPxFulfillmentService.NOMBRE);
+            org.mockito.Mockito.verify(canalDelEnvio, org.mockito.Mockito.atLeastOnce()).exige(eq(o),
+                    eq(FourPxFulfillmentService.NOMBRE), any());
+        }
+
+        @Test
+        void siElBultoNoEsAdmisibleNoSeLlamaAlTransportista() {
+            Order o = pedido("KE");
+            cubre("KE");
+            conCompraEnCamino(o);
+            sinValoracionEspecial("KE");
+            org.mockito.Mockito.doThrow(FulfillmentFailure.canalNoAdmisible("NX-900", "no admite batería"))
+                    .when(canalDelEnvio).exige(eq(o), eq(FourPxFulfillmentService.NOMBRE), any());
+
+            assertThatThrownBy(() -> service.createShipments(o)).isInstanceOf(FulfillmentFailure.class)
+                    .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+            org.mockito.Mockito.verify(client, org.mockito.Mockito.never()).call(eq("ds.xms.order.create"), anyString(),
+                    any());
+        }
+
+        /**
          * Sin canal no se inventa uno ni se cotiza en el momento: resolverlo aquí por «el más barato de
          * ahora» emitiría una guía distinta de la que se le cobró al cliente.
          */
@@ -661,7 +702,7 @@ class FourPxFulfillmentServiceTest {
             sinValoracionEspecial("KE");
 
             assertThatThrownBy(() -> service.createShipments(o)).isInstanceOf(FulfillmentFailure.class)
-                    .hasMessageContaining("product-code");
+                    .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
         }
     }
 

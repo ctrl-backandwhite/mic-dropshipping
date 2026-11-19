@@ -49,7 +49,7 @@ class DeclaracionCompartidaTest {
 
     private YunExpressFulfillmentService yunExpress() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productos, null,
-                null, null, null, compartida());
+                null, null, null, compartida(), null);
     }
 
     private UUID producto(String partida, String marca, String origen, int gramos) {

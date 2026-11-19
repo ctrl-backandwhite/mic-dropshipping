@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.CanalDelEnvio;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
@@ -77,6 +78,9 @@ class Cov04YunExpressShipmentTest {
     ProductRepository productRepository;
     @Mock
     CurrencyRateService currencyRateService;
+    /** Por defecto admite todo (un simulacro no hace nada); las pruebas del canal le dicen lo contrario. */
+    @Mock
+    CanalDelEnvio canalDelEnvio;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private YunExpressFulfillmentService service;
@@ -85,7 +89,7 @@ class Cov04YunExpressShipmentTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(), null,
-                null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)));
+                null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)), canalDelEnvio);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "productCode", "BPA");
         ReflectionTestUtils.setField(service, "productGroupCode", "");
@@ -173,6 +177,10 @@ class Cov04YunExpressShipmentTest {
         order.setOrderNumber("NX-1");
         order.setCurrency("USD");
         order.setShippingCountry("ES");
+        // Un pedido con su transportista y su canal anotados, que es lo que ya no se puede omitir: sin
+        // canal la guía no se emite, y la configuración dejó de ser una vía de escape.
+        order.setShippingCarrier(NOMBRE_YUN);
+        order.setShippingChannelCode("BPA");
         order.setShippingFullName("Ana López");
         order.setShippingLine1("Calle Mayor 1");
         order.setShippingCity("Zaragoza");
@@ -313,18 +321,6 @@ class Cov04YunExpressShipmentTest {
                         .containsExactly("YT-A"));
     }
 
-    @Test
-    void sinCanalConfiguradoYSinTarifaElFalloEsPermanenteYPideConfiguracion() {
-        ReflectionTestUtils.setField(service, "productCode", "");
-        when(client.get(eq(PATH_PRICE_TRIAL), any(), any()))
-                .thenReturn(ok("{\"success\":false,\"code\":\"02030008\",\"msg\":\"no product\"}"));
-        Order order = pedido(linea(1, 1000));
-
-        assertThatThrownBy(() -> service.createShipment(order))
-                .asInstanceOf(InstanceOfAssertFactories.type(FulfillmentFailure.class))
-                .matches(FulfillmentFailure::isPermanent);
-    }
-
     // ── Suscripción al push de trazabilidad ──────────────────────────────────────────────────────
 
     @Test
@@ -408,16 +404,74 @@ class Cov04YunExpressShipmentTest {
         order.setShippingChannelCode("FZZXR");
 
         YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500),
-                service.channelFor(order, ParcelSpec.ofWeight(500)), valoracion(false));
+                service.channelFor(order), valoracion(false));
 
         assertThat(payload.productCode()).isEqualTo("FZZXR");
     }
 
     @Test
-    void sinEleccionDelClienteSeUsaElCanalDeConfiguracion() {
-        Order order = pedido(linea(1, 4500)); // sin canal elegido
+    void sinCanalEnElPedidoNoSeInventaUnoDeConfiguracionNiElMasBarato() {
+        // Lo que se rompía: sin canal anotado se usaba el `product-code` de configuración o `cheapestRate`
+        // —«el más barato de ahora»—, sin mirar qué llevaba el pedido: un reloj con pila acababa por una
+        // línea sin batería, o una taza por la de ropa, y el almacén lo rechazaba con el pedido cobrado.
+        Order order = pedido(linea(1, 4500));
+        order.setShippingChannelCode(null);
 
-        assertThat(service.channelFor(order, ParcelSpec.ofWeight(500))).isEqualTo("BPA");
+        assertThatThrownBy(() -> service.channelFor(order))
+                .isInstanceOfSatisfying(FulfillmentFailure.class, f -> assertThat(f.isPermanent()).isTrue())
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(client, never()).get(eq(PATH_PRICE_TRIAL), any(), any());
+    }
+
+    // ── Revalidación del canal antes de emitir ───────────────────────────────────────────────────
+
+    @Test
+    void antesDeEmitirSePreguntaSiElPedidoTieneCanalYTransportista() {
+        when(client.post(eq(PATH_CREATE), any(Object.class)))
+                .thenReturn(ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-A\"}}"));
+        Order order = pedido(linea(1, 1000));
+
+        service.createShipments(order);
+
+        verify(canalDelEnvio).exigeCanal(order, NOMBRE_YUN);
+    }
+
+    @Test
+    void siElPedidoNoTieneCanalNoSeLlamaAlTransportista() {
+        Order order = pedido(linea(1, 1000));
+        org.mockito.Mockito.doThrow(FulfillmentFailure.canalNoAdmisible("NX-1", "sin canal")).when(canalDelEnvio)
+                .exigeCanal(order, NOMBRE_YUN);
+
+        assertThatThrownBy(() -> service.createShipments(order)).isInstanceOf(FulfillmentFailure.class)
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(client, never()).post(eq(PATH_CREATE), any(Object.class));
+    }
+
+    @Test
+    void cadaBultoSeRevalidaAntesDeEmitirNinguna() {
+        // Con dos bultos, si el SEGUNDO no es admisible no debe haberse emitido ya la guía del primero:
+        // esa guía está pagada y habría que anularla a mano. Se comprueba TODO antes de crear nada.
+        ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 1200);
+        Order order = pedido(linea(3, 1000));
+        org.mockito.Mockito.doNothing().doThrow(FulfillmentFailure.canalNoAdmisible("NX-1", "bulto 2"))
+                .when(canalDelEnvio).exige(eq(order), eq(NOMBRE_YUN), any());
+
+        assertThatThrownBy(() -> service.createShipments(order)).isInstanceOf(FulfillmentFailure.class)
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(canalDelEnvio, times(2)).exige(eq(order), eq(NOMBRE_YUN), any());
+        verify(client, never()).post(eq(PATH_CREATE), any(Object.class));
+    }
+
+    @Test
+    void elSimuladoTambienRevalidaYGuardaElCanalDelPedidoNoElDeConfiguracion() {
+        ReflectionTestUtils.setField(service, "enabled", false);
+        Order order = pedido(linea(1, 1000));
+        order.setShippingChannelCode("FZZXR");
+
+        List<FulfillmentResult> results = service.createShipments(order);
+
+        assertThat(results).extracting(FulfillmentResult::productCode).containsExactly("FZZXR");
+        verify(canalDelEnvio).exige(eq(order), eq(NOMBRE_YUN), any());
     }
 
     // ── Prepago del IVA por el transportista ─────────────────────────────────────────────────────

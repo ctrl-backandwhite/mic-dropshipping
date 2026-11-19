@@ -637,6 +637,8 @@ class AffiliateFlowIT extends BaseIntegration {
         producto.put("ivaCny", BigDecimal.ZERO);
         producto.put("imageUrls", List.of("https://example.com/certificacion.jpg"));
         producto.put("weightGrams", 500);
+        // Con su partida: sin ella ningún canal admite el producto y no se cotiza el envío.
+        producto.put("hsCode", "691200");
         producto.put("moq", 1);
         producto.put("variants", List
                 .of(Map.of("sku", "CERT-1", "price", new BigDecimal("70.00"), "stock", 500, "optionValues", Map.of())));

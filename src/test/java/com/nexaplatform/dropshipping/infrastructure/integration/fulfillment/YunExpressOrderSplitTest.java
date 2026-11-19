@@ -44,7 +44,7 @@ class YunExpressOrderSplitTest {
     private YunExpressFulfillmentService service(int maxWeightGrams, int maxValueCents, int maxUnits) {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
                 new CustomsDutyLinesService(null), productRepository, null, null, null, null,
-                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)));
+                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", maxWeightGrams);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", maxValueCents);
         ReflectionTestUtils.setField(s, "maxParcelUnits", maxUnits);

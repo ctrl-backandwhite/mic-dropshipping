@@ -98,7 +98,7 @@ class YunExpressLimitePorCanalTest {
     private YunExpressFulfillmentService service() {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
                 new CustomsDutyLinesService(limites), productRepository, null, null, limites, null,
-                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(limites)));
+                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(limites)), null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", 0);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", 0);
         ReflectionTestUtils.setField(s, "maxParcelUnits", 0);

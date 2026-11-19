@@ -58,7 +58,8 @@ class YunExpressMockGuardTest {
         environment.setActiveProfiles(activeProfiles);
         YunExpressFulfillmentService service = new YunExpressFulfillmentService(zones, client, customs,
                 new CustomsDutyLinesService(null), null, null, environment, null, null,
-                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)));
+                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)),
+                mock(com.nexaplatform.dropshipping.application.service.CanalDelEnvio.class));
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "mockStageMinutes", 2L);
         return service;
@@ -69,6 +70,9 @@ class YunExpressMockGuardTest {
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1784936692-7159");
         order.setShippingCountry("ES");
+        // Con su transportista y su canal: sin ellos la guía —simulada o no— ya no se emite.
+        order.setShippingCarrier("YUNEXPRESS");
+        order.setShippingChannelCode("FZZXR");
         order.setItems(new ArrayList<>());
         return order;
     }

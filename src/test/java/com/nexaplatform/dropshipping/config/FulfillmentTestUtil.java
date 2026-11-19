@@ -32,6 +32,12 @@ public final class FulfillmentTestUtil {
         if (mockingDetails(transportista).isMock()) {
             lenient().when(transportista.readyToShip(any())).thenReturn(true);
         }
-        return new FulfillmentProviderSelector(List.of(transportista), transportista);
+        return new FulfillmentProviderSelector(List.of(transportista)) {
+            @Override
+            public java.util.Optional<FulfillmentProvider> para(
+                    com.nexaplatform.dropshipping.domain.model.Order pedido) {
+                return java.util.Optional.of(transportista);
+            }
+        };
     }
 }
