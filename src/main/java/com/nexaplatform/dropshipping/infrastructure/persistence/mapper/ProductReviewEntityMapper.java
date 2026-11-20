@@ -1,7 +1,9 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.mapper;
 
 import com.nexaplatform.dropshipping.domain.model.ProductReview;
+import com.nexaplatform.dropshipping.domain.model.ReviewImage;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductReviewEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductReviewImageEntity;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
@@ -33,6 +35,7 @@ public interface ProductReviewEntityMapper {
     @Mapping(target = "verifiedPurchase", source = "verifiedPurchase")
     @Mapping(target = "source", source = "source")
     @Mapping(target = "approved", source = "approved")
+    @Mapping(target = "images", source = "images", qualifiedByName = "visibleImages")
     @Mapping(target = "createdAt", source = "createdAt")
     @Mapping(target = "updatedAt", source = "updatedAt")
     @Mapping(target = "createdBy", source = "createdBy")
@@ -42,6 +45,7 @@ public interface ProductReviewEntityMapper {
     @Mapping(target = "id", source = "id")
     @Mapping(target = "product", ignore = true)
     @Mapping(target = "user", ignore = true)
+    @Mapping(target = "images", ignore = true)
     @Mapping(target = "authorName", source = "authorName")
     @Mapping(target = "authorCountry", source = "authorCountry")
     @Mapping(target = "rating", source = "rating")
@@ -59,6 +63,16 @@ public interface ProductReviewEntityMapper {
     ProductReviewEntity toEntity(ProductReview model);
 
     List<ProductReview> toDomainList(List<ProductReviewEntity> entities);
+
+    /** Solo las fotos no ocultas, ya ordenadas por posición (la colección lo está por {@code @OrderBy}). */
+    @Named("visibleImages")
+    default List<ReviewImage> visibleImages(List<ProductReviewImageEntity> images) {
+        if (images == null || images.isEmpty()) {
+            return List.of();
+        }
+        return images.stream().filter(i -> !i.isHidden())
+                .map(i -> new ReviewImage(i.getId(), i.getCdnUrl(), i.getWidth(), i.getHeight())).toList();
+    }
 
     /** Splits the comma-separated tags column into a list (empty if blank). */
     @Named("splitTags")

@@ -255,7 +255,7 @@ class Cov03RateLimitFilterTest {
         assertThat(politicas).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
                 "partner.orders.write", "partner.shop.sync", "inbound.shop", "storefront", "storefront.web",
                 "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register", "auth.reset.req",
-                "auth.reset.conf", "chat.ask", "cart.suggestions");
+                "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip", "review.user.hour", "review.user.day");
     }
 
     @Test

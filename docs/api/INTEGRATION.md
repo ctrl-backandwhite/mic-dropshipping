@@ -421,6 +421,100 @@ defecto es `nx036-dropshipping` y el env `dev`.
 
 ---
 
+## 6 bis. Reseñas de producto (escaparate, con fotos)
+
+Contrato que consume el escaparate web. Las reseñas de **comprador** (`source = CUSTOMER`) las escribe cualquier
+usuario con sesión; las `SUPPLIER` son las importadas del catálogo del proveedor y no llevan fotos.
+
+### Leer
+
+`GET /api/catalog/products/{productId}/reviews?page=0&size=10&minRating=4` (público; solo reseñas aprobadas,
+más nuevas primero). Cada elemento de `items` trae, además de los campos de siempre, **`images`**:
+
+```json
+"images": [
+  { "id": "7b1f…", "url": "https://img.nx036.com/media/ab/ab12….webp", "width": 1200, "height": 1600 }
+]
+```
+
+Lista ordenada por `position` (el orden en que el comprador las subió), **solo las no ocultas** por moderación,
+y `[]` si no hay. Campo aditivo: los clientes que no lo conocen siguen funcionando. Las URLs son absolutas y
+las fotos siempre WebP con el lado mayor de 1600 px como máximo.
+
+### Publicar
+
+`POST /api/catalog/products/{productId}/reviews` (Bearer obligatorio; sin él, `401`). Responde `201` con el
+mismo `ReviewItemDtoOut` del `GET` (con `images`). Acepta dos formatos:
+
+1. **`application/json`**, exactamente como siempre: `{ "rating": 5, "title": "…", "body": "…", "language": "es" }`.
+   Sin fotos.
+2. **`multipart/form-data`** con dos partes:
+   - `review`: el mismo JSON de arriba, con `Content-Type: application/json` en la propia parte.
+   - `images`: parte **repetida**, de 0 a 4 ficheros (`jpg`, `png`, `webp` o `gif`; **5 MB como máximo cada uno**,
+     10 MB la petición entera).
+
+```bash
+curl -X POST "$API/api/catalog/products/$PID/reviews" -H "Authorization: Bearer $TOKEN" \
+  -F 'review={"rating":5,"title":"Genial","body":"Muy bien","language":"es"};type=application/json' \
+  -F 'images=@foto1.jpg' -F 'images=@foto2.png'
+```
+
+**Atómico:** si una foto se rechaza no se crea la reseña ni se guarda ninguna foto. El tipo se decide por los
+*magic bytes*, nunca por el nombre ni por el `Content-Type`. Las fotos **siempre se recodifican a WebP**, y eso
+elimina los metadatos EXIF (las coordenadas GPS del móvil); la orientación EXIF se aplica antes, de modo que la
+foto no sale tumbada. Se rechaza lo que supere 40 megapíxeles. El nombre del autor y el país los pone el
+servidor desde el perfil, no el cuerpo.
+
+**Una reseña por usuario y producto:** si el usuario ya tiene una reseña de comprador de ese producto
+(aprobada u oculta), `409 REVIEW_ALREADY_EXISTS`.
+
+### Errores
+
+Cuerpo uniforme `{ "code", "message", "details", "timestamp" }`; `message` va en el idioma de la petición
+(`X-Lang` o `Accept-Language`, 8 idiomas). El `code` es estable: se programa contra él, no contra el texto.
+
+| HTTP | `code` | Cuándo |
+|---|---|---|
+| 422 | `REVIEW_TOO_MANY_IMAGES` | Más de 4 ficheros en `images` |
+| 422 | `REVIEW_IMAGE_INVALID` | No es jpg/png/webp/gif por magic bytes, está corrupta, tiene más de 40 MP o no se pudo recodificar |
+| 413 | `REVIEW_IMAGE_TOO_LARGE` | Un fichero pasa de 5 MB, o la petición de 10 MB |
+| 503 | `REVIEW_IMAGES_UNAVAILABLE` | El almacén de imágenes no está listo. No se crea ninguna fila; reintentar o publicar sin fotos |
+| 409 | `REVIEW_ALREADY_EXISTS` | El usuario ya reseñó este producto |
+| 429 | `REVIEW_RATE_LIMITED` | Se superó el límite de publicación (abajo); lleva `Retry-After` en segundos |
+| 400 | `VE001` / `VE007` | Cuerpo `review` inválido / multipart mal formado o sin la parte `review` |
+
+Los rechazos por número, tamaño y tipo se hacen **antes de decodificar nada y sin subir nada** al almacén.
+
+### Límite de tasa de la publicación
+
+Solo para el `POST` (leer reseñas sigue en el cupo general del escaparate). Se aplica en el filtro, **antes de
+leer el cuerpo o las fotos**, y los contadores son distribuidos (Redis en PRO), no por réplica:
+
+| Política (`X-RateLimit-Policy`) | Clave | Cupo |
+|---|---|---|
+| `review.user.hour` | usuario (sujeto del JWT) | 3 por hora |
+| `review.user.day` | usuario | 10 por día |
+| `review.ip` | IP del cliente | 10 por hora |
+
+Al superarlo: `429` con `Retry-After: <segundos>` y
+`{"code":"REVIEW_RATE_LIMITED","message":"…","details":[],"timestamp":"…","policy":"review.user.hour","retryAfterSeconds":1234}`.
+
+### Moderación (solo rol `ADMIN`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `PATCH /api/admin/catalog/reviews/{reviewId}` | `{ "approved": true \| false }` | `200` con el `ReviewItemDtoOut`. Recalcula `reviewCount` y `rating` del producto contando **solo las aprobadas** |
+| `DELETE /api/admin/catalog/reviews/{reviewId}/images/{imageId}` | — | `204`. Marca la foto `hidden = true`: la fila queda y **el objeto NO se borra del almacén** (lo nombra el hash del contenido y puede compartirlo otra fila) |
+
+Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. No hay listado de moderación: la
+ficha pública solo muestra las aprobadas, así que una reseña ocultada solo se puede volver a aprobar conociendo
+su id.
+
+Las fotos de comprador **no viajan por el bus de catálogo** ni por el export masivo: cada entorno tiene su
+almacén. Recibir un producto por el bus no borra las reseñas de comprador ni sus fotos.
+
+---
+
 ## 7. Rate limits por plan
 
 Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):
@@ -452,7 +546,8 @@ Retry-After: 22
 {"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
 ```
 
-Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`.
+Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
+propias políticas (`review.*`), documentadas en la sección 6 bis.
 
 ### Cómo cambia el plan
 

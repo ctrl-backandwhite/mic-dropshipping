@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
+import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductReviewEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -24,6 +25,9 @@ public interface ProductReviewJpaRepositoryAdapter extends JpaRepository<Product
     @Query("SELECT r.rating AS stars, COUNT(r) AS cnt " + "FROM ProductReviewEntity r "
             + "WHERE r.product.id = :productId AND r.approved = true " + "GROUP BY r.rating ORDER BY r.rating DESC")
     List<Object[]> distribution(@Param("productId") UUID productId);
+
+    /** Una reseña por usuario y producto: cuenta también las ocultas, para que ocultar no reabra el cupo. */
+    boolean existsByProduct_IdAndUser_IdAndSource(UUID productId, UUID userId, ReviewSource source);
 
     long countByProduct_IdAndApprovedTrue(UUID productId);
 }

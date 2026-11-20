@@ -18,6 +18,9 @@ import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.multipart.MaxUploadSizeExceededException;
+import org.springframework.web.multipart.MultipartException;
+import org.springframework.web.multipart.support.MissingServletRequestPartException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.time.ZoneOffset;
@@ -73,6 +76,34 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponseDtoOut<?>> handleRateLimit(RateLimitExceededException ex) {
         log.warn("Rate limit exceeded: {} - Code: {}", ex.getMessage(), ex.getCode());
         return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    /** Fotos de reseña rechazadas: el estado (422, 413 o 503) lo lleva la propia excepción. */
+    @ExceptionHandler(ReviewImageException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleReviewImage(ReviewImageException ex) {
+        log.warn("Review image rejected: {} - Code: {}", ex.getMessage(), ex.getCode());
+        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), ex.getStatus());
+    }
+
+    /**
+     * Spring corta la petición multipart al pasar de 5 MB por fichero o de 10 MB en total, ANTES de llegar al
+     * controlador. Sin este manejador salía un 500 genérico. Hoy el único endpoint multipart son las reseñas.
+     */
+    @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleUploadTooLarge(MaxUploadSizeExceededException ex) {
+        log.warn("Subida por encima del límite multipart: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                body(ErrorCode.REVIEW_IMAGE_TOO_LARGE.name(), "La subida supera el tamaño máximo", List.of()),
+                HttpStatus.PAYLOAD_TOO_LARGE);
+    }
+
+    /** Multipart mal formado o parte obligatoria ausente (p. ej. falta la parte {@code review}): 400, no 500. */
+    @ExceptionHandler({MultipartException.class, MissingServletRequestPartException.class})
+    public ResponseEntity<ApiResponseDtoOut<?>> handleMultipart(Exception ex) {
+        log.warn("Petición multipart inválida: {}", ex.getMessage());
+        return new ResponseEntity<>(
+                body("VE007", "Petición multipart inválida", List.of(String.valueOf(ex.getMessage()))),
+                HttpStatus.BAD_REQUEST);
     }
 
     /** Catch-all for any other {@link BaseException} → 500. */

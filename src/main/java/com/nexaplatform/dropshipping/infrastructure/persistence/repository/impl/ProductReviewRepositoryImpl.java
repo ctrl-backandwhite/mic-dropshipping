@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
 import com.nexaplatform.dropshipping.domain.model.ProductReview;
 import com.nexaplatform.dropshipping.domain.repository.ProductReviewRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.ProductReviewEntityMapper;
@@ -40,6 +41,12 @@ public class ProductReviewRepositoryImpl implements ProductReviewRepository {
                 .findByProduct_IdAndApprovedTrueAndRatingGreaterThanEqualOrderByCreatedAtDesc(productId, minRating,
                         pageable)
                 .map(productReviewEntityMapper::toDomain);
+    }
+
+    @Override
+    public boolean existsCustomerReview(UUID productId, UUID userId) {
+        return productReviewJpaRepositoryAdapter.existsByProduct_IdAndUser_IdAndSource(productId, userId,
+                ReviewSource.CUSTOMER);
     }
 
     @Override

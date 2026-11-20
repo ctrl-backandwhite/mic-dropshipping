@@ -684,6 +684,11 @@ nexadrop:
     # minuto. 0 desactiva el freno.
     track-min-interval-minutes: ${FOURPX_TRACK_MIN_INTERVAL_MINUTES:30}
 
+  # Fotos que el comprador adjunta a su reseña. El tope de píxeles se lee de la cabecera ANTES de decodificar
+  # (abrir una foto cuesta ancho x alto x 4 bytes): 40 MP son ~160 MB, lo que da un móvil a máxima resolución.
+  reviews:
+    imagen-max-pixeles: ${REVIEWS_IMAGEN_MAX_PIXELES:40000000}
+
   # Almacenamiento de objetos (MinIO/S3) para el mirror de imágenes de producto. El backend descarga
   # la imagen de origen (1688/alicdn, sin Referer) y la sube al bucket; el `public-url` es la base con
   # la que se sirve al navegador. Así dejamos de depender del hotlink de alicdn.

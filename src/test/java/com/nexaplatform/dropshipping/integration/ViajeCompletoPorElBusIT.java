@@ -103,6 +103,10 @@ class ViajeCompletoPorElBusIT extends BaseIntegration {
                 "INSERT INTO product_review (id, product_id, rating, body, source, language) "
                         + "VALUES (gen_random_uuid(), ?, 4, 'reseña de un comprador', 'CUSTOMER', 'es')",
                 productoDestino);
+        // Con su foto: las fotos de comprador son de ESTE entorno y no viajan por el bus.
+        jdbcTemplate.update("INSERT INTO product_review_image (id, review_id, cdn_url, width, height, position) "
+                + "SELECT gen_random_uuid(), id, 'https://img.test/media/ab/foto-de-comprador.webp', 800, 600, 0 "
+                + "FROM product_review WHERE product_id = ? AND source = 'CUSTOMER'", productoDestino);
         UUID tienda = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO user_shop_connection (id, user_id, platform, shop_handle) "
                 + "VALUES (?, ?, 'shopify', 'mi-tienda')", tienda, comprador);
@@ -161,6 +165,9 @@ class ViajeCompletoPorElBusIT extends BaseIntegration {
 
         // ── lo que nació en destino sobrevive ──
         assertThat(cuenta("product_review", "source = 'CUSTOMER'")).isEqualTo(1);
+        // Y la foto de esa reseña de comprador sigue ahí: recibir el producto no la borra.
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM product_review_image WHERE cdn_url = "
+                + "'https://img.test/media/ab/foto-de-comprador.webp'", Integer.class)).isEqualTo(1);
         assertThat(cuenta("shop_product_listing", "1=1")).isEqualTo(1);
         assertThat(cuenta("trend_signal", "1=1")).isEqualTo(1);
         // Las reseñas del proveedor se rehacen con las del mensaje (la vieja se va, la de origen llega).
