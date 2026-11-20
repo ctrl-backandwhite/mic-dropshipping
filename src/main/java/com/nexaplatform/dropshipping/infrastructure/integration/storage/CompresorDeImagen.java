@@ -13,8 +13,10 @@ import java.util.concurrent.locks.ReentrantLock;
 
 import javax.imageio.IIOImage;
 import javax.imageio.ImageIO;
+import javax.imageio.ImageReader;
 import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
+import javax.imageio.stream.ImageInputStream;
 import javax.imageio.stream.MemoryCacheImageOutputStream;
 
 /**
@@ -130,6 +132,73 @@ public class CompresorDeImagen {
         } catch (Exception e) {
             log.warn("No se pudieron leer las medidas de la imagen ({} bytes): {}", originales.length, e.toString());
             return sinTocar(originales, tipoOriginal);
+        }
+    }
+
+    /**
+     * Dimensiones leídas SOLO de la cabecera, sin decodificar un solo píxel. Devuelve {@code null} si ningún
+     * lector de imágenes reconoce el contenido.
+     *
+     * <p>Sirve para rechazar una foto de decenas de megapíxeles antes de reservar la memoria que
+     * costaría abrirla ({@code ancho x alto x 4} bytes).
+     */
+    public int[] dimensiones(byte[] datos) {
+        try (ImageInputStream flujo = ImageIO.createImageInputStream(new ByteArrayInputStream(datos))) {
+            if (flujo == null) {
+                return null;
+            }
+            Iterator<ImageReader> lectores = ImageIO.getImageReaders(flujo);
+            if (!lectores.hasNext()) {
+                return null;
+            }
+            ImageReader lector = lectores.next();
+            try {
+                lector.setInput(flujo, true, true);
+                return new int[]{lector.getWidth(0), lector.getHeight(0)};
+            } finally {
+                lector.dispose();
+            }
+        } catch (Exception e) {
+            log.debug("No se pudieron leer las dimensiones: {}", e.toString());
+            return null;
+        }
+    }
+
+    /**
+     * Recodifica SIEMPRE a WebP, también lo pequeño, con lado máximo {@link #ladoMaximo}. Es lo que usan las
+     * fotos que sube un comprador.
+     *
+     * <p>Recodificar es lo que BORRA los metadatos: el EXIF de un móvil lleva las coordenadas GPS de
+     * donde se hizo la foto, y el bucket se sirve en abierto. Antes de perderse, la orientación EXIF se
+     * aplica a los píxeles (Thumbnailator lo hace al leer de un flujo de bytes), para que la foto no salga
+     * tumbada.
+     *
+     * <p>A diferencia de {@link #comprimir}, NUNCA devuelve el original: si no se puede recodificar lanza
+     * {@link IllegalStateException} y quien llama rechaza la foto. Una foto con metadatos guardada «por si
+     * acaso» es justo el fallo que esto evita. La codificación va bajo {@link #CERROJO_NATIVO}.
+     */
+    public Comprimida recodificar(byte[] originales) {
+        try {
+            int[] medidas = dimensiones(originales);
+            if (medidas == null) {
+                throw new IllegalStateException("Contenido no decodificable como imagen");
+            }
+            boolean esGrande = Math.max(medidas[0], medidas[1]) > ladoMaximo;
+            // `scale(1.0)` aplica la orientación sin agrandar; `size` solo se usa al reducir, porque
+            // Thumbnailator también AMPLIARÍA una foto pequeña.
+            BufferedImage lista = esGrande
+                    ? Thumbnails.of(new ByteArrayInputStream(originales)).size(ladoMaximo, ladoMaximo)
+                            .keepAspectRatio(true).asBufferedImage()
+                    : Thumbnails.of(new ByteArrayInputStream(originales)).scale(1.0).asBufferedImage();
+            byte[] webp = aWebp(lista);
+            if (webp == null) {
+                throw new IllegalStateException("No hay escritor de WebP");
+            }
+            return new Comprimida(webp, "webp", "image/webp", lista.getWidth(), lista.getHeight());
+        } catch (IllegalStateException e) {
+            throw e;
+        } catch (Exception e) {
+            throw new IllegalStateException("No se pudo recodificar la imagen: " + e, e);
         }
     }
 
