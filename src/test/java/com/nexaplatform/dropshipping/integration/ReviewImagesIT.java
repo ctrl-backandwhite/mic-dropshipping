@@ -423,4 +423,18 @@ class ReviewImagesIT extends BaseIntegration {
         }
         assertThat(filas("product_review")).isEqualTo(3);
     }
+
+    @Test
+    @DisplayName("freno previo: la petición 31 desde una IP se corta en el FILTRO (policy review.ip.pre), sin llegar a seguridad")
+    void frenoPrevioPorIp() throws Exception {
+        byte[] foto = FotosDePrueba.jpeg(50, 50);
+        for (int i = 0; i < 30; i++) {
+            // Anónimas: las rechaza la seguridad (401) después del filtro, sin gastar cupos de usuario.
+            multipart(producto, null, foto).expectStatus().isUnauthorized();
+        }
+        multipart(producto, null, foto).expectStatus().isEqualTo(429).expectHeader()
+                .valueEquals("X-RateLimit-Policy", "review.ip.pre").expectHeader().exists("Retry-After").expectBody()
+                .jsonPath("$.code").isEqualTo("REVIEW_RATE_LIMITED");
+        verify(compresor, never()).dimensiones(any());
+    }
 }

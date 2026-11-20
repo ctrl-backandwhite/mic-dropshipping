@@ -495,8 +495,15 @@ falsificado recibe 401 y no gasta el cupo de nadie) y la IP sale del mismo resol
 (`CF-Connecting-IP` / proxy de confianza). Los contadores son distribuidos (Redis en PRO), no por réplica. Se
 comprueban los tres cubos y solo si los tres admiten se consume en los tres: una petición rechazada no gasta los demás.
 
+Además hay un **freno previo y barato en el filtro** de límites (`review.ip.pre`, solo por IP, 30 POST por hora), porque el
+interceptor corre cuando Spring ya leyó el multipart (hasta 10 MB). Compara la ruta decodificada y normalizada
+(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable cuenta) y responde el mismo
+429 `REVIEW_RATE_LIMITED` con `Retry-After`. Es deliberadamente más holgado que las reglas del interceptor, que
+son las que mandan.
+
 | Política (`X-RateLimit-Policy`) | Clave | Cupo |
 |---|---|---|
+| `review.ip.pre` | IP del cliente (en el **filtro**, antes del cuerpo) | 30 POST por hora |
 | `review.user.hour` | usuario (sujeto del JWT) | 3 por hora |
 | `review.user.day` | usuario | 10 por día |
 | `review.ip` | IP del cliente | 10 por hora |

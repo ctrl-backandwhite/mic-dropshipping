@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
@@ -19,15 +21,21 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Pattern;
 
 /**
  * Per-client / per-IP rate limiting with RFC-9239-style response headers.
@@ -106,6 +114,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Value("${nexadrop.ratelimit.build-capacity:1200}")
     private long buildCapacity = 1200;
 
+    private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
+    private static final ObjectMapper JSON = new ObjectMapper();
+
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     /**
@@ -134,6 +145,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // requests no-partner o JWT sin claim.
         JwtInfo info = bearerInfo(req).orElse(null);
         String plan = info != null ? info.plan() : SANDBOX;
+
+        // Freno BARATO y previo al cuerpo de la publicación de reseñas; luego sigue el flujo normal.
+        if (esPublicacionDeResena(req, path) && !aplicaFrenoPrevioDeResenas(req, res)) {
+            return;
+        }
 
         RateRule rule = esCompilacionInterna(req, path)
                 ? new RateRule("build.prerender", Scope.IP, buildCapacity, Duration.ofMinutes(1))
@@ -182,6 +198,85 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     rule.name, e.toString());
             return cuboLocal(key, rule).tryConsumeAndReturnRemaining(1);
         }
+    }
+
+    /**
+     * ¿Es el POST que publica una reseña? La ruta se compara DECODIFICADA y normalizada, no cruda: Spring casa la
+     * ruta ya decodificada, así que {@code /%72eviews}, {@code //} o {@code ;x} llegan al mismo controlador y no
+     * pueden esquivar la regla. Si no se puede decodificar, se trata como coincidente: falla hacia limitar.
+     */
+    private static boolean esPublicacionDeResena(HttpServletRequest req, String rawPath) {
+        if (!"POST".equalsIgnoreCase(req.getMethod())) {
+            return false;
+        }
+        try {
+            return RESENA_POST.matcher(normaliza(rawPath)).matches();
+        } catch (IllegalArgumentException e) {
+            return true;
+        }
+    }
+
+    /** Quita los parámetros de ruta ({@code ;…}), decodifica, colapsa barras y resuelve {@code .}/{@code ..}. */
+    static String normaliza(String rawPath) {
+        List<String> segmentos = new ArrayList<>();
+        for (String segmento : rawPath.split("/", -1)) {
+            int punto = segmento.indexOf(';');
+            String limpio = URLDecoder.decode(punto >= 0 ? segmento.substring(0, punto) : segmento,
+                    StandardCharsets.UTF_8);
+            if (limpio.isEmpty() || ".".equals(limpio)) {
+                continue;
+            }
+            if ("..".equals(limpio)) {
+                if (!segmentos.isEmpty()) {
+                    segmentos.remove(segmentos.size() - 1);
+                }
+                continue;
+            }
+            segmentos.add(limpio);
+        }
+        return "/" + String.join("/", segmentos);
+    }
+
+    /**
+     * Cupo previo, SOLO por IP, de los POST de reseñas: 30 por hora. Es deliberadamente más holgado que los
+     * del interceptor (3/h y 10/día por usuario, 10/h por IP), que son los que mandan: este solo acota cuántos
+     * cuerpos multipart (hasta 10 MB) aceptamos leer, porque el interceptor corre cuando Spring ya los volcó. No
+     * usa el {@code sub} del JWT: sin verificar, no sirve de clave.
+     *
+     * @return {@code false} si respondió 429 y la petición no debe seguir
+     */
+    private boolean aplicaFrenoPrevioDeResenas(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        RateRule regla = new RateRule("review.ip.pre", Scope.IP, 30, Duration.ofHours(1));
+        ConsumptionProbe probe = consumir("review.ip.pre:" + clientIp(req), regla);
+        if (probe.isConsumed()) {
+            return true;
+        }
+        long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
+        String code = ErrorCode.REVIEW_RATE_LIMITED.name();
+        Map<String, Object> cuerpo = new LinkedHashMap<>();
+        cuerpo.put("code", code);
+        cuerpo.put("message", ErrorCode.localize(code, idiomaDe(req)));
+        cuerpo.put("details", List.of());
+        cuerpo.put("timestamp", ZonedDateTime.now(ZoneOffset.UTC).toString());
+        cuerpo.put("policy", regla.name);
+        cuerpo.put("retryAfterSeconds", retryAfter);
+        res.setStatus(429);
+        res.setHeader("Retry-After", String.valueOf(retryAfter));
+        res.setHeader("X-RateLimit-Policy", regla.name);
+        res.setContentType("application/json");
+        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        res.getWriter().write(JSON.writeValueAsString(cuerpo));
+        return false;
+    }
+
+    /** Idioma elegido en la web ({@code X-Lang}) o, si no, el primero de {@code Accept-Language}. */
+    private static String idiomaDe(HttpServletRequest req) {
+        String elegido = req.getHeader("X-Lang");
+        String cabecera = elegido != null && !elegido.isBlank() ? elegido : req.getHeader("Accept-Language");
+        if (cabecera == null || cabecera.isBlank()) {
+            return "es";
+        }
+        return cabecera.split("[,;]")[0].trim();
     }
 
     /**
@@ -377,6 +472,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 policy("inbound.shop", "/api/v1/integrations/shops/{id}/**", "per shopConnection id", 240, "1m"),
                 policy("storefront", "/api/v1/rate-limits, /api/v1/invoices", PER_IP, 60, "1m"),
                 policy("storefront.web", "/api/catalog/**, /api/search, ... (navegación pública)", PER_IP, 100, "1m"),
+                policy("review.ip.pre", "POST /api/catalog/products/{id}/reviews (antes del cuerpo)", PER_IP, 30, "1h"),
                 policy("review.ip", "POST /api/catalog/products/{id}/reviews", PER_IP, 10, "1h"),
                 policy("review.user.hour", "POST /api/catalog/products/{id}/reviews", "per authenticated user", 3,
                         "1h"),
