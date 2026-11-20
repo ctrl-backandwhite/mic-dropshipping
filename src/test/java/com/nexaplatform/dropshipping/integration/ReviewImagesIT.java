@@ -88,6 +88,13 @@ class ReviewImagesIT extends BaseIntegration {
         return id;
     }
 
+    @org.springframework.boot.test.web.server.LocalServerPort
+    private int puertoLocal;
+
+    private int puerto() {
+        return puertoLocal;
+    }
+
     private String url(UUID p) {
         return "/api/catalog/products/" + p + "/reviews";
     }
@@ -380,5 +387,40 @@ class ReviewImagesIT extends BaseIntegration {
         catalogo.deleteProduct(producto);
         assertThat(filas("product_review")).isZero();
         assertThat(filas("product_review_image")).isZero();
+    }
+
+    @Test
+    @DisplayName("evasión por ruta: con un segmento percent-encoded (%72eviews) la cuarta petición en la hora SIGUE siendo 429")
+    void rutaConSegmentoCodificado() {
+        // Spring casa la ruta ya decodificada, así que /%72eviews llega al controlador de reseñas. Si el límite
+        // se decidiera por una regex sobre la URI cruda, esta ruta lo esquivaba y se podía publicar sin freno.
+        java.net.URI codificada = java.net.URI
+                .create("http://localhost:" + puerto() + "/api/catalog/products/" + producto + "/%72eviews");
+        int ultimo = 0;
+        for (int i = 0; i < 4; i++) {
+            ultimo = client.post().uri(codificada).header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange()
+                    .returnResult(String.class).getStatus().value();
+        }
+        assertThat(ultimo).isEqualTo(429);
+        assertThat(filas("product_review")).isLessThanOrEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("cupo ajeno: un JWT falsificado con el sub de otro usuario NO gasta su cupo (sigue pudiendo publicar 3)")
+    void jwtFalsificadoNoGastaElCupoAjeno() {
+        String falsificado = new com.nimbusds.jwt.PlainJWT(
+                new com.nimbusds.jwt.JWTClaimsSet.Builder().subject(usuario.toString()).build()).serialize();
+        for (int i = 0; i < 6; i++) {
+            client.post().uri(url(producto)).header("Authorization", "Bearer " + falsificado)
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange().expectStatus()
+                    .isUnauthorized();
+        }
+        for (int i = 0; i < 3; i++) {
+            client.post().uri(url(nuevoProducto())).header("Authorization", "Bearer " + token)
+                    .contentType(MediaType.APPLICATION_JSON).bodyValue(REVIEW_JSON).exchange().expectStatus()
+                    .isCreated();
+        }
+        assertThat(filas("product_review")).isEqualTo(3);
     }
 }

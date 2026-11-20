@@ -78,6 +78,15 @@ public class GlobalExceptionHandler {
         return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.TOO_MANY_REQUESTS);
     }
 
+    /** Límite de publicación de reseñas: 429 humanizado con {@code Retry-After}. */
+    @ExceptionHandler(ReviewRateLimitedException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleReviewRateLimited(ReviewRateLimitedException ex) {
+        log.warn("Review rate limit: {}", ex.getMessage());
+        return ResponseEntity.status(HttpStatus.TOO_MANY_REQUESTS)
+                .header("Retry-After", String.valueOf(ex.getRetryAfterSeconds()))
+                .body(body(ex.getCode(), ex.getMessage(), List.of()));
+    }
+
     /** Fotos de reseña rechazadas: el estado (422, 413 o 503) lo lleva la propia excepción. */
     @ExceptionHandler(ReviewImageException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleReviewImage(ReviewImageException ex) {

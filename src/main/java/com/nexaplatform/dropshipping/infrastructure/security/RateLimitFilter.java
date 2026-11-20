@@ -1,7 +1,5 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
@@ -24,17 +22,12 @@ import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
-import java.time.ZoneOffset;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.Collections;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Pattern;
 
 /**
  * Per-client / per-IP rate limiting with RFC-9239-style response headers.
@@ -113,9 +106,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Value("${nexadrop.ratelimit.build-capacity:1200}")
     private long buildCapacity = 1200;
 
-    private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews/?$");
-    private static final ObjectMapper JSON = new ObjectMapper();
-
     private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
 
     /**
@@ -144,11 +134,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // requests no-partner o JWT sin claim.
         JwtInfo info = bearerInfo(req).orElse(null);
         String plan = info != null ? info.plan() : SANDBOX;
-
-        if (esPublicacionDeResena(req, path)) {
-            aplicaLimiteDeResenas(req, res, chain, info);
-            return;
-        }
 
         RateRule rule = esCompilacionInterna(req, path)
                 ? new RateRule("build.prerender", Scope.IP, buildCapacity, Duration.ofMinutes(1))
@@ -197,75 +182,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                     rule.name, e.toString());
             return cuboLocal(key, rule).tryConsumeAndReturnRemaining(1);
         }
-    }
-
-    /** ¿Es el POST que publica una reseña? ({@code POST /api/catalog/products/{id}/reviews}) */
-    private static boolean esPublicacionDeResena(HttpServletRequest req, String path) {
-        return "POST".equalsIgnoreCase(req.getMethod()) && RESENA_POST.matcher(path).matches();
-    }
-
-    /**
-     * Freno de la publicación de reseñas, por IP y por usuario, ANTES de que nada lea el cuerpo.
-     *
-     * <p>Este filtro corre antes que la seguridad y que el multipart: una petición que aquí se rechaza no
-     * llega a decodificar una sola foto, que es lo que cuesta CPU y memoria. Se gasta primero el cubo de la
-     * IP (10/hora) y después los del usuario (3/hora y 10/día): el {@code sub} sale de un JWT sin verificar
-     * —la verificación es posterior—, y quien lo falsifique solo puede quemar el cupo de otro DESPUÉS de
-     * haber agotado el de su propia IP. Sin sesión cuenta solo la IP y la seguridad responde 401 más
-     * adelante. Todos los cubos van por la misma factoría que el resto, así que en PRO (Redis) son
-     * compartidos entre réplicas.
-     */
-    private void aplicaLimiteDeResenas(HttpServletRequest req, HttpServletResponse res, FilterChain chain, JwtInfo info)
-            throws IOException, ServletException {
-        List<RateRule> reglas = new ArrayList<>();
-        List<String> claves = new ArrayList<>();
-        reglas.add(new RateRule("review.ip", Scope.IP, 10, Duration.ofHours(1)));
-        claves.add("review.ip:" + clientIp(req));
-        if (info != null && info.sub() != null) {
-            reglas.add(new RateRule("review.user.hour", Scope.PARTNER, 3, Duration.ofHours(1)));
-            claves.add("review.user.hour:" + info.sub());
-            reglas.add(new RateRule("review.user.day", Scope.PARTNER, 10, Duration.ofDays(1)));
-            claves.add("review.user.day:" + info.sub());
-        }
-        for (int i = 0; i < reglas.size(); i++) {
-            RateRule regla = reglas.get(i);
-            ConsumptionProbe probe = consumir(claves.get(i), regla);
-            if (!probe.isConsumed()) {
-                long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
-                escribeLimiteDeResenas(req, res, regla, retryAfter);
-                return;
-            }
-        }
-        chain.doFilter(req, res);
-    }
-
-    /** 429 humanizado en el idioma de la petición, con el cuerpo uniforme de la API. */
-    private void escribeLimiteDeResenas(HttpServletRequest req, HttpServletResponse res, RateRule regla,
-            long retryAfter) throws IOException {
-        String code = ErrorCode.REVIEW_RATE_LIMITED.name();
-        Map<String, Object> cuerpo = new LinkedHashMap<>();
-        cuerpo.put("code", code);
-        cuerpo.put("message", ErrorCode.localize(code, idiomaDe(req)));
-        cuerpo.put("details", List.of());
-        cuerpo.put("timestamp", ZonedDateTime.now(ZoneOffset.UTC).toString());
-        cuerpo.put("policy", regla.name);
-        cuerpo.put("retryAfterSeconds", retryAfter);
-        res.setStatus(429);
-        res.setHeader("Retry-After", String.valueOf(retryAfter));
-        res.setHeader("X-RateLimit-Policy", regla.name);
-        res.setContentType("application/json");
-        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
-        res.getWriter().write(JSON.writeValueAsString(cuerpo));
-    }
-
-    /** Idioma elegido en la web ({@code X-Lang}) o, si no, el primero de {@code Accept-Language}. */
-    private static String idiomaDe(HttpServletRequest req) {
-        String elegido = req.getHeader("X-Lang");
-        String cabecera = elegido != null && !elegido.isBlank() ? elegido : req.getHeader("Accept-Language");
-        if (cabecera == null || cabecera.isBlank()) {
-            return "es";
-        }
-        return cabecera.split("[,;]")[0].trim();
     }
 
     /**
@@ -447,33 +363,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private String clientIp(HttpServletRequest req) {
-        // Detrás de Cloudflare (producción: api.nx036.com), CF-Connecting-IP es la IP REAL del cliente y
-        // Cloudflare SOBRESCRIBE cualquier valor que mande el cliente → no es falsificable por tráfico que
-        // pasa por CF. Es la fuente autoritativa cuando existe, y evita el bypass del rate-limit por
-        // X-Forwarded-For rotado. (Requiere además bloquear el acceso DIRECTO al origen para que
-        // nadie salte Cloudflare; ver nota de despliegue.)
-        String cf = req.getHeader("CF-Connecting-IP");
-        if (cf != null && !cf.isBlank()) {
-            return cf.trim();
-        }
-        String xff = req.getHeader("X-Forwarded-For");
-        if (xff == null || xff.isBlank())
-            return req.getRemoteAddr();
-        String[] parts = xff.split(",");
-        // Una cabecera de solo comas (",", ",,,") deja el array VACÍO: split descarta los trozos vacíos
-        // finales. Sin este corte, el acceso por índice lanzaba ArrayIndexOutOfBoundsException dentro del
-        // filtro que limita las peticiones. Hoy Tomcat rechaza antes esa cabecera, pero depender de eso
-        // deja el fallo a merced de la configuración de proxies.
-        if (parts.length == 0) {
-            return req.getRemoteAddr();
-        }
-        // Tomamos la IP que añadió el proxy de confianza (a `trustedProxyCount` desde el final),
-        // NO la primera, que el cliente puede falsificar para evadir el rate limit por IP.
-        int idx = parts.length - Math.max(1, trustedProxyCount);
-        if (idx < 0)
-            idx = 0;
-        String ip = parts[idx].trim();
-        return ip.isEmpty() ? req.getRemoteAddr() : ip;
+        return ClientIpResolver.resolve(req, trustedProxyCount);
     }
 
     /**
@@ -488,8 +378,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 policy("storefront", "/api/v1/rate-limits, /api/v1/invoices", PER_IP, 60, "1m"),
                 policy("storefront.web", "/api/catalog/**, /api/search, ... (navegación pública)", PER_IP, 100, "1m"),
                 policy("review.ip", "POST /api/catalog/products/{id}/reviews", PER_IP, 10, "1h"),
-                policy("review.user.hour", "POST /api/catalog/products/{id}/reviews", "per user (JWT sub)", 3, "1h"),
-                policy("review.user.day", "POST /api/catalog/products/{id}/reviews", "per user (JWT sub)", 10, "1d"),
+                policy("review.user.hour", "POST /api/catalog/products/{id}/reviews", "per authenticated user", 3,
+                        "1h"),
+                policy("review.user.day", "POST /api/catalog/products/{id}/reviews", "per authenticated user", 10,
+                        "1d"),
                 policy("chat.ask", "/api/chat", PER_CLIENT_ID_JWT_SUB, 15, "1m"),
                 policy("cart.suggestions", "/api/catalog/cart-suggestions", PER_CLIENT_ID_JWT_SUB, 20, "1m"),
                 policy("oauth.token", "/oauth2/token", PER_IP, 30, "1m"),

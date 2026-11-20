@@ -487,8 +487,13 @@ Los rechazos por número, tamaño y tipo se hacen **antes de decodificar nada y 
 
 ### Límite de tasa de la publicación
 
-Solo para el `POST` (leer reseñas sigue en el cupo general del escaparate). Se aplica en el filtro, **antes de
-leer el cuerpo o las fotos**, y los contadores son distribuidos (Redis en PRO), no por réplica:
+Solo para el `POST` (leer reseñas sigue en el cupo general del escaparate). Se aplica en un **interceptor de Spring
+MVC** (`ReviewRateLimitInterceptor`), no en el filtro de límites: corre cuando el despachador ya resolvió la ruta
+(también con segmentos percent-encoded, p. ej. `/%72eviews`) y la seguridad ya verificó la identidad, y **antes de
+leer las fotos, medirlas, recodificarlas o subirlas**. El usuario es el sujeto del JWT *verificado* (un token
+falsificado recibe 401 y no gasta el cupo de nadie) y la IP sale del mismo resolvedor que el resto de límites
+(`CF-Connecting-IP` / proxy de confianza). Los contadores son distribuidos (Redis en PRO), no por réplica. Se
+comprueban los tres cubos y solo si los tres admiten se consume en los tres: una petición rechazada no gasta los demás.
 
 | Política (`X-RateLimit-Policy`) | Clave | Cupo |
 |---|---|---|

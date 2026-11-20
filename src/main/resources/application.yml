@@ -163,6 +163,8 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 10MB
+      # NO activar resolve-lazily: probado 20-nov-2026, rompe el 413 humanizado (sale 400 al desenvolver la
+      # excepción de tamaño). El límite de reseñas corta igualmente antes de leer/decodificar las fotos.
 
   security:
     oauth2:
