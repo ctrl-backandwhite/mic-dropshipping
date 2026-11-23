@@ -14,14 +14,18 @@
         Cuadrícula montada con tablas: los clientes de correo no tienen ni grid ni flex, y los flotados se
         rompen en Outlook. Las filas llegan del servidor ya repartidas, así que aquí solo se recorren dos
         listas y no hay que abrir ni cerrar etiquetas desde dentro de un bucle.
+        La tabla NO lleva ancho: al 100 %, una fila con una o dos fichas reparte el sobrante entre sus
+        celdas y la foto (tope de 180 px) deja una franja gris al lado. Sin ancho, cada celda mide sus 180.
+        Cuando hay varias filas, la última llega completada con huecos (celdas sin título) para que no
+        pierda las columnas.
         La foto se pinta desde el modelo, que ya trae la referencia al adjunto del propio mensaje. Por URL
         no se vería: en local apunta a localhost y Outlook y Apple Mail bloquean las imágenes remotas.
       */-->
       <tr><td style="padding:18px 18px 0;">
-        <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" align="center">
+        <table role="presentation" data-rejilla="fichas" cellpadding="0" cellspacing="0" border="0" align="center">
           <tr th:each="row : ${rows}">
             <td th:each="p : ${row}" width="180" valign="top" style="width:180px;padding:6px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" th:style="|background:${tema['superficie']};border:1px solid ${tema['borde']};border-radius:12px;overflow:hidden;|">
+              <table th:if="${p['title']}" role="presentation" data-tarjeta="ficha" width="180" cellpadding="0" cellspacing="0" border="0" th:style="|width:180px;background:${tema['superficie']};border:1px solid ${tema['borde']};border-radius:12px;overflow:hidden;|">
                 <tr><td th:style="|background-color:${tema['fondo']};padding:0;line-height:0;font-size:0;|">
                   <a th:href="${p.url}" style="text-decoration:none;"><img th:if="${p.image}" th:src="${p.image}" width="180" height="180" alt="" border="0"
                        style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;text-decoration:none;" /></a></td></tr>

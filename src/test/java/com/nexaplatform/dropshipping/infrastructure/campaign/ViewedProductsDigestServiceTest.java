@@ -272,7 +272,10 @@ class ViewedProductsDigestServiceTest {
                 .containsEntry("price", "10,00 €");
     }
 
-    /** La cuadrícula se sirve por filas de tres: siete fichas son tres filas, la última con una sola. */
+    /**
+     * La cuadrícula se sirve por filas de tres. Siete fichas son tres filas, y la última se completa con
+     * huecos: sin ellos su única celda se estira o se descuadra respecto de las columnas de arriba.
+     */
     @Test
     @DisplayName("la cuadrícula se reparte en filas de tres")
     void laCuadriculaSeParteEnFilasDeTres() {
@@ -291,7 +294,29 @@ class ViewedProductsDigestServiceTest {
         List<List<Map<String, Object>>> filas = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
         assertThat(filas).hasSize(3);
         assertThat(filas.get(0)).hasSize(3);
-        assertThat(filas.get(2)).hasSize(1);
+        assertThat(filas.get(2)).hasSize(3);
+        assertThat(filas.get(2).get(0)).containsKey("title");
+        assertThat(filas.get(2).get(1)).isEmpty();
+        assertThat(filas.get(2).get(2)).isEmpty();
+    }
+
+    /** Con una sola fila NO se rellena: una o dos fichas salen centradas, no arrinconadas a la izquierda. */
+    @Test
+    @DisplayName("una única fila incompleta no lleva huecos")
+    void unaSolaFilaIncompletaNoLlevaHuecos() {
+        escenarioConUnaVisita();
+        List<ProductSummaryView> dos = List.of(producto("a", "i", "a"), producto("b", "i", "b"));
+        when(storefrontRead.favorites(anyList(), anyInt(), anyInt(), anyString()))
+                .thenReturn(new PageResponse<>(dos, 0, 9, 2, 1));
+
+        service.sendDigests();
+
+        ArgumentCaptor<Map<String, Object>> captor = varsCaptor();
+        verify(emailQueue).enqueue(anyString(), eq(null), anyString(), eq(TEMPLATE), captor.capture(), any());
+        @SuppressWarnings("unchecked")
+        List<List<Map<String, Object>>> filas = (List<List<Map<String, Object>>>) captor.getValue().get("rows");
+        assertThat(filas).hasSize(1);
+        assertThat(filas.get(0)).hasSize(2).allSatisfy(celda -> assertThat(celda).containsKey("title"));
     }
 
     @Test

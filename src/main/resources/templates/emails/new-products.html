@@ -20,7 +20,7 @@
         <tr><td style="padding:0 18px;">
           <table role="presentation" cellpadding="0" cellspacing="0" border="0" align="center"><tr>
             <td th:each="p : ${cat.products}" width="180" valign="top" style="width:180px;padding:6px;">
-              <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" th:style="|background:${tema['superficie']};border:1px solid ${tema['borde']};border-radius:12px;overflow:hidden;|">
+              <table role="presentation" width="180" cellpadding="0" cellspacing="0" border="0" th:style="|width:180px;background:${tema['superficie']};border:1px solid ${tema['borde']};border-radius:12px;overflow:hidden;|">
                 <tr><td th:style="|background-color:${tema['fondo']};padding:0;line-height:0;font-size:0;|">
                   <a th:href="${p.url}" style="text-decoration:none;"><img th:src="${p.image}" width="180" height="180" alt="" border="0"
                        style="display:block;width:100%;max-width:180px;height:auto;border:0;outline:none;text-decoration:none;" /></a></td></tr>

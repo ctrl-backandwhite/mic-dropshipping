@@ -147,15 +147,38 @@ class PlantillasDeCorreoRenderTest {
         assertThat(prueba.strip()).isEqualTo(real.strip());
     }
 
+    /**
+     * La cuadrícula NO puede ir al 100 %: con menos de tres fichas el cliente reparte el ancho sobrante
+     * entre las celdas que haya y la foto, que tiene tope de 180 px, deja una franja gris a su lado.
+     */
     @Test
-    void productosVistos() throws IOException {
+    void productosVistosConUnaDosYSieteFichas() throws IOException {
         Map<String, Object> producto = Map.of("url", "https://nx036.com/p/1", "image", "cid:truck", "title",
                 "Bolso bandolera", "price", "24,00 €");
-        comprobar("viewed-products",
-                Map.of("title", "Sigue donde lo dejaste", "intro", "Fichas que has visitado.", "rows",
-                        List.of(List.of(producto, producto)), "ctaUrl", "https://nx036.com/historial", "ctaLabel",
-                        "Ver mi historial completo", "footerNote", "Recibes esto porque lo activaste.",
-                        "unsubscribeUrl", "https://nx036.com/baja?t=3", "unsubscribeLabel", "Dejar de recibir"));
+        Map<String, Object> hueco = Map.of();
+        Map<String, List<List<Map<String, Object>>>> casos = new LinkedHashMap<>();
+        casos.put("viewed-products-1", List.of(List.of(producto)));
+        casos.put("viewed-products", List.of(List.of(producto, producto)));
+        casos.put("viewed-products-7", List.of(List.of(producto, producto, producto),
+                List.of(producto, producto, producto), List.of(producto, hueco, hueco)));
+        for (Map.Entry<String, List<List<Map<String, Object>>>> caso : casos.entrySet()) {
+            String html = comprobar(caso.getKey(), "viewed-products",
+                    Map.of("title", "Sigue donde lo dejaste", "intro", "Fichas que has visitado.", "rows",
+                            caso.getValue(), "ctaUrl", "https://nx036.com/historial", "ctaLabel",
+                            "Ver mi historial completo", "footerNote", "Recibes esto porque lo activaste.",
+                            "unsubscribeUrl", "https://nx036.com/baja?t=3", "unsubscribeLabel",
+                            "Dejar de recibir"));
+            long fichas = caso.getValue().stream().flatMap(List::stream).filter(c -> !c.isEmpty()).count();
+            assertThat(html).as("la cuadrícula no se estira al ancho del correo")
+                    .containsOnlyOnce("data-rejilla=\"fichas\"")
+                    .doesNotContainPattern("<table[^>]*width=\"100%\"[^>]*data-rejilla")
+                    .doesNotContainPattern("<table[^>]*data-rejilla[^>]*width=\"100%\"");
+            assertThat(html.split("data-tarjeta=\"ficha\"", -1)).as("una tarjeta de 180 px por ficha")
+                    .hasSize((int) fichas + 1);
+            assertThat(html).doesNotContainPattern("<table[^>]*width=\"100%\"[^>]*data-tarjeta");
+            assertThat(html.split("<img[^>]*width=\"180\"", -1)).as("el hueco no pinta foto")
+                    .hasSize((int) fichas + 1);
+        }
     }
 
     @Test
