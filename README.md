@@ -2,7 +2,7 @@
 
 La API y toda la lógica de negocio: catálogo, precios, aduana, pedidos, cobro y envío.
 
-**Spring Boot 4.1.2 · Java 25 (JRE ≥ 25.0.5.1) · PostgreSQL · Liquibase**
+**Spring Boot 4.1.3 · Java 25 (JRE ≥ 25.0.5.1) · PostgreSQL · Liquibase**
 
 > Las **normas para escribir aquí** están en [`CLAUDE.md`](CLAUDE.md), y mandan sobre cualquier
 > costumbre: pruebas obligatorias, convenciones de Java, errores en ocho idiomas. Léelo antes de
