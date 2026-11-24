@@ -166,8 +166,7 @@ class PlantillasDeCorreoRenderTest {
                     Map.of("title", "Sigue donde lo dejaste", "intro", "Fichas que has visitado.", "rows",
                             caso.getValue(), "ctaUrl", "https://nx036.com/historial", "ctaLabel",
                             "Ver mi historial completo", "footerNote", "Recibes esto porque lo activaste.",
-                            "unsubscribeUrl", "https://nx036.com/baja?t=3", "unsubscribeLabel",
-                            "Dejar de recibir"));
+                            "unsubscribeUrl", "https://nx036.com/baja?t=3", "unsubscribeLabel", "Dejar de recibir"));
             long fichas = caso.getValue().stream().flatMap(List::stream).filter(c -> !c.isEmpty()).count();
             assertThat(html).as("la cuadrícula no se estira al ancho del correo")
                     .containsOnlyOnce("data-rejilla=\"fichas\"")
@@ -176,8 +175,7 @@ class PlantillasDeCorreoRenderTest {
             assertThat(html.split("data-tarjeta=\"ficha\"", -1)).as("una tarjeta de 180 px por ficha")
                     .hasSize((int) fichas + 1);
             assertThat(html).doesNotContainPattern("<table[^>]*width=\"100%\"[^>]*data-tarjeta");
-            assertThat(html.split("<img[^>]*width=\"180\"", -1)).as("el hueco no pinta foto")
-                    .hasSize((int) fichas + 1);
+            assertThat(html.split("<img[^>]*width=\"180\"", -1)).as("el hueco no pinta foto").hasSize((int) fichas + 1);
         }
     }
 

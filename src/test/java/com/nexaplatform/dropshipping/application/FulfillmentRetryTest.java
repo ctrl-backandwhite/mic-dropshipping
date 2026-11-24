@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -58,7 +57,6 @@ class FulfillmentRetryTest {
     private FulfillmentService service;
     private Order order;
     private OpsAlertService opsAlertService;
-    private NotificationUseCase notificationUseCase;
     private OrderShipmentRepository shipmentRepository;
 
     @BeforeEach
@@ -66,14 +64,12 @@ class FulfillmentRetryTest {
         orderRepository = mock(OrderRepository.class);
         provider = mock(FulfillmentProvider.class);
         opsAlertService = mock(OpsAlertService.class);
-        notificationUseCase = mock(NotificationUseCase.class);
         shipmentRepository = mock(OrderShipmentRepository.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
                 unSoloTransportista(provider), mock(UserRepository.class), mock(NotificationsPublisher.class),
                 mock(OrderEmailService.class), new ObjectMapper(), new YunExpressEventCipher(), opsAlertService,
-                notificationUseCase, shipmentRepository, mock(OrderShipmentItemRepository.class),
-                mock(TrackingViewMapper.class), readyPurchases(), mock(ShipmentPhaseNotifier.class),
-                mock(ShipmentIncidentService.class));
+                shipmentRepository, mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class),
+                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
 
         order = new Order();
         order.setId(UUID.randomUUID());
@@ -142,9 +138,9 @@ class FulfillmentRetryTest {
         assertThat(order.getFulfillmentAttempts()).isEqualTo(3);
         assertThat(order.getFulfillmentFailedAt()).isNotNull();
         verify(provider, times(3)).createShipments(any(Order.class));
-        // Aviso por correo Y en la bandeja del panel: que no dependa de que alguien lea el buzón.
+        // Aviso por correo al equipo. Al buzón NO: con destino nulo ese aviso se repartía a TODOS los
+        // usuarios de la tienda, y por eso el servicio ya ni siquiera depende del caso de uso de avisos.
         verify(opsAlertService).fulfillmentFailed(eq("NX-1784936692-7159"), any(), eq(3), any());
-        verify(notificationUseCase).sendAdminNotification(any(), contains("NX-1784936692-7159"), any());
     }
 
     @Test

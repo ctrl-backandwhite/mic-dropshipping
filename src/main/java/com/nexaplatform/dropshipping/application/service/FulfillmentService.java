@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.api.exception.ConflictException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
@@ -18,7 +17,6 @@ import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.CarrierErrorMessage;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.EnvioParcialException;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -118,7 +116,6 @@ public class FulfillmentService {
     /** Avisos por correo cuando el transportista deja de aceptar envíos. */
     private final OpsAlertService opsAlertService;
     /** Bandeja de entrada del panel, para que la incidencia no dependa de que alguien lea el correo. */
-    private final NotificationUseCase notificationUseCase;
     /** Bultos del pedido: un pedido puede viajar en varias guías. */
     private final OrderShipmentRepository shipmentRepository;
     private final OrderShipmentItemRepository shipmentItemRepository;
@@ -340,17 +337,17 @@ public class FulfillmentService {
     }
 
     /**
-     * Avisa al responsable de que el envío se ha dado por perdido: correo y bandeja de entrada del panel.
+     * Avisa al responsable de que el envío se ha dado por perdido, por correo al equipo.
+     *
+     * <p>Antes también dejaba un aviso en el buzón con {@code sendAdminNotification(null, …)}, y un destino
+     * nulo significa «a todos»: el «Envío no creado: pedido X» le llegaba a CADA usuario de la tienda.
+     * El pedido ya queda en la bandeja de envíos fallidos del panel, que es donde se atiende.
      * Nunca deja que un problema al notificar tumbe el flujo — el fallo del envío ya está persistido.
      */
     private void alertFulfillmentGiveUp(Order o, int attempts, FulfillmentFailure failure) {
         try {
             opsAlertService.fulfillmentFailed(o.getOrderNumber(), o.getShippingCountry(), attempts,
                     failure.getMessage());
-            notificationUseCase.sendAdminNotification(null, "Envío no creado: pedido " + o.getOrderNumber(),
-                    "Tras " + attempts + " intento(s) el transportista sigue rechazando el envío a "
-                            + o.getShippingCountry() + ". " + CarrierErrorMessage.humanize(failure.getMessage())
-                            + " Revisa la incidencia y reintenta cuando esté corregido.");
         } catch (RuntimeException e) {
             log.error("::> [FULFILLMENT] No se pudo avisar del envío abandonado pedido={} causa={}", o.getOrderNumber(),
                     e.getMessage());

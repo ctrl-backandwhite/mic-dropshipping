@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -95,9 +94,8 @@ class FulfillmentAvisoPorFaseTest {
 
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
                 mock(UserRepository.class), mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(),
-                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), mock(NotificationUseCase.class),
-                shipmentRepository, mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), compras,
-                notifier, incidents);
+                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), compras, notifier, incidents);
 
         order = new Order();
         order.setId(UUID.randomUUID());

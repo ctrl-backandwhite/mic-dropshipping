@@ -13,7 +13,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -68,9 +67,9 @@ class FulfillmentFasesYGuiasTest {
         SupplierPurchaseService compras = mock(SupplierPurchaseService.class);
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
                 mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
-                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class),
-                mock(NotificationUseCase.class), shipmentRepository, mock(OrderShipmentItemRepository.class), mapper,
-                compras, mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                mock(OrderShipmentItemRepository.class), mapper, compras, mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
         order = new Order();
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-77");

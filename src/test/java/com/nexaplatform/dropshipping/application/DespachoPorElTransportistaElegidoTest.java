@@ -10,7 +10,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -145,9 +144,9 @@ class DespachoPorElTransportistaElegidoTest {
         return new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class), selector,
                 mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
                 new ObjectMapper(), new YunExpressEventCipher(), mock(OpsAlertService.class),
-                mock(NotificationUseCase.class), mock(OrderShipmentRepository.class),
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), comprasListas(),
-                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                mock(OrderShipmentRepository.class), mock(OrderShipmentItemRepository.class),
+                mock(TrackingViewMapper.class), comprasListas(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
     }
 
     private static FulfillmentProvider transportista(String nombre) {

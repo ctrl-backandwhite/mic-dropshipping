@@ -10,7 +10,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -85,7 +84,7 @@ class Cov08FulfillmentPushTest {
     private FulfillmentService build(FulfillmentProvider activeProvider) {
         return new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(activeProvider),
                 userRepository, mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(), cipher,
-                mock(OpsAlertService.class), mock(NotificationUseCase.class), mock(OrderShipmentRepository.class),
+                mock(OpsAlertService.class), mock(OrderShipmentRepository.class),
                 mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
                 mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
     }
