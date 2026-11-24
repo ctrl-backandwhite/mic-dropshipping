@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
-import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -35,7 +34,6 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -199,26 +197,23 @@ class FulfillmentServiceTest {
     }
 
     @Test
-    void pollEvents_notifiesIntermediateShippedButNotTheFirstShipped() {
+    void pollEvents_noLongerSendsAnEmailPerMilestone() {
         UUID userId = UUID.randomUUID();
         Order o = order(OrderStatus.SHIPPED, "CN-TRACK");
         o.setUserId(userId);
         when(orderRepository.findById(o.getId())).thenReturn(Optional.of(o));
-        // Empty timeline → the first SHIPPED step is "Recogido" (covered by shipped()), not notified here.
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId())).thenReturn(List.of());
         when(cainiao.track(eq("CN-TRACK"), any(), eq("ES"))).thenReturn(new TrackingSnapshot(OrderStatus.SHIPPED,
                 List.of(new TrackingStep(OrderStatus.SHIPPED, "Recogido por el transportista", "Shenzhen, CN",
                         Instant.now()),
                         new TrackingStep(OrderStatus.SHIPPED, "En tránsito internacional", "Hub", Instant.now()))));
-        when(userRepository.getById(userId))
-                .thenReturn(User.builder().id(userId).email("buyer@nx.local").language("es").build());
 
         service.pollEvents(o.getId());
 
-        // Two new events appended, but only the intermediate SHIPPED triggers an email.
+        // Los dos hitos se guardan en el timeline, pero ya NO sale un correo por cada uno: el aviso es por
+        // fase del bulto (ShipmentPhaseNotifier) y este pedido no tiene bultos.
         verify(trackingRepository, times(2)).save(any());
-        verify(orderEmailService, times(1)).trackingUpdate(eq(o), eq("buyer@nx.local"), eq("es"),
-                eq("En tránsito internacional"), anyString());
+        verifyNoInteractions(orderEmailService);
     }
 
     @Test

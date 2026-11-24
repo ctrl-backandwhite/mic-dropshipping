@@ -28,7 +28,7 @@ import java.util.List;
  * <p>Lo segundo, además, es lo que da la idempotencia: antes de reintentar un {@code order.create} se
  * consulta por {@code ref_no}, y sin datos significa «no existe, créalo».
  */
-public record FourPxResponse(boolean ok, String msg, List<FourPxResponse.Error> errors, JsonNode data) {
+public record FourPxResponse(boolean ok, String result, String msg, List<FourPxResponse.Error> errors, JsonNode data) {
 
     /** Un error del sobre. {@code referenceCode} es el número de pedido al que se refiere, si lo hay. */
     public record Error(String code, String msg, String referenceCode) {
@@ -43,14 +43,15 @@ public record FourPxResponse(boolean ok, String msg, List<FourPxResponse.Error> 
      * tenga que comprobarlo.
      */
     static FourPxResponse of(JsonNode sobre, ObjectMapper json) {
-        boolean ok = "1".equals(sobre.path("result").asText(""));
+        String result = sobre.path("result").asText("");
+        boolean ok = "1".equals(result);
         String msg = sobre.path("msg").asText("");
         List<Error> errores = new ArrayList<>();
         for (JsonNode nodo : sobre.path("errors")) {
             errores.add(new Error(nodo.path("error_code").asText(""), nodo.path("error_msg").asText(""),
                     nodo.path("reference_code").asText("")));
         }
-        return new FourPxResponse(ok, msg, List.copyOf(errores), normalizeData(sobre.get("data"), json));
+        return new FourPxResponse(ok, result, msg, List.copyOf(errores), normalizeData(sobre.get("data"), json));
     }
 
     private static JsonNode normalizeData(JsonNode data, ObjectMapper json) {
@@ -87,9 +88,16 @@ public record FourPxResponse(boolean ok, String msg, List<FourPxResponse.Error> 
         return !data.asText("").isBlank();
     }
 
-    /** Código del primer error, o cadena vacía si no hay ninguno. */
+    /**
+     * Código del primer error; si no hay {@code errors[]}, el propio {@code result} cuando es un código y
+     * no un simple «0». Medido el 24-nov: «sin trayectoria» llega como {@code result="AT014002"} y SIN
+     * {@code errors}, así que mirar solo la lista dejaba ese código sin identificar.
+     */
     public String errorCode() {
-        return errors.isEmpty() ? "" : errors.getFirst().code();
+        if (!errors.isEmpty()) {
+            return errors.getFirst().code();
+        }
+        return result != null && result.length() > 1 ? result : "";
     }
 
     /**
@@ -99,6 +107,9 @@ public record FourPxResponse(boolean ok, String msg, List<FourPxResponse.Error> 
      */
     public String errorDetail() {
         StringBuilder sb = new StringBuilder();
+        if (result != null && result.length() > 1) {
+            sb.append(result).append(": ");
+        }
         if (msg != null && !msg.isBlank()) {
             sb.append(msg);
         }

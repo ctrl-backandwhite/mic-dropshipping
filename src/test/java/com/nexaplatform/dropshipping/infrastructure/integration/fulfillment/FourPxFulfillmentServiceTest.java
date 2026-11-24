@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -805,7 +806,7 @@ class FourPxFulfillmentServiceTest {
             // La segunda no llama y responde «sin novedad». FORWARDED no hace retroceder al pedido:
             // el estado solo avanza.
             assertThat(segunda.steps()).isEmpty();
-            assertThat(segunda.currentStatus()).isEqualTo(OrderStatus.FORWARDED);
+            assertThat(segunda.sinDatos()).isTrue();
             verify(client, times(1)).call(eq("tr.order.tracking.get"), anyString(), any());
         }
 
@@ -837,23 +838,205 @@ class FourPxFulfillmentServiceTest {
             assertThat(service.track("4PX1", null, "KE").steps()).isEmpty();
             verify(client, never()).call(anyString(), anyString(), any());
         }
+    }
 
-        /** Las incidencias salen por su propia vía, con la causa en español y de quién es la culpa. */
+    // ================================================================ seguimiento por fases
+
+    @Nested
+    @DisplayName("Seguimiento por fases y sondeo sin datos")
+    class SeguimientoPorFases {
+
+        private static final String AT014002 = "{\"data\":null,\"errors\":null,\"msg\":\"未查询到相关物流轨迹\","
+                + "\"result\":\"AT014002\"}";
+
+        private String hitos(String... codigosYFechas) {
+            StringBuilder sb = new StringBuilder("{\"result\":\"1\",\"data\":{\"trackingList\":[");
+            for (int i = 0; i < codigosYFechas.length; i += 2) {
+                sb.append(i == 0 ? "" : ",").append("{\"businessLinkCode\":\"").append(codigosYFechas[i])
+                        .append("\",\"occurDatetime\":\"").append(codigosYFechas[i + 1])
+                        .append("\",\"timeZone\":\"UTC+00:00\",\"trackingContent\":\"texto ").append(codigosYFechas[i])
+                        .append("\"}");
+            }
+            return sb.append("]}}").toString();
+        }
+
+        /**
+         * <b>El freno de ritmo no es un estado.</b> Antes devolvía FORWARDED y el sondeo lo escribía en el
+         * bulto: un paquete entregado volvía a «registrado», y su aviso de entrega podía repetirse.
+         */
         @Test
-        void lasIncidenciasSalenPorSuPropiaViaParaElPanel() {
-            String conIncidencia = "{\"result\":\"1\",\"data\":{\"trackingList\":["
-                    + "{\"businessLinkCode\":\"FPX_Q_IP\",\"occurDatetime\":\"2026-11-04 10:00:00\","
-                    + "\"timeZone\":\"UTC+08:00\",\"trackingContent\":\"海关查验侵权\"},"
-                    + "{\"businessLinkCode\":\"FPX_M_HA\",\"occurDatetime\":\"2026-11-03 10:00:00\","
-                    + "\"timeZone\":\"UTC+08:00\",\"trackingContent\":\"En vuelo\"}]}}";
-            when(client.call(eq("tr.order.tracking.get"), anyString(), any())).thenReturn(respuesta(conIncidencia));
+        void conElFrenoPuestoNoSeDiceNadaDelBulto() {
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
+                    .thenReturn(respuesta(hitos("FPX_S_OK", "2026-11-08 10:00:00")));
 
-            assertThat(service.incidenciasDe("4PX9")).singleElement().satisfies(i -> {
-                assertThat(i.codigo()).isEqualTo("FPX_Q_IP");
-                assertThat(i.seArreglaEnElCatalogo()).isTrue();
-                assertThat(i.causa()).contains("marca");
-                assertThat(i.textoDelCarrier()).isEqualTo("海关查验侵权");
+            service.track("4PX1", null, "KE");
+            FulfillmentProvider.TrackingSnapshot frenada = service.track("4PX1", null, "KE");
+
+            assertThat(frenada.sinDatos()).isTrue();
+            assertThat(frenada.steps()).isEmpty();
+        }
+
+        @Test
+        void apagadoNoDiceNadaDelBulto() {
+            apaga();
+
+            assertThat(service.track("4PX1", null, "KE").sinDatos()).isTrue();
+        }
+
+        @Test
+        void unErrorDeRedNoDiceNadaDelBulto() {
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
+                    .thenThrow(new IllegalStateException("4PX: fallo de red"));
+
+            assertThat(service.track("4PX1", null, "KE").sinDatos()).isTrue();
+        }
+
+        /**
+         * MEDIDO contra producción el 24-nov: «sin trayectoria» NO es {@code result=1} ni trae
+         * {@code errors}, es {@code result="AT014002"}. Tratarlo como fallo llenaba el registro de avisos de
+         * un envío recién creado que simplemente aún no tiene hitos.
+         */
+        @Test
+        void at014002EsSinDatosYNoUnFallo() {
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
+                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", respuesta(AT014002)));
+
+            FulfillmentProvider.TrackingSnapshot snap = service.track("4PX1", null, "KE");
+
+            assertThat(snap.sinDatos()).isTrue();
+            assertThat(snap.incidents()).isEmpty();
+        }
+
+        /** DS000006 es «llamas demasiado»: la guía se deja en paz más tiempo, aunque el freno normal esté apagado. */
+        @Test
+        void elLimiteDeRitmoAlargaElFrenoDeEsaGuia() {
+            ReflectionTestUtils.setField(service, "trackMinIntervalMinutes", 0L);
+            String limite = "{\"result\":\"0\",\"msg\":\"操作太频繁\",\"errors\":[{\"error_code\":\"DS000006\","
+                    + "\"error_msg\":\"操作太频繁\"}]}";
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
+                    .thenThrow(FourPxErrorCode.failure("tr.order.tracking.get", respuesta(limite)));
+
+            service.track("4PX1", null, "KE");
+            FulfillmentProvider.TrackingSnapshot segunda = service.track("4PX1", null, "KE");
+
+            assertThat(segunda.sinDatos()).isTrue();
+            verify(client, times(1)).call(eq("tr.order.tracking.get"), anyString(), any());
+        }
+
+        /** El botón del panel no espera media hora: salta el freno, y a la guía apartada por DS000006 no la salta el freno normal. */
+        @Test
+        void elAdminSaltaElFrenoNormal() {
+            when(client.call(eq("tr.order.tracking.get"), anyString(), any()))
+                    .thenReturn(respuesta(hitos("FPX_S_OK", "2026-11-08 10:00:00")));
+
+            service.track("4PX1", null, "KE");
+            FulfillmentProvider.TrackingSnapshot delAdmin = service.trackSinFreno("4PX1", null, "KE");
+
+            assertThat(delAdmin.sinDatos()).isFalse();
+            assertThat(delAdmin.phase()).isEqualTo(ShipmentPhase.ENTREGADO);
+            verify(client, times(2)).call(eq("tr.order.tracking.get"), anyString(), any());
+        }
+
+        /**
+         * Un código con una forma que no reconocemos se GUARDA como hito pero NO adelanta nada: antes
+         * contaba como SHIPPED y adelantaba el pedido por un código que quizá ni es de seguimiento.
+         */
+        @Test
+        void unCodigoDesconocidoGuardaElHitoYNoAvanzaElEstado() {
+            FulfillmentProvider.TrackingSnapshot snap = service
+                    .aSnapshot(respuesta(hitos("FPX_C_LS", "2026-11-01 10:00:00", "AA", "2026-11-02 10:00:00")).data()
+                            .path("trackingList"), "KE");
+
+            assertThat(snap.steps()).hasSize(2);
+            assertThat(snap.steps().get(1).status()).isEqualTo(OrderStatus.FORWARDED);
+            assertThat(snap.steps().get(1).phase()).isNull();
+            assertThat(snap.currentStatus()).isEqualTo(OrderStatus.FORWARDED);
+            assertThat(snap.phase()).isEqualTo(ShipmentPhase.EN_ALMACEN);
+        }
+
+        @Test
+        void cadaTramoDeclaraSuFase() {
+            ShipmentPhase[] esperadas = {ShipmentPhase.EN_ALMACEN, ShipmentPhase.EN_TRANSITO, ShipmentPhase.EN_ADUANA,
+                    ShipmentPhase.EN_REPARTO, ShipmentPhase.ENTREGADO};
+            String[] codigos = {"FPX_C_LS", "FPX_M_HA", "FPX_I_AC", "FPX_D_OFD", "FPX_S_OK"};
+            for (int i = 0; i < codigos.length; i++) {
+                FulfillmentProvider.TrackingSnapshot snap = service.aSnapshot(
+                        respuesta(hitos(codigos[i], "2026-11-01 10:00:00")).data().path("trackingList"), "KE");
+                assertThat(snap.phase()).as(codigos[i]).isEqualTo(esperadas[i]);
+            }
+        }
+
+        /** Una incidencia de aduana no es un hito del comprador, pero SÍ fija la fase y sale para abrir la fila. */
+        @Test
+        void unaIncidenciaFijaLaFaseYSaleParaElPanel() {
+            FulfillmentProvider.TrackingSnapshot snap = service
+                    .aSnapshot(respuesta(hitos("FPX_M_HA", "2026-11-03 10:00:00", "FPX_Q_IP", "2026-11-04 10:00:00"))
+                            .data().path("trackingList"), "KE");
+
+            assertThat(snap.steps()).hasSize(1);
+            assertThat(snap.phase()).isEqualTo(ShipmentPhase.INCIDENCIA);
+            assertThat(snap.incidents()).singleElement().satisfies(i -> {
+                assertThat(i.code()).isEqualTo("FPX_Q_IP");
+                assertThat(i.ourFault()).isTrue();
+                assertThat(i.cause()).contains("marca");
+                assertThat(i.carrierText()).isEqualTo("texto FPX_Q_IP");
             });
+        }
+
+        /** Si el viaje sigue DESPUÉS de la incidencia, la fase deja de ser incidencia. */
+        @Test
+        void siElViajeSigueDespuesDeLaIncidenciaLaFaseSigue() {
+            FulfillmentProvider.TrackingSnapshot snap = service
+                    .aSnapshot(respuesta(hitos("FPX_Q_IP", "2026-11-04 10:00:00", "FPX_M_HA", "2026-11-05 10:00:00"))
+                            .data().path("trackingList"), "KE");
+
+            assertThat(snap.phase()).isEqualTo(ShipmentPhase.EN_TRANSITO);
+            assertThat(snap.incidents()).hasSize(1);
+        }
+
+        /** Devolución: fase DEVUELTO + una incidencia, y el estado del pedido sigue en SHIPPED. */
+        @Test
+        void unaDevolucionEsFaseDevueltaMasIncidencia() {
+            FulfillmentProvider.TrackingSnapshot snap = service
+                    .aSnapshot(respuesta(hitos("FPX_D_OFD", "2026-11-04 10:00:00", "FPX_R_RPDF", "2026-11-05 10:00:00"))
+                            .data().path("trackingList"), "KE");
+
+            assertThat(snap.phase()).isEqualTo(ShipmentPhase.DEVUELTO);
+            assertThat(snap.currentStatus()).isEqualTo(OrderStatus.SHIPPED);
+            assertThat(snap.incidents()).singleElement().satisfies(i -> assertThat(i.ourFault()).isFalse());
+        }
+
+        @Test
+        void elEnlaceDeSeguimientoLlevaLaGuia() {
+            assertThat(service.trackingUrl("ABC123")).contains("4px").endsWith("ABC123");
+            assertThat(service.trackingUrl(" ")).isNull();
+        }
+
+        /** El número de última milla llega vacío al crear y se completa después, con la consulta del envío. */
+        @Test
+        void completaElNumeroDeUltimaMillaCuandoLoHayYSoloEntonces() {
+            when(client.call(eq("ds.xms.order.get"), anyString(), any()))
+                    .thenReturn(
+                            respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
+                                    + "\"logistics_channel_no\":\"RS12345\"}}]}"))
+                    .thenReturn(respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":"
+                            + "{\"4px_tracking_no\":\"4PX9\",\"logistics_channel_no\":\"\"}}]}"));
+
+            assertThat(service.numeroDeSeguimientoDefinitivo("NX-1-1", true)).contains("RS12345");
+            assertThat(service.numeroDeSeguimientoDefinitivo("NX-1-1", true)).isEmpty();
+        }
+
+        /** Sin el botón del admin, la misma guía no se consulta dos veces seguidas. */
+        @Test
+        void elNumeroDeUltimaMillaTambienLlevaFreno() {
+            when(client.call(eq("ds.xms.order.get"), anyString(), any())).thenReturn(
+                    respuesta("{\"result\":\"1\",\"data\":[{\"consignment_info\":{\"4px_tracking_no\":\"4PX9\","
+                            + "\"logistics_channel_no\":\"\"}}]}"));
+
+            service.numeroDeSeguimientoDefinitivo("NX-1-1", false);
+            service.numeroDeSeguimientoDefinitivo("NX-1-1", false);
+
+            verify(client, times(1)).call(eq("ds.xms.order.get"), anyString(), any());
         }
     }
 

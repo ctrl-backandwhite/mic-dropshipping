@@ -38,6 +38,14 @@ public enum FourPxErrorCode {
             "4PX está limitando el ritmo de llamadas. Se resuelve solo esperando; si se repite, hay que "
                     + "bajar la cadencia del sondeo de seguimiento."),
 
+    /**
+     * {@code 未查询到相关物流轨迹}: el envío aún no tiene trayectoria. MEDIDO contra producción el 24-nov-2026:
+     * llega como {@code result="AT014002"}, sin {@code errors} y con {@code data:null}. No es un fallo: es
+     * «todavía no hay hitos», y el seguimiento lo trata como sondeo sin datos.
+     */
+    SIN_TRAYECTORIA("AT014002", Kind.TRANSIENT,
+            "4PX todavía no tiene hitos de seguimiento para esa guía. No es un error: se volverá a preguntar."),
+
     /** Parámetros de la petición inválidos. */
     PARAMETROS_INVALIDOS("DS000004", Kind.PERMANENT,
             "4PX ha rechazado los datos del envío por inválidos. Revisa dirección, declaración aduanera, "
@@ -111,6 +119,11 @@ public enum FourPxErrorCode {
 
     public String message() {
         return message;
+    }
+
+    /** ¿El mensaje de un fallo ya clasificado lleva este código? Lo usan quienes solo tienen la excepción. */
+    public boolean aparecenEn(String mensaje) {
+        return mensaje != null && mensaje.contains(code);
     }
 
     /**

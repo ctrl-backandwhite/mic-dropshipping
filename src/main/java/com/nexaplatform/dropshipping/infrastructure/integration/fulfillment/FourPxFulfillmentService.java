@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -205,6 +206,22 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * para ahorrar una lectura.
      */
     private final Map<String, Instant> ultimoSondeo = new ConcurrentHashMap<>();
+
+    /**
+     * Guías a las que 4PX respondió {@code DS000006} (límite de ritmo) y hasta cuándo se las deja en paz.
+     * Aparte del freno normal porque ese se puede apagar con intervalo 0 —para probar— y el límite de ritmo
+     * de un servidor ajeno no se negocia.
+     */
+    private final Map<String, Instant> frenadasPorLimite = new ConcurrentHashMap<>();
+
+    /** Cuánto se deja una guía en paz tras un {@code DS000006}. */
+    private static final Duration ESPERA_TRAS_LIMITE_DE_RITMO = Duration.ofHours(1);
+
+    /** Códigos de trayectoria con una forma que no reconocemos que ya se han avisado (una vez por código). */
+    private final Set<String> codigosDesconocidosAvisados = ConcurrentHashMap.newKeySet();
+
+    /** Guías cuyo número de última milla se ha consultado hace poco, para no repetir la consulta cada minuto. */
+    private final Map<String, Instant> ultimaConsultaDeNumero = new ConcurrentHashMap<>();
 
     /** Tope del registro de sondeos, para que no crezca sin fin con las guías ya entregadas. */
     private static final int MAX_GUIAS_RECORDADAS = 10_000;
@@ -1007,30 +1024,117 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * Seguimiento del envío. <b>Por sondeo</b>, porque 4PX no empuja hitos: lo que parece un webhook en su
      * documentación va en el sentido contrario.
      *
-     * <p>Las <b>incidencias de aduana quedan fuera de la línea temporal</b> y solo salen al registro y por
-     * {@link #incidenciasDe(String)}. No es un descarte de información: cada hito que se guarda le manda
-     * un correo al comprador, y «la aduana china ha retenido tu pedido por infracción de marca» no es un
-     * aviso de seguimiento, es un producto que hay que retirar del catálogo.
+     * <p><b>Cuando no se sabe nada, se dice que no se sabe</b> ({@link TrackingSnapshot#sinRespuesta()}): un
+     * freno de ritmo, el transportista apagado, un error de red, un {@code DS000006} o el
+     * {@code AT014002} de «aún no hay trayectoria» no son un estado del paquete. Antes devolvían
+     * FORWARDED y el sondeo lo escribía en el bulto.
+     *
+     * <p>Las <b>incidencias de aduana quedan fuera de la línea temporal</b> y salen en
+     * {@link TrackingSnapshot#incidents()}. No es un descarte de
+     * información: «la aduana china ha retenido tu pedido por infracción de marca» no es un hito para el
+     * comprador, es un producto que hay que retirar del catálogo.
      */
     @Override
     public TrackingSnapshot track(String trackingNumber, Instant forwardedAt, String countryCode) {
+        if (!isActive() || frenada(trackingNumber)) {
+            return TrackingSnapshot.sinRespuesta();
+        }
+        return consulta(trackingNumber, countryCode);
+    }
+
+    /** Lo mismo sin el freno de 30 minutos, para el botón del panel: un administrador no espera. */
+    @Override
+    public TrackingSnapshot trackSinFreno(String trackingNumber, Instant forwardedAt, String countryCode) {
         if (!isActive()) {
-            // Sin transportista real no hay trazabilidad que dar. Se deja el envío como registrado en vez
-            // de inventar un avance que acabaría marcando el pedido como entregado.
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
+            return TrackingSnapshot.sinRespuesta();
         }
-        if (sondeadoHaceNada(trackingNumber)) {
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
-        }
+        return consulta(trackingNumber, countryCode);
+    }
+
+    private TrackingSnapshot consulta(String trackingNumber, String countryCode) {
         JsonNode hitos;
         try {
             hitos = llama(Metodo.SEGUIMIENTO, new FourPxRequests.GetTracking(trackingNumber)).data()
                     .path("trackingList");
         } catch (RuntimeException e) {
-            log.debug("4PX: sin trazabilidad para {} -> {}", trackingNumber, e.getMessage());
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
+            return sinDatosPor(trackingNumber, e);
         }
         return aSnapshot(hitos, countryCode);
+    }
+
+    /**
+     * Qué se hace con un fallo del seguimiento. «Sin trayectoria todavía» es lo normal en un envío recién
+     * creado y va a {@code debug}; el límite de ritmo aparta la guía una hora; cualquier otra cosa es un
+     * aviso, porque a {@code debug} el seguimiento de una guía rota se quedaba congelado sin que nadie lo
+     * viera.
+     */
+    private TrackingSnapshot sinDatosPor(String trackingNumber, RuntimeException e) {
+        String mensaje = e.getMessage();
+        if (FourPxErrorCode.SIN_TRAYECTORIA.aparecenEn(mensaje)) {
+            log.debug("4PX: la guía {} aún no tiene trayectoria", trackingNumber);
+        } else if (FourPxErrorCode.DEMASIADAS_LLAMADAS.aparecenEn(mensaje)) {
+            frenadasPorLimite.put(trackingNumber, Instant.now().plus(ESPERA_TRAS_LIMITE_DE_RITMO));
+            log.warn("4PX: límite de ritmo en el seguimiento de {}; se deja esa guía una hora", trackingNumber);
+        } else {
+            log.warn("4PX: sin trazabilidad para {} -> {}", trackingNumber, mensaje);
+        }
+        return TrackingSnapshot.sinRespuesta();
+    }
+
+    /** ¿Hay que saltarse esta guía ahora? Por un {@code DS000006} reciente o por el freno normal. */
+    private boolean frenada(String trackingNumber) {
+        Instant hasta = trackingNumber == null ? null : frenadasPorLimite.get(trackingNumber);
+        if (hasta != null) {
+            if (Instant.now().isBefore(hasta)) {
+                return true;
+            }
+            frenadasPorLimite.remove(trackingNumber);
+        }
+        return sondeadoHaceNada(trackingNumber);
+    }
+
+    @Override
+    public String trackingUrl(String trackingNumber) {
+        return trackingNumber == null || trackingNumber.isBlank()
+                ? null
+                : "https://track.4px.com/#/result/0/" + trackingNumber.trim();
+    }
+
+    /**
+     * Completa el número de última milla cuando al crear la guía llegó vacío (lo toman de forma
+     * asíncrona). Se consulta a lo sumo cada {@code track-min-interval-minutes}, por guía.
+     */
+    @Override
+    public Optional<String> numeroDeSeguimientoDefinitivo(String refNo, boolean sinFreno) {
+        if (!isActive() || refNo == null || refNo.isBlank()) {
+            return Optional.empty();
+        }
+        Instant ahora = Instant.now();
+        Instant anterior = ultimaConsultaDeNumero.get(refNo);
+        if (!sinFreno && trackMinIntervalMinutes > 0 && anterior != null
+                && anterior.isAfter(ahora.minus(Duration.ofMinutes(trackMinIntervalMinutes)))) {
+            return Optional.empty();
+        }
+        if (ultimaConsultaDeNumero.size() >= MAX_GUIAS_RECORDADAS) {
+            ultimaConsultaDeNumero.clear();
+        }
+        ultimaConsultaDeNumero.put(refNo, ahora);
+        try {
+            return estadoDe(refNo).map(EstadoDelEnvio::numeroDeUltimaMilla).filter(n -> !n.isBlank());
+        } catch (RuntimeException e) {
+            log.warn("4PX: no se pudo completar el número de última milla de {} -> {}", refNo, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    @Override
+    public Optional<String> etiquetaDelEnvio(String refNo) {
+        return isActive() ? Optional.ofNullable(labelFor(refNo)) : Optional.empty();
+    }
+
+    @Override
+    public boolean anulaElEnvio(String refNo, String motivo) {
+        return isActive() && cancelShipment(refNo, motivo);
     }
 
     /**
@@ -1060,78 +1164,89 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     }
 
     /**
-     * Convierte su {@code trackingList} en la línea temporal del pedido.
+     * Convierte su {@code trackingList} en la línea temporal del pedido, la fase del bulto y sus incidencias.
      *
-     * <p>El estado resultante es el del <b>último</b> hito conocido, no el más avanzado: si un paquete se
-     * devuelve después de un intento de entrega, el pedido no puede quedarse en «entregado».
+     * <p>El estado resultante es el del <b>último hito conocido</b>, no el más avanzado: si un paquete se
+     * devuelve después de un intento de entrega, el pedido no puede quedarse en «entregado». (Quien lo
+     * aplica al bulto solo lo deja avanzar.)
      *
-     * <p>Un código que no tiene la forma {@code FPX_<tramo>_<código>} se trata como tránsito y se avisa:
-     * su propio ejemplo de respuesta devuelve {@code "AA"}, que no coincide con ninguno de los 431, y
-     * hasta ver una respuesta real de producción no se sabe si es un ejemplo rancio o un segundo sistema
-     * de códigos. Lo que no se hace es tirar el hito.
+     * <p><b>Un código que no tiene la forma {@code FPX_<tramo>_<código>} se guarda como hito pero NO
+     * mueve nada</b>: va con estado FORWARDED, sin fase, y no cuenta para el estado actual. Antes contaba
+     * como tránsito y adelantaba el pedido por un código que quizá ni es de seguimiento (su propia ficha
+     * de ejemplo devuelve {@code "AA"}). Se avisa una sola vez por código.
+     *
+     * <p>La <b>fase</b> es la del último hito, incidencias incluidas: una incidencia posterior a todo
+     * hito clasificado deja el bulto en {@code INCIDENCIA}, y si el viaje sigue después, la fase sigue.
+     * Una devolución añade además una incidencia, porque el administrador tiene que decidir qué hacer.
      */
     TrackingSnapshot aSnapshot(JsonNode trackingList, String countryCode) {
         List<TrackingStep> pasos = new ArrayList<>();
+        List<TrackingIncident> incidencias = new ArrayList<>();
         for (JsonNode hito : trackingList) {
             String codigo = hito.path("businessLinkCode").asText("");
+            Instant cuando = momentoDe(hito);
             if (FourPxCustomsIssue.esIncidencia(codigo)) {
                 log.warn("4PX: incidencia de aduana {} — {}", codigo, FourPxCustomsIssue.explica(codigo));
+                FourPxCustomsIssue conocida = FourPxCustomsIssue.of(codigo);
+                incidencias.add(new TrackingIncident(codigo, FourPxCustomsIssue.explica(codigo),
+                        conocida != null && conocida.culpaNuestra(), hito.path("trackingContent").asText(""), cuando));
                 continue;
             }
             FourPxTrackSegment tramo = FourPxTrackSegment.from(codigo);
-            if (tramo == null && !codigo.isBlank()) {
-                log.warn("4PX: código de trayectoria '{}' con una forma que no reconocemos — se trata como"
-                        + " tránsito", codigo);
+            if (tramo == null && !codigo.isBlank() && codigosDesconocidosAvisados.add(codigo)) {
+                log.warn("4PX: código de trayectoria '{}' con una forma que no reconocemos — se guarda el hito y no"
+                        + " se mueve el estado", codigo);
             }
-            OrderStatus estado = tramo != null ? tramo.status() : OrderStatus.SHIPPED;
             String texto = hito.path("trackingContent").asText("");
             if (texto.isBlank()) {
                 texto = tramo != null ? tramo.descripcion() : codigo;
             }
-            pasos.add(new TrackingStep(estado, texto, ubicacionDe(hito, countryCode), momentoDe(hito)));
+            if (tramo == FourPxTrackSegment.DEVOLUCION) {
+                incidencias.add(new TrackingIncident(codigo,
+                        "4PX devuelve el paquete al origen. No se reembolsa"
+                                + " solo: hay que decidir con el comprador si se reenvía o se devuelve el dinero.",
+                        false, hito.path("trackingContent").asText(""), cuando));
+            }
+            OrderStatus estado = tramo != null ? tramo.status() : OrderStatus.FORWARDED;
+            pasos.add(new TrackingStep(estado, texto, ubicacionDe(hito, countryCode), cuando,
+                    tramo != null ? tramo.phase() : null, codigo));
         }
         pasos.sort(Comparator.comparing(TrackingStep::occurredAt));
-        OrderStatus actual = pasos.isEmpty() ? OrderStatus.FORWARDED : pasos.get(pasos.size() - 1).status();
-        return new TrackingSnapshot(actual, pasos);
+        return new TrackingSnapshot(estadoActual(pasos), pasos, false, faseActual(pasos, incidencias),
+                List.copyOf(incidencias));
     }
 
-    /**
-     * Las incidencias de aduana del envío, para la bandeja del panel.
-     *
-     * <p>Existe aparte de {@link #track} porque son dos destinatarios distintos: el comprador ve el viaje
-     * de su paquete y el administrador ve lo que hay que arreglar. Devuelve lista vacía cuando no se
-     * puede consultar; no propaga, porque esto no puede tumbar la pantalla del panel.
-     */
-    public List<Incidencia> incidenciasDe(String trackingNumber) {
-        if (!isActive()) {
-            return List.of();
-        }
-        List<Incidencia> out = new ArrayList<>();
-        try {
-            for (JsonNode hito : llama(Metodo.SEGUIMIENTO, new FourPxRequests.GetTracking(trackingNumber)).data()
-                    .path("trackingList")) {
-                String codigo = hito.path("businessLinkCode").asText("");
-                if (!FourPxCustomsIssue.esIncidencia(codigo)) {
-                    continue;
-                }
-                FourPxCustomsIssue conocida = FourPxCustomsIssue.of(codigo);
-                out.add(new Incidencia(codigo, FourPxCustomsIssue.explica(codigo),
-                        conocida != null && conocida.culpaNuestra(), hito.path("trackingContent").asText(""),
-                        momentoDe(hito)));
+    /** El estado del último hito que SABEMOS leer; los de forma desconocida no cuentan. */
+    private static OrderStatus estadoActual(List<TrackingStep> pasos) {
+        for (int i = pasos.size() - 1; i >= 0; i--) {
+            if (pasos.get(i).phase() != null) {
+                return pasos.get(i).status();
             }
-        } catch (RuntimeException e) {
-            log.debug("4PX: no se pudieron leer las incidencias de {} -> {}", trackingNumber, e.getMessage());
         }
-        return out;
+        return OrderStatus.FORWARDED;
     }
 
     /**
-     * Un problema del envío que tiene que ver un administrador.
-     *
-     * @param seArreglaEnElCatalogo si corrigiendo el producto el envío se puede volver a intentar
+     * La fase del último hito o incidencia por fecha; los hitos sin fase no la mueven. A igualdad de
+     * instante gana el hito: una devolución trae su propia incidencia con la misma hora y la fase que vale
+     * es {@code DEVUELTO}.
      */
-    public record Incidencia(String codigo, String causa, boolean seArreglaEnElCatalogo, String textoDelCarrier,
-            Instant ocurrioEn) {
+    private static ShipmentPhase faseActual(List<TrackingStep> pasos, List<TrackingIncident> incidencias) {
+        ShipmentPhase fase = null;
+        Instant desde = Instant.MIN;
+        for (TrackingIncident incidencia : incidencias) {
+            if (!incidencia.occurredAt().isBefore(desde)) {
+                fase = ShipmentPhase.INCIDENCIA;
+                desde = incidencia.occurredAt();
+            }
+        }
+        for (TrackingStep paso : pasos) {
+            if (paso.phase() != null && !paso.occurredAt().isBefore(desde)) {
+                fase = paso.phase();
+                desde = paso.occurredAt();
+            }
+        }
+        return fase;
     }
 
     private static String ubicacionDe(JsonNode hito, String countryCode) {

@@ -1,0 +1,84 @@
+package com.nexaplatform.dropshipping.application.service;
+
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
+import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.model.User;
+import com.nexaplatform.dropshipping.domain.repository.UserRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ShipmentPhaseNoticeRepository;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Avisa al comprador de que un bulto llegó a una fase del viaje: <b>un aviso por (bulto, fase)</b>, no uno
+ * por hito del transportista. Tres canales con el mismo disparador y el mismo texto: correo, buzón de la
+ * aplicación y —por el evento del buzón— push al teléfono.
+ *
+ * <p>La idempotencia está en la base ({@code shipment_phase_notice}, clave primaria
+ * {@code (shipment_id, phase)}) y no en la memoria: hay dos réplicas y reinicios. La fase se RESERVA antes
+ * de avisar, así que si un canal falla no se reintenta: es preferible perder un aviso a mandar dos.
+ *
+ * <p>Las fases {@code EN_ALMACEN}, {@code EN_TRANSITO} y {@code ENTREGADO} no pasan por aquí: las dos
+ * últimas las avisa el cambio de estado del pedido (correo de «en camino» / «entregado» y
+ * {@code ORDER_SHIPPED} / {@code ORDER_DELIVERED} del buzón) y no deben salir dos veces.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class ShipmentPhaseNotifier {
+
+    private final ShipmentPhaseNoticeRepository notices;
+    private final ShipmentIncidentService incidents;
+    private final UserRepository userRepository;
+    private final OrderEmailService orderEmailService;
+    private final NotificationUseCase notificationUseCase;
+
+    /**
+     * @return {@code true} si este bulto acaba de reservar el aviso de esa fase y se ha intentado enviarlo
+     */
+    @Transactional
+    public boolean avisa(Order order, OrderShipmentEntity shipment, ShipmentPhase phase, int totalParcels,
+            boolean taxesOnDelivery) {
+        if (phase == null || !phase.avisaAlComprador() || order.getUserId() == null) {
+            return false;
+        }
+        // Una incidencia de NUESTROS datos (marca ajena, partida incompleta) la ve el equipo, no el
+        // comprador: «la aduana ha retenido tu pedido por infracción de marca» no es un aviso de envío.
+        if (phase == ShipmentPhase.INCIDENCIA && !incidents.hayIncidenciaDelViaje(shipment.getId())) {
+            return false;
+        }
+        if (notices.reserve(shipment.getId(), phase.name()) == 0) {
+            return false;
+        }
+        User user = userRepository.getById(order.getUserId());
+        if (user == null) {
+            return false;
+        }
+        String parcel = totalParcels > 1
+                ? ShipmentPhaseMessage.parcel(shortLang(user.getLanguage()), shipment.getSequenceNo(), totalParcels)
+                : null;
+        try {
+            orderEmailService.shipmentPhase(order, user.getEmail(), user.getLanguage(), phase,
+                    shipment.getTrackingNumber(), parcel, taxesOnDelivery);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo mandar el correo de {} del pedido {}: {}", phase, order.getOrderNumber(),
+                    e.getMessage());
+        }
+        try {
+            notificationUseCase.orderShipmentPhase(order.getUserId(), order.getId(), order.getOrderNumber(), phase,
+                    user.getLanguage(), taxesOnDelivery);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo dejar el aviso {} del pedido {} en el buzón: {}", phase.eventType(),
+                    order.getOrderNumber(), e.getMessage());
+        }
+        return true;
+    }
+
+    private static String shortLang(String locale) {
+        return locale == null || locale.isBlank() ? "es" : locale.trim().toLowerCase().split("[-_]")[0];
+    }
+}

@@ -8,6 +8,8 @@ import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionEmailLabel;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -311,19 +313,20 @@ class EmailOrderContentIT extends EmailITSupport {
     }
 
     @Test
-    @DisplayName("la actualización de seguimiento traduce el estado y la ubicación al idioma del usuario")
-    void correoDeActualizacionDeSeguimiento() {
+    @DisplayName("el aviso de fase sale con el texto propio de la fase, en el idioma del usuario, y el aviso DDU")
+    void correoDeFaseDelEnvio() {
         Order pedido = pedidoDeUnaLinea();
         pedido.setTrackingNumber("YT2699999999999999");
 
-        orderEmailService.trackingUpdate(pedido, CLIENTE, "en", "En tránsito internacional", "Shenzhen, CN");
+        orderEmailService.shipmentPhase(pedido, CLIENTE, "en", ShipmentPhase.EN_ADUANA, "YT2699999999999999", null,
+                true);
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
         String html = cuerpoHtml(correo);
-        assertThat(asuntoDe(correo)).isEqualTo(OrderEmailLabel.TRACK_TITLE.of("en"));
-        assertThat(html).contains("In international transit").contains("Shenzhen, China").contains("YT2699999999999999")
-                .doesNotContain("En tránsito internacional");
+        assertThat(asuntoDe(correo)).isEqualTo(ShipmentPhaseMessage.IN_CUSTOMS.title("en"));
+        assertThat(html).contains("customs clearance").contains("YT2699999999999999")
+                .contains("import taxes are paid when you receive");
     }
 
     @Test

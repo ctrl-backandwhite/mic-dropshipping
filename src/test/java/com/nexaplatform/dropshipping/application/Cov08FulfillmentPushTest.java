@@ -7,11 +7,12 @@ import com.nexaplatform.dropshipping.application.notifications.NotificationsPubl
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
+import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
+import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
-import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -36,11 +37,11 @@ import static com.nexaplatform.dropshipping.config.FulfillmentTestUtil.unSoloTra
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -85,7 +86,8 @@ class Cov08FulfillmentPushTest {
         return new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(activeProvider),
                 userRepository, mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(), cipher,
                 mock(OpsAlertService.class), mock(NotificationUseCase.class), mock(OrderShipmentRepository.class),
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases());
+                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
+                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
     }
 
     private void providerReturns(TrackingStep... steps) {
@@ -227,38 +229,20 @@ class Cov08FulfillmentPushTest {
     }
 
     @Test
-    void unPasoIntermedioEnTransitoAvisaAlCompradorPorEmail() {
-        // El pedido YA tiene un SHIPPED previo ("recogido"), así que el siguiente paso en tránsito es
-        // intermedio y debe notificarse. Sin el fix, el push guardaba el paso pero no avisaba, y el
-        // sondeo posterior lo veía ya guardado y tampoco avisaba: el cliente no recibía nada.
+    void unPasoDelPushSeGuardaPeroYaNoMandaUnCorreoPorSiMismo() {
+        // El aviso es por FASE del bulto y lo da el sondeo (uno por bulto y fase). El push solo completa el
+        // timeline: un correo por cada paso del push era justo el goteo de avisos que se ha quitado.
         when(orderRepository.findByTrackingNumber("YT-1")).thenReturn(Optional.of(order));
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
                 .thenReturn(List.of(OrderTrackingEventEntity.builder().orderId(order.getId())
                         .status(OrderStatus.SHIPPED.name()).description("Recogido por el transportista").build()));
-        UUID userId = UUID.randomUUID();
-        order.setUserId(userId);
-        when(userRepository.getById(userId))
-                .thenReturn(User.builder().id(userId).email("comprador@x.com").language("es").build());
+        order.setUserId(UUID.randomUUID());
         providerReturns(step(OrderStatus.SHIPPED, "En tránsito hacia el destino"));
 
         service.applyYunExpressPush("{\"waybill_number\":\"YT-1\",\"track_events\":[{}]}");
 
-        verify(orderEmailService).trackingUpdate(eq(order), eq("comprador@x.com"), eq("es"),
-                eq("En tránsito hacia el destino"), anyString());
-    }
-
-    @Test
-    void elPrimerShippedDelPushNoDuplicaElCorreoDeRecogida() {
-        // Primer SHIPPED del envío = "recogido", que ya tiene su propio correo shipped(). El push no debe
-        // mandar ADEMÁS un trackingUpdate por él.
-        when(orderRepository.findByTrackingNumber("YT-1")).thenReturn(Optional.of(order));
-        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
-        order.setUserId(UUID.randomUUID());
-        providerReturns(step(OrderStatus.SHIPPED, "Recogido por el transportista"));
-
-        service.applyYunExpressPush("{\"waybill_number\":\"YT-1\",\"track_events\":[{}]}");
-
-        verify(orderEmailService, never()).trackingUpdate(any(), anyString(), anyString(), anyString(), anyString());
+        verify(trackingRepository).save(any());
+        verifyNoInteractions(orderEmailService);
     }
 
 }

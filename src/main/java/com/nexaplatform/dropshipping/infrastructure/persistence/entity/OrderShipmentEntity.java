@@ -87,6 +87,13 @@ public class OrderShipmentEntity {
     @Column(name = "declaration_json", columnDefinition = "jsonb")
     private Map<String, Object> declaration;
 
+    /**
+     * Fase del bulto ({@code ShipmentPhase}, por NOMBRE). Nula en los envíos anteriores a las fases. Solo
+     * avanza: la escribe el sondeo con {@code ShipmentPhase.avanza}.
+     */
+    @Column(length = 30)
+    private String phase;
+
     @Column(name = "estimated_delivery_at")
     private Instant estimatedDeliveryAt;
 

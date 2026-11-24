@@ -4,6 +4,8 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import com.nexaplatform.dropshipping.domain.model.User;
@@ -243,6 +245,24 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         }
         create(userId, OrderEmailLabel.PAID_TITLE.of(lang), OrderEmailLabel.PAID_BODY.of(lang, orderNumber),
                 "ORDER_PAID");
+    }
+
+    @Override
+    @Transactional
+    public void orderShipmentPhase(UUID userId, UUID orderId, String orderNumber, ShipmentPhase phase, String lang,
+            boolean taxesOnDelivery) {
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+        if (userId == null || orderId == null || message == null || phase.eventType() == null) {
+            return;
+        }
+        String body = message.body(lang, orderNumber);
+        if (taxesOnDelivery && message.recuerdaElImpuesto()) {
+            body = body + " " + ShipmentPhaseMessage.ddu(lang);
+        }
+        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(lang)).body(body)
+                .eventType(phase.eventType()).channel("IN_APP")
+                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
+                .build());
     }
 
     private void create(UUID userId, String title, String body, String eventType) {

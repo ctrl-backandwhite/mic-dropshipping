@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -95,6 +97,11 @@ public class OrderRepositoryImpl implements OrderRepository {
         return orderJpaRepositoryAdapter
                 .findByFulfillmentFailedAtIsNotNullAndTrackingNumberIsNullOrderByFulfillmentFailedAtDesc(pageable)
                 .map(orderEntityMapper::toDomain);
+    }
+
+    @Override
+    public List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses) {
+        return orderJpaRepositoryAdapter.findIdsByStatusIn(statuses);
     }
 
     @Override

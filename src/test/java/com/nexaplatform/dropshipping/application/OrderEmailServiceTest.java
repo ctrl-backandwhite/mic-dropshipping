@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import org.junit.jupiter.api.Test;
@@ -252,28 +253,52 @@ class OrderEmailServiceTest {
         assertThat(details).anySatisfy(r -> assertThat(r[1]).contains("Billetera"));
     }
 
-    /* ---------------- trackingUpdate ---------------- */
+    /* ---------------- shipmentPhase ---------------- */
 
     @Test
-    void trackingUpdate_includesStateLocationAndTracking() {
+    void shipmentPhase_usaElTextoPropioDeLaFaseYNoElDelTransportista() {
         Order o = order("NX-500", "TRK-9", null, "USD");
 
-        service.trackingUpdate(o, "buyer@x.com", "es", "En tránsito", "Madrid");
+        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_REPARTO, "TRK-9", null, false);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueue).enqueue(eq("buyer@x.com"), eq("Actualización de tu envío"), eq("emails/notification"),
+        verify(emailQueue).enqueue(eq("buyer@x.com"), eq("Your order is out for delivery"), eq("emails/notification"),
                 varsCap.capture());
         String body = (String) varsCap.getValue().get("bodyHtml");
-        assertThat(body).contains("NX-500").contains("Madrid").contains("TRK-9");
+        assertThat(body).contains("NX-500").contains("TRK-9").doesNotContain("import taxes");
+    }
+
+    /** En DDU quien recibe paga el impuesto en la puerta; si no se le avisa, rechaza el paquete. */
+    @Test
+    void shipmentPhase_enDduRecuerdaQueElImpuestoSePagaAlRecibir() {
+        Order o = order("NX-500", "TRK-9", null, "USD");
+
+        service.shipmentPhase(o, "buyer@x.com", "en", ShipmentPhase.EN_ADUANA, "TRK-9", "Parcel 1 of 2", true);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueue).enqueue(eq("buyer@x.com"), any(), eq("emails/notification"), varsCap.capture());
+        String body = (String) varsCap.getValue().get("bodyHtml");
+        assertThat(body).contains("import taxes are paid when you receive").contains("Parcel 1 of 2");
     }
 
     @Test
-    void trackingUpdate_swallowsEnqueueFailureWithoutBreakingFlow() {
+    void shipmentPhase_unaFaseSinAvisoNoMandaNada() {
+        Order o = order("NX-500", "TRK-9", null, "USD");
+
+        service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ALMACEN, "TRK-9", null, false);
+
+        verifyNoInteractions(emailQueue);
+    }
+
+    @Test
+    void shipmentPhase_swallowsEnqueueFailureWithoutBreakingFlow() {
         Order o = order("NX-500", "TRK-9", null, "USD");
         doThrow(new RuntimeException("queue down")).when(emailQueue).enqueue(any(), any(), any(), anyMap());
 
-        assertThatCode(() -> service.trackingUpdate(o, "buyer@x.com", "es", "En tránsito", "Madrid"))
+        assertThatCode(
+                () -> service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ADUANA, "TRK-9", null, true))
                 .doesNotThrowAnyException();
     }
 }

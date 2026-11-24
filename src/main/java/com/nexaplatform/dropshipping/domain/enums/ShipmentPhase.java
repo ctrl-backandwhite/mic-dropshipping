@@ -1,0 +1,109 @@
+package com.nexaplatform.dropshipping.domain.enums;
+
+import java.util.Collection;
+
+/**
+ * En qué punto del viaje está un bulto, más fino que {@link OrderStatus} (que NO cambia): el pedido sigue
+ * siendo «enviado» desde que sale hasta que llega, pero al comprador le importa saber si está en la aduana,
+ * en reparto o con un problema.
+ *
+ * <p>Se guarda y viaja <b>por nombre</b>: el nombre es el contrato con la web y la app, así que no se
+ * renombra una constante sin migrar las filas.
+ *
+ * <p>Seis de las nueve dan lugar a un aviso al comprador ({@link #eventType()}); {@code EN_ALMACEN} no se
+ * avisa nunca y {@code EN_TRANSITO} y {@code ENTREGADO} los cubren los avisos del pedido
+ * ({@code ORDER_SHIPPED} / {@code ORDER_DELIVERED}, que salen al cambiar el estado del pedido).
+ */
+public enum ShipmentPhase {
+
+    EN_ALMACEN(0, null), EN_TRANSITO(1, "ORDER_SHIPPED"), EN_ADUANA(2, "ORDER_IN_CUSTOMS"), EN_DESTINO(3,
+            "ORDER_IN_DESTINATION"), EN_REPARTO(4, "ORDER_OUT_FOR_DELIVERY"), LISTO_PARA_RECOGER(5,
+                    "ORDER_READY_FOR_PICKUP"), ENTREGADO(7, "ORDER_DELIVERED"),
+    /** Algo va mal y alguien tiene que mirarlo. Fuera de la escala de avance: puede llegar en cualquier punto. */
+    INCIDENCIA(-1, "ORDER_SHIPMENT_INCIDENT"),
+    /** El paquete vuelve al origen. Terminal, y NO reembolsa solo: lo decide el administrador. */
+    DEVUELTO(6, "ORDER_RETURNED");
+
+    private final int rank;
+    private final String eventType;
+
+    ShipmentPhase(int rank, String eventType) {
+        this.rank = rank;
+        this.eventType = eventType;
+    }
+
+    /** Tipo de aviso (buzón y push) de esta fase, o {@code null} si no tiene. */
+    public String eventType() {
+        return eventType;
+    }
+
+    /**
+     * ¿Se avisa al comprador desde el seguimiento al llegar a esta fase? Las dos que ya cubre el aviso del
+     * pedido ({@code EN_TRANSITO}, {@code ENTREGADO}) y {@code EN_ALMACEN} quedan fuera.
+     */
+    public boolean avisaAlComprador() {
+        return this != EN_ALMACEN && this != EN_TRANSITO && this != ENTREGADO;
+    }
+
+    /** ¿Después de esta fase ya no hay nada que seguir? */
+    public boolean esFinal() {
+        return this == ENTREGADO || this == DEVUELTO;
+    }
+
+    /**
+     * La fase en la que queda un bulto cuando el seguimiento dice {@code candidata}. <b>Solo avanza</b>:
+     * un hito rezagado o un sondeo que llega con datos viejos no puede devolver un paquete «en reparto» a
+     * «en aduana». Las excepciones son las dos que no pertenecen a la escala: una incidencia se puede
+     * abrir en cualquier punto (y se cierra en cuanto el viaje sigue), y una devolución cierra el viaje
+     * salvo que ya esté entregado.
+     */
+    public static ShipmentPhase avanza(ShipmentPhase actual, ShipmentPhase candidata) {
+        if (candidata == null) {
+            return actual;
+        }
+        if (actual == null) {
+            return candidata;
+        }
+        if (actual == ENTREGADO || actual == DEVUELTO) {
+            return actual;
+        }
+        if (candidata == INCIDENCIA || candidata == DEVUELTO || actual == INCIDENCIA) {
+            return candidata;
+        }
+        return candidata.rank > actual.rank ? candidata : actual;
+    }
+
+    /**
+     * La fase del pedido a partir de la de sus bultos: la del <b>menos avanzado</b>, salvo que haya uno
+     * devuelto o con incidencia, que es lo que hay que ver primero.
+     */
+    public static ShipmentPhase delPedido(Collection<ShipmentPhase> fases) {
+        ShipmentPhase menor = null;
+        boolean incidencia = false;
+        for (ShipmentPhase fase : fases) {
+            if (fase == null) {
+                continue;
+            }
+            if (fase == DEVUELTO) {
+                return DEVUELTO;
+            }
+            incidencia |= fase == INCIDENCIA;
+            if (fase != INCIDENCIA && (menor == null || fase.rank < menor.rank)) {
+                menor = fase;
+            }
+        }
+        return incidencia ? INCIDENCIA : menor;
+    }
+
+    /** La fase guardada por nombre, o {@code null} si está vacía o es un valor que ya no existe. */
+    public static ShipmentPhase deNombre(String nombre) {
+        if (nombre == null || nombre.isBlank()) {
+            return null;
+        }
+        try {
+            return valueOf(nombre.trim());
+        } catch (IllegalArgumentException e) {
+            return null;
+        }
+    }
+}

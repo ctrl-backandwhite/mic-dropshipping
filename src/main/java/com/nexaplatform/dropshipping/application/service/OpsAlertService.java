@@ -134,6 +134,21 @@ public class OpsAlertService {
                 detail, "FULFILLMENT:" + causeKey(error)));
     }
 
+    /**
+     * Aviso de que el seguimiento de un bulto ha abierto una incidencia (retención de aduana, envío
+     * destruido, devolución). Se agrupa por pedido y código: una misma incidencia no manda un correo por
+     * cada vuelta del sondeo.
+     */
+    public void shipmentIncident(String orderNumber, int shipmentSequenceNo, String carrier, String code,
+            String cause) {
+        String detail = "El seguimiento del bulto " + shipmentSequenceNo + " del pedido " + orderNumber
+                + " (transportista " + carrier + ") ha abierto una incidencia.\n\nCódigo: " + code + "\n\n" + cause
+                + "\n\nEstá en la bandeja de incidencias de envío del panel de administración, donde se cierra con una"
+                + " nota cuando esté resuelta. Una devolución NO reembolsa sola: lo decide el administrador.";
+        notifyFailure(new Alert(AlertKind.FULFILLMENT, "incidencia de envío en el pedido " + orderNumber, detail,
+                "SHIPMENT_INCIDENT:" + orderNumber + ":" + code));
+    }
+
     /** Aviso de que una pasarela de pago ha fallado. */
     public void paymentFailed(String provider, String operation, String reference, String error) {
         String detail = "La pasarela " + provider + " ha fallado al " + operation + ".\n\n" + "Referencia: "

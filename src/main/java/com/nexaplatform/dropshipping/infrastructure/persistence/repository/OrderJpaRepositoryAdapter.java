@@ -1,16 +1,23 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
+import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
 /** Spring Data JPA adapter backing the {@code OrderRepository} domain port. */
 public interface OrderJpaRepositoryAdapter extends JpaRepository<CustomerOrderEntity, UUID> {
+
+    @Query("SELECT o.id FROM CustomerOrderEntity o WHERE o.status IN :statuses")
+    List<UUID> findIdsByStatusIn(@Param("statuses") Collection<OrderStatus> statuses);
 
     Optional<CustomerOrderEntity> findByOrderNumber(String orderNumber);
 

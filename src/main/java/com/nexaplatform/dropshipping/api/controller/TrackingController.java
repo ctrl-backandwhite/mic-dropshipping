@@ -50,8 +50,26 @@ public class TrackingController {
     @Operation(summary = "Forzar la sincronización del seguimiento con el transportista (admin)")
     @PostMapping("/api/admin/orders/{id}/sync-tracking")
     public ResponseEntity<TrackingView> sync(@PathVariable UUID id) {
-        syncScheduler.syncOrderById(id);
+        // Un administrador que pulsa el botón quiere saber AHORA: se salta el freno de 30 minutos.
+        syncScheduler.syncOrderById(id, true);
         return ResponseEntity.ok(fulfillmentService.adminTrackingView(id));
+    }
+
+    /** URL de la etiqueta del bulto. */
+    public record LabelView(String url) {
+    }
+
+    @Operation(summary = "Etiqueta de la guía de un bulto, pedida al transportista (admin)")
+    @GetMapping("/api/admin/orders/{id}/shipments/{sequenceNo}/label")
+    public ResponseEntity<LabelView> label(@PathVariable UUID id, @PathVariable int sequenceNo) {
+        return ResponseEntity.ok(new LabelView(fulfillmentService.shipmentLabel(id, sequenceNo)));
+    }
+
+    @Operation(summary = "Anular la guía de un bulto, solo antes de que salga del almacén del transportista (admin)")
+    @PostMapping("/api/admin/orders/{id}/shipments/{sequenceNo}/cancel")
+    public ResponseEntity<Void> cancelShipment(@PathVariable UUID id, @PathVariable int sequenceNo) {
+        fulfillmentService.cancelShipmentGuide(id, sequenceNo);
+        return ResponseEntity.noContent().build();
     }
 
     /** Envío abandonado a la espera de intervención: qué pedido, cuántos intentos y por qué falló. */

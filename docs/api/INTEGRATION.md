@@ -352,6 +352,57 @@ factura** (mismo número) pero **anulada**.
 - **`POST /api/me/orders/{id}/cancel` ya no acepta `refundToWallet`**: el reembolso va SIEMPRE al método original
   (tarjeta/PayPal por el proveedor; billetera si se pagó con ella). Era un parámetro de consulta: si llega, se ignora.
 
+### 5.9 Seguimiento del envío por fases, avisos e incidencias (24-nov-2026)
+
+Contrato único con la web y la app: `docs/cainiao/CONTRATO-SEGUIMIENTO-2026-11-24.md`. Todo campo nuevo es
+**opcional** para el cliente.
+
+**Fase del envío (`ShipmentPhase`)**, por nombre: `EN_ALMACEN`, `EN_TRANSITO`, `EN_ADUANA`, `EN_DESTINO`,
+`EN_REPARTO`, `LISTO_PARA_RECOGER`, `ENTREGADO`, `INCIDENCIA`, `DEVUELTO`; puede venir `null` (pedido anterior a
+las fases o hito sin clasificar). `OrderStatus` no cambia. La fase **solo avanza** (salvo `INCIDENCIA`, que se cierra
+al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (135 códigos) cuenta entero como
+`EN_REPARTO` y no hay `EN_DESTINO` ni `LISTO_PARA_RECOGER`: sin respuestas reales no se distingue por código.
+
+`GET /api/me/orders/{id}/tracking` y `GET /api/admin/orders/{id}/tracking`, campos nuevos:
+
+| Dónde | Campo | Qué es |
+|---|---|---|
+| raíz | `phase` | la del bulto **menos avanzado** (si hay uno devuelto, `DEVUELTO`; si hay una incidencia, `INCIDENCIA`) |
+| raíz | `trackingUrl` | enlace público de seguimiento del transportista del pedido (`null` si no hay) |
+| raíz | `taxesOnDelivery` | `true` si el envío va DDU y el impuesto se paga al recibir (`taxModeFor` del transportista) |
+| `shipments[]` | `phase`, `trackingUrl` | por bulto. **Al comprador `shipments[]` solo le llega con más de un bulto**; al admin, siempre |
+| `shipments[]` (solo admin) | `lastTrackedAt`, `labelUrl`, `openIncidents` | última consulta, etiqueta guardada y nº de incidencias abiertas del bulto; `null` para el comprador |
+| `events[]` | `phase` | fase que declara el hito |
+
+**No se exponen** `proofOfDeliveryUrl` ni `actualFreight` del contrato: `ds.xms.epod.query` y
+`ds.xms.order.getFreight` no se han implementado (sin un envío real no se conoce la forma de su respuesta).
+
+**Avisos.** Un aviso por (bulto, fase), nunca por hito, persistido en `shipment_phase_notice` (clave
+`(shipment_id, phase)`). Correo (texto propio de la fase en los 8 idiomas, nunca el texto del transportista),
+buzón de la app y push con el mismo disparador. `eventType`: `ORDER_SHIPPED`, `ORDER_IN_CUSTOMS`,
+`ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_READY_FOR_PICKUP`, `ORDER_DELIVERED`,
+`ORDER_SHIPMENT_INCIDENT`, `ORDER_RETURNED`. **`orderId` va en `payload.orderId` del aviso del buzón
+(`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push de Expo.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
+salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto. En DDU
+los avisos de aduana, destino, reparto y recogida añaden que el impuesto se paga al recibir. Una incidencia que
+solo es de nuestros datos (marca ajena, partida incompleta) **no** se le cuenta al comprador: la ve el equipo. El
+push lo reparte el emisor de Expo que ya existía (`nexadrop.push.enabled`, apagado por defecto).
+
+**Admin** (rol ADMIN):
+
+- `GET /api/admin/shipments/incidents?page=&size=&carrier=&status=OPEN|RESOLVED` → `PageResponse`
+  (`items`, `page`, `size`, `totalElements`, `totalPages`) de `{id, orderId, orderNumber, shipmentSequenceNo,
+  carrier, trackingNumber, code, cause, ourFault, status, openedAt, resolvedAt, resolvedBy, note}`; pagina y filtra
+  en servidor, más reciente primero. Una incidencia se abre **una sola vez por (bulto, código)**.
+- `POST /api/admin/shipments/incidents/{id}/resolve` `{note}` (cuerpo opcional) → la fila ya cerrada.
+- `GET /api/admin/orders/{id}/shipments/{sequenceNo}/label` → `{url}` (guarda `label_url`); 422 si el transportista
+  del pedido no ofrece etiqueta por API (hoy solo 4PX).
+- `POST /api/admin/orders/{id}/shipments/{sequenceNo}/cancel` → 204; 409 si el transportista no puede anularla
+  (4PX solo antes de que salga de su almacén); 422 si no soporta anular.
+- `POST /api/admin/orders/{id}/sync-tracking` **salta el freno de 30 minutos** del transportista y completa el
+  número de última milla (`estadoDe`) cuando llegó vacío al crear la guía.
+- Una **devolución** (`FPX_R`) deja el bulto en `DEVUELTO` y abre una incidencia; **no reembolsa sola**.
+
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)
 
 ```http

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 
 /**
  * Los once tramos del seguimiento de 4PX, que es por donde se mapea su trazabilidad.
@@ -28,13 +29,13 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 public enum FourPxTrackSegment {
 
     /** {@code FPX_L} — primera milla: recogida de la mercancía en origen (13 códigos). */
-    PRIMERA_MILLA('L', OrderStatus.FORWARDED, false, "Recogida en origen"),
+    PRIMERA_MILLA('L', OrderStatus.FORWARDED, ShipmentPhase.EN_ALMACEN, false, "Recogida en origen"),
 
     /** {@code FPX_C} — consolidación y salida del almacén de origen (89 códigos). */
-    ALMACEN_DE_ORIGEN('C', OrderStatus.FORWARDED, false, "En almacén de origen"),
+    ALMACEN_DE_ORIGEN('C', OrderStatus.FORWARDED, ShipmentPhase.EN_ALMACEN, false, "En almacén de origen"),
 
     /** {@code FPX_O} — salida del proveedor del país de origen (7 códigos). */
-    SALIDA_DEL_PROVEEDOR('O', OrderStatus.FORWARDED, false, "Salida del proveedor de origen"),
+    SALIDA_DEL_PROVEEDOR('O', OrderStatus.FORWARDED, ShipmentPhase.EN_ALMACEN, false, "Salida del proveedor de origen"),
 
     /**
      * {@code FPX_Q} — aduana de EXPORTACIÓN, en China (18 códigos).
@@ -43,25 +44,26 @@ public enum FourPxTrackSegment {
      * normal. Marcado con sesgo a incidencia para que un código nuevo que no conozcamos lo vea primero
      * un administrador. Ver {@link FourPxCustomsIssue}.
      */
-    ADUANA_DE_EXPORTACION('Q', OrderStatus.SHIPPED, true, "Retenido en la aduana de exportación"),
+    ADUANA_DE_EXPORTACION('Q', OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO, true,
+            "Retenido en la aduana de exportación"),
 
     /** {@code FPX_F} — transporte terrestre China / Hong Kong (2 códigos). */
-    TERRESTRE_EN_CHINA('F', OrderStatus.SHIPPED, false, "Transporte terrestre en origen"),
+    TERRESTRE_EN_CHINA('F', OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO, false, "Transporte terrestre en origen"),
 
     /** {@code FPX_M} — línea principal, el vuelo (82 códigos). */
-    LINEA_PRINCIPAL('M', OrderStatus.SHIPPED, false, "En tránsito internacional"),
+    LINEA_PRINCIPAL('M', OrderStatus.SHIPPED, ShipmentPhase.EN_TRANSITO, false, "En tránsito internacional"),
 
     /** {@code FPX_I} — aduana del país de destino (79 códigos). */
-    ADUANA_DE_DESTINO('I', OrderStatus.SHIPPED, false, "En aduana de destino"),
+    ADUANA_DE_DESTINO('I', OrderStatus.SHIPPED, ShipmentPhase.EN_ADUANA, false, "En aduana de destino"),
 
     /** {@code FPX_D} — reparto en destino (135 códigos, el segmento más poblado). */
-    REPARTO_EN_DESTINO('D', OrderStatus.SHIPPED, false, "En reparto"),
+    REPARTO_EN_DESTINO('D', OrderStatus.SHIPPED, ShipmentPhase.EN_REPARTO, false, "En reparto"),
 
     /** {@code FPX_S} — entregado: {@code FPX_S_OK} y {@code FPX_S_OKCC} (autorecogida). */
-    ENTREGADO('S', OrderStatus.DELIVERED, false, "Entregado al destinatario"),
+    ENTREGADO('S', OrderStatus.DELIVERED, ShipmentPhase.ENTREGADO, false, "Entregado al destinatario"),
 
     /** {@code FPX_R} — devolución en curso (2 códigos). */
-    DEVOLUCION('R', OrderStatus.SHIPPED, false, "Devolución en curso"),
+    DEVOLUCION('R', OrderStatus.SHIPPED, ShipmentPhase.DEVUELTO, false, "Devolución en curso"),
 
     /**
      * {@code FPX_Y} — envío cerrado a mano o destruido por el proveedor (2 códigos).
@@ -69,19 +71,23 @@ public enum FourPxTrackSegment {
      * <p>Sus DOS códigos son incidencia: el paquete ya no va a llegar, y eso no se le cuenta al
      * comprador como un paso más del viaje — alguien tiene que decidir si se reenvía o se reembolsa.
      */
-    CERRADO_O_DESTRUIDO('Y', OrderStatus.SHIPPED, true, "Envío cerrado o destruido en origen");
+    CERRADO_O_DESTRUIDO('Y', OrderStatus.SHIPPED, ShipmentPhase.INCIDENCIA, true,
+            "Envío cerrado o destruido en origen");
 
     /** Prefijo que llevan todos sus códigos de trayectoria. */
     private static final String PREFIJO = "FPX_";
 
     private final char letra;
     private final OrderStatus status;
+    private final ShipmentPhase phase;
     private final boolean incidenciaPorDefecto;
     private final String descripcion;
 
-    FourPxTrackSegment(char letra, OrderStatus status, boolean incidenciaPorDefecto, String descripcion) {
+    FourPxTrackSegment(char letra, OrderStatus status, ShipmentPhase phase, boolean incidenciaPorDefecto,
+            String descripcion) {
         this.letra = letra;
         this.status = status;
+        this.phase = phase;
         this.incidenciaPorDefecto = incidenciaPorDefecto;
         this.descripcion = descripcion;
     }
@@ -93,6 +99,15 @@ public enum FourPxTrackSegment {
     /** A qué estado del pedido corresponde este tramo. */
     public OrderStatus status() {
         return status;
+    }
+
+    /**
+     * La fase del envío que declara este tramo. Es por tramo y no por código porque los 431 códigos no
+     * están medidos: de {@code D} (reparto, 135 códigos) no se distingue «llegó al país» ni «punto de
+     * recogida» hasta ver respuestas reales, así que todo el tramo cuenta como {@code EN_REPARTO}.
+     */
+    public ShipmentPhase phase() {
+        return phase;
     }
 
     /**

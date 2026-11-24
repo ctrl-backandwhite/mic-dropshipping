@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
@@ -9,6 +10,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Puerto del proveedor de fulfillment/logística (cobertura, cotización, crear envío, tracking).
@@ -90,12 +92,51 @@ public interface FulfillmentProvider {
         }
     }
 
-    /** Un paso de la línea temporal de tracking. */
-    record TrackingStep(OrderStatus status, String description, String location, Instant occurredAt) {
+    /**
+     * Un paso de la línea temporal de tracking.
+     *
+     * @param phase fase del envío que declara el hito, o {@code null} si el transportista no lo clasifica
+     * @param code código del hito en el transportista, para guardar el que no conocemos
+     */
+    record TrackingStep(OrderStatus status, String description, String location, Instant occurredAt,
+            ShipmentPhase phase, String code) {
+
+        public TrackingStep(OrderStatus status, String description, String location, Instant occurredAt) {
+            this(status, description, location, occurredAt, null, null);
+        }
     }
 
-    /** Instantánea de tracking: estado actual del envío + pasos ocurridos hasta ahora. */
-    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps) {
+    /**
+     * Un problema del envío que sale del seguimiento y que tiene que ver un administrador.
+     *
+     * @param ourFault si el defecto es de nuestros datos (marca ajena, partida incompleta…) y no del viaje
+     */
+    record TrackingIncident(String code, String cause, boolean ourFault, String carrierText, Instant occurredAt) {
+    }
+
+    /**
+     * Instantánea de tracking: estado actual del envío + pasos ocurridos hasta ahora.
+     *
+     * <p><b>{@code sinDatos} no es un estado, es la ausencia de respuesta.</b> Un freno de ritmo, un
+     * transportista apagado, un error de red o un «sin trayectoria» no dicen que el paquete esté en
+     * {@code FORWARDED}: dicen que no se ha podido saber. Antes se devolvía FORWARDED y el sondeo lo
+     * escribía en el bulto, que retrocedía —y con él el aviso de entrega podía repetirse—. Quien reciba una
+     * instantánea sin datos NO toca nada.
+     *
+     * @param phase fase del bulto según el último hito (o la última incidencia), {@code null} si no se sabe
+     */
+    record TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps, boolean sinDatos, ShipmentPhase phase,
+            List<TrackingIncident> incidents) {
+
+        /** Instantánea con datos y sin fase ni incidencias (lo que devolvían los transportistas antes). */
+        public TrackingSnapshot(OrderStatus currentStatus, List<TrackingStep> steps) {
+            this(currentStatus, steps, false, null, List.of());
+        }
+
+        /** «No sé nada»: el sondeo no toca el bulto. */
+        public static TrackingSnapshot sinRespuesta() {
+            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of(), true, null, List.of());
+        }
     }
 
     /**
@@ -216,8 +257,39 @@ public interface FulfillmentProvider {
         return Map.of();
     }
 
-    /** Consulta el tracking del envío (estado actual + pasos). */
+    /** Consulta el tracking del envío (estado actual + pasos). Sin respuesta útil devuelve {@link TrackingSnapshot#sinRespuesta()}. */
     TrackingSnapshot track(String trackingNumber, Instant forwardedAt, String countryCode);
+
+    /** Enlace público de seguimiento de ESTE transportista para una guía; {@code null} si no tiene. */
+    default String trackingUrl(String trackingNumber) {
+        return null;
+    }
+
+    /**
+     * El número de seguimiento definitivo del bulto (el de la última milla) cuando al crear la guía llegó
+     * vacío y el transportista lo asigna después. Vacío = aún no lo hay, o este transportista no lo hace.
+     *
+     * @param refNo la referencia con la que se dio de alta el envío
+     * @param sinFreno la pide un administrador: se salta el freno de ritmo
+     */
+    default Optional<String> numeroDeSeguimientoDefinitivo(String refNo, boolean sinFreno) {
+        return Optional.empty();
+    }
+
+    /** URL de descarga de la etiqueta de la guía; vacío si este transportista no la ofrece. */
+    default Optional<String> etiquetaDelEnvio(String refNo) {
+        return Optional.empty();
+    }
+
+    /** Anula la guía. {@code false} si no se pudo o este transportista no lo soporta. */
+    default boolean anulaElEnvio(String refNo, String motivo) {
+        return false;
+    }
+
+    /** Consulta el seguimiento SIN el freno de ritmo: lo pide un administrador y no puede quedarse sin respuesta. */
+    default TrackingSnapshot trackSinFreno(String trackingNumber, Instant forwardedAt, String countryCode) {
+        return track(trackingNumber, forwardedAt, countryCode);
+    }
 
     /**
      * Modo de despacho fiscal del destino: {@link TaxMode#DDP} (el impuesto se cobra en el checkout y lo

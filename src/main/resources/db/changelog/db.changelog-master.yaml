@@ -385,3 +385,5 @@ databaseChangeLog:
       file: db/changelog/schema-v187-cargo-por-linea-ue-5-eur.sql
   - include:
       file: db/changelog/schema-v188-review-images.sql
+  - include:
+      file: db/changelog/schema-v189-fases-del-envio.sql

@@ -13,6 +13,7 @@ import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -1337,6 +1338,17 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     // ── Tracking ─────────────────────────────────────────────────────────────────────────────────
 
+    /**
+     * Enlace público de seguimiento. Es el visor de YunTrack, que acepta la guía o el número de cliente.
+     * <b>Formato sin medir contra un envío real</b>: si cambian la ruta, el enlace lleva a su portada.
+     */
+    @Override
+    public String trackingUrl(String trackingNumber) {
+        return trackingNumber == null || trackingNumber.isBlank()
+                ? null
+                : "https://www.yuntrack.com/Track/Detail/" + trackingNumber.trim();
+    }
+
     @Override
     public TrackingSnapshot track(String trackingNumber, Instant forwardedAt, String countryCode) {
         if (isActive()) {
@@ -1345,7 +1357,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!mockAllowed()) {
             // Sin proveedor real no hay trazabilidad que dar: se deja el envío como registrado en vez de
             // inventar un avance que acabaría marcando el pedido como entregado.
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
+            return TrackingSnapshot.sinRespuesta();
         }
         Instant start = forwardedAt != null ? forwardedAt : Instant.now();
         long elapsedMin = Math.max(0, Duration.between(start, Instant.now()).toMinutes());
@@ -1353,18 +1365,19 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         int stage = (int) Math.min(5, elapsedMin / stageDur);
         String country = countryCode != null ? countryCode : "destino";
 
-        String[][] plan = {{"FORWARDED", "Envío registrado", "Shenzhen, CN"},
-                {SHIPPED, "Recogido por el transportista", "Shenzhen, CN"},
-                {SHIPPED, "En tránsito internacional", "Hub internacional"},
-                {SHIPPED, "Llegó al país de destino", country}, {SHIPPED, "En reparto", "Centro de distribución local"},
-                {"DELIVERED", "Entregado al destinatario", country},};
+        String[][] plan = {{"FORWARDED", "Envío registrado", "Shenzhen, CN", "EN_ALMACEN"},
+                {SHIPPED, "Recogido por el transportista", "Shenzhen, CN", "EN_ALMACEN"},
+                {SHIPPED, "En tránsito internacional", "Hub internacional", "EN_TRANSITO"},
+                {SHIPPED, "Llegó al país de destino", country, "EN_DESTINO"},
+                {SHIPPED, "En reparto", "Centro de distribución local", "EN_REPARTO"},
+                {"DELIVERED", "Entregado al destinatario", country, "ENTREGADO"},};
         List<TrackingStep> steps = new ArrayList<>();
         for (int i = 0; i <= stage; i++) {
             steps.add(new TrackingStep(OrderStatus.valueOf(plan[i][0]), plan[i][1], plan[i][2],
-                    start.plus(Duration.ofMinutes(i * stageDur))));
+                    start.plus(Duration.ofMinutes(i * stageDur)), ShipmentPhase.valueOf(plan[i][3]), null));
         }
         OrderStatus current = OrderStatus.valueOf(plan[stage][0]);
-        return new TrackingSnapshot(current, steps);
+        return new TrackingSnapshot(current, steps, false, ShipmentPhase.valueOf(plan[stage][3]), List.of());
     }
 
     /**
@@ -1376,11 +1389,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!response.path(SUCCESS).asBoolean(false)) {
             log.warn("YunExpress: sin trazabilidad para {} -> {} {}", trackingNumber, response.path("code").asText(""),
                     response.path("msg").asText(""));
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
+            return TrackingSnapshot.sinRespuesta();
         }
         JsonNode entry = firstTrackEntry(response.path(RESULT));
         if (entry == null) {
-            return new TrackingSnapshot(OrderStatus.FORWARDED, List.of());
+            return TrackingSnapshot.sinRespuesta();
         }
         return toSnapshot(entry.path("track_Info").path("track_events"), countryCode);
     }
@@ -1417,11 +1430,27 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             if (description.isBlank()) {
                 description = node != null ? node.description() : nodeCode;
             }
-            steps.add(new TrackingStep(status, description, location(event, countryCode), parseInstant(event)));
+            ShipmentPhase phase = node != null ? node.phase() : null;
+            steps.add(new TrackingStep(status, description, location(event, countryCode), parseInstant(event), phase,
+                    nodeCode));
         }
         steps.sort(Comparator.comparing(TrackingStep::occurredAt));
         OrderStatus current = steps.isEmpty() ? OrderStatus.FORWARDED : steps.get(steps.size() - 1).status();
-        return new TrackingSnapshot(current, steps);
+        // La fase del bulto es la del último nodo que CLASIFICA; un nodo sin fase (una fecha estimada, un
+        // aviso de retraso) no mueve nada. Y una incidencia sale como tal para que el panel la abra.
+        ShipmentPhase phase = null;
+        List<TrackingIncident> incidents = new ArrayList<>();
+        for (TrackingStep step : steps) {
+            if (step.phase() == null) {
+                continue;
+            }
+            phase = step.phase();
+            if (step.phase() == ShipmentPhase.INCIDENCIA) {
+                incidents.add(new TrackingIncident(step.code(), step.description(), false, step.description(),
+                        step.occurredAt()));
+            }
+        }
+        return new TrackingSnapshot(current, steps, false, phase, List.copyOf(incidents));
     }
 
     /** Ubicación legible del evento: la más específica que informe YunExpress. */

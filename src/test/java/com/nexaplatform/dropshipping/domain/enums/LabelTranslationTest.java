@@ -49,13 +49,4 @@ class LabelTranslationTest {
         assertThat(AuthEmailLabel.RESET_SUBJECT.of("en")).isEqualTo("Reset your password · NX036");
         assertThat(AuthEmailLabel.INVITE_CTA.of("it")).isEqualTo("Attiva account");
     }
-
-    @Test
-    void shipmentEventMessage_translatesKnownDescriptions() {
-        assertThat(ShipmentEventMessage.translate("En reparto", "es")).isEqualTo("En reparto");
-        assertThat(ShipmentEventMessage.translate("En reparto", "en")).isEqualTo("Out for delivery");
-        assertThat(ShipmentEventMessage.translate("En reparto", "fr")).isEqualTo("En cours de livraison");
-        // Descripción no reconocida → se devuelve tal cual (no se pierde información).
-        assertThat(ShipmentEventMessage.translate("Texto libre", "en")).isEqualTo("Texto libre");
-    }
 }

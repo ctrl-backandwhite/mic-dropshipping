@@ -4,7 +4,8 @@ import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethodLabel;
-import com.nexaplatform.dropshipping.domain.enums.ShipmentEventMessage;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
@@ -232,27 +233,47 @@ public class OrderEmailService {
     }
 
     /**
-     * Notificación por cada cambio de estado del envío en el timeline de tracking (En tránsito, Llegó al
-     * país, En reparto…). El estado interno "registrado en Cainiao" NO llega aquí (lo filtra el llamador) y
-     * los saltos "en camino"/"entregado" los cubren {@link #shipped}/{@link #delivered}.
+     * Aviso de que un bulto ha llegado a una fase del viaje (aduana, país de destino, reparto, punto de
+     * recogida, incidencia, devolución). <b>Uno por (bulto, fase)</b>, con el texto propio de la fase en el
+     * idioma del comprador: lo que dice el transportista no se usa nunca de asunto —llega sin traducir—.
+     *
+     * <p>Sustituye al aviso por cada hito del seguimiento ({@code trackingUpdate}), que mandaba decenas de
+     * correos por pedido con el texto del carrier. En destinos DDU las fases de aduana y reparto recuerdan que
+     * el impuesto se paga al recibir. El correo sale con la plantilla y la paleta de siempre
+     * ({@code emails/notification}, base {@code _marca.html}).
+     *
+     * @param parcel texto «Paquete 1 de 2» cuando el pedido viaja en varios, o {@code null}
      */
-    public void trackingUpdate(Order o, String email, String locale, String description, String location) {
-        if (blank(email)) {
+    public void shipmentPhase(Order o, String email, String locale, ShipmentPhase phase, String trackingNumber,
+            String parcel, boolean taxesOnDelivery) {
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
+        if (blank(email) || message == null) {
             return;
         }
         String lang = InvoiceLabel.lang(locale);
-        String state = ShipmentEventMessage.translate(description, lang);
-        StringBuilder body = new StringBuilder(
-                OrderEmailLabel.TRACK_BODY.of(lang, o.getOrderNumber()).replace("{state}", state));
-        if (!blank(location)) {
-            body.append(BR).append(OrderEmailLabel.LOCATION.of(lang)).append(localizeLocation(location, locale));
+        StringBuilder body = new StringBuilder(message.bodyHtml(lang, o.getOrderNumber()));
+        if (taxesOnDelivery && message.recuerdaElImpuesto()) {
+            body.append(BR).append(BR).append(ShipmentPhaseMessage.ddu(lang));
         }
-        if (!blank(o.getTrackingNumber())) {
-            body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang)).append("<strong>")
-                    .append(o.getTrackingNumber()).append("</strong>");
+        if (!blank(parcel)) {
+            body.append(BR).append(parcel);
         }
-        notify(email, o, new Notice(OrderEmailLabel.TRACK_TITLE.of(lang), body.toString(),
-                OrderEmailLabel.CTA_TRACK.of(lang), "truck-fast", lang));
+        if (!blank(trackingNumber)) {
+            body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang)).append("<strong>").append(trackingNumber)
+                    .append("</strong>");
+        }
+        notify(email, o, new Notice(message.title(lang), body.toString(), OrderEmailLabel.CTA_TRACK.of(lang),
+                iconOf(phase), lang));
+    }
+
+    /** El icono de FontAwesome de cada fase. */
+    private static String iconOf(ShipmentPhase phase) {
+        return switch (phase) {
+            case INCIDENCIA -> "triangle-exclamation";
+            case DEVUELTO -> "rotate-left";
+            case LISTO_PARA_RECOGER -> "box-open";
+            default -> "truck-fast";
+        };
     }
 
     /**
@@ -307,37 +328,5 @@ public class OrderEmailService {
 
     private static boolean blank(String s) {
         return s == null || s.isBlank();
-    }
-
-    /**
-     * Convierte los códigos ISO de país de la ubicación a su nombre completo en el idioma del usuario
-     * ("ES" → "España", "Shenzhen, CN" → "Shenzhen, China"). Deja el resto del texto tal cual.
-     */
-    private static String localizeLocation(String location, String locale) {
-        if (location == null || location.isBlank()) {
-            return location;
-        }
-        String lang = InvoiceLabel.lang(locale);
-        String loc = location.trim();
-        if (loc.matches("[A-Za-z]{2}")) {
-            return countryName(loc, lang);
-        }
-        int comma = loc.lastIndexOf(',');
-        if (comma > 0) {
-            String tail = loc.substring(comma + 1).trim();
-            if (tail.matches("[A-Za-z]{2}")) {
-                return loc.substring(0, comma).trim() + ", " + countryName(tail, lang);
-            }
-        }
-        return loc;
-    }
-
-    private static String countryName(String code, String lang) {
-        try {
-            String name = new Locale("", code.toUpperCase(Locale.ROOT)).getDisplayCountry(Locale.forLanguageTag(lang));
-            return name == null || name.isBlank() || name.equalsIgnoreCase(code) ? code : name;
-        } catch (RuntimeException e) {
-            return code;
-        }
     }
 }

@@ -41,6 +41,7 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.Payment;
@@ -1370,13 +1371,33 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         userRepository.findById(o.getUserId()).ifPresent(u -> {
             switch (kind) {
-                case "shipped" -> orderEmailService.shipped(o, u.getEmail(), u.getLanguage());
-                case "delivered" -> orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
+                case "shipped" -> {
+                    orderEmailService.shipped(o, u.getEmail(), u.getLanguage());
+                    avisoEnLaApp(o, ShipmentPhase.EN_TRANSITO, u.getLanguage());
+                }
+                case "delivered" -> {
+                    orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
+                    avisoEnLaApp(o, ShipmentPhase.ENTREGADO, u.getLanguage());
+                }
                 case "refunded" -> orderEmailService.refunded(o, u.getEmail(), u.getLanguage());
                 default -> {
                     /* sin email para otros estados */ }
             }
         });
+    }
+
+    /**
+     * El aviso del buzón (y, por su evento, el push) de que el pedido salió o llegó: {@code ORDER_SHIPPED} y
+     * {@code ORDER_DELIVERED}. Va aquí, con el correo y no con los de fase del seguimiento, para que salga una
+     * sola vez por pedido y también cuando un administrador lo marca a mano. Best-effort: no tumba la transición.
+     */
+    private void avisoEnLaApp(Order o, ShipmentPhase phase, String lang) {
+        try {
+            notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang, false);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo dejar el aviso {} del pedido {} en el buzón: {}", phase.eventType(),
+                    o.getOrderNumber(), e.getMessage());
+        }
     }
 
     /**
