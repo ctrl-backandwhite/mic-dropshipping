@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.application.usecase.impl.CatalogUseCaseImpl
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Product;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -133,6 +134,9 @@ class Cov02CatalogAdminReadTest {
      */
     @Mock
     private ObjectProvider<CatalogoBusService> busCatalogo;
+
+    @Mock
+    private InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
 
     /** El bus en sí, para comprobar que la petición NO publica nada mientras responde. */
     @Mock
@@ -521,6 +525,16 @@ class Cov02CatalogAdminReadTest {
 
         assertThat(producto.getShippingCny()).isEqualByComparingTo("10.00");
         assertThat(producto.getMargenInternoPct()).isEqualByComparingTo("13");
+    }
+
+    @Test
+    void laEdicionRapidaAvisaALasOtrasReplicasDelCambioDePrecio() {
+        // Sin el aviso, la otra réplica sirve el precio viejo de su caché hasta que caduca la entrada.
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().moq(3).build(), "es");
+
+        verify(invalidacionDePrecios).publicarTrasCommit();
     }
 
     @Test

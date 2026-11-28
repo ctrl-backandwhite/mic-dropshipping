@@ -1,0 +1,162 @@
+package com.nexaplatform.dropshipping.infrastructure.cache;
+
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
+import jakarta.annotation.PostConstruct;
+import jakarta.annotation.PreDestroy;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.data.redis.connection.Message;
+import org.springframework.data.redis.connection.MessageListener;
+import org.springframework.data.redis.connection.RedisConnectionFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.listener.ChannelTopic;
+import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.UUID;
+
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
+
+/**
+ * Hace que un cambio de PRECIO llegue a TODAS las réplicas en segundos (28-nov-2026).
+ *
+ * <p>Las cachés de precio ({@code pricing}, y las fichas, listados y portada que lo llevan dentro) viven
+ * en la JVM de cada réplica, y un {@code @CacheEvict} solo limpia la que atendió la petición. Hasta hoy
+ * las demás servían el precio viejo hasta que caducaba la entrada (de 5 a 20 minutos): el administrador
+ * fijaba el etiquetado en el panel, la ficha servida por la otra réplica seguía igual y no había ningún
+ * error. Medido en PRE con 2 réplicas el 28-nov-2026.
+ *
+ * <p><b>Por qué Redis pub/sub y no el topic Kafka {@code cache.invalidation}:</b> ese topic ya tenía un
+ * consumidor ({@link CacheInvalidationListener}) y ningún productor, pero su grupo de consumo es COMPARTIDO,
+ * así que cada mensaje lo recibiría UNA sola réplica, y la invalidación necesita llegar a todas. Redis ya
+ * está en el stack (sesiones), y un canal pub/sub sí entrega a cada suscriptor.
+ *
+ * <p>Quien cambia un precio llama a {@link #publicarTrasCommit()}: el aviso sale DESPUÉS del commit, porque
+ * si saliera antes la otra réplica recargaría el valor viejo y lo volvería a cachear. Cada réplica que lo
+ * recibe vacía sus cachés de precio y recarga el importe global de almacén. Si Redis falla, el cambio se
+ * guarda igual y las otras réplicas caen en la caducidad de siempre.
+ */
+@Slf4j
+@Component
+public class InvalidacionDePreciosEntreReplicas implements MessageListener {
+
+    /** Canal pub/sub de Redis. */
+    static final String CANAL = "nexadrop:precio:invalidado";
+
+    /** Las cachés cuyo contenido lleva un precio dentro. */
+    static final List<String> CACHES_CON_PRECIO = List.of(CACHE_PRICING_AMOUNT, CACHE_PRODUCT_DETAIL,
+            CACHE_PRODUCT_SUMMARY, CACHE_PRODUCT_LIST, CACHE_HOME_SECTIONS);
+
+    /** Quién soy, para no reaccionar a mi propio aviso: mi caché ya la vació el {@code @CacheEvict}. */
+    private final String instancia = UUID.randomUUID().toString();
+
+    private final ObjectProvider<StringRedisTemplate> redis;
+    private final ObjectProvider<RedisConnectionFactory> conexiones;
+    private final CacheManager cacheManager;
+    /** Perezoso: el servicio del global depende de esta clase para publicar. */
+    private final ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen;
+
+    private RedisMessageListenerContainer contenedor;
+
+    public InvalidacionDePreciosEntreReplicas(ObjectProvider<StringRedisTemplate> redis,
+            ObjectProvider<RedisConnectionFactory> conexiones, CacheManager cacheManager,
+            ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen) {
+        this.redis = redis;
+        this.conexiones = conexiones;
+        this.cacheManager = cacheManager;
+        this.servicioDeAlmacen = servicioDeAlmacen;
+    }
+
+    /** Se suscribe al canal. Sin Redis no hace nada: la caducidad sigue valiendo. */
+    @PostConstruct
+    void suscribirse() {
+        RedisConnectionFactory fabrica = conexiones.getIfAvailable();
+        if (fabrica == null) {
+            return;
+        }
+        try {
+            contenedor = new RedisMessageListenerContainer();
+            contenedor.setConnectionFactory(fabrica);
+            contenedor.addMessageListener(this, new ChannelTopic(CANAL));
+            contenedor.afterPropertiesSet();
+            contenedor.start();
+        } catch (Exception e) {
+            log.warn("::> [PRICING] No se pudo suscribir a {}: los cambios de precio tardarán la caducidad en "
+                    + "llegar a las demás réplicas ({})", CANAL, e.toString());
+            contenedor = null;
+        }
+    }
+
+    @PreDestroy
+    void cerrar() {
+        if (contenedor != null) {
+            try {
+                contenedor.destroy();
+            } catch (Exception e) {
+                log.debug("::> [PRICING] Cierre de la suscripción a {}: {}", CANAL, e.toString());
+            }
+        }
+    }
+
+    /**
+     * Avisa a las demás réplicas de que el precio cambió. Con una transacción en curso espera a su commit;
+     * sin ella, avisa en el acto.
+     */
+    public void publicarTrasCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    publicar();
+                }
+            });
+        } else {
+            publicar();
+        }
+    }
+
+    void publicar() {
+        StringRedisTemplate plantilla = redis.getIfAvailable();
+        if (plantilla == null) {
+            return;
+        }
+        try {
+            plantilla.convertAndSend(CANAL, instancia);
+        } catch (RuntimeException e) {
+            log.warn("::> [PRICING] No se pudo avisar a las demás réplicas del cambio de precio: {}", e.toString());
+        }
+    }
+
+    @Override
+    public void onMessage(Message message, byte[] pattern) {
+        recibir(new String(message.getBody(), StandardCharsets.UTF_8));
+    }
+
+    /** Vacía las cachés de precio de ESTA réplica y recarga el global. Ignora el aviso propio. */
+    void recibir(String origen) {
+        if (instancia.equals(origen)) {
+            return;
+        }
+        for (String nombre : CACHES_CON_PRECIO) {
+            Cache cache = cacheManager.getCache(nombre);
+            if (cache != null) {
+                cache.clear();
+            }
+        }
+        WarehouseServiceSettingService servicio = servicioDeAlmacen.getIfAvailable();
+        if (servicio != null) {
+            servicio.olvidarLoLeido();
+        }
+        log.info("::> [PRICING] Cambio de precio recibido de otra réplica: cachés de precio vaciadas");
+    }
+}

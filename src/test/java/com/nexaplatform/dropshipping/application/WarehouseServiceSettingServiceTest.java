@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.controller.AdminWarehouseServicesContro
 import com.nexaplatform.dropshipping.api.controller.AdminWarehouseServicesController.WarehouseServicesDtoIn;
 import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService.Importes;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.WarehouseServiceSettingEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WarehouseServiceSettingRepository;
 import jakarta.validation.Validation;
@@ -28,11 +29,13 @@ class WarehouseServiceSettingServiceTest {
 
     private WarehouseServiceSettingRepository repo;
     private WarehouseServiceSettingService service;
+    private InvalidacionDePreciosEntreReplicas invalidacion;
 
     @BeforeEach
     void setUp() {
         repo = mock(WarehouseServiceSettingRepository.class);
-        service = new WarehouseServiceSettingService(repo);
+        invalidacion = mock(InvalidacionDePreciosEntreReplicas.class);
+        service = new WarehouseServiceSettingService(repo, invalidacion);
     }
 
     @Test
@@ -88,6 +91,20 @@ class WarehouseServiceSettingServiceTest {
         assertThat(nuevos.reempaquetadoCny()).isEqualByComparingTo("0.5");
         // Sin refrescar la memoria, el administrador pondría 2 y seguiría viendo 0 hasta 30 s.
         assertThat(service.importesCny().etiquetadoCny()).isEqualByComparingTo("2");
+        // Y avisa a las demás réplicas: sin esto el panel guarda y la ficha de la otra réplica no cambia.
+        verify(invalidacion).publicarTrasCommit();
+    }
+
+    @Test
+    @DisplayName("al olvidar lo leído, la siguiente lectura va a la base (aviso de otra réplica)")
+    void olvidarLoLeido() {
+        when(repo.findById((short) 1)).thenReturn(Optional.empty());
+        service.importesCny();
+
+        service.olvidarLoLeido();
+        service.importesCny();
+
+        verify(repo, times(2)).findById((short) 1);
     }
 
     @Test

@@ -112,6 +112,8 @@ class CatalogUseCaseImplTest {
     ProductReviewJpaRepositoryAdapter productReviewJpaRepositoryAdapter;
     @Mock
     org.springframework.beans.factory.ObjectProvider<com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService> busCatalogo;
+    @Mock
+    com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
 
     // Con @InjectMocks los colaboradores se pasan por el constructor por tipo:
     // añadir uno nuevo al

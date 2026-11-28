@@ -57,6 +57,7 @@ import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
 import com.nexaplatform.dropshipping.domain.model.Product;
 import com.nexaplatform.dropshipping.domain.repository.ProductRepository;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -209,6 +210,12 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * arranque del catálogo.
      */
     private final ObjectProvider<CatalogoBusService> busCatalogo;
+
+    /**
+     * Avisa a las demás réplicas de que un precio cambió: sus cachés de precio son locales y sin esto
+     * servirían el precio viejo hasta que caducara la entrada.
+     */
+    private final InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
     private final CategoryIndexer categoryIndexer;
     private final ProductAttributeRepository productAttributeRepository;
     private final ProductSpecificationRepository productSpecificationRepository;
@@ -1164,6 +1171,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         productJpaRepository.save(p);
         productIndexer.indexProduct(id);
         anunciarAlBus(p, estabaCertificado);
+        invalidacionDePrecios.publicarTrasCommit();
         return productMapper.toDetail(p, lang, priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId()));
     }
 
@@ -1207,6 +1215,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // El recargo es un componente del precio: los productos certificados afectados se re-anuncian al
         // bus para que el cambio llegue al destino (el export del bus lleva surcharge_pct).
         marcarCertificadosParaElBus(productIds, categoryId);
+        invalidacionDePrecios.publicarTrasCommit();
         return actualizados;
     }
 
@@ -1258,6 +1267,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // Las bolsas son componentes de lo que paga el cliente: los productos certificados afectados se
         // re-anuncian al bus para que el cambio llegue al destino (el export del bus las lleva).
         marcarCertificadosParaElBus(productIds, categoryId);
+        invalidacionDePrecios.publicarTrasCommit();
         return actualizados;
     }
 

@@ -100,9 +100,14 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   tiene el suyo. Edición por producto: `etiquetadoCny` / `heredaEtiquetado` (y los de reempaquetado) en el
   PUT de edición rápida. Una carga manual que no los trae **conserva** el valor del administrador. El
   contrato completo, con la parte que consume la web: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
-  **Al cambiar el global** la réplica que recibe el PUT vacía sus cachés de precio; las demás réplicas no
-  se enteran (no hay invalidación entre réplicas) y tardan hasta lo que dure su caché `pricing`
-  (5 min en memoria; 20 min con el perfil de caché distribuida) en servir el precio nuevo.
+  **Al cambiar el global** (y en `quickEdit`, `bulkUpdateSurcharge` y `bulkUpdateSubsidy`) la réplica que
+  recibe la petición vacía sus cachés de precio y **avisa a las demás por Redis pub/sub** (canal
+  `nexadrop:precio:invalidado`, `InvalidacionDePreciosEntreReplicas`, después del commit): cada réplica
+  vacía `pricing`, `pdp`, `summary`, `product-list` y `home-sections` y recarga el global, en segundos. No
+  se usó el topic Kafka `cache.invalidation`: su grupo de consumo es compartido y cada mensaje lo recibiría
+  UNA réplica. Si Redis falla, el cambio se guarda igual y las otras réplicas caen en la caducidad de su
+  caché `pricing` (5 min en memoria; 20 con caché distribuida). Los endpoints de administración responden
+  `Cache-Control: no-store`, así que el navegador no congela la ficha del admin.
 - **Manda el porcentaje MÁS INMEDIATO** (28-sep-2026): si un tramo declara el suyo, ese sustituye a
   los del producto —margen interno y recargo—, no se suma. Antes se sumaban, y un tramo escrito al
   200 % sobre un producto al 300 % costaba más que comprar una sola unidad. Nulo = hereda; un cero

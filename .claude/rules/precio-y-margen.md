@@ -42,6 +42,11 @@ producto (nulo = hereda; cero = cero propio). Van como líneas propias, **sin fa
 con el tramo**, dentro del precio base (el suelo) y restados de la ganancia. Contrato:
 `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
 
+**Un cambio de precio llega a todas las réplicas por Redis pub/sub** (`InvalidacionDePreciosEntreReplicas`,
+28-nov-2026): las cachés de precio son locales a cada réplica y un `@CacheEvict` solo limpia la que atendió
+la petición. Quien cambie un precio y evicte `pricing` debe llamar a `publicarTrasCommit()`, o la otra
+réplica sirve el precio viejo hasta 20 minutos sin ningún error.
+
 ## Rebajas, campañas y cupones
 
 - **El porcentaje de una campaña son PUNTOS DE MARGEN**, no un porcentaje del precio final. El suelo

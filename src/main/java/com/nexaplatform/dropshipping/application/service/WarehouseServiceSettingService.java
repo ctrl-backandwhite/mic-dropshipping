@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.WarehouseServiceSettingEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WarehouseServiceSettingRepository;
 import lombok.RequiredArgsConstructor;
@@ -25,11 +26,10 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
  *
  * <p>El precio de CADA producto lo consulta, así que se guarda en memoria y se relee de la base como
  * mucho cada {@link #VIGENCIA_NANOS} ns: sin eso, tarificar un listado serían veinticuatro lecturas de
- * una tabla de una fila. Es una caché local a la réplica, como las demás: la réplica que recibe el PUT
- * la actualiza al instante y las otras la releen en menos de 30 s. El precio ya calculado vive en la caché
- * {@code pricing} (de 5 a 20 min según el perfil) y nadie publica la invalidación entre réplicas
- * (memoria {@code cache-por-replica-sin-invalidacion}), así que el cambio llega a todas las réplicas en
- * ese plazo como máximo.
+ * una tabla de una fila. Es una copia local a la réplica: al fijar el importe, la que recibe el PUT la
+ * actualiza al instante y AVISA a las demás por Redis ({@link InvalidacionDePreciosEntreReplicas}), que
+ * descartan su copia y vacían sus cachés de precio en segundos. Si el aviso falla, la copia caduca sola a
+ * los 30 s y el precio ya calculado, con la caducidad de su caché {@code pricing}.
  */
 @Slf4j
 @Service
@@ -40,6 +40,8 @@ public class WarehouseServiceSettingService {
     static final long VIGENCIA_NANOS = TimeUnit.SECONDS.toNanos(30);
 
     private final WarehouseServiceSettingRepository repository;
+    /** Avisa a las demás réplicas, que tienen su propia copia del importe y su propia caché de precio. */
+    private final InvalidacionDePreciosEntreReplicas invalidacion;
 
     private volatile Leido leido;
 
@@ -64,6 +66,11 @@ public class WarehouseServiceSettingService {
         return frescos;
     }
 
+    /** Descarta la copia en memoria: la próxima lectura va a la base. Lo llama el aviso de otra réplica. */
+    public void olvidarLoLeido() {
+        leido = null;
+    }
+
     /**
      * Fija los dos importes globales. Vacía las cachés que llevan precio: el cambio sube o baja el de todo
      * el catálogo que herede el global.
@@ -83,6 +90,7 @@ public class WarehouseServiceSettingService {
         repository.save(fila);
         Importes nuevos = new Importes(etiquetadoCny, reempaquetadoCny);
         leido = new Leido(nuevos, System.nanoTime());
+        invalidacion.publicarTrasCommit();
         log.info("::> [PRICING] Servicios de almacén globales: etiquetado={} CNY, reempaquetado={} CNY", etiquetadoCny,
                 reempaquetadoCny);
         return nuevos;
