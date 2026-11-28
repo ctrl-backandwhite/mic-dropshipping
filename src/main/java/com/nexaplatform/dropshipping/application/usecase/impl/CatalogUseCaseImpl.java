@@ -1150,7 +1150,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional
-    @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
+    @Caching(evict = {@CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true),
+            @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang) {
@@ -1181,7 +1182,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      */
     @Override
     @Transactional
-    @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
+    @Caching(evict = {@CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true),
+            @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSurcharge(List<UUID> productIds, UUID categoryId, BigDecimal surchargePct) {
@@ -1217,7 +1219,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      */
     @Override
     @Transactional
-    @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
+    @Caching(evict = {@CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true),
+            @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSubsidy(List<UUID> productIds, UUID categoryId, BigDecimal shippingUserCny,
@@ -1406,6 +1409,18 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         }
         if (req.getDutyUserCny() != null) {
             p.setDutyUserCny(req.getDutyUserCny());
+        }
+        // Servicios de almacén: un valor lo fija; el indicador «hereda» lo borra (nulo = global); si no
+        // llega ninguno de los dos, no se toca. El indicador gana si llegan los dos.
+        if (Boolean.TRUE.equals(req.getHeredaEtiquetado())) {
+            p.setEtiquetadoCny(null);
+        } else if (req.getEtiquetadoCny() != null) {
+            p.setEtiquetadoCny(req.getEtiquetadoCny());
+        }
+        if (Boolean.TRUE.equals(req.getHeredaReempaquetado())) {
+            p.setReempaquetadoCny(null);
+        } else if (req.getReempaquetadoCny() != null) {
+            p.setReempaquetadoCny(req.getReempaquetadoCny());
         }
         // Verificación manual del admin (checkbox del listado): true = revisado OK,
         // false = pendiente/reimportar.
@@ -2850,6 +2865,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // columna es NOT NULL y el cálculo del checkout las suma sin preguntar.
         p.setShippingUserCny(r.getShippingUserCny() != null ? r.getShippingUserCny() : BigDecimal.ZERO);
         p.setDutyUserCny(r.getDutyUserCny() != null ? r.getDutyUserCny() : BigDecimal.ZERO);
+        // Servicios de almacén (etiquetado y reempaquetado): ausente = nulo = hereda el global.
+        BulkProductFields.applyWarehouseServices(p, r, origen);
         // La categoría que 1688 declara, guardada tal cual y sin intervenir en dónde se archiva —de eso
         // se encarga la categoría propia—. Se guarda para poder AUDITAR esa decisión después: hasta
         // ahora no quedaba rastro del origen, así que revisar si un producto estaba bien clasificado

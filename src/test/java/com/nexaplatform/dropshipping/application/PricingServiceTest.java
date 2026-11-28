@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.application.service.PricingCountryHolder;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -49,7 +50,8 @@ class PricingServiceTest {
         customsValuation = mock(CustomsValuationService.class);
         // Por defecto, un destino que NO cobra derecho por artículo: es el caso de la mayoría del mundo.
         lenient().when(customsValuation.perArticleFeeUsdCents(any())).thenReturn(0);
-        service = new PricingService(currencyService, promotionService, marginService, customsValuation);
+        service = new PricingService(currencyService, promotionService, marginService, customsValuation,
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
         CurrencyHolder.clear();
         PricingChannelHolder.set(PriceRuleChannel.STOREFRONT);
         PricingCountryHolder.clear();

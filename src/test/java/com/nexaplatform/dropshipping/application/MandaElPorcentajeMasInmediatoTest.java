@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -59,7 +60,8 @@ class MandaElPorcentajeMasInmediatoTest {
         lenient().when(sinPromos.applyAutomatic(any(), any(), any()))
                 .thenAnswer(i -> PromotionService.Discounted.none(i.getArgument(1)));
 
-        pricingService = new PricingService(currencyService, sinPromos, marginService, aduanas);
+        pricingService = new PricingService(currencyService, sinPromos, marginService, aduanas,
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
     }
 
     /** EL CASO DEL TITULAR: el 200 % del tramo sustituye al 300 % del producto. */

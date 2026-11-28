@@ -326,6 +326,23 @@ el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAva
 
 ---
 
+### 5.7 bis Panel de administración: servicios de almacén (etiquetado y reempaquetado, 27-nov-2026)
+
+Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Importes en **CNY por unidad vendida**.
+
+- `GET /api/admin/pricing/warehouse-services` y `PUT` (rol admin). Cuerpo del PUT
+  `{"etiquetadoCny": 0.5, "reempaquetadoCny": 2}`; los dos obligatorios, `>= 0` y con hasta 4 decimales, si no
+  `400`. Responde los dos importes. Es el valor **global**; nace a 0 y no viaja por el bus.
+- `GET /api/admin/catalog/products/{id}`: `ProductDetailView` y cada `variants[].desglose` añaden
+  `etiquetadoCny` / `reempaquetadoCny` (valor PROPIO del producto; **`null` = hereda el global**) y
+  `etiquetadoFormatted` / `reempaquetadoFormatted` (importe aplicado en la moneda de la petición). En el
+  escaparate van a `null`.
+- `PUT /api/admin/catalog/products/{id}` (edición rápida): `etiquetadoCny` / `reempaquetadoCny` fijan el valor
+  propio (`>= 0`); `heredaEtiquetado: true` / `heredaReempaquetado: true` lo borran (vuelve al global). Campo
+  ausente = no cambia.
+- Carga masiva y bus: `BulkProductDtoIn.etiquetadoCny` / `reempaquetadoCny`, opcionales. Por el bus (v4) el
+  mensaje manda y nulo viaja como nulo; en una carga manual, ausente conserva el valor que había.
+
 ### 5.8 Factura del pedido: cancelación, estados y verificación pública
 
 **La factura no es una tabla**: se pinta desde el pedido, y un pedido cancelado o reembolsado **conserva su

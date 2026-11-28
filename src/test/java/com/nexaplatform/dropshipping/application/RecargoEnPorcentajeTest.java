@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -66,7 +67,8 @@ class RecargoEnPorcentajeTest {
             return new PromotionService.Discounted(precio, precio, BigDecimal.ZERO, null, null);
         });
 
-        pricingService = new PricingService(currencyService, sinPromos, marginService, aduanas);
+        pricingService = new PricingService(currencyService, sinPromos, marginService, aduanas,
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
     }
 
     /**

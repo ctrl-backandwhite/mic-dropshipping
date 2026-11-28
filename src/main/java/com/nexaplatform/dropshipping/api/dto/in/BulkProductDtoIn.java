@@ -115,6 +115,15 @@ public class BulkProductDtoIn {
 
     private BigDecimal dutyUserCny;
 
+    /**
+     * Servicios de almacén (etiquetado y reempaquetado), en CNY por unidad vendida. OPCIONALES y sin valor
+     * por defecto: AUSENTE = nulo = «hereda el global» del entorno (que no viaja por el bus). Un bulk o un
+     * mensaje del bus anteriores a la v190 no los traen y siguen valiendo.
+     */
+    private BigDecimal etiquetadoCny;
+
+    private BigDecimal reempaquetadoCny;
+
     private Integer moq;
 
     private Integer monthlySales;

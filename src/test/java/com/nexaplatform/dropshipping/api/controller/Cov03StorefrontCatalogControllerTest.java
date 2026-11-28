@@ -928,7 +928,9 @@ class Cov03StorefrontCatalogControllerTest {
                 "7,78 €", "23,95 €", new BigDecimal("3.08"), new BigDecimal("2.00"), "3,08 €", "2,00 €", null, null,
                 false, null, false, null, null, null, null, null, null, null, false,
                 // La tienda pone parte del porte: es PÚBLICO y tiene que sobrevivir a la limpieza.
-                true);
+                true,
+                // Servicios de almacén: solo admin, tienen que desaparecer del escaparate.
+                new BigDecimal("1.50"), new BigDecimal("0.50"), "0,20 €", "0,07 €");
     }
 
     /**

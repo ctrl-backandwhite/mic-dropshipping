@@ -132,7 +132,11 @@ public final class CatalogDtos {
     public record DesgloseView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
             String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct, String shippingUserFormatted,
             String dutyUserFormatted, String precioBaseFormatted, String margenGananciaFormatted,
-            String gananciaFormatted) {
+            String gananciaFormatted,
+            // Servicios de almacén (27-nov-2026). El valor PROPIO del producto (nulo = hereda el global) y el
+            // importe que se aplica, ya en la moneda de la petición. SOLO ADMIN, como el resto del desglose.
+            BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
+            String reempaquetadoFormatted) {
     }
 
     public record VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
@@ -371,7 +375,13 @@ public final class CatalogDtos {
             // producto prometía en el listado algo que al abrirlo desaparecía. Es PÚBLICO —un booleano, no
             // el importe— y por eso sobrevive a sinDatosInternos(): lo que no se publica es cuánto pone la
             // tienda, no que lo ponga.
-            boolean shippingCovered) {
+            boolean shippingCovered,
+            // Servicios de almacén (27-nov-2026): etiquetado y reempaquetado. `...Cny` es el valor PROPIO del
+            // producto (nulo = hereda el global; la web pinta «(global)») y `...Formatted` el importe que se
+            // aplica, propio o global, en la moneda de la petición. SOLO ADMIN: sinDatosInternos() y
+            // sinImportesInternos() los anulan.
+            BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
+            String reempaquetadoFormatted) {
 
         /** La misma ficha con el arancel resuelto; se decora fuera del detalle, que va cacheado. */
         public ProductDetailView withDuty(Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId,
@@ -385,7 +395,8 @@ public final class CatalogDtos {
                     margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
-                    dutyCovered, shippingCovered);
+                    dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
+                    reempaquetadoFormatted);
         }
 
         /**
@@ -425,7 +436,8 @@ public final class CatalogDtos {
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
+                    null, null, null);
         }
 
         /**
@@ -452,7 +464,8 @@ public final class CatalogDtos {
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
+                    null, null, null);
         }
 
         /**
@@ -489,7 +502,7 @@ public final class CatalogDtos {
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
                     shippingFormatted, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false,
-                    false);
+                    false, null, null, null, null);
         }
     }
 

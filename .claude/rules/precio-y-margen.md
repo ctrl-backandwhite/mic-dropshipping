@@ -35,6 +35,13 @@ El porcentaje del tramo se escribe en `surcharge_pct`, que es el que manda.
 que sobre de una NO cubre la otra; el sobrante queda como ganancia. Se cuentan **una vez por
 producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente una unidad o cinco.
 
+## Servicios de almacén (27-nov-2026)
+
+**Etiquetado y reempaquetado** son importes fijos en CNY **por unidad vendida**: global (nace a 0) y por
+producto (nulo = hereda; cero = cero propio). Van como líneas propias, **sin factor de margen y sin escalar
+con el tramo**, dentro del precio base (el suelo) y restados de la ganancia. Contrato:
+`docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
+
 ## Rebajas, campañas y cupones
 
 - **El porcentaje de una campaña son PUNTOS DE MARGEN**, no un porcentaje del precio final. El suelo

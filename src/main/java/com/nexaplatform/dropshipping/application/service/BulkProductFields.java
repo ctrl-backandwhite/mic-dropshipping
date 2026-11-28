@@ -45,6 +45,29 @@ public final class BulkProductFields {
         return has(s) ? s.trim() : null;
     }
 
+    /**
+     * Etiquetado y reempaquetado del almacén (v190), en CNY por unidad. Nulo = «hereda el global del
+     * entorno», que NO viaja: cada entorno tiene el suyo.
+     *
+     * <ul>
+     *   <li><b>Valor en la fila:</b> manda siempre, cero incluido (cero es un valor propio).
+     *   <li><b>Ausente por el bus (v4 o posterior):</b> el mensaje es un «así queda ahora», así que se
+     *       escribe nulo: si el producto de origen volvió a heredar, el de destino también.
+     *   <li><b>Ausente en una carga manual o en un mensaje anterior a la v4:</b> se CONSERVA lo que había,
+     *       como el recargo. El scraper reimporta el catálogo entero sin hablar de esto, y borrarle al
+     *       administrador su valor en cada pasada sería un cambio de precio sin ningún error. En un
+     *       producto nuevo, lo que había es nulo, o sea hereda.
+     * </ul>
+     */
+    public static void applyWarehouseServices(ProductEntity p, BulkProductDtoIn r, OrigenDeFicha origen) {
+        if (r.getEtiquetadoCny() != null || origen.loRecibidoManda()) {
+            p.setEtiquetadoCny(r.getEtiquetadoCny());
+        }
+        if (r.getReempaquetadoCny() != null || origen.loRecibidoManda()) {
+            p.setReempaquetadoCny(r.getReempaquetadoCny());
+        }
+    }
+
     /** Peso y medidas del paquete: lo que el transportista necesita para cotizar. */
     public static void applyPackageDimensions(ProductEntity p, BulkProductDtoIn r) {
         applyPackageDimensions(p, r, OrigenDeFicha.CARGA_MANUAL);

@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -101,7 +102,8 @@ class RebajaSoloSobrePrecioUnitarioTest {
             return new PromotionService.Discounted(precio, rebajado, pct, "Campaña de prueba", UUID.randomUUID());
         });
 
-        pricingService = new PricingService(currencyService, promociones, marginService, aduanas);
+        pricingService = new PricingService(currencyService, promociones, marginService, aduanas,
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
     }
 
     @Test

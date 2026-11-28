@@ -107,6 +107,10 @@ public class ProductBulkExportMapper {
         // paga el cliente y el destino tiene que quedárselas iguales.
         d.setShippingUserCny(p.getShippingUserCny());
         d.setDutyUserCny(p.getDutyUserCny());
+        // Servicios de almacén: el valor PROPIO del producto. Nulo viaja como nulo —el destino hereda su
+        // propio global—; el importe global NO viaja, cada entorno tiene el suyo.
+        d.setEtiquetadoCny(p.getEtiquetadoCny());
+        d.setReempaquetadoCny(p.getReempaquetadoCny());
         d.setMoq(p.getMoq());
         d.setMonthlySales(p.getMonthlySales());
         d.setRating(p.getRating());

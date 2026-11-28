@@ -387,3 +387,5 @@ databaseChangeLog:
       file: db/changelog/schema-v188-review-images.sql
   - include:
       file: db/changelog/schema-v189-fases-del-envio.sql
+  - include:
+      file: db/changelog/schema-v190-servicios-de-almacen.sql

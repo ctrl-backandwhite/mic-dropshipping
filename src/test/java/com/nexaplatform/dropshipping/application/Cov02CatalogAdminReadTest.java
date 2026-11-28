@@ -524,6 +524,58 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
+    void laEdicionRapidaFijaLosServiciosDeAlmacenPropiosYUnCeroEsUnValor() {
+        // Cero es un valor propio que anula el global: si se tratara como «sin valor», el titular no
+        // podría eximir de etiquetado a un producto concreto.
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().etiquetadoCny(new BigDecimal("1.5"))
+                .reempaquetadoCny(BigDecimal.ZERO).build(), "es");
+
+        assertThat(producto.getEtiquetadoCny()).isEqualByComparingTo("1.5");
+        assertThat(producto.getReempaquetadoCny()).isNotNull().isZero();
+    }
+
+    @Test
+    void elIndicadorHeredaBorraElValorPropioYUnCampoAusenteNoLoToca() {
+        producto.setEtiquetadoCny(new BigDecimal("1.5"));
+        producto.setReempaquetadoCny(new BigDecimal("2"));
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().heredaEtiquetado(true).build(), "es");
+
+        assertThat(producto.getEtiquetadoCny()).isNull();
+        // Ausente = no cambia: editar un servicio no puede llevarse el otro.
+        assertThat(producto.getReempaquetadoCny()).isEqualByComparingTo("2");
+    }
+
+    @Test
+    void siLlegaUnValorYElIndicadorHeredaGanaElIndicador() {
+        producto.setEtiquetadoCny(new BigDecimal("1.5"));
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(),
+                AdminProductQuickEditDtoIn.builder().etiquetadoCny(new BigDecimal("9")).heredaEtiquetado(true).build(),
+                "es");
+
+        assertThat(producto.getEtiquetadoCny()).isNull();
+    }
+
+    @Test
+    void cambiarUnServicioDeAlmacenEnUnProductoVerificadoLoMarcaParaElBus() {
+        // Sin la marca el cambio no llegaría nunca a PRO y los dos entornos cobrarían precios distintos
+        // por el mismo producto, sin ningún error.
+        producto.setVerified(true);
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+        when(busCatalogo.getIfAvailable()).thenReturn(bus);
+
+        useCase.quickEdit(producto.getId(),
+                AdminProductQuickEditDtoIn.builder().reempaquetadoCny(new BigDecimal("0.8")).build(), "es");
+
+        assertThat(producto.getBusEstado()).isEqualTo(BusAnuncioEstado.PENDIENTE);
+    }
+
+    @Test
     void unaMonedaEnBlancoNoBorraLaDelProducto() {
         when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
 
