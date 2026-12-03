@@ -5,11 +5,13 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -99,4 +101,20 @@ public interface AdminSupplierPurchaseApi {
     @ApiResponse(responseCode = "200", description = "Compras marcadas")
     @PostMapping("/pack-sheet/confirm")
     ResponseEntity<Map<String, Object>> confirmPacked(@RequestBody List<UUID> purchaseIds);
+
+    @Operation(summary = "Estado del registro por API del pedido en Yunfulfillment (order_code, estado, error)")
+    @ApiResponse(responseCode = "200", description = "Registro devuelto")
+    @ApiResponse(responseCode = "204", description = "El pedido aún no tiene registro")
+    @GetMapping("/order/{orderId}/pack-order")
+    ResponseEntity<PackOrderRegistrationDtoOut> packOrder(@PathVariable UUID orderId);
+
+    @Operation(summary = "Registrar (o reintentar ya) el pedido en Yunfulfillment por API. No duplica lo ya registrado.")
+    @ApiResponse(responseCode = "200", description = "Resultado del intento; el fallo del almacén viaja en el registro")
+    @PostMapping("/order/{orderId}/pack-order/register")
+    ResponseEntity<PackOrderRegistrationDtoOut> registerPackOrder(@PathVariable UUID orderId);
+
+    @Operation(summary = "Borrar el registro del pedido para repetirlo desde cero (p. ej. si se anuló en el portal)")
+    @ApiResponse(responseCode = "204", description = "Registro borrado")
+    @DeleteMapping("/order/{orderId}/pack-order")
+    ResponseEntity<Void> resetPackOrder(@PathVariable UUID orderId);
 }

@@ -565,6 +565,25 @@ nexadrop:
     # `per_article_fee_amount` a cero lo apaga solo — que es lo que hará falta cuando el régimen caduque
     # el 1-jul-2028 (Reglamento (UE) 2026/382).
     group-declaration-lines: ${CUSTOMS_GROUP_DECLARATION_LINES:true}
+  # Registro AUTOMÁTICO, por la API SOAP del OMS de Yunfulfillment (el almacén de Dongguan), del pedido de
+  # consolidación/reempaquetado de cada pedido de cliente. Sustituye a subir a mano el .xls de
+  # /api/admin/purchases/pack-sheet, que queda como respaldo. Un bulto sin orden registrada se destruye a los
+  # 30 días sin compensación.
+  #
+  # APAGADO por defecto: sin `enabled` no hay ninguna llamada al almacén. Las credenciales (appToken y
+  # appKey, de 个人中心 del portal) van SOLO por variable de entorno; nunca en el repositorio.
+  yunfulfillment:
+    enabled: ${YUNFULFILLMENT_ENABLED:false}
+    # Producción: https://yfoms01.yunexpress.com (el servicio cuelga de /default/svc/web-service).
+    base-url: ${YUNFULFILLMENT_BASE_URL:}
+    app-token: ${YUNFULFILLMENT_APP_TOKEN:}
+    app-key: ${YUNFULFILLMENT_APP_KEY:}
+    # verify=1 manda la orden a revisión del almacén (y ya no se puede editar); false la deja en BORRADOR.
+    # Para certificar se usa false: crea la orden sin que el almacén la procese.
+    verify: ${YUNFULFILLMENT_VERIFY:true}
+    # Cada cuánto el cron busca pedidos listos y reintenta los fallidos (5 min), y cuánto espera tras el arranque.
+    sync-interval-ms: ${YUNFULFILLMENT_SYNC_INTERVAL_MS:300000}
+    sync-initial-delay-ms: ${YUNFULFILLMENT_SYNC_INITIAL_DELAY_MS:60000}
   yunexpress:
     mock-stage-minutes: ${YUNEXPRESS_MOCK_STAGE_MINUTES:2}
     enabled: ${YUNEXPRESS_ENABLED:false}

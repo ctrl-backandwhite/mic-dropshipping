@@ -2,11 +2,15 @@ package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.controller.AdminSupplierPurchaseController;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
+import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
+import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
+import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -17,11 +21,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -44,6 +51,8 @@ class AdminSupplierPurchaseControllerTest {
     private CurrencyRateService currencyRateService;
     @Mock
     private OrderUseCase orderUseCase;
+    @Mock
+    private YunfulfillmentPackOrderService packOrderRegistrationService;
 
     @InjectMocks
     private AdminSupplierPurchaseController controller;
@@ -57,10 +66,10 @@ class AdminSupplierPurchaseControllerTest {
     void setUp() {
         compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.PURCHASED).build();
-        when(purchaseService.markPurchased(eq(PURCHASE_ID), any(), any(), any())).thenReturn(compra);
+        lenient().when(purchaseService.markPurchased(eq(PURCHASE_ID), any(), any(), any())).thenReturn(compra);
         // La recarga no es lo que se prueba aquí: sin vistas, el controlador devuelve la proyección
         // mínima y el test se centra en el despacho.
-        when(purchaseService.viewsForOrder(ORDER_ID)).thenReturn(List.of());
+        lenient().when(purchaseService.viewsForOrder(ORDER_ID)).thenReturn(List.of());
     }
 
     private void marcarComprada() {
@@ -97,5 +106,58 @@ class AdminSupplierPurchaseControllerTest {
         when(orderUseCase.forwardOrder(ORDER_ID)).thenThrow(new IllegalStateException("estado no válido"));
 
         assertThatCode(this::marcarComprada).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("sin registro en el almacén, consultar el pedido responde 204")
+    void sinRegistroResponde204() {
+        when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.empty());
+
+        assertThat(controller.packOrder(ORDER_ID).getStatusCode().value()).isEqualTo(204);
+    }
+
+    @Test
+    @DisplayName("el registro fallido sale con su motivo y marcado como que pide atención")
+    void elRegistroFallidoLlevaElErrorYPideAtencion() {
+        PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.FAILED).lastError("[40001] YT重复").attempts(2).build();
+        when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.of(r));
+
+        PackOrderRegistrationDtoOut dto = controller.packOrder(ORDER_ID).getBody();
+
+        assertThat(dto.getStatus()).isEqualTo("FAILED");
+        assertThat(dto.getError()).isEqualTo("[40001] YT重复");
+        assertThat(dto.isNeedsAttention()).isTrue();
+    }
+
+    @Test
+    @DisplayName("el registro hecho no pide atención y enseña el order_code")
+    void elRegistroHechoNoPideAtencion() {
+        PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.REGISTERED).orderCode("OC-1").build();
+        when(packOrderRegistrationService.registerNow(ORDER_ID)).thenReturn(r);
+
+        PackOrderRegistrationDtoOut dto = controller.registerPackOrder(ORDER_ID).getBody();
+
+        assertThat(dto.getOrderCode()).isEqualTo("OC-1");
+        assertThat(dto.isNeedsAttention()).isFalse();
+    }
+
+    @Test
+    @DisplayName("borrar el registro responde 204 y delega en el servicio")
+    void borrarElRegistro() {
+        assertThat(controller.resetPackOrder(ORDER_ID).getStatusCode().value()).isEqualTo(204);
+
+        verify(packOrderRegistrationService).reset(ORDER_ID);
+    }
+
+    @Test
+    @DisplayName("la vista previa del fichero dice si el registro por API está encendido")
+    void laVistaPreviaIndicaSiLaApiEstaEncendida() {
+        when(packOrderExportService.plan())
+                .thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of()));
+        when(packOrderRegistrationService.isEnabled()).thenReturn(true);
+
+        assertThat(controller.packSheetPreview().getBody()).containsEntry("apiRegistrationEnabled", true);
     }
 }

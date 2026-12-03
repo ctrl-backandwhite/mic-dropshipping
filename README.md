@@ -89,6 +89,11 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
                              =  precio de venta
   ```
 
+- **Registro automático del pedido de almacén en Yunfulfillment** (v191). El backend registra por API SOAP, en
+  el almacén de Dongguan, la orden de reempaquetado/consolidación de cada pedido cuando todos sus bultos
+  tienen seguimiento nacional y el pedido tiene su YT; el .xls de `pack-sheet` queda de respaldo. Apagado por
+  defecto (`YUNFULFILLMENT_ENABLED`), `YUNFULFILLMENT_VERIFY=false` lo deja en borrador. Estados, idempotencia
+  y endpoints admin: `docs/yunfulfillment-registro-automatico.md`.
 - **Servicios de almacén: etiquetado y reempaquetado** (27-nov-2026, v190). Lo que cobra el almacén de
   YunExpress, en **CNY por unidad vendida**. Hay un **importe global** de cada uno (nace a 0; tabla
   `warehouse_service_setting`, `GET/PUT /api/admin/pricing/warehouse-services`, solo ADMIN) y cada

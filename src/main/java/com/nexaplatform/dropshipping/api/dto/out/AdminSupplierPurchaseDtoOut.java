@@ -76,6 +76,12 @@ public class AdminSupplierPurchaseDtoOut {
 
     List<Line> items;
 
+    /**
+     * Registro por API del pedido en Yunfulfillment (compartido por todas las compras del pedido: la unidad
+     * es el pedido, un YT). Null si todavía no se ha intentado.
+     */
+    PackOrderRegistrationDtoOut yunfulfillment;
+
     /** Una línea del pedido que cubre esta compra. */
     @Value
     @Builder(toBuilder = true)

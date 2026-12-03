@@ -6,17 +6,21 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderPlan;
 import com.nexaplatform.dropshipping.application.service.PurchaseEconomics;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
+import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
+import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +65,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private final PackOrderExportService packOrderExportService;
     private final CurrencyRateService currencyRateService;
     private final OrderUseCase orderUseCase;
+    private final YunfulfillmentPackOrderService packOrderRegistrationService;
 
     /** Código de cliente en Yunfulfillment: va en el destinatario y pegado al final de la dirección. */
     @Value("${nexadrop.fulfillment.customer-code:CNHC459832}")
@@ -69,7 +74,8 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     @Override
     public ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(String status, int page, int size) {
         Page<PurchaseView> result = purchaseService.openQueueView(parseStatus(status), page, size);
-        return ResponseEntity.ok(PageResponse.map(result, this::toDto));
+        Map<UUID, PackOrderRegistrationEntity> registrations = registrationsOf(result.getContent());
+        return ResponseEntity.ok(PageResponse.map(result, v -> toDto(v, registrations)));
     }
 
     /**
@@ -171,6 +177,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         out.put("orderIds", plan.orderIds());
         out.put("rows", plan.rows());
         out.put("issues", plan.issues());
+        out.put("apiRegistrationEnabled", packOrderRegistrationService.isEnabled());
         return ResponseEntity.ok(out);
     }
 
@@ -221,15 +228,50 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     }
 
     private List<AdminSupplierPurchaseDtoOut> toDtos(List<PurchaseView> views) {
-        return views.stream().map(this::toDto).toList();
+        Map<UUID, PackOrderRegistrationEntity> registrations = registrationsOf(views);
+        return views.stream().map(v -> toDto(v, registrations)).toList();
+    }
+
+    /** Los registros de la API de todos los pedidos de la página, en una sola consulta. */
+    private Map<UUID, PackOrderRegistrationEntity> registrationsOf(List<PurchaseView> views) {
+        return packOrderRegistrationService
+                .findAll(views.stream().map(v -> v.purchase().getOrderId()).distinct().toList());
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> packOrder(UUID orderId) {
+        return packOrderRegistrationService.find(orderId).map(r -> ResponseEntity.ok(toRegistrationDto(r)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> registerPackOrder(UUID orderId) {
+        return ResponseEntity.ok(toRegistrationDto(packOrderRegistrationService.registerNow(orderId)));
+    }
+
+    @Override
+    public ResponseEntity<Void> resetPackOrder(UUID orderId) {
+        packOrderRegistrationService.reset(orderId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private static PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r) {
+        PackOrderRegistrationStatus st = r.getStatus();
+        boolean attention = st == PackOrderRegistrationStatus.FAILED || st == PackOrderRegistrationStatus.UNCERTAIN
+                || st == PackOrderRegistrationStatus.GAVE_UP;
+        return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).status(st.name())
+                .orderCode(r.getOrderCode()).serviceType(r.getServiceType()).ytNumber(r.getYtNumber())
+                .domesticNumbers(r.getDomesticNumbers()).draft(r.isDraft()).attempts(r.getAttempts())
+                .error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt()).registeredAt(r.getRegisteredAt())
+                .updatedAt(r.getUpdatedAt()).needsAttention(attention).build();
     }
 
     /** Proyección tras una acción suelta: recarga la vista para devolver la fila completa, no un trozo. */
     private AdminSupplierPurchaseDtoOut reload(SupplierPurchaseEntity p) {
         return purchaseService.viewsForOrder(p.getOrderId()).stream()
-                .filter(v -> v.purchase().getId().equals(p.getId())).findFirst().map(this::toDto)
-                .orElseGet(() -> AdminSupplierPurchaseDtoOut.builder().id(p.getId()).orderId(p.getOrderId())
-                        .status(p.getStatus().name()).build());
+                .filter(v -> v.purchase().getId().equals(p.getId())).findFirst()
+                .map(v -> toDto(v, registrationsOf(List.of(v)))).orElseGet(() -> AdminSupplierPurchaseDtoOut.builder()
+                        .id(p.getId()).orderId(p.getOrderId()).status(p.getStatus().name()).build());
     }
 
     /**
@@ -239,7 +281,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
      * adaptador con el título chino, la variante y la URL de la ficha de 1688, pero es una colección
      * perezosa que hay que leer dentro de la transacción.
      */
-    private AdminSupplierPurchaseDtoOut toDto(PurchaseView view) {
+    private AdminSupplierPurchaseDtoOut toDto(PurchaseView view, Map<UUID, PackOrderRegistrationEntity> registrations) {
         SupplierPurchaseEntity p = view.purchase();
         List<AdminSupplierPurchaseDtoOut.Line> lines = new ArrayList<>();
         for (int i = 0; i < view.lines().size(); i++) {
@@ -273,7 +315,11 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 .packServiceType(p.getPackServiceType()).packSubmittedAt(p.getPackSubmittedAt())
                 .exportedAt(p.getExportedAt()).daysInWarehouse(daysInWarehouse(p.getReceivedAt()))
                 .suggestedServiceType(PackServiceType.forIncomingParcels(parcels).name()).notes(p.getNotes())
-                .createdAt(p.getCreatedAt()).items(lines).build();
+                .createdAt(p.getCreatedAt()).items(lines)
+                .yunfulfillment(registrations.containsKey(p.getOrderId())
+                        ? toRegistrationDto(registrations.get(p.getOrderId()))
+                        : null)
+                .build();
     }
 
     /** Días que el bulto lleva en el almacén; a los 30 se destruye sin compensación. */

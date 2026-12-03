@@ -340,6 +340,32 @@ public class SupplierPurchaseService {
         return save(p);
     }
 
+    /**
+     * Anota en las compras vigentes del pedido la orden que el almacén acaba de aceptar POR API.
+     *
+     * <p>Distinto de {@link #markPacked}: no cambia el estado de la compra. La orden se registra en cuanto
+     * hay seguimiento nacional y YT, mucho antes de que el bulto llegue al almacén, así que pasarla a
+     * {@code PACKED} aquí borraría el «en tránsito / recibido» que el admin sigue necesitando. Lo que sí
+     * hace es sacarla de la cola del .xls ({@code exportedAt}) y dejar el número de orden a la vista, que
+     * es también lo que la saca del aviso de bultos en riesgo de destrucción.
+     */
+    @Transactional
+    public void markRegisteredByApi(UUID orderId, String orderCode, String serviceType) {
+        Instant now = Instant.now();
+        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
+            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
+                continue;
+            }
+            p.setPackOrderNo(orderCode);
+            p.setPackServiceType(serviceType);
+            p.setPackSubmittedAt(now);
+            if (p.getExportedAt() == null) {
+                p.setExportedAt(now);
+            }
+            save(p);
+        }
+    }
+
     @Transactional
     public SupplierPurchaseEntity cancel(UUID id, String reason) {
         SupplierPurchaseEntity p = require(id);
@@ -464,7 +490,9 @@ public class SupplierPurchaseService {
     public List<SupplierPurchaseEntity> atRiskOfDestruction() {
         Instant limit = Instant.now().minus(DESTRUCTION_WARNING);
         return purchaseRepository.findByStatusInOrderByCreatedAtAsc(EnumSet.of(SupplierPurchaseStatus.AT_WAREHOUSE))
-                .stream().filter(p -> p.getReceivedAt() != null && p.getReceivedAt().isBefore(limit)).toList();
+                .stream().filter(p -> p.getPackOrderNo() == null && p.getReceivedAt() != null
+                        && p.getReceivedAt().isBefore(limit))
+                .toList();
     }
 
     private SupplierPurchaseEntity save(SupplierPurchaseEntity p) {
