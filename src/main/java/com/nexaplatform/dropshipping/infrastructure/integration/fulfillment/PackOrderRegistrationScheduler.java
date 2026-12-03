@@ -8,8 +8,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * Cron que registra en Yunfulfillment los pedidos de consolidación/reempaquetado que ya están listos
- * (todos sus bultos con seguimiento nacional y el pedido con su YT) y reintenta los que fallaron.
+ * Cron que DETECTA los pedidos de consolidación/reempaquetado listos (todos sus bultos con seguimiento
+ * nacional y el pedido con su YT) y los deja PENDIENTES en el panel. NUNCA envía nada al almacén: el
+ * envío es un botón del administrador.
  *
  * <p>El interruptor es {@code nexadrop.yunfulfillment.enabled}, que mira el propio servicio: apagado, la
  * pasada no hace nada ni llama a nadie.
@@ -22,8 +23,8 @@ public class PackOrderRegistrationScheduler {
     private final YunfulfillmentPackOrderService service;
 
     /*-
-     * CREA ÓRDENES en el almacén. El índice único por pedido y la reserva atómica ya impiden duplicados
-     * entre réplicas, pero el cerrojo evita además que las seis hagan la misma pasada de consultas.
+     * Solo escribe en nuestra base y LEE del almacén. El índice único por pedido ya impide duplicados entre
+     * réplicas; el cerrojo evita además que las seis hagan la misma pasada de consultas.
      */
     @Scheduled(fixedDelayString = "${nexadrop.yunfulfillment.sync-interval-ms:300000}", initialDelayString = "${nexadrop.yunfulfillment.sync-initial-delay-ms:60000}")
     @SchedulerLock(name = "registrar-pedidos-yunfulfillment", lockAtMostFor = "PT10M", lockAtLeastFor = "PT10S")

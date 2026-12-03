@@ -75,6 +75,14 @@ public class PackOrderRegistrationEntity {
     @Column(name = "claimed_at")
     private Instant claimedAt;
 
+    /** Cuándo el cron lo detectó listo (base del aviso por días pendiente). */
+    @Column(name = "pending_since")
+    private Instant pendingSince;
+
+    /** Motivo que dio el admin al cancelar. */
+    @Column(name = "cancel_reason", length = 200)
+    private String cancelReason;
+
     @Column(name = "registered_at")
     private Instant registeredAt;
 

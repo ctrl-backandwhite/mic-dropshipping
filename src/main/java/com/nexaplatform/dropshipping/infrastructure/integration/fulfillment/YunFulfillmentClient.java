@@ -121,6 +121,17 @@ public class YunFulfillmentClient {
     }
 
     /**
+     * Anula una orden ya creada ({@code cancelConsolidationOrder}). Como en la creación, un Failure del
+     * almacén (por ejemplo, orden ya procesada) vuelve en el {@link Outcome}, no como excepción.
+     */
+    public Outcome cancelConsolidationOrder(String orderCode, String reason) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("order_code", orderCode);
+        params.put("reason", reason);
+        return parseOutcome(call("cancelConsolidationOrder", params));
+    }
+
+    /**
      * Las órdenes creadas desde {@code since}, para averiguar si una creación dudosa llegó a existir.
      * Se pagina hasta {@value #MAX_PAGES} páginas de {@value #PAGE_SIZE}; el almacén no filtra por YT.
      */

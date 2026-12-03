@@ -7,6 +7,12 @@ package com.nexaplatform.dropshipping.domain.enums;
  */
 public enum PackOrderRegistrationStatus {
 
+    /**
+     * Detectado como listo por el cron y a la espera de que un admin pulse «Enviar». NO hay nada en
+     * Yunfulfillment: el cron nunca envía.
+     */
+    PENDING,
+
     /** La llamada al almacén está en vuelo. Reserva el pedido: nadie más la repite mientras tanto. */
     SUBMITTING,
 
@@ -16,7 +22,7 @@ public enum PackOrderRegistrationStatus {
     /** Creada y enviada a revisión ({@code verify=1}): el almacén ya tiene las instrucciones. */
     REGISTERED,
 
-    /** El almacén rechazó la orden o hubo un fallo conocido. Se reintenta con espera creciente. */
+    /** El almacén rechazó la orden o hubo un fallo conocido. NO se reintenta solo: botón «Reintentar». */
     FAILED,
 
     /**
@@ -25,8 +31,11 @@ public enum PackOrderRegistrationStatus {
      */
     UNCERTAIN,
 
-    /** Agotados los reintentos automáticos: hace falta que un admin lo mire y lo fuerce. */
-    GAVE_UP;
+    /**
+     * Descartado por el admin. Si la orden existía en el almacén, se anuló allí. El cron no lo vuelve a
+     * detectar mientras no se borre el registro.
+     */
+    CANCELLED;
 
     /**
      * ¿El almacén YA tiene (o puede tener) una orden para este pedido?

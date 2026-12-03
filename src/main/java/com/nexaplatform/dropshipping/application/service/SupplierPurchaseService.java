@@ -366,6 +366,24 @@ public class SupplierPurchaseService {
         }
     }
 
+    /**
+     * Deshace {@link #markRegisteredByApi} cuando la orden se anula en el almacén: las compras vuelven a no
+     * tener orden, para que el .xls y el aviso de destrucción las vuelvan a contar.
+     */
+    @Transactional
+    public void clearRegistrationByApi(UUID orderId) {
+        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
+            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
+                continue;
+            }
+            p.setPackOrderNo(null);
+            p.setPackServiceType(null);
+            p.setPackSubmittedAt(null);
+            p.setExportedAt(null);
+            save(p);
+        }
+    }
+
     @Transactional
     public SupplierPurchaseEntity cancel(UUID id, String reason) {
         SupplierPurchaseEntity p = require(id);

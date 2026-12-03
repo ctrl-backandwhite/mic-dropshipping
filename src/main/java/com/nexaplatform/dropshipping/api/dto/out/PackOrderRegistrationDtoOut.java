@@ -16,7 +16,10 @@ public class PackOrderRegistrationDtoOut {
 
     UUID orderId;
 
-    /** SUBMITTING | DRAFT | REGISTERED | FAILED | UNCERTAIN | GAVE_UP (ver {@code PackOrderRegistrationStatus}). */
+    /** Número de pedido legible; null si no se pudo resolver. */
+    String orderNumber;
+
+    /** PENDING | SUBMITTING | DRAFT | REGISTERED | FAILED | UNCERTAIN | CANCELLED (ver {@code PackOrderRegistrationStatus}). */
     String status;
 
     /** {@code order_code} devuelto por el almacén; null mientras no exista la orden. */
@@ -36,12 +39,21 @@ public class PackOrderRegistrationDtoOut {
     /** Último motivo de fallo, tal cual lo dio el almacén; null si no hay error vigente. */
     String error;
 
-    /** Cuándo se reintentará solo; null si no hay reintento programado (registrado, o GAVE_UP). */
+    /** Cuándo se reintentará solo; null si no hay reintento programado (ya no hay reintentos automáticos: solo el botón). */
     Instant nextAttemptAt;
+
+    /** Cuándo el cron lo detectó listo. */
+    Instant pendingSince;
+
+    /** Días que lleva PENDING; null en cualquier otro estado. */
+    Integer daysPending;
+
+    /** Motivo de la cancelación; null si no está cancelado. */
+    String cancelReason;
 
     Instant registeredAt;
     Instant updatedAt;
 
-    /** ¿Hace falta que un admin mire esto? FAILED, UNCERTAIN y GAVE_UP. */
+    /** ¿Hace falta que un admin mire esto? PENDING con más días que el umbral, FAILED y UNCERTAIN. */
     boolean needsAttention;
 }

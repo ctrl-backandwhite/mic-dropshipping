@@ -57,7 +57,7 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
                 .saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
 
         int claimed = repository.claim(registrado.getId(),
-                EnumSet.of(PackOrderRegistrationStatus.FAILED, PackOrderRegistrationStatus.GAVE_UP), Instant.now());
+                EnumSet.of(PackOrderRegistrationStatus.FAILED, PackOrderRegistrationStatus.PENDING), Instant.now());
 
         assertThat(claimed).isZero();
         assertThat(repository.findByOrderId(order).orElseThrow().getStatus())
@@ -108,5 +108,23 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
         assertThat(repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.UNCERTAIN)))
                 .extracting(PackOrderRegistrationEntity::getOrderId).containsExactly(a);
         assertThat(repository.findByOrderIdIn(List.of(a, b))).hasSize(2);
+    }
+
+    @Test
+    @DisplayName("guarda pending_since y cancel_reason, y la bandeja pagina por estado")
+    void guardaLasColumnasNuevasYPagina() {
+        UUID a = UUID.randomUUID();
+        PackOrderRegistrationEntity pendiente = row(a, PackOrderRegistrationStatus.PENDING);
+        pendiente.setPendingSince(Instant.now());
+        repository.saveAndFlush(pendiente);
+        PackOrderRegistrationEntity cancelado = row(UUID.randomUUID(), PackOrderRegistrationStatus.CANCELLED);
+        cancelado.setCancelReason("motivo de prueba");
+        repository.saveAndFlush(cancelado);
+
+        assertThat(repository.findByOrderId(a).orElseThrow().getPendingSince()).isNotNull();
+        var page = repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.CANCELLED),
+                org.springframework.data.domain.PageRequest.of(0, 10));
+        assertThat(page.getContent()).singleElement()
+                .satisfies(r -> assertThat(r.getCancelReason()).isEqualTo("motivo de prueba"));
     }
 }

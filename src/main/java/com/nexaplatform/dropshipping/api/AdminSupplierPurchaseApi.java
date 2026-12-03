@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
@@ -108,12 +109,26 @@ public interface AdminSupplierPurchaseApi {
     @GetMapping("/order/{orderId}/pack-order")
     ResponseEntity<PackOrderRegistrationDtoOut> packOrder(@PathVariable UUID orderId);
 
-    @Operation(summary = "Registrar (o reintentar ya) el pedido en Yunfulfillment por API. No duplica lo ya registrado.")
-    @ApiResponse(responseCode = "200", description = "Resultado del intento; el fallo del almacén viaja en el registro")
-    @PostMapping("/order/{orderId}/pack-order/register")
-    ResponseEntity<PackOrderRegistrationDtoOut> registerPackOrder(@PathVariable UUID orderId);
+    @Operation(summary = "Enviar a Yunfulfillment el pedido PENDIENTE (o reintentar uno FAILED). El cron nunca envía.")
+    @ApiResponse(responseCode = "200", description = "Resultado del envío; un Failure del almacén viaja en el registro (FAILED)")
+    @PostMapping("/order/{orderId}/pack-order/send")
+    ResponseEntity<PackOrderRegistrationDtoOut> sendPackOrder(@PathVariable UUID orderId);
 
-    @Operation(summary = "Borrar el registro del pedido para repetirlo desde cero (p. ej. si se anuló en el portal)")
+    @Operation(summary = "Cancelar el registro. Si la orden ya está en el almacén (DRAFT/REGISTERED) se anula allí.")
+    @ApiResponse(responseCode = "200", description = "Registro cancelado")
+    @ApiResponse(responseCode = "422", description = "PACK_ORDER_CANCEL_REJECTED si el almacén no la anula; PACK_ORDER_IN_PROGRESS")
+    @PostMapping("/order/{orderId}/pack-order/cancel")
+    ResponseEntity<PackOrderRegistrationDtoOut> cancelPackOrder(@PathVariable UUID orderId,
+            @Valid @RequestBody AdminPackOrderCancelDtoIn body);
+
+    @Operation(summary = "Bandeja de registros en Yunfulfillment, paginada en servidor y filtrable por estado (lista separada por comas)")
+    @ApiResponse(responseCode = "200", description = "Página de la bandeja")
+    @GetMapping("/pack-orders")
+    ResponseEntity<PageResponse<PackOrderRegistrationDtoOut>> packOrders(
+            @RequestParam(required = false) List<String> status, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size);
+
+    @Operation(summary = "Borrar un registro CANCELADO para que el cron vuelva a detectar el pedido como pendiente")
     @ApiResponse(responseCode = "204", description = "Registro borrado")
     @DeleteMapping("/order/{orderId}/pack-order")
     ResponseEntity<Void> resetPackOrder(@PathVariable UUID orderId);

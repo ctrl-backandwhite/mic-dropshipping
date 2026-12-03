@@ -2,6 +2,8 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -15,6 +17,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 public interface PackOrderRegistrationRepository extends JpaRepository<PackOrderRegistrationEntity, UUID> {
+
+    Page<PackOrderRegistrationEntity> findByStatusIn(Collection<PackOrderRegistrationStatus> statuses,
+            Pageable pageable);
 
     Optional<PackOrderRegistrationEntity> findByOrderId(UUID orderId);
 

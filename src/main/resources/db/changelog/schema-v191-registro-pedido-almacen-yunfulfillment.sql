@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS yunfulfillment_pack_order (
     attempts        integer       NOT NULL DEFAULT 0,
     last_error      text,
     next_attempt_at timestamptz,
+    pending_since   timestamptz,
+    cancel_reason   varchar(200),
     claimed_at      timestamptz,
     registered_at   timestamptz,
     created_at      timestamptz   NOT NULL DEFAULT now(),
@@ -36,5 +38,6 @@ CREATE INDEX IF NOT EXISTS idx_yunfulfillment_pack_order_status ON yunfulfillmen
 COMMENT ON TABLE yunfulfillment_pack_order IS
   'Pedido de consolidacion/reempaquetado registrado por API en Yunfulfillment. Una fila por pedido de cliente (un YT).';
 COMMENT ON COLUMN yunfulfillment_pack_order.status IS
-  'SUBMITTING (llamada en vuelo) | DRAFT (creado sin enviar a revision) | REGISTERED | FAILED (reintentable) | UNCERTAIN (no se sabe si el almacen lo creo) | GAVE_UP (agotados los reintentos). Por NOMBRE.';
+  'X';
+COMMENT ON COLUMN yunfulfillment_pack_order.pending_since IS 'Cuando el cron detecto el pedido listo; base del aviso por dias pendiente.';
 COMMENT ON COLUMN yunfulfillment_pack_order.order_code IS 'order_code que devuelve el almacen al crear la orden.';

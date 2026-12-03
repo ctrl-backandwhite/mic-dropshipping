@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.AdminSupplierPurchaseApi;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
@@ -240,13 +241,36 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
 
     @Override
     public ResponseEntity<PackOrderRegistrationDtoOut> packOrder(UUID orderId) {
-        return packOrderRegistrationService.find(orderId).map(r -> ResponseEntity.ok(toRegistrationDto(r)))
+        return packOrderRegistrationService.find(orderId).map(r -> ResponseEntity.ok(toRegistrationDto(r, null)))
                 .orElseGet(() -> ResponseEntity.noContent().build());
     }
 
     @Override
-    public ResponseEntity<PackOrderRegistrationDtoOut> registerPackOrder(UUID orderId) {
-        return ResponseEntity.ok(toRegistrationDto(packOrderRegistrationService.registerNow(orderId)));
+    public ResponseEntity<PackOrderRegistrationDtoOut> sendPackOrder(UUID orderId) {
+        return ResponseEntity.ok(toRegistrationDto(packOrderRegistrationService.send(orderId), null));
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> cancelPackOrder(UUID orderId, AdminPackOrderCancelDtoIn body) {
+        return ResponseEntity
+                .ok(toRegistrationDto(packOrderRegistrationService.cancel(orderId, body.getReason()), null));
+    }
+
+    @Override
+    public ResponseEntity<PageResponse<PackOrderRegistrationDtoOut>> packOrders(List<String> status, int page,
+            int size) {
+        List<PackOrderRegistrationStatus> filter = new ArrayList<>();
+        if (status != null) {
+            for (String s : status) {
+                try {
+                    filter.add(PackOrderRegistrationStatus.valueOf(s.trim().toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException ignored) {
+                    // Un estado desconocido se ignora, como en el filtro del tablero.
+                }
+            }
+        }
+        return ResponseEntity.ok(PageResponse.map(packOrderRegistrationService.list(filter, page, size),
+                item -> toRegistrationDto(item.registration(), item.orderNumber())));
     }
 
     @Override
@@ -255,15 +279,14 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         return ResponseEntity.noContent().build();
     }
 
-    private static PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r) {
-        PackOrderRegistrationStatus st = r.getStatus();
-        boolean attention = st == PackOrderRegistrationStatus.FAILED || st == PackOrderRegistrationStatus.UNCERTAIN
-                || st == PackOrderRegistrationStatus.GAVE_UP;
-        return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).status(st.name())
-                .orderCode(r.getOrderCode()).serviceType(r.getServiceType()).ytNumber(r.getYtNumber())
-                .domesticNumbers(r.getDomesticNumbers()).draft(r.isDraft()).attempts(r.getAttempts())
-                .error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt()).registeredAt(r.getRegisteredAt())
-                .updatedAt(r.getUpdatedAt()).needsAttention(attention).build();
+    private PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r, String orderNumber) {
+        return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).orderNumber(orderNumber)
+                .status(r.getStatus().name()).orderCode(r.getOrderCode()).serviceType(r.getServiceType())
+                .ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers()).draft(r.isDraft())
+                .attempts(r.getAttempts()).error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt())
+                .pendingSince(r.getPendingSince()).daysPending(packOrderRegistrationService.daysPending(r))
+                .cancelReason(r.getCancelReason()).registeredAt(r.getRegisteredAt()).updatedAt(r.getUpdatedAt())
+                .needsAttention(packOrderRegistrationService.needsAttention(r)).build();
     }
 
     /** Proyección tras una acción suelta: recarga la vista para devolver la fila completa, no un trozo. */
@@ -317,7 +340,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 .suggestedServiceType(PackServiceType.forIncomingParcels(parcels).name()).notes(p.getNotes())
                 .createdAt(p.getCreatedAt()).items(lines)
                 .yunfulfillment(registrations.containsKey(p.getOrderId())
-                        ? toRegistrationDto(registrations.get(p.getOrderId()))
+                        ? toRegistrationDto(registrations.get(p.getOrderId()), view.orderNumber())
                         : null)
                 .build();
     }

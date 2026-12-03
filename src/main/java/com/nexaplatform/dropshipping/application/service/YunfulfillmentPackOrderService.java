@@ -7,6 +7,9 @@ import com.nexaplatform.dropshipping.application.service.PackOrderExportService.
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.ReadyOrder;
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
+import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
@@ -19,6 +22,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 
 import java.time.Duration;
@@ -26,6 +32,7 @@ import java.time.Instant;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -33,58 +40,47 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Registra por API, en el almacén de Yunfulfillment (Dongguan), el pedido de consolidación o
- * reempaquetado de cada pedido de cliente. Sustituye a subir a mano el .xls de
- * {@link PackOrderExportService}, que queda como respaldo.
+ * Registro, por API, del pedido de consolidación o reempaquetado en el almacén de Yunfulfillment
+ * (Dongguan). Sustituye a subir a mano el .xls de {@link PackOrderExportService}, que queda de respaldo.
  *
- * <p><b>Por qué hay que automatizarlo.</b> Un bulto que llega al almacén sin orden registrada se destruye
- * a los 30 días sin compensación.
+ * <p><b>El cron NUNCA envía.</b> Solo detecta los pedidos listos (todos sus bultos con seguimiento
+ * nacional y el pedido con su YT) y los deja {@code PENDING} en el panel. Un administrador decide:
+ * {@link #send} crea la orden en el almacén y {@link #cancel} la descarta (y la anula allí si ya existía).
+ * Si algo lleva días pendiente se avisa por correo ({@code PackOrderAlertScheduler}): un bulto sin orden
+ * registrada se destruye a los 30 días sin compensación.
  *
- * <p><b>Disparador.</b> Un pedido se registra cuando TODOS sus bultos vigentes tienen seguimiento nacional
- * Y el pedido ya tiene su YT (la guía internacional, que se emite al despachar con todos los bultos de
- * camino). Es la misma definición de «listo» que usa el .xls ({@link PackOrderExportService#readiness}).
- * Lo evalúa un cron que reintenta; no hace falta un evento, porque cada paso previo (seguimiento nacional,
- * guía) ocurre en un sitio distinto y el cron converge igual.
+ * <p><b>Idempotencia.</b> Una fila por pedido ({@code order_id} único) y un {@code UPDATE} condicional
+ * ({@code claim}) para pasar de PENDING/FAILED a SUBMITTING: solo quien lo gana llama al almacén, así que
+ * dos clics o dos réplicas no duplican. Un corte tras enviar la petición deja {@code UNCERTAIN}: se aclara
+ * solo, con una lectura de la lista de órdenes del almacén, antes de permitir nada más.
  *
- * <p><b>Idempotencia.</b> Una fila por pedido con {@code order_id} único: el {@code INSERT} reserva el
- * pedido, y para reintentar hay que ganar un {@code UPDATE} condicional. Solo quien reserva llama al
- * almacén, así que ni dos réplicas ni el cron y el botón del admin duplican la orden. Si la llamada se
- * corta sin saber si el almacén llegó a crearla ({@code UNCERTAIN}), NO se vuelve a crear a ciegas: se
- * consulta su lista de órdenes buscando el YT y solo se recrea si no está.
- *
- * <p><b>Fallo.</b> Nunca rompe el pedido: el motivo queda en la fila ({@code last_error}) para el admin y
- * se reintenta con espera creciente hasta {@value #MAX_ATTEMPTS} intentos, tras los cuales queda en
- * {@code GAVE_UP} a la espera de que alguien lo fuerce. Mientras no esté bien registrado, el .xls sigue
- * pudiendo incluir el pedido.
- *
- * <p>Apagado por defecto ({@code nexadrop.yunfulfillment.enabled}). Sin el interruptor no hay ninguna
- * llamada al almacén, ni siquiera desde el endpoint de forzar.
+ * <p><b>Fallo.</b> Nunca rompe el pedido: queda {@code FAILED} con el motivo y solo se reintenta con el
+ * botón. Apagado por defecto ({@code nexadrop.yunfulfillment.enabled}).
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class YunfulfillmentPackOrderService {
 
-    /** Intentos automáticos antes de rendirse y pedir ayuda. */
-    static final int MAX_ATTEMPTS = 8;
-    private static final Duration BACKOFF_BASE = Duration.ofMinutes(5);
-    private static final Duration BACKOFF_MAX = Duration.ofHours(6);
     /** Una reserva con la llamada «en vuelo» más vieja que esto es de una réplica que murió a medias. */
     private static final Duration STALE_CLAIM = Duration.ofMinutes(10);
-    /** Cada cuánto se reintenta aclarar una creación dudosa. */
+    /** Cada cuánto se reintenta aclarar una creación dudosa (lectura, no escritura). */
     private static final Duration RECONCILE_EVERY = Duration.ofMinutes(2);
     /** Margen hacia atrás al buscar la orden dudosa, por si los relojes no coinciden. */
     private static final Duration RECONCILE_MARGIN = Duration.ofHours(1);
     private static final int MAX_ERROR_LENGTH = 1000;
+    public static final int REASON_MIN = 3;
+    public static final int REASON_MAX = 200;
 
-    /** Desde estos estados se puede (re)intentar crear la orden. */
-    private static final Set<PackOrderRegistrationStatus> RETRYABLE = EnumSet.of(PackOrderRegistrationStatus.FAILED,
-            PackOrderRegistrationStatus.GAVE_UP);
+    /** Desde estos estados un admin puede enviar. */
+    private static final Set<PackOrderRegistrationStatus> SENDABLE = EnumSet.of(PackOrderRegistrationStatus.PENDING,
+            PackOrderRegistrationStatus.FAILED);
 
     private final YunFulfillmentClient client;
     private final PackOrderExportService exportService;
     private final SupplierPurchaseService purchaseService;
     private final PackOrderRegistrationRepository repository;
+    private final OrderRepository orderRepository;
 
     @Value("${nexadrop.yunfulfillment.enabled:false}")
     private boolean enabled;
@@ -93,21 +89,34 @@ public class YunfulfillmentPackOrderService {
     @Value("${nexadrop.yunfulfillment.verify:true}")
     private boolean verify;
 
+    /** Días pendiente a partir de los cuales el panel lo marca y el correo diario lo menciona. */
+    @Value("${nexadrop.yunfulfillment.pending-alert-days:3}")
+    private int pendingAlertDays;
+
     public boolean isEnabled() {
         return enabled;
     }
 
+    public int pendingAlertDays() {
+        return pendingAlertDays;
+    }
+
     /** Resumen de una pasada, para el log y las pruebas. */
-    public record RunSummary(int registered, int failed, int reconciled, int skipped) {
+    public record RunSummary(int detected, int removed, int reconciled) {
+    }
+
+    /** Una fila de la bandeja: el registro y el número de pedido que ve el admin. */
+    public record PackOrderItem(PackOrderRegistrationEntity registration, String orderNumber) {
     }
 
     /**
-     * Una pasada del cron: aclara lo dudoso y registra lo que esté listo. Un pedido que falla no frena a
-     * los demás.
+     * Una pasada del cron. Solo LEE del almacén (aclarar dudosos) y escribe en nuestra base: inserta
+     * {@code PENDING} para los pedidos listos sin registro, refresca los datos de los pendientes y borra
+     * los que dejaron de estar listos. No llama a ninguna operación de escritura del almacén.
      */
     public RunSummary runPending() {
         if (!enabled) {
-            return new RunSummary(0, 0, 0, 0);
+            return new RunSummary(0, 0, 0);
         }
         Instant now = Instant.now();
         recoverStaleClaims(now);
@@ -119,60 +128,70 @@ public class YunfulfillmentPackOrderService {
                 reconciled++;
             }
         }
-        int registered = 0;
-        int failed = 0;
-        int skipped = 0;
-        for (ReadyOrder ready : exportService.readiness().ready()) {
+        List<ReadyOrder> ready = exportService.readiness().ready();
+        Set<UUID> readyIds = new HashSet<>();
+        for (ReadyOrder r : ready) {
+            readyIds.add(r.order().getId());
+        }
+        Map<UUID, PackOrderRegistrationEntity> existing = findAll(readyIds);
+        int detected = 0;
+        for (ReadyOrder r : ready) {
+            PackOrderRegistrationEntity reg = existing.get(r.order().getId());
             try {
-                PackOrderRegistrationEntity result = attempt(ready, false);
-                if (result == null) {
-                    skipped++;
-                } else if (isRegistered(result)) {
-                    registered++;
-                } else {
-                    failed++;
+                if (reg == null) {
+                    detected += insertPending(r, now) ? 1 : 0;
+                } else if (reg.getStatus() == PackOrderRegistrationStatus.PENDING) {
+                    refreshSnapshot(reg, r.row());
+                    repository.save(reg);
                 }
             } catch (RuntimeException e) {
-                // Un fallo inesperado con un pedido no puede dejar sin registrar a los demás.
-                failed++;
-                log.error("Yunfulfillment: error inesperado registrando el pedido {}", ready.order().getId(), e);
+                // Un fallo con un pedido no puede dejar sin detectar a los demás.
+                log.error("Yunfulfillment: error detectando el pedido {}", r.order().getId(), e);
             }
         }
-        if (registered + failed + reconciled > 0) {
-            log.info("Yunfulfillment: {} registrado(s), {} con fallo, {} aclarado(s), {} en espera", registered, failed,
-                    reconciled, skipped);
+        int removed = 0;
+        for (PackOrderRegistrationEntity p : repository
+                .findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.PENDING))) {
+            if (!readyIds.contains(p.getOrderId())) {
+                // Ya no está listo (compra cancelada, guía anulada...): enviarlo con datos viejos sería un error.
+                repository.delete(p);
+                removed++;
+            }
         }
-        return new RunSummary(registered, failed, reconciled, skipped);
+        if (detected + removed + reconciled > 0) {
+            log.info("Yunfulfillment: {} pendiente(s) nuevo(s), {} retirado(s), {} aclarado(s)", detected, removed,
+                    reconciled);
+        }
+        return new RunSummary(detected, removed, reconciled);
     }
 
     /**
-     * Fuerza el registro de UN pedido (botón del admin): salta la espera de reintento y reabre un
-     * {@code GAVE_UP}. No salta las comprobaciones de «listo» ni registra dos veces lo ya registrado.
+     * Envía UN pedido al almacén (botón «Enviar» o «Reintentar»). Solo desde {@code PENDING} o
+     * {@code FAILED}. Recalcula en ese momento si el pedido sigue listo y manda los números ACTUALES, no
+     * los de cuando se detectó.
      */
-    public PackOrderRegistrationEntity registerNow(UUID orderId) {
-        if (!enabled) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_API_DISABLED.name(),
-                    "nexadrop.yunfulfillment.enabled está en false");
+    public PackOrderRegistrationEntity send(UUID orderId) {
+        requireEnabled();
+        PackOrderRegistrationEntity reg = repository.findByOrderId(orderId)
+                .orElseThrow(() -> new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
+                        "El pedido no está pendiente de enviar"));
+        switch (reg.getStatus()) {
+            case DRAFT, REGISTERED -> throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name(),
+                    "El pedido ya tiene la orden " + reg.getOrderCode());
+            case SUBMITTING, UNCERTAIN -> throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
+                    "Hay una llamada al almacén en curso o por aclarar");
+            case CANCELLED -> throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
+                    "El pedido está cancelado: bórralo para que se vuelva a detectar");
+            default -> {
+                // PENDING / FAILED: se envía abajo.
+            }
         }
-        Optional<PackOrderRegistrationEntity> existing = repository.findByOrderId(orderId);
-        if (existing.isPresent()) {
-            PackOrderRegistrationEntity r = existing.get();
-            switch (r.getStatus()) {
-                case DRAFT, REGISTERED -> throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name(),
-                        "El pedido ya tiene la orden " + r.getOrderCode());
-                case SUBMITTING -> throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
-                        "Hay una llamada al almacén en curso");
-                case UNCERTAIN -> {
-                    // Antes de crear nada se averigua si la orden dudosa existe.
-                    reconcile(r);
-                    PackOrderRegistrationEntity after = repository.findByOrderId(orderId).orElse(r);
-                    if (after.getStatus() != PackOrderRegistrationStatus.FAILED) {
-                        return after;
-                    }
-                }
-                default -> {
-                    // FAILED / GAVE_UP: se reintenta abajo.
-                }
+        // Subido a mano por .xls (o con orden ya anotada): enviarlo registraría el mismo YT dos veces.
+        for (SupplierPurchaseEntity p : purchaseService.forOrder(orderId)) {
+            if (p.getStatus() != SupplierPurchaseStatus.CANCELLED
+                    && (p.getPackOrderNo() != null || p.getExportedAt() != null)) {
+                throw new BusinessException(ErrorCode.PACK_ORDER_ALREADY_REGISTERED.name(),
+                        "La compra " + p.getId() + " ya tiene orden de re-empaquetado o se volcó a un .xls");
             }
         }
         ReadyOrder ready = exportService.readiness().ready().stream().filter(o -> o.order().getId().equals(orderId))
@@ -181,27 +200,73 @@ public class YunfulfillmentPackOrderService {
             throw new BusinessException(ErrorCode.PACK_ORDER_NOT_READY.name(),
                     "El pedido no está listo para el almacén", notReadyReasons(orderId));
         }
-        PackOrderRegistrationEntity result = attempt(ready, true);
-        if (result == null) {
+        if (repository.claim(reg.getId(), SENDABLE, Instant.now()) != 1) {
             throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
                     "Otra llamada se ha adelantado con este pedido");
         }
-        return result;
+        return submit(repository.findById(reg.getId()).orElseThrow(), ready);
     }
 
     /**
-     * Borra el registro de un pedido para poder repetirlo desde cero. Es lo que hace falta cuando la
-     * orden se anuló en el portal del almacén. No vale con una llamada en vuelo.
+     * Cancela el registro de un pedido (botón «Cancelar»), con motivo obligatorio. PENDING o FAILED se
+     * descartan solo aquí; DRAFT o REGISTERED se anulan también en el almacén y, si este lo rechaza, no
+     * cambia nada.
+     */
+    public PackOrderRegistrationEntity cancel(UUID orderId, String reason) {
+        String clean = reason == null ? "" : reason.trim();
+        if (clean.length() < REASON_MIN || clean.length() > REASON_MAX) {
+            throw new BusinessException(
+                    "El motivo debe tener entre " + REASON_MIN + " y " + REASON_MAX + " caracteres");
+        }
+        PackOrderRegistrationEntity reg = repository.findByOrderId(orderId)
+                .orElseThrow(() -> new NotFoundException("Este pedido no tiene registro en Yunfulfillment"));
+        switch (reg.getStatus()) {
+            case SUBMITTING, UNCERTAIN -> throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(),
+                    "Hay una llamada al almacén en curso o por aclarar");
+            case CANCELLED ->
+                throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(), "El pedido ya está cancelado");
+            case DRAFT, REGISTERED -> cancelInWarehouse(reg, clean);
+            default -> {
+                // PENDING / FAILED: no hay nada en el almacén.
+            }
+        }
+        Instant now = Instant.now();
+        reg.setStatus(PackOrderRegistrationStatus.CANCELLED);
+        reg.setCancelReason(clean);
+        reg.setNextAttemptAt(null);
+        reg.setUpdatedAt(now);
+        log.info("Yunfulfillment: pedido {} cancelado ({})", orderId, clean);
+        return repository.save(reg);
+    }
+
+    private void cancelInWarehouse(PackOrderRegistrationEntity reg, String reason) {
+        requireEnabled();
+        Outcome outcome;
+        try {
+            outcome = client.cancelConsolidationOrder(reg.getOrderCode(), reason);
+        } catch (YunFulfillmentException e) {
+            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED.name(), e.getMessage());
+        }
+        if (!outcome.success()) {
+            throw new BusinessException(ErrorCode.PACK_ORDER_CANCEL_REJECTED.name(), outcome.reason());
+        }
+        if (reg.getStatus() == PackOrderRegistrationStatus.REGISTERED) {
+            purchaseService.clearRegistrationByApi(reg.getOrderId());
+        }
+    }
+
+    /**
+     * Borra el registro de un pedido CANCELADO para que el cron lo vuelva a detectar como pendiente.
      */
     public void reset(UUID orderId) {
         PackOrderRegistrationEntity r = repository.findByOrderId(orderId)
                 .orElseThrow(() -> new NotFoundException("Este pedido no tiene registro en Yunfulfillment"));
-        if (r.getStatus() == PackOrderRegistrationStatus.SUBMITTING) {
-            throw new BusinessException(ErrorCode.PACK_ORDER_IN_PROGRESS.name(), "Hay una llamada al almacén en curso");
+        if (r.getStatus() != PackOrderRegistrationStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.PACK_ORDER_NOT_PENDING.name(),
+                    "Solo se puede borrar un registro cancelado");
         }
         repository.delete(r);
-        log.warn("Yunfulfillment: borrado el registro {} del pedido {} (estaba {})", r.getOrderCode(), orderId,
-                r.getStatus());
+        log.info("Yunfulfillment: borrado el registro cancelado del pedido {}", orderId);
     }
 
     public Optional<PackOrderRegistrationEntity> find(UUID orderId) {
@@ -221,48 +286,74 @@ public class YunfulfillmentPackOrderService {
     }
 
     /**
-     * Reserva el pedido y llama al almacén. {@code null} si no toca (otro lo tiene, ya está registrado o
-     * aún no hay que reintentar).
+     * La bandeja del panel, paginada en servidor. Sin filtro (o con uno vacío) devuelve todos los estados;
+     * lo más antiguo primero, porque es lo que más urge.
      */
-    private PackOrderRegistrationEntity attempt(ReadyOrder ready, boolean ignoreBackoff) {
-        UUID orderId = ready.order().getId();
-        PackOrderRegistrationEntity reg = repository.findByOrderId(orderId).orElse(null);
-        Instant now = Instant.now();
-        if (reg == null) {
-            reg = reserveNew(ready, now);
-            if (reg == null) {
-                return null;
-            }
-        } else {
-            if (!RETRYABLE.contains(reg.getStatus())) {
-                return null;
-            }
-            boolean gaveUpOnAuto = reg.getStatus() == PackOrderRegistrationStatus.GAVE_UP && !ignoreBackoff;
-            boolean notYet = !ignoreBackoff && reg.getNextAttemptAt() != null && reg.getNextAttemptAt().isAfter(now);
-            if (gaveUpOnAuto || notYet) {
-                return null;
-            }
-            if (repository.claim(reg.getId(), RETRYABLE, now) != 1) {
-                return null; // otra réplica (o el botón) se adelantó
-            }
-            reg = repository.findById(reg.getId()).orElseThrow();
-        }
-        return submit(reg, ready);
+    public Page<PackOrderItem> list(Collection<PackOrderRegistrationStatus> statuses, int page, int size) {
+        Collection<PackOrderRegistrationStatus> filter = statuses == null || statuses.isEmpty()
+                ? EnumSet.allOf(PackOrderRegistrationStatus.class)
+                : statuses;
+        PageRequest pageable = PageRequest.of(Math.max(page, 0), Math.min(Math.max(size, 1), 100),
+                Sort.by("createdAt").ascending());
+        return repository.findByStatusIn(filter, pageable).map(r -> new PackOrderItem(r,
+                orderRepository.findById(r.getOrderId()).map(Order::getOrderNumber).orElse(null)));
     }
 
-    /** Crea la fila y la deja reservada. {@code null} si otro la creó antes (índice único). */
-    private PackOrderRegistrationEntity reserveNew(ReadyOrder ready, Instant now) {
-        PackOrderRow row = ready.row();
-        PackOrderRegistrationEntity fresh = PackOrderRegistrationEntity.builder().orderId(ready.order().getId())
-                .status(PackOrderRegistrationStatus.SUBMITTING).serviceType(row.service().name())
-                .ytNumber(String.join(",", row.ytNumbers())).domesticNumbers(String.join(",", row.domesticNumbers()))
-                .draft(!verify).attempts(1).claimedAt(now).createdAt(now).updatedAt(now).build();
-        try {
-            return repository.saveAndFlush(fresh);
-        } catch (DataIntegrityViolationException e) {
-            log.debug("Yunfulfillment: el pedido {} ya lo está registrando otro", ready.order().getId());
+    /** Días que lleva pendiente (desde que se detectó); null si no es PENDING. */
+    public Integer daysPending(PackOrderRegistrationEntity r) {
+        if (r.getStatus() != PackOrderRegistrationStatus.PENDING || r.getPendingSince() == null) {
             return null;
         }
+        return (int) Duration.between(r.getPendingSince(), Instant.now()).toDays();
+    }
+
+    /** ¿Hace falta que un admin mire esto? PENDING pasado de umbral, FAILED o UNCERTAIN. */
+    public boolean needsAttention(PackOrderRegistrationEntity r) {
+        PackOrderRegistrationStatus st = r.getStatus();
+        if (st == PackOrderRegistrationStatus.FAILED || st == PackOrderRegistrationStatus.UNCERTAIN) {
+            return true;
+        }
+        Integer days = daysPending(r);
+        return days != null && days > pendingAlertDays;
+    }
+
+    /** Los pendientes con más días que el umbral, para el correo de aviso. */
+    public List<PackOrderRegistrationEntity> overduePending() {
+        return repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.PENDING)).stream()
+                .filter(r -> needsAttention(r)).toList();
+    }
+
+    public List<PackOrderRegistrationEntity> failed() {
+        return repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.FAILED));
+    }
+
+    private void requireEnabled() {
+        if (!enabled) {
+            throw new BusinessException(ErrorCode.PACK_ORDER_API_DISABLED.name(),
+                    "nexadrop.yunfulfillment.enabled está en false");
+        }
+    }
+
+    /** Crea la fila PENDING. {@code false} si otra réplica la creó antes (índice único). */
+    private boolean insertPending(ReadyOrder ready, Instant now) {
+        PackOrderRegistrationEntity fresh = PackOrderRegistrationEntity.builder().orderId(ready.order().getId())
+                .status(PackOrderRegistrationStatus.PENDING).draft(!verify).attempts(0).pendingSince(now).createdAt(now)
+                .updatedAt(now).build();
+        refreshSnapshot(fresh, ready.row());
+        try {
+            repository.saveAndFlush(fresh);
+            return true;
+        } catch (DataIntegrityViolationException e) {
+            log.debug("Yunfulfillment: el pedido {} ya lo detectó otra réplica", ready.order().getId());
+            return false;
+        }
+    }
+
+    private void refreshSnapshot(PackOrderRegistrationEntity reg, PackOrderRow row) {
+        reg.setServiceType(row.service().name());
+        reg.setYtNumber(String.join(",", row.ytNumbers()));
+        reg.setDomesticNumbers(String.join(",", row.domesticNumbers()));
+        reg.setDraft(!verify);
     }
 
     private PackOrderRegistrationEntity submit(PackOrderRegistrationEntity reg, ReadyOrder ready) {
@@ -270,10 +361,7 @@ public class YunfulfillmentPackOrderService {
         CreateRequest request = new CreateRequest(PackWarehouse.fromCode(row.warehouse()).name(), row.service().code(),
                 row.domesticNumbers(), row.ytNumbers(), row.remarks(), verify);
         // Lo que se manda queda anotado tal cual: es lo que se compara si luego hay que aclarar un fallo.
-        reg.setServiceType(row.service().name());
-        reg.setYtNumber(String.join(",", row.ytNumbers()));
-        reg.setDomesticNumbers(String.join(",", row.domesticNumbers()));
-        reg.setDraft(!verify);
+        refreshSnapshot(reg, row);
         Outcome outcome;
         try {
             outcome = client.createConsolidationOrder(request);
@@ -312,12 +400,10 @@ public class YunfulfillmentPackOrderService {
     }
 
     private PackOrderRegistrationEntity markFailed(PackOrderRegistrationEntity reg, String error) {
-        Instant now = Instant.now();
-        boolean giveUp = reg.getAttempts() >= MAX_ATTEMPTS;
-        reg.setStatus(giveUp ? PackOrderRegistrationStatus.GAVE_UP : PackOrderRegistrationStatus.FAILED);
+        reg.setStatus(PackOrderRegistrationStatus.FAILED);
         reg.setLastError(truncate(error));
-        reg.setNextAttemptAt(giveUp ? null : now.plus(backoff(reg.getAttempts())));
-        reg.setUpdatedAt(now);
+        reg.setNextAttemptAt(null);
+        reg.setUpdatedAt(Instant.now());
         log.warn("Yunfulfillment: fallo registrando el pedido {} (intento {}): {}", reg.getOrderId(), reg.getAttempts(),
                 error);
         return repository.save(reg);
@@ -334,9 +420,9 @@ public class YunfulfillmentPackOrderService {
     }
 
     /**
-     * Averigua si una creación dudosa llegó a existir, mirando la lista de órdenes del almacén. Si está,
-     * se adopta su {@code order_code}; si no, se devuelve a {@code FAILED} para reintentar. Si la propia
-     * consulta falla se queda como estaba: no se decide nada a ciegas.
+     * Averigua si una creación dudosa llegó a existir, mirando la lista de órdenes del almacén (solo
+     * lectura). Si está, se adopta su {@code order_code}; si no, pasa a {@code FAILED} para que el admin
+     * decida. Si la propia consulta falla se queda como estaba: no se decide nada a ciegas.
      */
     void reconcile(PackOrderRegistrationEntity reg) {
         Instant since = (reg.getClaimedAt() != null ? reg.getClaimedAt() : reg.getCreatedAt()).minus(RECONCILE_MARGIN);
@@ -360,9 +446,9 @@ public class YunfulfillmentPackOrderService {
             return;
         }
         reg.setStatus(PackOrderRegistrationStatus.FAILED);
-        reg.setLastError(truncate("La orden no llegó a crearse en el almacén; se reintenta. Último aviso: "
+        reg.setLastError(truncate("La orden no llegó a crearse en el almacén; puedes reintentar. Último aviso: "
                 + (reg.getLastError() == null ? "-" : reg.getLastError())));
-        reg.setNextAttemptAt(Instant.now());
+        reg.setNextAttemptAt(null);
         reg.setUpdatedAt(Instant.now());
         repository.save(reg);
     }
@@ -387,18 +473,6 @@ public class YunfulfillmentPackOrderService {
         return List.of(purchases.isEmpty()
                 ? "El pedido no tiene compras a proveedor"
                 : "Sin compras pendientes de registrar (ya volcadas a un .xls o con orden de re-empaquetado)");
-    }
-
-    private static boolean isRegistered(PackOrderRegistrationEntity r) {
-        return r.getStatus() == PackOrderRegistrationStatus.REGISTERED
-                || r.getStatus() == PackOrderRegistrationStatus.DRAFT;
-    }
-
-    /** 5 min, 10, 20, 40... con tope: un fallo de la API no se martillea cada minuto. */
-    public static Duration backoff(int attempts) {
-        long factor = 1L << Math.min(Math.max(attempts - 1, 0), 10);
-        Duration d = BACKOFF_BASE.multipliedBy(factor);
-        return d.compareTo(BACKOFF_MAX) > 0 ? BACKOFF_MAX : d;
     }
 
     private static String truncate(String s) {

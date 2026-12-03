@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.controller.AdminSupplierPurchaseController;
+import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
@@ -16,9 +18,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
 import java.util.Optional;
@@ -27,6 +32,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -122,6 +128,7 @@ class AdminSupplierPurchaseControllerTest {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.FAILED).lastError("[40001] YT重复").attempts(2).build();
         when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.of(r));
+        when(packOrderRegistrationService.needsAttention(r)).thenReturn(true);
 
         PackOrderRegistrationDtoOut dto = controller.packOrder(ORDER_ID).getBody();
 
@@ -131,16 +138,57 @@ class AdminSupplierPurchaseControllerTest {
     }
 
     @Test
-    @DisplayName("el registro hecho no pide atención y enseña el order_code")
-    void elRegistroHechoNoPideAtencion() {
+    @DisplayName("enviar devuelve el registro con el order_code y sin pedir atención")
+    void enviarDevuelveElRegistro() {
         PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
                 .status(PackOrderRegistrationStatus.REGISTERED).orderCode("OC-1").build();
-        when(packOrderRegistrationService.registerNow(ORDER_ID)).thenReturn(r);
+        when(packOrderRegistrationService.send(ORDER_ID)).thenReturn(r);
 
-        PackOrderRegistrationDtoOut dto = controller.registerPackOrder(ORDER_ID).getBody();
+        PackOrderRegistrationDtoOut dto = controller.sendPackOrder(ORDER_ID).getBody();
 
         assertThat(dto.getOrderCode()).isEqualTo("OC-1");
+        assertThat(dto.getStatus()).isEqualTo("REGISTERED");
         assertThat(dto.isNeedsAttention()).isFalse();
+    }
+
+    @Test
+    @DisplayName("cancelar manda el motivo al servicio y devuelve CANCELLED")
+    void cancelarMandaElMotivo() {
+        PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.CANCELLED).cancelReason("error de datos").build();
+        when(packOrderRegistrationService.cancel(ORDER_ID, "error de datos")).thenReturn(r);
+
+        PackOrderRegistrationDtoOut dto = controller
+                .cancelPackOrder(ORDER_ID, AdminPackOrderCancelDtoIn.builder().reason("error de datos").build())
+                .getBody();
+
+        assertThat(dto.getStatus()).isEqualTo("CANCELLED");
+        assertThat(dto.getCancelReason()).isEqualTo("error de datos");
+    }
+
+    @Test
+    @DisplayName("la bandeja pagina, ignora estados desconocidos y lleva días pendiente y número de pedido")
+    void laBandejaPaginaYFiltra() {
+        PackOrderRegistrationEntity r = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.PENDING).pendingSince(java.time.Instant.now()).build();
+        when(packOrderRegistrationService.list(anyCollection(), eq(1), eq(10))).thenReturn(new PageImpl<>(
+                List.of(new YunfulfillmentPackOrderService.PackOrderItem(r, "NX-100")), PageRequest.of(1, 10), 11));
+        when(packOrderRegistrationService.daysPending(r)).thenReturn(4);
+        when(packOrderRegistrationService.needsAttention(r)).thenReturn(true);
+
+        PageResponse<PackOrderRegistrationDtoOut> page = controller
+                .packOrders(List.of("pending", "no-existe", " failed "), 1, 10).getBody();
+
+        assertThat(page.items()).singleElement().satisfies(d -> {
+            assertThat(d.getOrderNumber()).isEqualTo("NX-100");
+            assertThat(d.getDaysPending()).isEqualTo(4);
+            assertThat(d.isNeedsAttention()).isTrue();
+        });
+        ArgumentCaptor<java.util.Collection<PackOrderRegistrationStatus>> filter = ArgumentCaptor
+                .forClass(java.util.Collection.class);
+        verify(packOrderRegistrationService).list(filter.capture(), eq(1), eq(10));
+        assertThat(filter.getValue()).containsExactly(PackOrderRegistrationStatus.PENDING,
+                PackOrderRegistrationStatus.FAILED);
     }
 
     @Test

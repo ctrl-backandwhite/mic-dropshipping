@@ -277,6 +277,28 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
+    void anularLaOrdenDelAlmacenDevuelveLasComprasASuEstadoSinOrden() {
+        // Qué se rompería: tras cancelar en el almacén las compras seguirían con pack_order_no, el .xls no las
+        // incluiría y el bulto llegaría sin instrucciones a contar sus 30 días sin que nadie lo avisara.
+        SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).packOrderNo("OC-1").packServiceType("REPACKAGING")
+                .packSubmittedAt(Instant.now()).exportedAt(Instant.now()).build();
+        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.CANCELLED).packOrderNo("X").build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p, cancelada));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.clearRegistrationByApi(ORDER_ID);
+
+        assertThat(p.getPackOrderNo()).isNull();
+        assertThat(p.getPackServiceType()).isNull();
+        assertThat(p.getPackSubmittedAt()).isNull();
+        assertThat(p.getExportedAt()).isNull();
+        assertThat(p.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
+        assertThat(cancelada.getPackOrderNo()).isEqualTo("X");
+    }
+
+    @Test
     void elEstadoCanceladoNoGanaAUnoQueAvanza() {
         assertThat(SupplierPurchaseStatus.CANCELLED.progress()).isLessThan(SupplierPurchaseStatus.PENDING.progress());
         assertThat(SupplierPurchaseStatus.IN_TRANSIT.merchandiseOnTheMove()).isTrue();

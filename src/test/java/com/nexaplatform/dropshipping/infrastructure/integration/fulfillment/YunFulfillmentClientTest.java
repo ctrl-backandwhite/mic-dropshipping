@@ -276,6 +276,33 @@ class YunFulfillmentClientTest {
         assertThat(out.reason()).contains("sin motivo");
     }
 
+    @Test
+    void cancelarLlevaElOrderCodeYElMotivoYDevuelveSuccess() throws IOException {
+        // Sobre de éxito de cancelConsolidationOrder, tal cual el PDF (§6).
+        reply = envelope("{\"ask\":\"Success\",\"message\":\"Success\",\"order_code\":\"000094251202000001\"}");
+
+        Outcome out = client.cancelConsolidationOrder("000094251202000001", "取消 pedido");
+
+        assertThat(out.success()).isTrue();
+        assertThat(lastBody.get()).contains("<service>cancelConsolidationOrder</service>");
+        String body = lastBody.get();
+        String paramsJson = body.substring(body.indexOf("<paramsJson>") + 12, body.indexOf("</paramsJson>"))
+                .replace("&quot;", "\"").replace("&amp;", "&");
+        JsonNode params = JSON.readTree(paramsJson);
+        assertThat(params.path("order_code").asText()).isEqualTo("000094251202000001");
+        assertThat(params.path("reason").asText()).isEqualTo("取消 pedido");
+    }
+
+    @Test
+    void cancelarConFailureDevuelveElMotivoDelAlmacenSinExcepcion() {
+        reply = FAILURE;
+
+        Outcome out = client.cancelConsolidationOrder("X", "motivo");
+
+        assertThat(out.success()).isFalse();
+        assertThat(out.reason()).isEqualTo("[50001] appToken/appKey非法");
+    }
+
     private static String envelope(String json) {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/"
                 + "soap/envelope/\" xmlns:ns1=\"http://www.example.org/Ec/\"><SOAP-ENV:Body><ns1:callServiceResponse>"
