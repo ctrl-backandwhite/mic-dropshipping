@@ -22,6 +22,13 @@ public class AdminSupplierPurchaseDtoOut {
     UUID id;
     UUID orderId;
     String orderNumber;
+
+    /**
+     * Estado del PEDIDO del cliente (PAID, CANCELLED, REFUNDED…), no de la compra. Cancelar una compra no
+     * cancela el pedido ni devuelve el dinero; con este dato el panel avisa de una compra cancelada cuyo
+     * pedido sigue cobrado.
+     */
+    String orderStatus;
     String status;
     UUID supplierId;
     String supplierName;

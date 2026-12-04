@@ -132,6 +132,26 @@ class AdminSupplierPurchaseControllerTest {
     }
 
     @Test
+    @DisplayName("la compra cancelada lleva el estado del pedido, que sigue cobrado")
+    void laCompraCanceladaDiceQueElPedidoSigueCobrado() {
+        // Cancelar una compra no cancela el pedido ni devuelve el dinero. En PRE (4-dic-2026) el titular
+        // canceló compras de prueba creyendo que así reembolsaba, y los pedidos siguieron «Pagado». Sin
+        // este dato el panel no puede avisar.
+        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.CANCELLED).warehouseCode("CNCHASHAN").build();
+        when(purchaseService.cancel(PURCHASE_ID, "de prueba")).thenReturn(cancelada);
+        when(purchaseService.viewsForOrder(ORDER_ID))
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(cancelada, "NX-1", null, 1, "Proveedor",
+                        List.of(), List.of(), "USD", "PAID")));
+
+        ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.cancel(PURCHASE_ID, "de prueba");
+
+        assertThat(respuesta.getBody()).isNotNull();
+        assertThat(respuesta.getBody().getStatus()).isEqualTo("CANCELLED");
+        assertThat(respuesta.getBody().getOrderStatus()).isEqualTo("PAID");
+    }
+
+    @Test
     @DisplayName("sin registro en el almacén, consultar el pedido responde 204")
     void sinRegistroResponde204() {
         when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.empty());
