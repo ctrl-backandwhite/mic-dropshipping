@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
+import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
@@ -36,9 +37,10 @@ class YunExpressDeclaracionAgrupadaTest {
     private final ProductRepository products = mock(ProductRepository.class);
 
     /** Solo se ejercita la declaración: el resto de colaboradores no participan en este cálculo. */
+    private final DeclaracionDelPedido declaracion = new DeclaracionDelPedido(products,
+            new CustomsDutyLinesService(null));
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null, null,
-            products, null, null, null, null, new DeclaracionDelPedido(products, new CustomsDutyLinesService(null)),
-            null);
+            products, null, null, null, null, declaracion, null);
 
     @Test
     void fusionaLasLineasQueSeDeclaranIgualYConservaElValorTotal() {
@@ -162,6 +164,108 @@ class YunExpressDeclaracionAgrupadaTest {
         // Ningún PID se pierde ni se duplica al partir.
         List<String> todos = lineas.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).toList();
         assertThat(todos).hasSize(50).doesNotHaveDuplicates();
+    }
+
+    // ------------------------------------------------------------------ declaración POR BULTO
+
+    private List<ParcelSplitter.Bin> reparte(Order pedido, int maxUnidades) {
+        return ParcelSplitter.split(declaracion.unidadesDe(pedido), new ParcelSplitter.Limits(0, 0, maxUnidades));
+    }
+
+    /**
+     * Cada bulto declara exactamente las unidades y el valor de lo que lleva, y nada más.
+     *
+     * <p>Qué se rompería en producción: las líneas fusionadas del pedido se indexaban con el índice de
+     * ARTÍCULO de las unidades; al fusionar dos artículos en una línea el bulto declaraba las cantidades
+     * de otro artículo (más o menos unidades que las que viajan) y la aduana UE ve un valor y unos PID que
+     * no son los del paquete.
+     */
+    private void afirmaQueCadaBultoDeclaraLoQueLleva(Order pedido, List<ParcelSplitter.Bin> bultos) {
+        for (ParcelSplitter.Bin bulto : bultos) {
+            List<DeclaracionDelPedido.Linea> lineas = declaracion.lineasDeBulto(pedido, bulto);
+            assertThat(lineas.stream().mapToInt(DeclaracionDelPedido.Linea::cantidad).sum())
+                    .as("unidades declaradas = unidades del bulto").isEqualTo(bulto.units().size());
+            assertThat(lineas.stream().mapToDouble(l -> l.cantidad() * l.unitario()).sum())
+                    .as("valor declarado = valor del bulto").isEqualTo(bulto.valueCents() / 100.0, within(0.01));
+            List<String> pidsDelBulto = bulto.units().stream().map(u -> pedido.getItems().get(u.lineIndex()))
+                    .map(i -> products.findById(i.getProductId()).orElseThrow().getExternalId()).distinct()
+                    .map(id -> "NX036-" + id).sorted().toList();
+            List<String> pidsDeclarados = lineas.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).sorted()
+                    .toList();
+            assertThat(pidsDeclarados).as("solo los PID de los artículos que viajan").isEqualTo(pidsDelBulto);
+        }
+    }
+
+    @Test
+    void dosArticulosDistintosQueSeFusionanEnUnaLineaDeclaranSusUnidadesEnUnSoloBulto() {
+        OrderItem a = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688");
+        OrderItem b = lineaConPid("Knitted cotton t-shirts", "610990", 2, 700, "2022", "1688");
+        Order pedido = pedidoCon(a, b);
+        List<ParcelSplitter.Bin> bultos = reparte(pedido, 0);
+
+        List<DeclaracionDelPedido.Linea> lineas = declaracion.lineasDeBulto(pedido, bultos.get(0));
+
+        assertThat(bultos).hasSize(1);
+        assertThat(lineas).singleElement().satisfies(l -> {
+            assertThat(l.cantidad()).isEqualTo(3);
+            assertThat(l.mpid()).isEqualTo("NX036-1011,NX036-2022");
+        });
+        afirmaQueCadaBultoDeclaraLoQueLleva(pedido, bultos);
+    }
+
+    @Test
+    void tresArticulosEnDosBultosConUnaLineaFusionadaRepartidaDeclaranCadaUnoLoSuyo() {
+        // A y B comparten línea (misma partida y descripción); C va aparte. Con 2 unidades por bulto la
+        // línea fusionada A+B queda repartida entre los dos bultos.
+        OrderItem a = lineaConPid("Knitted cotton t-shirts", "610990", 2, 620, "1011", "1688");
+        OrderItem b = lineaConPid("Knitted cotton t-shirts", "610990", 1, 700, "2022", "1688");
+        OrderItem c = lineaConPid("Men's woven cotton trousers", "620443", 1, 1240, "3033", "1688");
+        Order pedido = pedidoCon(a, b, c);
+        List<ParcelSplitter.Bin> bultos = reparte(pedido, 2);
+
+        assertThat(bultos).hasSize(2);
+        afirmaQueCadaBultoDeclaraLoQueLleva(pedido, bultos);
+        // Entre los dos bultos se declaran todas las unidades y todo el valor del pedido, ni más ni menos.
+        double total = bultos.stream().flatMap(bu -> declaracion.lineasDeBulto(pedido, bu).stream())
+                .mapToDouble(l -> l.cantidad() * l.unitario()).sum();
+        assertThat(total).isEqualTo(2 * 6.20 + 7.00 + 12.40, within(0.01));
+        // Los derechos por partida se cuentan por línea de declaración REAL de cada bulto.
+        long lineasDeclaradas = bultos.stream().mapToLong(bu -> declaracion.lineasDeBulto(pedido, bu).size()).sum();
+        long partidasPorBulto = bultos.stream()
+                .mapToLong(bu -> bu.units().stream()
+                        .map(u -> pedido.getItems().get(u.lineIndex()).getDeclaredDescription()).distinct().count())
+                .sum();
+        assertThat(lineasDeclaradas).isEqualTo(partidasPorBulto);
+    }
+
+    @Test
+    void laParticionPor2350SeHaceDentroDelBultoSinPerderUnidadesNiValor() {
+        String externalId = "9".repeat(45) + "0";
+        OrderItem[] items = new OrderItem[50];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, String.format("%s%04d", externalId, i),
+                    "1688");
+        }
+        Order pedido = pedidoCon(items);
+        List<ParcelSplitter.Bin> bultos = reparte(pedido, 0);
+
+        List<DeclaracionDelPedido.Linea> lineas = declaracion.lineasDeBulto(pedido, bultos.get(0));
+
+        assertThat(lineas).hasSize(2);
+        assertThat(lineas).allSatisfy(l -> assertThat(l.mpid().length()).isLessThanOrEqualTo(2350));
+        afirmaQueCadaBultoDeclaraLoQueLleva(pedido, bultos);
+    }
+
+    @Test
+    void unBultoSinUnidadesDeUnArticuloNoLoDeclara() {
+        OrderItem a = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688");
+        OrderItem c = lineaConPid("Men's woven cotton trousers", "620443", 1, 1240, "3033", "1688");
+        Order pedido = pedidoCon(a, c);
+        ParcelSplitter.Bin soloC = new ParcelSplitter.Bin(
+                declaracion.unidadesDe(pedido).stream().filter(u -> u.lineIndex() == 1).toList(), null, 1240);
+
+        assertThat(declaracion.lineasDeBulto(pedido, soloC)).singleElement()
+                .satisfies(l -> assertThat(l.mpid()).isEqualTo("NX036-3033"));
     }
 
     private OrderItem lineaConPid(String descripcion, String hs, int cantidad, int unitarioCents, String externalId,

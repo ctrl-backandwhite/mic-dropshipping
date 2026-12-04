@@ -914,15 +914,19 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return out;
     }
 
-    /** Declaración aduanera limitada a lo que viaja en ESTE bulto. */
+    /**
+     * Declaración aduanera limitada a lo que viaja en ESTE bulto.
+     *
+     * <p>Se construye desde las unidades del bulto, no recortando las líneas fusionadas del pedido: esas
+     * se indexan por línea de declaración y las unidades por artículo, y en cuanto una fusión juntaba dos
+     * artículos (o un PID partía una línea) los índices dejaban de coincidir y el bulto declaraba las
+     * cantidades de otro artículo. Así cada bulto declara exactamente lo que lleva, con sus PID.
+     */
     private List<YunExpressRequests.DeclarationLine> declarationInfoOfBin(Order order, ParcelSplitter.Bin bin) {
-        List<ParcelDeclaration> all = declaredParcels(order);
         List<YunExpressRequests.DeclarationLine> lines = new ArrayList<>();
-        for (int line = 0; line < all.size(); line++) {
-            int qty = bin.quantityOfLine(line);
-            if (qty > 0) {
-                lines.add(toDeclarationLine(all.get(line), qty));
-            }
+        for (DeclaracionDelPedido.Linea linea : declaracion.lineasDeBulto(order, bin)) {
+            ParcelDeclaration parcel = toParcel(linea);
+            lines.add(toDeclarationLine(parcel, parcel.quantity()));
         }
         return lines;
     }
@@ -1035,12 +1039,17 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     public List<ParcelDeclaration> declaredParcels(Order order) {
         List<ParcelDeclaration> out = new ArrayList<>();
         for (DeclaracionDelPedido.Linea linea : declaracion.lineasDe(order)) {
-            out.add(new ParcelDeclaration(linea.nombreEn(), linea.nombreLocal(), linea.partida(), linea.marca(),
-                    linea.origen(), linea.cantidad(), linea.unitario(), linea.moneda(), linea.pesoUnitarioKg(),
-                    linea.material(), linea.uso(), linea.salesUrl(), linea.sku(), linea.mpid(), linea.nspid(),
-                    linea.spid()));
+            out.add(toParcel(linea));
         }
         return out;
+    }
+
+    /** De la línea neutra a la forma de YunExpress; {@code sales_url} es la ficha de la tienda. */
+    private static ParcelDeclaration toParcel(DeclaracionDelPedido.Linea linea) {
+        return new ParcelDeclaration(linea.nombreEn(), linea.nombreLocal(), linea.partida(), linea.marca(),
+                linea.origen(), linea.cantidad(), linea.unitario(), linea.moneda(), linea.pesoUnitarioKg(),
+                linea.material(), linea.uso(), linea.salesUrl(), linea.sku(), linea.mpid(), linea.nspid(),
+                linea.spid());
     }
 
     /**

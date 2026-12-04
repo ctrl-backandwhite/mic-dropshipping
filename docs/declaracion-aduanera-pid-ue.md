@@ -31,6 +31,17 @@ cada trozo conserva su cantidad y su valor (el total declarado no cambia).
 `Linea.urlVenta` sigue siendo la URL del proveedor y solo la usa 4PX (que no entra en la UE y no se toca);
 `Linea.salesUrl` es la ficha de la tienda y es la que viaja en YunExpress.
 
+## Declaración por bulto
+
+Cada guía declara **lo que lleva ese bulto**: `DeclaracionDelPedido.lineasDeBulto(order, bin)` construye las
+líneas desde las unidades del bulto (cantidad = unidades del artículo en él, valor = su precio × unidades,
+PID = los de esos artículos), fusionadas con la misma clave que `lineasDe`. Antes se recortaban las líneas
+fusionadas del pedido indexándolas con el índice de artículo de las unidades; si una fusión (o la partida
+por 2350) cambiaba el número de líneas, el bulto declaraba cantidades de otro artículo. `lineasDe(order)`
+sigue siendo la declaración del pedido entero (comprobaciones previas, 4PX). Los derechos de 5 EUR salen
+de `CustomsDutyLinesService.parcelsOf`, que cuenta claves distintas por bulto con la misma clave: coincide
+con las líneas declaradas (solo una partición por 2350, caso extremo, añadiría una línea).
+
 ## Bloqueo antes de emitir
 
 `YunExpressFulfillmentService.requireCompleteCustoms` corta con **fallo PERMANENTE** un envío a un país de

@@ -85,16 +85,40 @@ public class DeclaracionDelPedido {
      * segundo derecho lo acababa pagando el comercio.
      */
     public List<Linea> lineasDe(Order order) {
+        return lineas(order, null);
+    }
+
+    /**
+     * La declaración de UN bulto: exactamente las unidades de cada artículo que viajan en él, con su valor
+     * y sus PID, fusionadas con la misma clave que {@link #lineasDe}.
+     *
+     * <p>Antes cada proveedor tomaba las líneas fusionadas del pedido entero y las indexaba con el
+     * {@code lineIndex} de las unidades del bulto, que es el del <b>artículo</b>. Mientras no se fusionara
+     * nada coincidían; en cuanto dos artículos compartían línea (o un PID obligaba a partirla) los índices
+     * se desplazaban y el bulto declaraba cantidades y valores de otro artículo. Aquí el bulto se declara
+     * desde sus propias unidades, así que no hay índice que se pueda descuadrar.
+     */
+    public List<Linea> lineasDeBulto(Order order, ParcelSplitter.Bin bulto) {
+        return lineas(order, bulto);
+    }
+
+    /** Fusiona los artículos (o, con bulto, solo sus unidades presentes en él) en líneas de declaración. */
+    private List<Linea> lineas(Order order, ParcelSplitter.Bin bulto) {
         String moneda = order.getCurrency() != null && !order.getCurrency().isBlank()
                 ? order.getCurrency().toUpperCase()
                 : "USD";
         Map<String, Acumulador> porLinea = new LinkedHashMap<>();
-        for (OrderItem item : order.getItems()) {
+        List<OrderItem> items = order.getItems();
+        for (int indice = 0; indice < items.size(); indice++) {
+            OrderItem item = items.get(indice);
+            int cantidad = bulto == null ? Math.max(1, item.getQuantity()) : bulto.quantityOfLine(indice);
+            if (cantidad <= 0) {
+                continue;
+            }
             ProductEntity product = productoDe(item);
             String nombreEn = nombreEnIngles(item, product);
             String partida = product != null ? product.getHsCode() : null;
             String origen = product != null ? product.getCountryOfOrigin() : null;
-            int cantidad = Math.max(1, item.getQuantity());
             IdentificadoresDeProducto.Ids pid = IdentificadoresDeProducto.de(product, varianteDe(product, item));
             porLinea.computeIfAbsent(
                     CustomsDutyLinesService.claveDeLineaDeDeclaracion(partida, nombreEn, origen, item.getProductId()),
