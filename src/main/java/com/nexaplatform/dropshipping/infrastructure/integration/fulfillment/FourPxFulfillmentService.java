@@ -1341,7 +1341,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             lineas.add(new DeclaredLine(l.nombreEn(), l.nombreLocal(), soloDigitos(l.partida()), l.marca(),
                     normaliza(l.origen()), cantidad,
                     enMonedaDesde(BigDecimal.valueOf(l.unitario()), l.moneda(), moneda), moneda,
-                    BigDecimal.valueOf(l.pesoUnitarioKg()), null, null, l.sku(), l.urlVenta()));
+                    BigDecimal.valueOf(l.pesoUnitarioKg()), null, null, l.sku(), l.urlVenta(), null, null, null));
         }
         FourPxRequests.Party a = destinatarioDe(order);
         DeclaredReceiver destinatario = new DeclaredReceiver(a.firstName(), a.lastName(), a.country(), a.state(),

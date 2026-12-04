@@ -63,7 +63,7 @@ public interface FulfillmentProvider {
      */
     record DeclaredLine(String nameEn, String nameLocal, String hsCode, String brand, String originCountry,
             int quantity, BigDecimal unitPrice, String currency, BigDecimal unitWeightKg, String material,
-            String purpose, String sku, String salesUrl) {
+            String purpose, String sku, String salesUrl, String mpid, String nspid, String spid) {
     }
 
     /**

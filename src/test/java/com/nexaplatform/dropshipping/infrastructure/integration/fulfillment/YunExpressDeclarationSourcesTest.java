@@ -15,6 +15,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.List;
 import java.util.Map;
@@ -44,10 +45,15 @@ class YunExpressDeclarationSourcesTest {
     @Mock
     ProductRepository productRepository;
 
+    private DeclaracionDelPedido declaracion() {
+        DeclaracionDelPedido d = new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null));
+        ReflectionTestUtils.setField(d, "storefrontBaseUrl", "https://nx036.test/");
+        return d;
+    }
+
     private YunExpressFulfillmentService service() {
         return new YunExpressFulfillmentService(null, null, null, new CustomsDutyLinesService(null), productRepository,
-                null, null, null, null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)),
-                null);
+                null, null, null, null, declaracion(), null);
     }
 
     private final UUID productId = UUID.randomUUID();
@@ -213,6 +219,91 @@ class YunExpressDeclarationSourcesTest {
 
         assertThat(d.unitWeightKg()).isZero();
         assertThat(service().customsGaps(List.of(d))).anyMatch(g -> g.startsWith("sin peso unitario"));
+    }
+
+    // ---------------------------------------------------------------- PID de la UE y URL de venta
+
+    private ProductVariantEntity varianteConPid(ProductEntity p, UUID variantId, String externalId,
+            String supplierSkuId, String barcode) {
+        ProductVariantEntity v = new ProductVariantEntity();
+        v.setId(variantId);
+        v.setExternalId(externalId);
+        v.setSupplierSkuId(supplierSkuId);
+        v.setBarcode(barcode);
+        p.setVariants(List.of(v));
+        return v;
+    }
+
+    @Test
+    void losPidSalenDelExternalIdDelProductoYDeLaVarianteCompradaYElSpidDelBarcodeValido() {
+        ProductEntity p = product();
+        p.setSource("1688");
+        p.setExternalId("1000019252366");
+        UUID variantId = UUID.randomUUID();
+        varianteConPid(p, variantId, "6115376535433", "7654321", "4006381333931");
+        OrderItem it = item();
+        it.setVariantId(variantId);
+
+        ParcelDeclaration d = declare(orderWith(it));
+
+        assertThat(d.mpid()).isEqualTo("NX036-1000019252366-6115376535433");
+        assertThat(d.nspid()).isEqualTo("1688-1000019252366-7654321");
+        assertThat(d.spid()).isEqualTo("4006381333931");
+    }
+
+    @Test
+    void sinSupplierSkuElNsPidSeQuedaEnElOfferId() {
+        ProductEntity p = product();
+        p.setSource("1688");
+        p.setExternalId("1000019252366");
+        UUID variantId = UUID.randomUUID();
+        varianteConPid(p, variantId, "6115376535433", null, "123");
+        OrderItem it = item();
+        it.setVariantId(variantId);
+
+        ParcelDeclaration d = declare(orderWith(it));
+
+        assertThat(d.nspid()).isEqualTo("1688-1000019252366");
+        assertThat(d.spid()).as("un barcode que no es GTIN no viaja").isNull();
+    }
+
+    @Test
+    void laSalesUrlEsLaFichaDeLaTiendaYNuncaLaDe1688() {
+        // Mandar la URL de 1688 revela al proveedor y no es la URL de venta que pide la aduana.
+        ProductEntity p = product();
+        p.setSlug("reloj-cuarzo-1000019252366");
+        p.setSourceUrl("https://detail.1688.com/offer/1000019252366.html");
+        OrderItem it = item();
+        it.setProductSourceUrl("https://detail.1688.com/offer/1000019252366.html");
+
+        ParcelDeclaration d = declare(orderWith(it));
+
+        assertThat(d.productUrl()).isEqualTo("https://nx036.test/catalog/reloj-cuarzo-1000019252366")
+                .doesNotContain("1688");
+    }
+
+    @Test
+    void sinSlugLaSalesUrlVaVaciaYNoSeCaeALaDe1688() {
+        ProductEntity p = product();
+        p.setSlug(null);
+        OrderItem it = item();
+        it.setProductSourceUrl("https://detail.1688.com/offer/1.html");
+
+        assertThat(declare(orderWith(it)).productUrl()).isEmpty();
+    }
+
+    @Test
+    void lasLineasSinProductoNoLlevanPidNiUrl() {
+        OrderItem it = new OrderItem();
+        it.setQuantity(1);
+        it.setUnitPriceCents(999);
+        it.setTitleSnapshot("Producto retirado");
+
+        ParcelDeclaration d = declare(orderWith(it));
+
+        assertThat(d.mpid()).isNull();
+        assertThat(d.nspid()).isNull();
+        assertThat(d.productUrl()).isEmpty();
     }
 
     // ---------------------------------------------------------------- importe y cantidad

@@ -55,6 +55,8 @@ class YunExpressCustomsBloqueoTest {
         p.setId(productId);
         p.setHsCode("9102190000");
         p.setWeightGrams(300);
+        p.setExternalId("1000019252366");
+        p.setSource("1688");
         when(productRepository.findById(productId)).thenReturn(Optional.of(p));
         return p;
     }
@@ -118,6 +120,41 @@ class YunExpressCustomsBloqueoTest {
     @Test
     @DisplayName("una declaración completa no bloquea el envío")
     void unaDeclaracionCompletaNoBloqueaElEnvio() {
+        Order pedido = pedidoDe(producto());
+
+        assertThatCode(() -> service().requireCompleteCustoms(pedido)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("un envío a la UE sin M-PID ni NS-PID se corta como fallo permanente con motivo claro")
+    void envioALaUeSinPidSeCortaDeFormaPermanente() {
+        // Qué se rompería: desde el 1-nov-2026 la aduana de la UE retiene los B2C de hasta 150 EUR sin PID,
+        // con el pedido ya cobrado. Mejor cortar aquí y que el administrador lo vea.
+        ProductEntity p = producto();
+        p.setExternalId("0"); // identificador de relleno: el PID queda vacío
+        Order pedido = pedidoDe(p);
+
+        FulfillmentFailure fallo = (FulfillmentFailure) org.assertj.core.api.Assertions
+                .catchThrowable(() -> service().requireCompleteCustoms(pedido));
+
+        assertThat(fallo.isPermanent()).isTrue();
+        assertThat(fallo.getMessage()).contains("M-PID (mpid)").contains("NS-PID (nspid)").contains("NX-1");
+    }
+
+    @Test
+    @DisplayName("fuera de la UE la falta de PID no bloquea el envío")
+    void fueraDeLaUeNoSeExigenPid() {
+        ProductEntity p = producto();
+        p.setExternalId("0");
+        Order pedido = pedidoDe(p);
+        pedido.setShippingCountry("CO");
+
+        assertThatCode(() -> service().requireCompleteCustoms(pedido)).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("un envío a la UE con PID completos pasa")
+    void envioALaUeConPidPasa() {
         Order pedido = pedidoDe(producto());
 
         assertThatCode(() -> service().requireCompleteCustoms(pedido)).doesNotThrowAnyException();

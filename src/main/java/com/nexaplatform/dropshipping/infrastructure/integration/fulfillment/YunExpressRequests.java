@@ -63,6 +63,11 @@ public final class YunExpressRequests {
     /**
      * Una línea de la declaración aduanera. {@code nameLocal} (CName) es obligatorio y debe llevar
      * ideogramas: el transportista rechaza la guía si falta o si va en alfabeto latino.
+     *
+     * <p>{@code mpid}, {@code nspid} y {@code spid} son los identificadores de producto que la aduana de la
+     * UE exige desde el 1-nov-2026 (B2C hasta 150 EUR): string de 0 a 2350 caracteres, varios valores
+     * separados por coma, cada uno de 70 como máximo. Se omiten si van vacíos. {@code sales_url} es la
+     * ficha en la tienda, no la del proveedor.
      */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     public record DeclarationLine(@JsonProperty("name_en") String nameEn, @JsonProperty("name_local") String nameLocal,
@@ -70,7 +75,10 @@ public final class YunExpressRequests {
             @JsonProperty("unit_weight") BigDecimal unitWeight, @JsonProperty("currency") String currency,
             @JsonProperty("hs_code") String hsCode, @JsonProperty("material") String material,
             @JsonProperty("purpose") String purpose, @JsonProperty("sales_url") String salesUrl,
-            @JsonProperty("sku_code") String skuCode) {
+            @JsonProperty("sku_code") String skuCode,
+            @JsonProperty("mpid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String mpid,
+            @JsonProperty("nspid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String nspid,
+            @JsonProperty("spid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String spid) {
     }
 
     /** Identificadores fiscales del despacho. Solo se envía el IOSS cuando el pedido no supera el umbral. */

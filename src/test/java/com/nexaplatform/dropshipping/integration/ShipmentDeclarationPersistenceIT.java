@@ -73,6 +73,11 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         linea.put("nameLocal", "棉T恤");
         linea.put("hsCode", "610910");
         linea.put("quantity", 2);
+        // Identificadores de producto de la UE (desde el 1-nov-2026): sin migración, viajan dentro del jsonb.
+        linea.put("mpid", "NX036-1000019252366-6115376535433,NX036-1000019252366-6115376535434");
+        linea.put("nspid", "1688-1000019252366-7654321");
+        linea.put("spid", "4006381333931");
+        linea.put("salesUrl", "https://nx036.com/catalog/reloj-1000019252366");
         Map<String, Object> declaracion = new LinkedHashMap<>();
         declaracion.put("receiver", receptor);
         declaracion.put("lines", List.of(linea));
@@ -100,6 +105,10 @@ class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
         assertThat(lineas).singleElement().satisfies(l -> {
             assertThat(l).containsEntry("hsCode", "610910").containsEntry("nameLocal", "棉T恤");
             assertThat(l).containsEntry("quantity", 2);
+            // Si la aduana retiene el paquete, esta copia es lo que hay que poder mirar: qué PID salieron.
+            assertThat(l).containsEntry("mpid", "NX036-1000019252366-6115376535433,NX036-1000019252366-6115376535434")
+                    .containsEntry("nspid", "1688-1000019252366-7654321").containsEntry("spid", "4006381333931")
+                    .containsEntry("salesUrl", "https://nx036.com/catalog/reloj-1000019252366");
         });
     }
 

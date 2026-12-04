@@ -15,6 +15,7 @@ import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
+import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
@@ -888,7 +889,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // haría creer, al investigar una retención en aduana, que viajaron.
             declared.add(new FulfillmentProvider.DeclaredLine(line.nameEn(), line.nameLocal(), line.hsCode(), null,
                     null, line.quantity(), line.unitPrice(), line.currency(), line.unitWeight(), line.material(),
-                    line.purpose(), line.skuCode(), line.salesUrl()));
+                    line.purpose(), line.skuCode(), line.salesUrl(), line.mpid(), line.nspid(), line.spid()));
         }
         FulfillmentProvider.DeclaredReceiver to = new FulfillmentProvider.DeclaredReceiver(receiver.firstName(),
                 receiver.lastName(), receiver.countryCode(), receiver.province(), receiver.city(),
@@ -939,7 +940,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * relanzar del panel vuelve a intentarlo, de modo que el pedido cobrado nunca se queda sin salida.
      */
     void requireCompleteCustoms(Order order) {
-        List<String> gaps = customsGaps(declaredParcels(order));
+        List<ParcelDeclaration> parcels = declaredParcels(order);
+        List<String> gaps = new ArrayList<>(customsGaps(parcels));
+        gaps.addAll(pidGaps(order.getShippingCountry(), parcels));
         if (gaps.isEmpty()) {
             return;
         }
@@ -947,6 +950,32 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 "El pedido " + order.getOrderNumber() + " no se puede declarar en aduana porque faltan datos"
                         + " obligatorios del catálogo: " + String.join("; ", gaps)
                         + ". Corrige el producto y relanza el envío.");
+    }
+
+    /**
+     * Identificadores de producto que faltan para un destino de la UE (vacío = completos o destino fuera
+     * de la UE).
+     *
+     * <p>Desde el 1-nov-2026 la aduana de la UE retiene los B2C de hasta 150 EUR sin {@code mpid} y
+     * {@code nspid}. Con la regla actual no debería pasar —el {@code externalId} del producto es
+     * obligatorio—, pero si un día llega un identificador de relleno (un solo carácter, ceros…) mejor
+     * cortar aquí, con un motivo que el administrador entienda, que dejar el paquete parado en destino.
+     */
+    List<String> pidGaps(String country, List<ParcelDeclaration> parcels) {
+        List<String> gaps = new ArrayList<>();
+        if (!UnionEuropea.contiene(country)) {
+            return gaps;
+        }
+        for (ParcelDeclaration p : parcels) {
+            String quien = p.sku() != null ? p.sku() : p.eName();
+            if (p.mpid() == null || p.mpid().isBlank()) {
+                gaps.add("sin identificador M-PID (mpid), obligatorio en la UE: " + quien);
+            }
+            if (p.nspid() == null || p.nspid().isBlank()) {
+                gaps.add("sin identificador NS-PID (nspid), obligatorio en la UE: " + quien);
+            }
+        }
+        return gaps;
     }
 
     /**
@@ -984,7 +1013,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     public record ParcelDeclaration(String eName, String cName, String hsCode, String brand, String originCountry,
             int quantity, double unitPrice, String currencyCode, double unitWeightKg, String invoicePart,
-            String invoiceUsage, String productUrl, String sku) {
+            String invoiceUsage, String productUrl, String sku, String mpid, String nspid, String spid) {
     }
 
     /**
@@ -1008,7 +1037,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         for (DeclaracionDelPedido.Linea linea : declaracion.lineasDe(order)) {
             out.add(new ParcelDeclaration(linea.nombreEn(), linea.nombreLocal(), linea.partida(), linea.marca(),
                     linea.origen(), linea.cantidad(), linea.unitario(), linea.moneda(), linea.pesoUnitarioKg(),
-                    linea.material(), linea.uso(), linea.urlVenta(), linea.sku()));
+                    linea.material(), linea.uso(), linea.salesUrl(), linea.sku(), linea.mpid(), linea.nspid(),
+                    linea.spid()));
         }
         return out;
     }
@@ -1026,7 +1056,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         for (ParcelDeclaration p : parcels) {
             lineas.add(new DeclaracionDelPedido.Linea(p.eName(), p.cName(), p.hsCode(), p.brand(), p.originCountry(),
                     p.quantity(), p.unitPrice(), p.currencyCode(), p.unitWeightKg(), p.invoicePart(), p.invoiceUsage(),
-                    p.sku(), p.productUrl()));
+                    p.sku(), null, p.mpid(), p.nspid(), p.spid(), p.productUrl()));
         }
         return declaracion.huecosAduaneros(lineas);
     }
@@ -1241,7 +1271,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return new YunExpressRequests.DeclarationLine(parcel.eName(), parcel.cName(), quantity,
                 BigDecimal.valueOf(parcel.unitPrice()), BigDecimal.valueOf(parcel.unitWeightKg()),
                 parcel.currencyCode(), parcel.hsCode(), parcel.invoicePart(), parcel.invoiceUsage(),
-                parcel.productUrl(), parcel.sku());
+                parcel.productUrl(), parcel.sku(), parcel.mpid(), parcel.nspid(), parcel.spid());
     }
 
     /**

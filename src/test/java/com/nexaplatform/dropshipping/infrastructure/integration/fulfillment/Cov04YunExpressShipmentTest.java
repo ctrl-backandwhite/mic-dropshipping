@@ -163,7 +163,8 @@ class Cov04YunExpressShipmentTest {
         // 500 g a propósito: es el peso que ParcelAggregator da por supuesto cuando el producto no lo
         // trae, así que el reparto en bultos sale igual que cuando estos pedidos no tenían ficha y las
         // cuentas de peso que comprueban los tests siguen valiendo.
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(500).build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(500).build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
     }
@@ -360,7 +361,8 @@ class Cov04YunExpressShipmentTest {
         // Declarar de menos es infradeclaración; declarar el total (con envío/impuesto) hace que el
         // transportista liquide impuesto de más a cargo del comercio.
         OrderItem item = linea(1, 4500);
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(300).build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(300).build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
 
@@ -546,8 +548,8 @@ class Cov04YunExpressShipmentTest {
         // Antes solo quedaba el RESULTADO (guía, canal, peso y valor): ante un rechazo de aduana no había
         // forma de comprobar qué se declaró sin entrar al panel del transportista.
         OrderItem item = linea(2, 1500);
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(400).customsMaterial("cotton")
-                .customsUsage("daily use").build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(400).customsMaterial("cotton").customsUsage("daily use").build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
         when(client.post(eq(PATH_CREATE), any(Object.class)))
@@ -570,6 +572,11 @@ class Cov04YunExpressShipmentTest {
         assertThat(archivada.lines().get(0).hsCode()).isEqualTo("610910");
         assertThat(archivada.lines().get(0).quantity()).isEqualTo(2);
         assertThat(archivada.lines().get(0).material()).isEqualTo("cotton");
+        // Los PID que viajan en declaration_info son los mismos que quedan archivados.
+        assertThat(enviado.declarationInfo().get(0).mpid()).isEqualTo("NX036-1000019252366");
+        assertThat(enviado.declarationInfo().get(0).nspid()).isEqualTo("1688-1000019252366");
+        assertThat(archivada.lines().get(0).mpid()).isEqualTo(enviado.declarationInfo().get(0).mpid());
+        assertThat(archivada.lines().get(0).nspid()).isEqualTo(enviado.declarationInfo().get(0).nspid());
     }
 
     @Test

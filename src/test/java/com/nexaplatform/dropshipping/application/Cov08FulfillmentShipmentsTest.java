@@ -114,7 +114,7 @@ class Cov08FulfillmentShipmentsTest {
                         List.of("Calle Mayor 1"), "50001", "+34600000000", "ana@example.com"),
                 List.of(new FulfillmentProvider.DeclaredLine("Cotton T-shirt", "棉T恤", "610910", "none", "CN", 2,
                         new BigDecimal("15.00"), "USD", new BigDecimal("0.400"), "cotton", "daily use", "SKU-1",
-                        "https://detail.1688.com/offer/1.html")));
+                        "https://detail.1688.com/offer/1.html", null, null, null)));
     }
 
     /** La misma declaración tal como queda archivada en la columna jsonb del bulto. */

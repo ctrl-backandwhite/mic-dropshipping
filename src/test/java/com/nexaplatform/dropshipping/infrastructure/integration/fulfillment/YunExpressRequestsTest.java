@@ -30,7 +30,7 @@ class YunExpressRequestsTest {
                         "50001", "+34600000000", "test@example.com"),
                 List.of(new YunExpressRequests.DeclarationLine("Cotton T-shirt", "棉T恤", 1, new BigDecimal("12.5"),
                         new BigDecimal("0.3"), "USD", "6109100000", "Cotton", "Daily wear", "https://example.com/p/1",
-                        "SKU-1")),
+                        "SKU-1", "NX036-1000019252366-6115376535433", "1688-1000019252366-6115376535433", null)),
                 null, List.of(new YunExpressRequests.ExtraService("V1", "云途预缴")));
 
         String json = mapper.writeValueAsString(req);
@@ -39,7 +39,48 @@ class YunExpressRequestsTest {
                 .contains("\"weight_unit\":\"KG\"").contains("\"size_unit\":\"CM\"").contains("\"label_type\":\"PDF\"")
                 .contains("\"country_code\":\"ES\"").contains("\"address_lines\":[\"Calle Mayor 1\"]")
                 .contains("\"postal_code\":\"50001\"").contains("\"name_local\":\"棉T恤\"")
-                .contains("\"hs_code\":\"6109100000\"").contains("\"sku_code\":\"SKU-1\"");
+                .contains("\"hs_code\":\"6109100000\"").contains("\"sku_code\":\"SKU-1\"")
+                .contains("\"mpid\":\"NX036-1000019252366-6115376535433\"")
+                .contains("\"nspid\":\"1688-1000019252366-6115376535433\"");
+    }
+
+    @Test
+    void losPidVaciosSeOmitenYNoSeEnvianComoCadenaVacia() throws IOException {
+        // Un spid "" o null no debe viajar: YunExpress lo trataría como un identificador de relleno.
+        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+                new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, "", "SKU-1", "NX036-1",
+                "", null);
+
+        String json = mapper.writeValueAsString(linea);
+
+        assertThat(json).contains("\"mpid\":\"NX036-1\"").doesNotContain("nspid").doesNotContain("spid\"");
+    }
+
+    @Test
+    void variosPidVanSeparadosPorComaASCII() throws IOException {
+        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 2,
+                new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1",
+                "NX036-1,NX036-2", "1688-1,1688-2", "4006381333931");
+
+        assertThat(mapper.writeValueAsString(linea)).contains("\"mpid\":\"NX036-1,NX036-2\"")
+                .contains("\"nspid\":\"1688-1,1688-2\"").contains("\"spid\":\"4006381333931\"");
+    }
+
+    @Test
+    void laCopiaArchivadaDeLaDeclaracionLlevaLosPidYLaUrlDeVenta() {
+        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+                new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null,
+                "https://nx036.com/catalog/reloj", "SKU-1", "NX036-1", "1688-1", "4006381333931");
+        YunExpressRequests.Receiver receptor = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Zaragoza",
+                "Zaragoza", List.of("Calle Mayor 1"), "50001", "+34600000000", "a@b.c");
+
+        FulfillmentProvider.DeclaredLine archivada = YunExpressFulfillmentService.declaredCopy(receptor, List.of(linea))
+                .lines().get(0);
+
+        assertThat(archivada.mpid()).isEqualTo("NX036-1");
+        assertThat(archivada.nspid()).isEqualTo("1688-1");
+        assertThat(archivada.spid()).isEqualTo("4006381333931");
+        assertThat(archivada.salesUrl()).isEqualTo("https://nx036.com/catalog/reloj");
     }
 
     @Test

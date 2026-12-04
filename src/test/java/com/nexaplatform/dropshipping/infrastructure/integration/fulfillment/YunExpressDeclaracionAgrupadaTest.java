@@ -121,6 +121,58 @@ class YunExpressDeclaracionAgrupadaTest {
                 .isEqualTo("蓝色牛仔裤");
     }
 
+    @Test
+    void alFusionarSeConcatenanLosPidDistintosSeparadosPorComaYSinRepetir() {
+        OrderItem a = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688");
+        OrderItem b = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, "2022", "1688");
+        OrderItem c = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, "1011", "1688"); // mismo producto
+        // Dos productos distintos con el mismo externalId no pueden dar el mismo PID dos veces.
+        Order pedido = pedidoCon(a, b, c);
+
+        List<ParcelDeclaration> lineas = service.declaredParcels(pedido);
+
+        assertThat(lineas).singleElement().satisfies(l -> {
+            assertThat(l.quantity()).isEqualTo(3);
+            assertThat(l.mpid()).isEqualTo("NX036-1011,NX036-2022");
+            assertThat(l.nspid()).isEqualTo("1688-1011,1688-2022");
+            assertThat(l.spid()).isNull();
+        });
+    }
+
+    @Test
+    void siLosPidNoCabenEn2350CaracteresLaFusionSeParteEnDosLineasSinPerderValorNiUnidades() {
+        // Qué se rompería: un campo de más de 2350 caracteres lo rechaza YunExpress y el pedido ya está
+        // cobrado. Partir la línea conserva el valor total declarado y la cantidad.
+        String externalId = "9".repeat(45) + "0"; // «NX036-» + 46 = 52 caracteres + coma = 53 por PID
+        OrderItem[] items = new OrderItem[50];
+        for (int i = 0; i < items.length; i++) {
+            items[i] = lineaConPid("Knitted cotton t-shirts", "610990", 1, 620, String.format("%s%04d", externalId, i),
+                    "1688");
+        }
+
+        List<ParcelDeclaration> lineas = service.declaredParcels(pedidoCon(items));
+
+        assertThat(lineas).hasSize(2);
+        assertThat(lineas).allSatisfy(l -> {
+            assertThat(l.mpid().length()).isLessThanOrEqualTo(2350);
+            assertThat(l.nspid().length()).isLessThanOrEqualTo(2350);
+        });
+        assertThat(lineas.stream().mapToInt(ParcelDeclaration::quantity).sum()).isEqualTo(50);
+        assertThat(lineas.stream().mapToDouble(l -> l.quantity() * l.unitPrice()).sum()).isEqualTo(310.0, within(0.01));
+        // Ningún PID se pierde ni se duplica al partir.
+        List<String> todos = lineas.stream().flatMap(l -> List.of(l.mpid().split(",")).stream()).toList();
+        assertThat(todos).hasSize(50).doesNotHaveDuplicates();
+    }
+
+    private OrderItem lineaConPid(String descripcion, String hs, int cantidad, int unitarioCents, String externalId,
+            String source) {
+        OrderItem item = linea(descripcion, hs, cantidad, unitarioCents);
+        ProductEntity p = products.findById(item.getProductId()).orElseThrow();
+        p.setExternalId(externalId);
+        p.setSource(source);
+        return item;
+    }
+
     private Order pedidoCon(OrderItem... items) {
         Order o = Order.builder().currency("EUR").items(new ArrayList<>(List.of(items))).build();
         o.setId(UUID.randomUUID());

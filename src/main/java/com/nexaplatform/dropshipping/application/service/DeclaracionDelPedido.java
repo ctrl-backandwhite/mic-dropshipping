@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTr
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
@@ -50,6 +51,10 @@ public class DeclaracionDelPedido {
     private final ProductRepository productRepository;
     private final CustomsDutyLinesService customsDutyLines;
 
+    /** Base de la tienda: la {@code sales_url} declarada es la ficha en ella, nunca la del proveedor. */
+    @Value("${nexadrop.storefront.base-url:http://localhost:3003}")
+    private String storefrontBaseUrl;
+
     /**
      * Una línea de la declaración aduanera, en forma neutra: ni los nombres de campo de YunExpress ni
      * los de 4PX.
@@ -61,10 +66,15 @@ public class DeclaracionDelPedido {
      * <p>El unitario va en {@code double} y no en céntimos porque es un <b>promedio</b>: al fusionar
      * varios artículos en una línea se suma la cantidad y se promedia el precio, que es lo que admite
      * una línea de declaración. Lo que no cambia al promediar es el valor total declarado.
+     *
+     * <p>{@code urlVenta} es la URL del proveedor (la sigue usando 4PX). Los campos nuevos son para la UE:
+     * {@code mpid}, {@code nspid} y {@code spid} llevan los PID de todos los artículos fusionados en la
+     * línea, distintos y separados por coma, y {@code salesUrl} es la ficha en la tienda (vacía si el
+     * producto no tiene slug; jamás la de 1688).
      */
     public record Linea(String nombreEn, String nombreLocal, String partida, String marca, String origen, int cantidad,
             double unitario, String moneda, double pesoUnitarioKg, String material, String uso, String sku,
-            String urlVenta) {
+            String urlVenta, String mpid, String nspid, String spid, String salesUrl) {
     }
 
     /**
@@ -85,20 +95,34 @@ public class DeclaracionDelPedido {
             String partida = product != null ? product.getHsCode() : null;
             String origen = product != null ? product.getCountryOfOrigin() : null;
             int cantidad = Math.max(1, item.getQuantity());
+            IdentificadoresDeProducto.Ids pid = IdentificadoresDeProducto.de(product, varianteDe(product, item));
             porLinea.computeIfAbsent(
                     CustomsDutyLinesService.claveDeLineaDeDeclaracion(partida, nombreEn, origen, item.getProductId()),
                     clave -> new Acumulador(new Linea(nombreEn, nombreEnChino(item, product), partida,
                             MarcaDeclarada.de(product != null ? product.getBrand() : null), origen, 0, 0.0, moneda,
                             pesoUnitarioKg(product, item), product != null ? product.getCustomsMaterial() : null,
                             product != null ? product.getCustomsUsage() : null, item.getSkuSnapshot(),
-                            item.getProductSourceUrl())))
-                    .suma(cantidad, (long) item.getUnitPriceCents() * cantidad);
+                            item.getProductSourceUrl(), null, null, null, urlDeVenta(product))))
+                    .suma(cantidad, (long) item.getUnitPriceCents() * cantidad, pid);
         }
         List<Linea> out = new ArrayList<>();
         for (Acumulador acumulado : porLinea.values()) {
-            out.add(acumulado.cierra());
+            out.addAll(acumulado.cierra());
         }
         return out;
+    }
+
+    /** Ficha del producto en la tienda; vacía si no hay slug o no hay base. Nunca la URL del proveedor. */
+    private String urlDeVenta(ProductEntity product) {
+        if (product == null || product.getSlug() == null || product.getSlug().isBlank() || storefrontBaseUrl == null
+                || storefrontBaseUrl.isBlank()) {
+            return "";
+        }
+        String base = storefrontBaseUrl.trim();
+        while (base.endsWith("/")) {
+            base = base.substring(0, base.length() - 1);
+        }
+        return base + "/catalog/" + product.getSlug().trim();
     }
 
     /**
@@ -295,24 +319,62 @@ public class DeclaracionDelPedido {
     private static final class Acumulador {
 
         private final Linea plantilla;
-        private int cantidad;
-        private long valorCents;
+        private final List<Aporte> aportes = new ArrayList<>();
 
         private Acumulador(Linea plantilla) {
             this.plantilla = plantilla;
         }
 
-        private Acumulador suma(int cantidad, long valorCents) {
-            this.cantidad += cantidad;
-            this.valorCents += valorCents;
+        private Acumulador suma(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid) {
+            aportes.add(new Aporte(cantidad, valorCents, pid));
             return this;
         }
 
-        private Linea cierra() {
+        /**
+         * Cierra la línea. Si los PID distintos no caben en 2350 caracteres por campo, la fusión se parte
+         * en tantas líneas como haga falta: cada trozo conserva su cantidad y su valor, así que el total
+         * declarado no cambia.
+         */
+        private List<Linea> cierra() {
+            List<Linea> out = new ArrayList<>();
+            List<Aporte> trozo = new ArrayList<>();
+            for (Aporte aporte : aportes) {
+                if (!trozo.isEmpty() && !cabe(trozo, aporte)) {
+                    out.add(linea(trozo));
+                    trozo = new ArrayList<>();
+                }
+                trozo.add(aporte);
+            }
+            out.add(linea(trozo));
+            return out;
+        }
+
+        private static boolean cabe(List<Aporte> trozo, Aporte nuevo) {
+            List<Aporte> con = new ArrayList<>(trozo);
+            con.add(nuevo);
+            return IdentificadoresDeProducto.longitudUnida(
+                    con.stream().map(a -> a.pid().mpid()).toList()) <= IdentificadoresDeProducto.MAX_CAMPO
+                    && IdentificadoresDeProducto.longitudUnida(
+                            con.stream().map(a -> a.pid().nspid()).toList()) <= IdentificadoresDeProducto.MAX_CAMPO
+                    && IdentificadoresDeProducto.longitudUnida(
+                            con.stream().map(a -> a.pid().spid()).toList()) <= IdentificadoresDeProducto.MAX_CAMPO;
+        }
+
+        private Linea linea(List<Aporte> trozo) {
+            int cantidad = trozo.stream().mapToInt(Aporte::cantidad).sum();
+            long valorCents = trozo.stream().mapToLong(Aporte::valorCents).sum();
             double unitario = cantidad == 0 ? 0.0 : valorCents / 100.0 / cantidad;
             return new Linea(plantilla.nombreEn(), plantilla.nombreLocal(), plantilla.partida(), plantilla.marca(),
                     plantilla.origen(), cantidad, unitario, plantilla.moneda(), plantilla.pesoUnitarioKg(),
-                    plantilla.material(), plantilla.uso(), plantilla.sku(), plantilla.urlVenta());
+                    plantilla.material(), plantilla.uso(), plantilla.sku(), plantilla.urlVenta(),
+                    IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().mpid()).toList()),
+                    IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().nspid()).toList()),
+                    IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().spid()).toList()),
+                    plantilla.salesUrl());
         }
+    }
+
+    /** Lo que aporta un artículo a una línea fusionada: unidades, valor en céntimos y sus PID. */
+    private record Aporte(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid) {
     }
 }
