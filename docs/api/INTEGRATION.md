@@ -355,6 +355,12 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   pedido está `CANCELLED` o `REFUNDED`, porque reabrir haría comprar algo que nadie ha pagado.
 - Por qué hace falta: las compras solo se generan en un pedido que no tiene ninguna. Sin reabrir, cancelar
   por error dejaba el pedido cobrado y sin forma de comprarse.
+- **Cancelar una compra NO cancela el pedido ni devuelve el dinero** (`POST /api/admin/purchases/{id}/cancel`).
+  El pedido sigue `PAID`; el reembolso lo hace cancelar el PEDIDO (`POST /api/admin/orders/{id}/cancel` o el
+  comprador con `POST /api/me/orders/{id}/cancel`), que además cancela sus compras sin comprar. Por eso
+  `AdminSupplierPurchaseDtoOut` lleva **`orderStatus`** (4-dic-2026): el estado del pedido del cliente (`PAID`,
+  `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra. El panel avisa con él de una compra
+  cancelada cuyo pedido sigue cobrado. Nulo si el pedido no se encuentra.
 
 ### 5.8 Factura del pedido: cancelación, estados y verificación pública
 
@@ -381,6 +387,10 @@ factura** (mismo número) pero **anulada**.
   adjunta el mismo PDF ya anulado. Si el PDF falla, el correo sale igual sin adjunto y el error queda en el log.
 - **`POST /api/me/orders/{id}/cancel` ya no acepta `refundToWallet`**: el reembolso va SIEMPRE al método original
   (tarjeta/PayPal por el proveedor; billetera si se pagó con ella). Era un parámetro de consulta: si llega, se ignora.
+- **Un pago reembolsado no vuelve a «cobrado»** (4-dic-2026): si la pasarela confirma —o reenvía la
+  confirmación de— un pago que ya está `REFUNDED`, se ignora con un aviso en el log. Antes un webhook de Stripe
+  reenviado tras el reembolso lo devolvía a `SUCCEEDED`, volvía a abonar una recarga y mandaba otra vez el correo
+  «pago confirmado».
 
 ### 5.9 Seguimiento del envío por fases, avisos e incidencias (24-nov-2026)
 

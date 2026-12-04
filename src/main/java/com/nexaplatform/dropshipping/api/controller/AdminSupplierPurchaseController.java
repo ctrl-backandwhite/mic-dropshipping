@@ -328,8 +328,8 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 p.getShippingCnyCents());
         String currency = view.orderCurrency();
         return AdminSupplierPurchaseDtoOut.builder().id(p.getId()).orderId(p.getOrderId())
-                .orderNumber(view.orderNumber()).status(p.getStatus().name()).supplierId(p.getSupplierId())
-                .supplierName(supplierName).warehouseCode(p.getWarehouseCode())
+                .orderNumber(view.orderNumber()).orderStatus(view.orderStatus()).status(p.getStatus().name())
+                .supplierId(p.getSupplierId()).supplierName(supplierName).warehouseCode(p.getWarehouseCode())
                 .warehouseAddress(warehouse.fullAddress(customerCode)).purchaseRef(p.getPurchaseRef())
                 .costCny(fromCents(p.getCostCnyCents())).shippingCny(fromCents(p.getShippingCnyCents()))
                 .expectedCostCnyFormatted(cny(economics.expectedCostCnyCents()))

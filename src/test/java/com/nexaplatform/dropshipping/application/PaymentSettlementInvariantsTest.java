@@ -292,6 +292,32 @@ class PaymentSettlementInvariantsTest {
     }
 
     @Test
+    void unaConfirmacionQueLlegaTrasElReembolsoNoVuelveAMarcarElPagoComoCobrado() {
+        // Pasó en PRE el 19-nov-2026 (NX-1795086394-2785): se canceló el pedido, Stripe devolvió el
+        // dinero y 23 minutos después llegó un webhook reenviado de ese mismo pago. El pago volvió a
+        // SUCCEEDED —factura, método de pago e informes lo daban por cobrado— y al cliente le llegó otra
+        // vez el correo «pago confirmado» de un dinero que ya tenía devuelto.
+        Payment p = orderPayment(PaymentStatus.REFUNDED, "pi_3Abc");
+        order(OrderStatus.CANCELLED);
+
+        subject.confirmSucceeded(paymentId, Map.of("status", "succeeded"));
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        verify(paymentRepository, never()).save(any());
+        verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unaRecargaReembolsadaNoSeAbonaSiLlegaOtraConfirmacion() {
+        // Mismo webhook tardío sobre una recarga: abonar el saldo de algo devuelto es dinero regalado.
+        recharge(PaymentStatus.REFUNDED, "cs_mock_1");
+
+        subject.confirmSucceeded(paymentId, Map.of());
+
+        verify(walletUseCase, never()).deposit(any(), anyLong(), any(), anyString(), anyString());
+    }
+
+    @Test
     void unMetodoSinReembolsoSoportadoNoMarcaElPagoComoDevuelto() {
         Payment p = orderPayment(PaymentStatus.SUCCEEDED, "usdt-tx");
         p.setMethod(PaymentMethod.USDT);

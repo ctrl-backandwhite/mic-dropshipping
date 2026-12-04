@@ -198,7 +198,7 @@ public class SupplierPurchaseService {
      */
     public record PurchaseView(SupplierPurchaseEntity purchase, String orderNumber, String orderTracking,
             int parcelsInOrder, String supplierName, List<OrderItem> lines, List<Integer> quantities,
-            String orderCurrency) {
+            String orderCurrency, String orderStatus) {
     }
 
     /**
@@ -263,7 +263,8 @@ public class SupplierPurchaseService {
             int parcels = purchaseRepository.findByOrderId(p.getOrderId()).size();
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
                     order != null ? order.getTrackingNumber() : null, parcels, supplierName, lines, quantities,
-                    order != null ? order.getCurrency() : null));
+                    order != null ? order.getCurrency() : null,
+                    order != null && order.getStatus() != null ? order.getStatus().name() : null));
         }
         return out;
     }

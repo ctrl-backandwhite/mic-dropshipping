@@ -345,6 +345,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getStatus() == PaymentStatus.SUCCEEDED)
             return p;
+        // Un pago devuelto no vuelve a cobrarse por una confirmación tardía: Stripe reenvía webhooks
+        // horas después, y aceptarlo dejaba el pago «cobrado», abonaba otra vez una recarga y mandaba al
+        // cliente el correo «pago confirmado» de un dinero ya devuelto (PRE, 19-nov-2026).
+        if (p.getStatus() == PaymentStatus.REFUNDED) {
+            log.warn("Confirmación ignorada: el pago {} ya está reembolsado", p.getId());
+            return p;
+        }
 
         p.setStatus(PaymentStatus.SUCCEEDED);
         Map<String, Object> merged = new HashMap<>(
