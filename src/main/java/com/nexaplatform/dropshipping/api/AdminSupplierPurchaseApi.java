@@ -80,6 +80,12 @@ public interface AdminSupplierPurchaseApi {
     ResponseEntity<AdminSupplierPurchaseDtoOut> cancel(@PathVariable UUID id,
             @RequestParam(required = false) String reason);
 
+    @Operation(summary = "Reabrir una compra cancelada: vuelve a «Por comprar». Deshace una cancelación por error.")
+    @ApiResponse(responseCode = "200", description = "Compra reabierta")
+    @ApiResponse(responseCode = "422", description = "PURCHASE_NOT_CANCELLED si no está cancelada; PURCHASE_ORDER_CLOSED si el pedido está cancelado o reembolsado")
+    @PostMapping("/{id}/reopen")
+    ResponseEntity<AdminSupplierPurchaseDtoOut> reopen(@PathVariable UUID id);
+
     @Operation(summary = "Vista previa del fichero de re-empaquetado: qué se exporta y qué falta arreglar")
     @ApiResponse(responseCode = "200", description = "Plan devuelto")
     @GetMapping("/pack-sheet/preview")

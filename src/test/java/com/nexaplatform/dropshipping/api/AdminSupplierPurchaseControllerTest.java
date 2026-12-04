@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.controller.AdminSupplierPurchaseControl
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
+import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
@@ -24,6 +25,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.Optional;
@@ -112,6 +114,21 @@ class AdminSupplierPurchaseControllerTest {
         when(orderUseCase.forwardOrder(ORDER_ID)).thenThrow(new IllegalStateException("estado no válido"));
 
         assertThatCode(this::marcarComprada).doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("reabrir delega en el servicio y devuelve la compra en «Por comprar»")
+    void reabrirDevuelveLaCompraPendiente() {
+        SupplierPurchaseEntity reabierta = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.PENDING).build();
+        when(purchaseService.reopen(PURCHASE_ID)).thenReturn(reabierta);
+
+        ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.reopen(PURCHASE_ID);
+
+        assertThat(respuesta.getStatusCode().value()).isEqualTo(200);
+        assertThat(respuesta.getBody()).isNotNull();
+        assertThat(respuesta.getBody().getStatus()).isEqualTo("PENDING");
+        verify(purchaseService).reopen(PURCHASE_ID);
     }
 
     @Test

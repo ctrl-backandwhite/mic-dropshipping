@@ -393,6 +393,37 @@ public class SupplierPurchaseService {
     }
 
     /**
+     * Deshace una cancelación: la compra vuelve a «Por comprar».
+     *
+     * <p>Sin esto, cancelar por error no tenía vuelta atrás. {@link #planPurchases} no regenera nada en un
+     * pedido que ya tiene compras, aunque estén todas canceladas, así que el pedido se quedaba cobrado y
+     * sin forma de comprarse. Vuelve a PENDING y no al estado que tenía antes de cancelarse, porque ese
+     * estado no se guarda; desde ahí el admin la avanza como cualquier otra.
+     *
+     * <p>Se niega si el PEDIDO está cancelado o reembolsado: reabrir la compra de una venta que ya no
+     * existe es invitar a pagar en 1688 una mercancía que nadie va a recibir. También limpia la marca de
+     * exportación, para que el siguiente .xls y la detección del almacén la vuelvan a contar.
+     */
+    @Transactional
+    public SupplierPurchaseEntity reopen(UUID id) {
+        SupplierPurchaseEntity p = require(id);
+        if (p.getStatus() != SupplierPurchaseStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.PURCHASE_NOT_CANCELLED.name(),
+                    "Solo se puede reabrir una compra cancelada.");
+        }
+        Optional<Order> order = orderRepository.findById(p.getOrderId());
+        if (order.isPresent() && order.get().getStatus() != null && order.get().getStatus().progress() < 0) {
+            throw new BusinessException(ErrorCode.PURCHASE_ORDER_CLOSED.name(),
+                    "El pedido de esta compra está cancelado o reembolsado: no se puede volver a comprar.");
+        }
+        p.setStatus(SupplierPurchaseStatus.PENDING);
+        p.setNotes(null);
+        p.setExportedAt(null);
+        log.info("Compra {} del pedido {} reabierta: vuelve a «Por comprar»", p.getId(), p.getOrderId());
+        return save(p);
+    }
+
+    /**
      * Retira del tablero las compras de un pedido que todavía no se han comprado al proveedor.
      *
      * <p>El tablero se pinta por el estado de la COMPRA y no mira el del pedido, así que un pedido

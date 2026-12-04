@@ -171,6 +171,11 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     }
 
     @Override
+    public ResponseEntity<AdminSupplierPurchaseDtoOut> reopen(UUID id) {
+        return ResponseEntity.ok(reload(purchaseService.reopen(id)));
+    }
+
+    @Override
     public ResponseEntity<Map<String, Object>> packSheetPreview() {
         PackOrderPlan plan = packOrderExportService.plan();
         Map<String, Object> out = new LinkedHashMap<>();

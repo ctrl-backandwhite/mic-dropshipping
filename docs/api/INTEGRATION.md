@@ -343,6 +343,19 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
 - Carga masiva y bus: `BulkProductDtoIn.etiquetadoCny` / `reempaquetadoCny`, opcionales. Por el bus (v4) el
   mensaje manda y nulo viaja como nulo; en una carga manual, ausente conserva el valor que había.
 
+### 5.7 ter Panel de administración: compras canceladas y cómo reabrirlas (4-dic-2026)
+
+- `GET /api/admin/purchases?status=CANCELLED` lista las compras canceladas. **Sin `status`, no salen**: el
+  tablero por defecto enseña `PENDING`, `PURCHASED`, `IN_TRANSIT`, `AT_WAREHOUSE` y `PACKED`. El motivo va
+  en `notes`.
+- `POST /api/admin/purchases/{id}/reopen` (rol admin, sin cuerpo) → `AdminSupplierPurchaseDtoOut`. Devuelve
+  la compra a `PENDING` y borra `notes` y la marca de exportación, así que vuelve al siguiente .xls y a la
+  detección del almacén. Va a `PENDING` y no al estado previo, que no se guarda.
+- Errores 422: `PURCHASE_NOT_CANCELLED` si la compra no está cancelada, y `PURCHASE_ORDER_CLOSED` si el
+  pedido está `CANCELLED` o `REFUNDED`, porque reabrir haría comprar algo que nadie ha pagado.
+- Por qué hace falta: las compras solo se generan en un pedido que no tiene ninguna. Sin reabrir, cancelar
+  por error dejaba el pedido cobrado y sin forma de comprarse.
+
 ### 5.8 Factura del pedido: cancelación, estados y verificación pública
 
 **La factura no es una tabla**: se pinta desde el pedido, y un pedido cancelado o reembolsado **conserva su
