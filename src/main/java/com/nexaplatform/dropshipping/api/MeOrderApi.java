@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderDetailDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.MeOrderPageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -36,10 +37,23 @@ public interface MeOrderApi {
                     + "reintentos del mismo carrito, distinta al comprar otra cosa. Sin ella cada POST "
                     + "crearía un pedido nuevo, así que un doble clic sería un segundo cobro.", required = true) @RequestHeader(value = "Idempotency-Key") String idem);
 
-    @Operation(summary = "List the authenticated user's orders")
+    @Operation(summary = "List the authenticated user's orders (all of them; the mobile app uses this form)")
     @ApiResponse(responseCode = "200", description = "Orders listed")
     @GetMapping
     ResponseEntity<List<MeOrderRowDtoOut>> list(Authentication auth);
+
+    @Operation(summary = "One page of the authenticated user's orders, filtered on the server", description = "Se "
+            + "atiende cuando la llamada lleva `page`; sin él responde la lista completa de siempre. Las fechas "
+            + "(`from`, `to`, `year`, `month`, `day`) se leen en la zona `tz` de quien mira (IANA, p. ej. "
+            + "America/Bogota; ausente o inválida = UTC). `size` por defecto 50 y como mucho 100.")
+    @ApiResponse(responseCode = "200", description = "Page of orders with the years that have orders")
+    @GetMapping(params = "page")
+    ResponseEntity<MeOrderPageDtoOut> page(Authentication auth, @RequestParam int page,
+            @RequestParam(defaultValue = "50") int size, @RequestParam(required = false) String status,
+            @RequestParam(required = false) String q, @RequestParam(required = false) String from,
+            @RequestParam(required = false) String to, @RequestParam(required = false) Integer year,
+            @RequestParam(required = false) Integer month, @RequestParam(required = false) Integer day,
+            @RequestParam(required = false) String tz);
 
     @Operation(summary = "Get the detail of one of the authenticated user's orders")
     @ApiResponse(responseCode = "200", description = "Order found")

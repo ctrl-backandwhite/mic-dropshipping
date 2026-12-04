@@ -93,6 +93,11 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
+    public List<Order> findByUserId(UUID userId) {
+        return orderJpaRepositoryAdapter.findByUserId(userId).stream().map(orderEntityMapper::toDomain).toList();
+    }
+
+    @Override
     public Page<Order> findFailedFulfillments(Pageable pageable) {
         return orderJpaRepositoryAdapter
                 .findByFulfillmentFailedAtIsNotNullAndTrackingNumberIsNullOrderByFulfillmentFailedAtDesc(pageable)

@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api.controller;
 import com.nexaplatform.dropshipping.api.MeOrderApi;
 import com.nexaplatform.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderDetailDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.MeOrderPageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.MeOrderDtoMapper;
@@ -22,6 +23,11 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.DateTimeException;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -54,7 +60,55 @@ public class MeOrderController implements MeOrderApi {
     @Override
     public ResponseEntity<List<MeOrderRowDtoOut>> list(Authentication auth) {
         UUID userId = UUID.fromString(auth.getName());
-        List<Order> orders = orderUseCase.listMyOrders(userId);
+        return ResponseEntity.ok(rowsOf(orderUseCase.listMyOrders(userId)));
+    }
+
+    /** Tope de {@code size}: una página de «Mis pedidos» no puede volver a ser la lista entera. */
+    static final int MAX_PAGE_SIZE = 100;
+
+    @Override
+    public ResponseEntity<MeOrderPageDtoOut> page(Authentication auth, int page, int size, String status, String q,
+            String from, String to, Integer year, Integer month, Integer day, String tz) {
+        UUID userId = UUID.fromString(auth.getName());
+        int pagina = Math.max(0, page);
+        int tamano = Math.clamp(size, 1, MAX_PAGE_SIZE);
+        OrderUseCase.AdminOrderDateFilter dates = new OrderUseCase.AdminOrderDateFilter(parseDate(from), parseDate(to),
+                year, month, day);
+        OrderUseCase.MyOrderPage p = orderUseCase.pageMyOrders(userId, status, q, dates, parseZone(tz), pagina, tamano);
+        int totalPages = (int) ((p.total() + tamano - 1) / tamano);
+        return ResponseEntity
+                .ok(new MeOrderPageDtoOut(rowsOf(p.items()), pagina, tamano, p.total(), totalPages, p.years()));
+    }
+
+    /** Fecha ISO {@code yyyy-MM-dd}; en blanco o malformada no acota (se ignora, no es un 400), como en el panel. */
+    private static LocalDate parseDate(String value) {
+        if (value == null || value.isBlank()) {
+            return null;
+        }
+        try {
+            return LocalDate.parse(value.trim());
+        } catch (DateTimeParseException e) {
+            return null;
+        }
+    }
+
+    /** Zona IANA de quien mira; ausente o desconocida = UTC, que es como filtra el panel. */
+    private static ZoneId parseZone(String tz) {
+        if (tz == null || tz.isBlank()) {
+            return ZoneOffset.UTC;
+        }
+        try {
+            return ZoneId.of(tz.trim());
+        } catch (DateTimeException e) {
+            return ZoneOffset.UTC;
+        }
+    }
+
+    /**
+     * Las filas tal como las ve el comprador. Se calcula SOLO para los pedidos que se devuelven: con la
+     * página, el método de pago y «¿se puede cancelar?» se consultan para 50 pedidos, no para todos.
+     */
+    private List<MeOrderRowDtoOut> rowsOf(List<Order> orders) {
         List<MeOrderRowDtoOut> rows = adminOrderMapper.toMeRows(orders);
         // El total de la fila se formatea en la moneda activa EXACTAMENTE como en el detalle (mismo
         // método del mapper), para que lista y detalle muestren el mismo importe. toMeRows preserva el orden.
@@ -70,7 +124,7 @@ public class MeOrderController implements MeOrderApi {
                     .cancellable(order.getStatus() == OrderStatus.PAID && !conGeneroComprado.contains(order.getId()))
                     .build());
         }
-        return ResponseEntity.ok(out);
+        return out;
     }
 
     @Override

@@ -79,12 +79,15 @@ import java.math.RoundingMode;
 import java.security.SecureRandom;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -725,36 +728,52 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /* ============ Admin ============ */
 
     private List<Order> adminOrders(String status, String q, AdminOrderDateFilter dates) {
-        String needle = q == null ? "" : q.trim().toLowerCase();
+        String needle = needleOf(q);
         AdminOrderDateFilter d = dates != null ? dates : AdminOrderDateFilter.EMPTY;
-        return orderRepository.findAll().stream()
-                .filter(o -> status == null || status.isBlank() || o.getStatus().name().equalsIgnoreCase(status))
-                .filter(o -> needle.isEmpty()
-                        || (o.getOrderNumber() != null && o.getOrderNumber().toLowerCase().contains(needle))
-                        || (o.getExternalOrderId() != null && o.getExternalOrderId().toLowerCase().contains(needle))
-                        || (o.getShippingFullName() != null && o.getShippingFullName().toLowerCase().contains(needle)))
-                .filter(o -> matchesDates(o, d)).sorted((a, b) -> {
-                    Instant ai = a.getPlacedAt() != null ? a.getPlacedAt() : a.getCreatedAt();
-                    Instant bi = b.getPlacedAt() != null ? b.getPlacedAt() : b.getCreatedAt();
-                    return bi.compareTo(ai);
-                }).map(this::enrich).toList();
+        return orderRepository.findAll().stream().filter(o -> matchesStatusAndText(o, status, needle))
+                .filter(o -> matchesDates(o, d, ZoneOffset.UTC)).sorted(RECENT_FIRST).map(this::enrich).toList();
+    }
+
+    /**
+     * De más reciente a más antiguo, por la fecha del pedido ({@code placedAt} o, si falta, {@code createdAt});
+     * uno sin fecha va al final en vez de tumbar la ordenación.
+     */
+    private static final Comparator<Order> RECENT_FIRST = Comparator.comparing(OrderUseCaseImpl::orderInstant,
+            Comparator.nullsLast(Comparator.reverseOrder()));
+
+    private static Instant orderInstant(Order o) {
+        return o.getPlacedAt() != null ? o.getPlacedAt() : o.getCreatedAt();
+    }
+
+    private static String needleOf(String q) {
+        return q == null ? "" : q.trim().toLowerCase(Locale.ROOT);
+    }
+
+    /** Estado exacto (vacío = cualquiera) y texto en el número de pedido, la referencia externa o el destinatario. */
+    private static boolean matchesStatusAndText(Order o, String status, String needle) {
+        if (status != null && !status.isBlank() && !o.getStatus().name().equalsIgnoreCase(status)) {
+            return false;
+        }
+        return needle.isEmpty() || (o.getOrderNumber() != null && o.getOrderNumber().toLowerCase().contains(needle))
+                || (o.getExternalOrderId() != null && o.getExternalOrderId().toLowerCase().contains(needle))
+                || (o.getShippingFullName() != null && o.getShippingFullName().toLowerCase().contains(needle));
     }
 
     /**
      * Mismo filtro de fecha que el índice, para que el fallback de base de datos no cambie el resultado:
-     * la fecha del pedido ({@code placedAt} o, en su defecto, {@code createdAt}) se lee en UTC y se compara
-     * contra el intervalo y contra cada componente año/mes/día de forma independiente. Un pedido sin fecha
-     * no casa cuando hay algún criterio de fecha.
+     * la fecha del pedido ({@code placedAt} o, en su defecto, {@code createdAt}) se lee en {@code zone} —UTC en
+     * el panel, la zona de quien mira en «Mis pedidos»— y se compara contra el intervalo y contra cada
+     * componente año/mes/día de forma independiente. Un pedido sin fecha no casa cuando hay algún criterio.
      */
-    private static boolean matchesDates(Order o, AdminOrderDateFilter d) {
+    private static boolean matchesDates(Order o, AdminOrderDateFilter d, ZoneId zone) {
         if (d.isEmpty()) {
             return true;
         }
-        Instant ts = o.getPlacedAt() != null ? o.getPlacedAt() : o.getCreatedAt();
+        Instant ts = orderInstant(o);
         if (ts == null) {
             return false;
         }
-        ZonedDateTime zdt = ts.atZone(ZoneOffset.UTC);
+        ZonedDateTime zdt = ts.atZone(zone);
         LocalDate fecha = zdt.toLocalDate();
         if (d.from() != null && fecha.isBefore(d.from())) {
             return false;
@@ -1118,11 +1137,24 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional(readOnly = true)
     public List<Order> listMyOrders(UUID userId) {
-        return orderRepository.findAll().stream().filter(o -> userId.equals(o.getUserId())).sorted((a, b) -> {
-            Instant ai = a.getPlacedAt() != null ? a.getPlacedAt() : a.getCreatedAt();
-            Instant bi = b.getPlacedAt() != null ? b.getPlacedAt() : b.getCreatedAt();
-            return bi.compareTo(ai);
-        }).toList();
+        // Por el índice de user_id: antes era findAll() de la tienda entera y filtrar en memoria.
+        return orderRepository.findByUserId(userId).stream().sorted(RECENT_FIRST).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public MyOrderPage pageMyOrders(UUID userId, String status, String q, AdminOrderDateFilter dates, ZoneId zone,
+            int page, int size) {
+        ZoneId z = zone != null ? zone : ZoneOffset.UTC;
+        AdminOrderDateFilter d = dates != null ? dates : AdminOrderDateFilter.EMPTY;
+        String needle = needleOf(q);
+        List<Order> mine = listMyOrders(userId);
+        List<Integer> years = mine.stream().map(OrderUseCaseImpl::orderInstant).filter(Objects::nonNull)
+                .map(ts -> ts.atZone(z).getYear()).distinct().sorted(Comparator.reverseOrder()).toList();
+        List<Order> matching = mine.stream().filter(o -> matchesStatusAndText(o, status, needle))
+                .filter(o -> matchesDates(o, d, z)).toList();
+        OrderPage p = pageInMemory(matching, page, size);
+        return new MyOrderPage(p.items(), p.page(), p.size(), p.total(), years);
     }
 
     @Override

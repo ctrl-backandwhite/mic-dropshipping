@@ -25,6 +25,9 @@ public interface OrderJpaRepositoryAdapter extends JpaRepository<CustomerOrderEn
 
     List<CustomerOrderEntity> findByPartnerAppId(UUID partnerAppId);
 
+    /** Los pedidos de un usuario, por el índice {@code idx_customer_order_user_id}. */
+    List<CustomerOrderEntity> findByUserId(UUID userId);
+
     /**
      * Bandeja de incidencias de envío EN SERVIDOR: pedidos con el envío abandonado
      * ({@code fulfillmentFailedAt} puesto) y todavía sin guía ({@code trackingNumber} nulo), el más

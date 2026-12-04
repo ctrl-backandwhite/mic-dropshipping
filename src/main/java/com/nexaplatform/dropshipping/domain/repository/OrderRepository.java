@@ -27,6 +27,12 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
     /** Orders placed through the given partner application. */
     List<Order> findByPartnerAppId(UUID partnerAppId);
 
+    /**
+     * Los pedidos de un usuario. «Mis pedidos» hacía {@code findAll()} de la tienda entera y filtraba por
+     * usuario en memoria: cada visita leía toda la tabla.
+     */
+    List<Order> findByUserId(UUID userId);
+
     /** Single order by id as an {@link Optional} (ownership checks in the use case). */
     Optional<Order> findById(UUID id);
 

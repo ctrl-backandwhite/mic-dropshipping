@@ -61,6 +61,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -725,17 +726,106 @@ class Cov06OrderUseCaseImplTest {
         assertThatThrownBy(() -> useCase.getMyOrderDetail(intruso, id, "es")).isInstanceOf(NotFoundException.class);
     }
 
-    /** Cada cliente solo ve SUS pedidos, del más reciente al más antiguo. */
+    /**
+     * Cada cliente solo ve SUS pedidos, del más reciente al más antiguo, y se piden POR USUARIO: antes era
+     * {@code findAll()} de la tienda entera filtrado en memoria, y cada visita a «Mis pedidos» leía toda la
+     * tabla.
+     */
     @Test
     void cadaClienteSoloVeSusPedidosYDelMasRecienteAlMasAntiguo() {
         UUID userId = UUID.randomUUID();
         Instant ahora = Instant.now();
         Order mio1 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(ahora.minusSeconds(60)).build();
         Order mio2 = Order.builder().id(UUID.randomUUID()).userId(userId).placedAt(ahora).build();
-        Order ajeno = Order.builder().id(UUID.randomUUID()).userId(UUID.randomUUID()).placedAt(ahora).build();
-        when(orderRepository.findAll()).thenReturn(List.of(mio1, mio2, ajeno));
+        when(orderRepository.findByUserId(userId)).thenReturn(List.of(mio1, mio2));
 
         assertThat(useCase.listMyOrders(userId)).containsExactly(mio2, mio1);
+        verify(orderRepository, never()).findAll();
+    }
+
+    /* ============================ «Mis pedidos» paginado ============================ */
+
+    private Order pedidoMio(UUID userId, String numero, OrderStatus estado, String instante) {
+        return Order.builder().id(UUID.randomUUID()).userId(userId).orderNumber(numero).status(estado)
+                .placedAt(Instant.parse(instante)).build();
+    }
+
+    @Test
+    void laPaginaDeMisPedidosTraeSoloLaPorcionPedidaYElTotalReal() {
+        UUID userId = UUID.randomUUID();
+        List<Order> mios = new ArrayList<>();
+        for (int i = 0; i < 120; i++) {
+            mios.add(pedidoMio(userId, "NX-" + i, OrderStatus.PAID,
+                    Instant.parse("2026-01-01T00:00:00Z").plusSeconds(i * 3600L).toString()));
+        }
+        when(orderRepository.findByUserId(userId)).thenReturn(mios);
+
+        OrderUseCase.MyOrderPage tercera = useCase.pageMyOrders(userId, null, null, null, null, 2, 50);
+
+        // 120 pedidos de 50 en 50: la tercera página tiene los 20 más antiguos.
+        assertThat(tercera.total()).isEqualTo(120);
+        assertThat(tercera.items()).hasSize(20);
+        assertThat(tercera.items().get(0).getOrderNumber()).isEqualTo("NX-19");
+    }
+
+    @Test
+    void losFiltrosDeEstadoYTextoSeAplicanAntesDePaginarYElTotalEsElFiltrado() {
+        UUID userId = UUID.randomUUID();
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pedidoMio(userId, "NX-1792096047-9325", OrderStatus.PAID, "2026-10-15T20:27:00Z"),
+                        pedidoMio(userId, "NX-1795086394-2785", OrderStatus.CANCELLED, "2026-11-19T11:06:00Z"),
+                        pedidoMio(userId, "NX-1795101894-5642", OrderStatus.CANCELLED, "2026-11-19T15:24:00Z")));
+
+        assertThat(useCase.pageMyOrders(userId, "CANCELLED", null, null, null, 0, 50).total()).isEqualTo(2);
+        assertThat(useCase.pageMyOrders(userId, "paid", null, null, null, 0, 50).total()).isEqualTo(1);
+        OrderUseCase.MyOrderPage porTexto = useCase.pageMyOrders(userId, null, " 9325 ", null, null, 0, 50);
+        assertThat(porTexto.items()).extracting(Order::getOrderNumber).containsExactly("NX-1792096047-9325");
+        assertThat(useCase.pageMyOrders(userId, "CANCELLED", "9325", null, null, 0, 50).total()).isZero();
+    }
+
+    @Test
+    void lasFechasSeLeenEnLaZonaDeQuienMira() {
+        // Las 23:30 del 3 de diciembre en Bogotá son las 04:30 del 4 en UTC. Para quien compra en Colombia,
+        // ese pedido es «del día 3»; leído en UTC aparecía en el día siguiente y el filtro no lo encontraba.
+        UUID userId = UUID.randomUUID();
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pedidoMio(userId, "NX-1", OrderStatus.PAID, "2026-12-04T04:30:00Z")));
+        OrderUseCase.AdminOrderDateFilter dia3 = new OrderUseCase.AdminOrderDateFilter(null, null, 2026, 12, 3);
+        OrderUseCase.AdminOrderDateFilter hasta3 = new OrderUseCase.AdminOrderDateFilter(null,
+                LocalDate.of(2026, 12, 3), null, null, null);
+
+        assertThat(useCase.pageMyOrders(userId, null, null, dia3, ZoneId.of("America/Bogota"), 0, 50).total())
+                .isEqualTo(1);
+        assertThat(useCase.pageMyOrders(userId, null, null, hasta3, ZoneId.of("America/Bogota"), 0, 50).total())
+                .isEqualTo(1);
+        assertThat(useCase.pageMyOrders(userId, null, null, dia3, null, 0, 50).total()).isZero();
+    }
+
+    @Test
+    void losAnosDelDesplegableSalenDeTodosLosPedidosNoDeLaPagina() {
+        UUID userId = UUID.randomUUID();
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pedidoMio(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
+                        pedidoMio(userId, "NX-B", OrderStatus.PAID, "2025-03-01T10:00:00Z"),
+                        pedidoMio(userId, "NX-C", OrderStatus.CANCELLED, "2026-05-01T10:00:00Z")));
+
+        // Filtrando por «cancelado» la página solo trae uno de 2026, pero el desplegable sigue ofreciendo 2025.
+        OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, "CANCELLED", null, null, null, 0, 50);
+
+        assertThat(p.items()).hasSize(1);
+        assertThat(p.years()).containsExactly(2026, 2025);
+    }
+
+    @Test
+    void unaPaginaMasAllaDelFinalVieneVaciaConElTotal() {
+        UUID userId = UUID.randomUUID();
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pedidoMio(userId, "NX-1", OrderStatus.PAID, "2026-03-01T10:00:00Z")));
+
+        OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, null, null, null, null, 7, 50);
+
+        assertThat(p.items()).isEmpty();
+        assertThat(p.total()).isEqualTo(1);
     }
 
     /* ============================ enriquecido y varios ============================ */

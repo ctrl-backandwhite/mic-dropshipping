@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.domain.model.Order;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
 import java.util.function.Predicate;
@@ -114,6 +115,20 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
 
     /** Authenticated user's own orders, newest first. */
     List<Order> listMyOrders(UUID userId);
+
+    /**
+     * Una página de los pedidos del usuario, filtrada en el servidor, más los años en que tiene pedidos
+     * (para el desplegable del filtro, que no puede salir de una sola página).
+     */
+    record MyOrderPage(List<Order> items, int page, int size, long total, List<Integer> years) {
+    }
+
+    /**
+     * «Mis pedidos» paginado. Mismos filtros que el panel (estado, texto y fechas), pero las fechas se leen
+     * en la zona horaria de quien mira: «los del día 3» es el día 3 en SU reloj. {@code zone} nulo = UTC.
+     */
+    MyOrderPage pageMyOrders(UUID userId, String status, String q, AdminOrderDateFilter dates, ZoneId zone, int page,
+            int size);
 
     /** Checkout the authenticated user's cart, optionally charging the wallet, and publish the outbox event. */
     Order checkout(UUID userId, MeCheckoutDtoIn req, String idem);
