@@ -362,6 +362,23 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra. El panel avisa con él de una compra
   cancelada cuyo pedido sigue cobrado. Nulo si el pedido no se encuentra.
 
+### 5.7 quater «Mis pedidos» paginado y filtrado en el servidor (5-dic-2026)
+
+- `GET /api/me/orders` **sin `page`** no cambia: devuelve el array completo de `MeOrderRowDtoOut` (lo usa la
+  app móvil).
+- `GET /api/me/orders?page=N` devuelve una página: `{items, page, size, totalElements, totalPages, years}`.
+  - `size`: por defecto 50, tope 100 (un valor mayor se recorta; `page` negativo cuenta como 0).
+  - Filtros opcionales, combinables: `status` (estado exacto del pedido, sin distinguir mayúsculas), `q`
+    (texto en el número de pedido, la referencia externa o el destinatario), `from`/`to` (`yyyy-MM-dd`,
+    ambos días incluidos), `year`, `month`, `day` (cada componente por separado: `day=3` = los días 3 de
+    cualquier mes).
+  - `tz`: zona IANA de quien mira (p. ej. `America/Bogota`). Las fechas se leen en ella: un pedido de las
+    23:30 del 3 en Bogotá es «del día 3». Ausente o inválida = UTC, como el panel.
+  - Una fecha mal escrita no da 400: no acota.
+  - `years`: años con pedidos del usuario (de todos, no de la página), de más reciente a más antiguo.
+  - Orden: del más reciente al más antiguo. `paymentMethod` y `cancellable` se calculan solo para la página.
+- Los pedidos del usuario se leen por el índice de `user_id` (antes, `findAll()` de la tienda entera).
+
 ### 5.8 Factura del pedido: cancelación, estados y verificación pública
 
 **La factura no es una tabla**: se pinta desde el pedido, y un pedido cancelado o reembolsado **conserva su

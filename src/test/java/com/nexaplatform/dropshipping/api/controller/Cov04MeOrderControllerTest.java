@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderDetailDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.MeOrderPageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.MeOrderDtoMapper;
@@ -26,13 +27,20 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -161,6 +169,66 @@ class Cov04MeOrderControllerTest {
         assertThat(filas).extracting(MeOrderRowDtoOut::getTotalFormatted).containsExactly("10,00 €", "20,00 €");
         // El pedido sin pago externo se paga con saldo: el botón de cancelar debe ofrecer la wallet.
         assertThat(filas).extracting(MeOrderRowDtoOut::getPaymentMethod).containsExactly("CARD", "WALLET");
+    }
+
+    /* ============================ «Mis pedidos» paginado ============================ */
+
+    @Test
+    void laPaginaDevuelveLasFilasYLosDatosDePaginacionYLosAnos() {
+        when(orderUseCase.pageMyOrders(eq(userId), eq("PAID"), eq("9325"), any(), eq(ZoneId.of("America/Bogota")),
+                eq(1), eq(50)))
+                .thenReturn(new OrderUseCase.MyOrderPage(List.of(pedido), 1, 50, 51, List.of(2026, 2025)));
+        when(adminOrderMapper.toMeRows(List.of(pedido)))
+                .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
+        when(meOrderDtoMapper.formatOrderTotal(pedido)).thenReturn("19,22 €");
+
+        MeOrderPageDtoOut p = controller
+                .page(auth, 1, 50, "PAID", "9325", null, null, null, null, null, "America/Bogota").getBody();
+
+        assertThat(p).isNotNull();
+        assertThat(p.items()).extracting(MeOrderRowDtoOut::getTotalFormatted).containsExactly("19,22 €");
+        assertThat(p.totalElements()).isEqualTo(51);
+        assertThat(p.totalPages()).isEqualTo(2);
+        assertThat(p.years()).containsExactly(2026, 2025);
+    }
+
+    @Test
+    void elTamanoDePaginaTieneTopeYNoVuelveASerLaListaEntera() {
+        when(orderUseCase.pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.MyOrderPage(List.of(), 0, 100, 0, List.of()));
+
+        MeOrderPageDtoOut p = controller.page(auth, -3, 100000, null, null, null, null, null, null, null, null)
+                .getBody();
+
+        verify(orderUseCase).pageMyOrders(eq(userId), any(), any(), any(), eq(ZoneOffset.UTC), eq(0), eq(100));
+        assertThat(p.size()).isEqualTo(100);
+        assertThat(p.page()).isZero();
+    }
+
+    @Test
+    void lasFechasYLaZonaMalformadasNoAcotanEnVezDeDarError() {
+        // Como en el panel: un parámetro mal escrito no es un 400, simplemente no filtra.
+        when(orderUseCase.pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt()))
+                .thenReturn(new OrderUseCase.MyOrderPage(List.of(), 0, 50, 0, List.of()));
+
+        controller.page(auth, 0, 50, null, null, "ayer", "2026-12-05", 2026, null, null, "Marte/Olympus");
+
+        verify(orderUseCase).pageMyOrders(eq(userId), any(), any(),
+                eq(new OrderUseCase.AdminOrderDateFilter(null, LocalDate.of(2026, 12, 5), 2026, null, null)),
+                eq(ZoneOffset.UTC), eq(0), eq(50));
+    }
+
+    @Test
+    void laListaSinPaginaSigueSiendoLaListaEnteraQueUsaLaAppMovil() {
+        // La app móvil llama a GET /me/orders sin parámetros y espera un array: ese contrato no cambia.
+        when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido));
+        when(adminOrderMapper.toMeRows(List.of(pedido)))
+                .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
+
+        List<MeOrderRowDtoOut> filas = controller.list(auth).getBody();
+
+        assertThat(filas).extracting(MeOrderRowDtoOut::getId).containsExactly(orderId);
+        verify(orderUseCase, never()).pageMyOrders(any(), any(), any(), any(), any(), anyInt(), anyInt());
     }
 
     @Test
