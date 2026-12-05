@@ -316,6 +316,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
             OrderItem item = view.lines().get(i);
             lines.add(AdminSupplierPurchaseDtoOut.Line.builder().orderItemId(item.getId())
                     .title(item.getTitleSnapshot()).titleZh(item.getProductTitleZh()).variantName(item.getVariantName())
+                    .variantNameZh(item.getVariantNameZh()).supplierSkuId(item.getSupplierSkuId())
                     .imageUrl(item.getVariantImageUrl() != null ? item.getVariantImageUrl() : item.getProductImageUrl())
                     .sourceUrl(item.getProductSourceUrl()).quantity(view.quantities().get(i)).build());
         }

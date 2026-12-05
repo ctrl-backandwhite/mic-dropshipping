@@ -361,6 +361,11 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   `AdminSupplierPurchaseDtoOut` lleva **`orderStatus`** (4-dic-2026): el estado del pedido del cliente (`PAID`,
   `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra. El panel avisa con él de una compra
   cancelada cuyo pedido sigue cobrado. Nulo si el pedido no se encuentra.
+- Cada línea (`items[]`) lleva, además de `variantName` (traducida al idioma de la petición),
+  **`variantNameZh`** y **`supplierSkuId`** (5-dic-2026). `variantNameZh` es la variante con el texto del
+  proveedor tal cual —los valores de `options_json` unidos con « / », sin escapado HTML—, que es como aparece la
+  fila en la ficha de 1688; `supplierSkuId` es el identificador de la variante en 1688. Los dos son nulos si la
+  línea no tiene variante.
 
 ### 5.7 quater «Mis pedidos» paginado y filtrado en el servidor (5-dic-2026)
 

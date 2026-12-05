@@ -97,7 +97,12 @@ public class AdminSupplierPurchaseDtoOut {
         String title;
         /** Título original del proveedor: es como aparece en 1688 y evita comprar el producto de al lado. */
         String titleZh;
+        /** Variante traducida al idioma de quien mira. */
         String variantName;
+        /** Variante con el texto original del proveedor: es la fila que hay que elegir en 1688. */
+        String variantNameZh;
+        /** Identificador de la variante en 1688. */
+        String supplierSkuId;
         String imageUrl;
         /** Ficha de origen en 1688, para abrirla directamente. */
         String sourceUrl;

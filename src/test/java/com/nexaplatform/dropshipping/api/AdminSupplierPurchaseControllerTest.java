@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrder
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
@@ -149,6 +150,29 @@ class AdminSupplierPurchaseControllerTest {
         assertThat(respuesta.getBody()).isNotNull();
         assertThat(respuesta.getBody().getStatus()).isEqualTo("CANCELLED");
         assertThat(respuesta.getBody().getOrderStatus()).isEqualTo("PAID");
+    }
+
+    @Test
+    @DisplayName("cada línea de la compra trae la variante en el texto de 1688 y su SKU, además de la traducida")
+    void laLineaDeLaCompraTraeLaVarianteComoLaEscribe1688() {
+        // Con solo la traducción («Caja de acero, esfera verde») había que adivinar qué fila de la ficha
+        // china comprar; elegir la de al lado es servir otro artículo (PRE, 5-dic-2026).
+        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.PENDING).warehouseCode("CNCHASHAN").build();
+        OrderItem linea = OrderItem.builder().id(UUID.randomUUID()).titleSnapshot("Reloj de cuarzo").quantity(1)
+                .variantName("Caja de acero, esfera verde").variantNameZh("A56银刚绿面【仿机械】").supplierSkuId("5484012574012")
+                .build();
+        when(purchaseService.viewsForOrder(ORDER_ID))
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
+                        List.of(linea), List.of(1), "USD", "PAID")));
+
+        List<AdminSupplierPurchaseDtoOut> compras = controller.forOrder(ORDER_ID).getBody();
+
+        assertThat(compras).hasSize(1);
+        AdminSupplierPurchaseDtoOut.Line dto = compras.get(0).getItems().get(0);
+        assertThat(dto.getVariantName()).isEqualTo("Caja de acero, esfera verde");
+        assertThat(dto.getVariantNameZh()).isEqualTo("A56银刚绿面【仿机械】");
+        assertThat(dto.getSupplierSkuId()).isEqualTo("5484012574012");
     }
 
     @Test
