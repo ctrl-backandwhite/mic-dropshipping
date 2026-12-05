@@ -19,6 +19,7 @@ import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
@@ -167,7 +168,9 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
 
     @Override
     public ResponseEntity<AdminSupplierPurchaseDtoOut> cancel(UUID id, String reason) {
-        return ResponseEntity.ok(reload(purchaseService.cancel(id, reason)));
+        // Cancelar la compra es cancelar el PEDIDO, con su reembolso (regla del titular, 5-dic-2026).
+        Order pedido = orderUseCase.cancelOrderFromPurchase(id, reason);
+        return ResponseEntity.ok(reload(id, pedido.getId(), SupplierPurchaseStatus.CANCELLED));
     }
 
     @Override
@@ -296,10 +299,13 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
 
     /** Proyección tras una acción suelta: recarga la vista para devolver la fila completa, no un trozo. */
     private AdminSupplierPurchaseDtoOut reload(SupplierPurchaseEntity p) {
-        return purchaseService.viewsForOrder(p.getOrderId()).stream()
-                .filter(v -> v.purchase().getId().equals(p.getId())).findFirst()
-                .map(v -> toDto(v, registrationsOf(List.of(v)))).orElseGet(() -> AdminSupplierPurchaseDtoOut.builder()
-                        .id(p.getId()).orderId(p.getOrderId()).status(p.getStatus().name()).build());
+        return reload(p.getId(), p.getOrderId(), p.getStatus());
+    }
+
+    private AdminSupplierPurchaseDtoOut reload(UUID purchaseId, UUID orderId, SupplierPurchaseStatus status) {
+        return purchaseService.viewsForOrder(orderId).stream().filter(v -> v.purchase().getId().equals(purchaseId))
+                .findFirst().map(v -> toDto(v, registrationsOf(List.of(v)))).orElseGet(() -> AdminSupplierPurchaseDtoOut
+                        .builder().id(purchaseId).orderId(orderId).status(status.name()).build());
     }
 
     /**

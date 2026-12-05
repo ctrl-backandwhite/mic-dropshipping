@@ -385,6 +385,12 @@ public class SupplierPurchaseService {
         }
     }
 
+    /** El pedido al que pertenece una compra; {@code NotFoundException} si la compra no existe. */
+    @Transactional(readOnly = true)
+    public UUID orderIdOf(UUID purchaseId) {
+        return require(purchaseId).getOrderId();
+    }
+
     @Transactional
     public SupplierPurchaseEntity cancel(UUID id, String reason) {
         SupplierPurchaseEntity p = require(id);

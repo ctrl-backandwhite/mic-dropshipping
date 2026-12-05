@@ -10,8 +10,10 @@ import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
+import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
@@ -133,23 +135,25 @@ class AdminSupplierPurchaseControllerTest {
     }
 
     @Test
-    @DisplayName("la compra cancelada lleva el estado del pedido, que sigue cobrado")
-    void laCompraCanceladaDiceQueElPedidoSigueCobrado() {
-        // Cancelar una compra no cancela el pedido ni devuelve el dinero. En PRE (4-dic-2026) el titular
-        // canceló compras de prueba creyendo que así reembolsaba, y los pedidos siguieron «Pagado». Sin
-        // este dato el panel no puede avisar.
+    @DisplayName("cancelar la compra cancela el pedido y la respuesta ya lo dice cancelado")
+    void cancelarLaCompraCancelaElPedido() {
+        // Regla del titular (5-dic-2026): la compra es la de todo el pedido, así que cancelarla cancela el
+        // pedido y lo reembolsa. Antes solo se anulaba la compra y el pedido seguía «Pagado» y cobrado.
         SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.CANCELLED).warehouseCode("CNCHASHAN").build();
-        when(purchaseService.cancel(PURCHASE_ID, "de prueba")).thenReturn(cancelada);
+        Order pedido = Order.builder().status(OrderStatus.CANCELLED).build();
+        pedido.setId(ORDER_ID);
+        when(orderUseCase.cancelOrderFromPurchase(PURCHASE_ID, "de prueba")).thenReturn(pedido);
         when(purchaseService.viewsForOrder(ORDER_ID))
                 .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(cancelada, "NX-1", null, 1, "Proveedor",
-                        List.of(), List.of(), "USD", "PAID")));
+                        List.of(), List.of(), "USD", "CANCELLED")));
 
         ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.cancel(PURCHASE_ID, "de prueba");
 
         assertThat(respuesta.getBody()).isNotNull();
         assertThat(respuesta.getBody().getStatus()).isEqualTo("CANCELLED");
-        assertThat(respuesta.getBody().getOrderStatus()).isEqualTo("PAID");
+        assertThat(respuesta.getBody().getOrderStatus()).isEqualTo("CANCELLED");
+        verify(purchaseService, never()).cancel(any(), any());
     }
 
     @Test
