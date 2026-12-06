@@ -26,6 +26,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -289,6 +290,10 @@ public class YunfulfillmentPackOrderService {
      * La bandeja del panel, paginada en servidor. Sin filtro (o con uno vacío) devuelve todos los estados;
      * lo más antiguo primero, porque es lo que más urge.
      */
+    // Transacción de lectura: el número de cada pedido sale de mapear el pedido, y el mapeo toca sus líneas
+    // (colección perezosa). Sin sesión reventaba con LazyInitializationException y la bandeja respondía 500,
+    // que el panel pintaba como vacía (PRE, 6-dic-2026, con el primer pedido real esperando).
+    @Transactional(readOnly = true)
     public Page<PackOrderItem> list(Collection<PackOrderRegistrationStatus> statuses, int page, int size) {
         Collection<PackOrderRegistrationStatus> filter = statuses == null || statuses.isEmpty()
                 ? EnumSet.allOf(PackOrderRegistrationStatus.class)
