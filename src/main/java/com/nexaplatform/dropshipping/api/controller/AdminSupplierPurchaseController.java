@@ -340,6 +340,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 .warehouseAddress(warehouse.fullAddress(customerCode)).purchaseRef(p.getPurchaseRef())
                 .costCny(fromCents(p.getCostCnyCents())).shippingCny(fromCents(p.getShippingCnyCents()))
                 .expectedCostCnyFormatted(cny(economics.expectedCostCnyCents()))
+                .costCnyFormatted(cny(p.getCostCnyCents())).shippingCnyFormatted(cny(p.getShippingCnyCents()))
                 .realCostCnyFormatted(cny(economics.realCostCnyCents()))
                 .costVarianceCnyFormatted(signed(economics.varianceCnyCents(), CNY)).overBudget(economics.overBudget())
                 .expectedMarginFormatted(money(economics.expectedMarginCents(), currency))

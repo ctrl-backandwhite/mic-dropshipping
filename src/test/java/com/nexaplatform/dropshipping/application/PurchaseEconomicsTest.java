@@ -31,8 +31,26 @@ class PurchaseEconomicsTest {
 
         assertThat(e.expectedCostCnyCents()).isEqualTo(20_000L);
         assertThat(e.realCostCnyCents()).isEqualTo(27_000L);
-        assertThat(e.varianceCnyCents()).isEqualTo(7_000L);
+        // La diferencia es de MERCANCÍA contra MERCANCÍA: el envío nacional no está en el catálogo.
+        assertThat(e.varianceCnyCents()).isEqualTo(5_000L);
         assertThat(e.overBudget()).isTrue();
+    }
+
+    /**
+     * El caso que lo destapó (PRE, 6-dic-2026): dos relojes a 7,50 en catálogo, pagados a 6,50 con un cupón,
+     * más 5,00 de envío nacional. El panel decía «+¥3,00» en ámbar, como si se hubiera pagado de más, porque
+     * restaba el catálogo (solo mercancía) de mercancía MÁS envío. Se pagaron 2,00 de menos.
+     */
+    @Test
+    @DisplayName("el envío nacional no cuenta como sobrecoste de la mercancía")
+    void elEnvioNacionalNoEsSobrecoste() {
+        PurchaseEconomics e = PurchaseEconomics.of(List.of(line(750L, 100, 300)), List.of(2), 1_300L, 500L);
+
+        assertThat(e.expectedCostCnyCents()).isEqualTo(1_500L);
+        assertThat(e.varianceCnyCents()).isEqualTo(-200L);
+        assertThat(e.overBudget()).isFalse();
+        // El total pagado, envío incluido, sigue siendo lo que cuenta para el margen.
+        assertThat(e.realCostCnyCents()).isEqualTo(1_800L);
     }
 
     @Test
@@ -57,6 +75,8 @@ class PurchaseEconomicsTest {
         assertThat(PurchaseEconomics.of(lines, List.of(1), 9_000L, null).realCostCnyCents()).isEqualTo(9_000L);
         // Que el proveedor no cobre envío no puede tirar por tierra toda la comparación.
         assertThat(PurchaseEconomics.of(lines, List.of(1), null, 500L).realCostCnyCents()).isEqualTo(500L);
+        // Pero sin la mercancía no hay nada que comparar con el catálogo.
+        assertThat(PurchaseEconomics.of(lines, List.of(1), null, 500L).varianceCnyCents()).isNull();
     }
 
     @Test

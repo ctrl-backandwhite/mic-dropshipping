@@ -370,6 +370,12 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   proveedor tal cual —los valores de `options_json` unidos con « / », sin escapado HTML—, que es como aparece la
   fila en la ficha de 1688; `supplierSkuId` es el identificador de la variante en 1688. Los dos son nulos si la
   línea no tiene variante.
+- **Las cuentas de la compra** (6-dic-2026), todas formateadas por el backend en CNY:
+  `expectedCostCnyFormatted` (mercancía según el catálogo), **`costCnyFormatted`** (mercancía pagada) y
+  **`shippingCnyFormatted`** (envío nacional pagado), que son nuevos; `realCostCnyFormatted` (total pagado =
+  mercancía + envío); y `costVarianceCnyFormatted` con `overBudget`. La diferencia compara **mercancía con
+  mercancía**: el catálogo no incluye el envío nacional, y restarlo del total pintaba como sobrecoste un envío
+  que nadie había previsto. El margen real (`realMarginFormatted`) sigue usando el total pagado.
 
 ### 5.7 quater «Mis pedidos» paginado y filtrado en el servidor (5-dic-2026)
 
