@@ -50,8 +50,13 @@ public class AdminSupplierPurchaseDtoOut {
      * contrastar—, y entonces el bloque no se pinta.
      */
     String expectedCostCnyFormatted;
+    /** Mercancía pagada al proveedor ({@code costCny}), formateada. */
+    String costCnyFormatted;
+    /** Envío nacional pagado ({@code shippingCny}), formateado. */
+    String shippingCnyFormatted;
+    /** Total pagado: mercancía más envío nacional. */
     String realCostCnyFormatted;
-    /** Diferencia con signo: positiva si se pagó de más. */
+    /** Diferencia con signo de la MERCANCÍA frente al catálogo: positiva si se pagó de más. */
     String costVarianceCnyFormatted;
     boolean overBudget;
     String expectedMarginFormatted;

@@ -180,6 +180,33 @@ class AdminSupplierPurchaseControllerTest {
     }
 
     @Test
+    @DisplayName("la compra registrada trae mercancía, envío y total formateados, y la diferencia es solo de mercancía")
+    void laCompraTraeMercanciaEnvioYTotalPorSeparado() {
+        // El panel solo enseñaba catálogo, total y una diferencia que restaba el catálogo de mercancía MÁS
+        // envío: dos relojes con cupón salían «+¥3,00» habiendo pagado 2,00 de menos (PRE, 6-dic-2026).
+        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(PURCHASE_ID).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.PURCHASED).warehouseCode("CNCHASHAN").purchaseRef("3316615862170045179")
+                .costCnyCents(1_300L).shippingCnyCents(500L).build();
+        OrderItem reloj = OrderItem.builder().id(UUID.randomUUID()).titleSnapshot("Reloj").costCnyCents(750L)
+                .costCents(100).unitPriceCents(300).quantity(2).build();
+        when(purchaseService.viewsForOrder(ORDER_ID))
+                .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
+                        List.of(reloj), List.of(2), "USD", "PAID")));
+        when(currencyRateService.formatDisplay(any(java.math.BigDecimal.class), org.mockito.ArgumentMatchers.eq("CNY")))
+                .thenAnswer(inv -> "¥" + ((java.math.BigDecimal) inv.getArgument(0)).toPlainString());
+
+        AdminSupplierPurchaseDtoOut dto = controller.forOrder(ORDER_ID).getBody().get(0);
+
+        assertThat(dto.getPurchaseRef()).isEqualTo("3316615862170045179");
+        assertThat(dto.getCostCnyFormatted()).isEqualTo("¥13.00");
+        assertThat(dto.getShippingCnyFormatted()).isEqualTo("¥5.00");
+        assertThat(dto.getRealCostCnyFormatted()).isEqualTo("¥18.00");
+        assertThat(dto.getExpectedCostCnyFormatted()).isEqualTo("¥15.00");
+        assertThat(dto.getCostVarianceCnyFormatted()).isEqualTo("−¥2.00");
+        assertThat(dto.isOverBudget()).isFalse();
+    }
+
+    @Test
     @DisplayName("sin registro en el almacén, consultar el pedido responde 204")
     void sinRegistroResponde204() {
         when(packOrderRegistrationService.find(ORDER_ID)).thenReturn(Optional.empty());
