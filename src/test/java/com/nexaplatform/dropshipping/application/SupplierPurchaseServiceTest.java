@@ -518,4 +518,17 @@ class SupplierPurchaseServiceTest {
         assertThat(service.cancelUnbought(ORDER_ID, "pedido cancelado")).isZero();
         verify(purchaseRepository, never()).save(any());
     }
+
+    @Test
+    void elPedidoDeUnaCompraSaleDeLaCompraYUnaInexistenteEsNoEncontrada() {
+        UUID id = UUID.randomUUID();
+        when(purchaseRepository.findById(id))
+                .thenReturn(Optional.of(SupplierPurchaseEntity.builder().id(id).orderId(ORDER_ID).build()));
+        assertThat(service.orderIdOf(id)).isEqualTo(ORDER_ID);
+
+        UUID otra = UUID.randomUUID();
+        when(purchaseRepository.findById(otra)).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.orderIdOf(otra))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.NotFoundException.class);
+    }
 }

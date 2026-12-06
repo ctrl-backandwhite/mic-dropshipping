@@ -105,6 +105,13 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /** Mark order CANCELLED and publish {@code order.cancelled}. */
     Order cancelOrder(UUID id);
 
+    /**
+     * Cancela una compra al proveedor y, con ella, el PEDIDO entero: reembolso, correo y las demás compras
+     * sin comprar, como {@link #cancelOrder}. La compra se queda con el motivo del admin. Un pedido ya
+     * cancelado o reembolsado no se toca ni se reembolsa otra vez.
+     */
+    Order cancelOrderFromPurchase(UUID purchaseId, String reason);
+
     /** Administrative refund: mark REFUNDED, credit the buyer wallet and publish {@code order.refunded}. */
     Order refundOrder(UUID id);
 

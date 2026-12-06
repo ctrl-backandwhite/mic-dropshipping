@@ -1021,6 +1021,27 @@ public class OrderUseCaseImpl implements OrderUseCase {
         return publishAndEnrich(o, "order.cancelled");
     }
 
+    /**
+     * Cancelar la compra al proveedor desde el tablero es cancelar el pedido (regla del titular, 5-dic-2026):
+     * una compra es la compra de todo lo que el cliente pidió a ese proveedor. Hasta entonces solo se anulaba
+     * la compra y el pedido seguía cobrado, sin reembolso, aunque quien la cancelaba creía haberlo devuelto.
+     *
+     * <p>El pedido va PRIMERO: si el reembolso falla, la excepción revierte la transacción y la compra no se
+     * queda cancelada con el pedido cobrado. Un pedido ya cerrado (cancelado o reembolsado) no pasa por
+     * {@link #cancelOrder}: lo devolvería a CANCELLED —un REFUNDED perdería el dato— y no hay nada que devolver.
+     */
+    @Override
+    @Transactional
+    public Order cancelOrderFromPurchase(UUID purchaseId, String reason) {
+        UUID orderId = supplierPurchaseService.orderIdOf(purchaseId);
+        Order o = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        boolean yaCerrado = o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED;
+        Order resultado = yaCerrado ? enrich(o) : cancelOrder(orderId);
+        // Después de cancelUnbought, que pone un motivo genérico: el de esta compra es el del admin.
+        supplierPurchaseService.cancel(purchaseId, reason);
+        return resultado;
+    }
+
     @Override
     @Transactional
     public Order refundOrder(UUID id) {

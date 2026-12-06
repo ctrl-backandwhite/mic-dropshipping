@@ -499,6 +499,98 @@ class OrderUseCaseImplTest {
         verify(orderEmailService).refunded(order, "comprador@example.com", "es", false, "EUR", "CARD");
     }
 
+    // ------- cancelar la compra al proveedor = cancelar el pedido (regla del titular, 5-dic-2026) -------
+
+    /**
+     * Una compra a proveedor es la compra de TODO el pedido: cancelarla es cancelar el pedido. En PRE
+     * (4 y 5-dic-2026) se cancelaron compras desde el tablero y los pedidos siguieron «Pagado», con el
+     * cobro intacto y sin reembolso.
+     */
+    @Test
+    void cancelarLaCompraCancelaElPedidoLoReembolsaYDejaLaCompraConSuMotivo() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-4192").totalCents(1736)
+                .build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order cancelado = orderUseCase.cancelOrderFromPurchase(compra, "Prueba");
+
+        assertThat(cancelado.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        verify(walletUseCase, org.mockito.Mockito.times(1)).deposit(org.mockito.ArgumentMatchers.eq(buyer),
+                org.mockito.ArgumentMatchers.eq(1736L), org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.eq("cancel-" + id), org.mockito.ArgumentMatchers.anyString());
+        verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.anyString());
+        // El motivo del admin se queda en ESTA compra, no el genérico del pedido.
+        verify(supplierPurchaseService).cancel(compra, "Prueba");
+    }
+
+    /**
+     * Las compras canceladas antes de esta regla dejaron pedidos cobrados; volver a cancelarlas los cierra.
+     * Pero un pedido ya cancelado no se reembolsa dos veces.
+     */
+    @Test
+    void cancelarLaCompraDeUnPedidoYaCanceladoNoReembolsaOtraVez() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.CANCELLED).userId(UUID.randomUUID()).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        orderUseCase.cancelOrderFromPurchase(compra, "otra vez");
+
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+        verify(paymentUseCase, org.mockito.Mockito.never()).refundOrderPayment(any(), any(),
+                org.mockito.ArgumentMatchers.anyLong());
+        verify(supplierPurchaseService).cancel(compra, "otra vez");
+    }
+
+    /** Un pedido ya reembolsado tampoco: pasarlo por cancelOrder lo volvería CANCELLED y perdería el dato. */
+    @Test
+    void cancelarLaCompraDeUnPedidoReembolsadoNoLoTocaNiReembolsa() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.REFUNDED).userId(UUID.randomUUID()).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        Order resultado = orderUseCase.cancelOrderFromPurchase(compra, "x");
+
+        assertThat(resultado.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+        verify(orderRepository, org.mockito.Mockito.never()).save(any(Order.class));
+        verify(supplierPurchaseService).cancel(compra, "x");
+    }
+
+    /**
+     * Si el reembolso falla, la compra NO se marca: quedaría cancelada con el pedido cobrado, que es
+     * justo lo que esta regla viene a evitar. La transacción revierte el resto.
+     */
+    @Test
+    void siElReembolsoFallaLaCompraNoSeCancela() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(walletUseCase.deposit(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("Stripe caído"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orderUseCase.cancelOrderFromPurchase(compra, "Prueba"))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(supplierPurchaseService, org.mockito.Mockito.never()).cancel(any(), any());
+    }
+
     @Test
     void cancelOrder_noRefundWhenUnpaid() {
         UUID id = UUID.randomUUID();

@@ -353,14 +353,18 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   detección del almacén. Va a `PENDING` y no al estado previo, que no se guarda.
 - Errores 422: `PURCHASE_NOT_CANCELLED` si la compra no está cancelada, y `PURCHASE_ORDER_CLOSED` si el
   pedido está `CANCELLED` o `REFUNDED`, porque reabrir haría comprar algo que nadie ha pagado.
-- Por qué hace falta: las compras solo se generan en un pedido que no tiene ninguna. Sin reabrir, cancelar
-  por error dejaba el pedido cobrado y sin forma de comprarse.
-- **Cancelar una compra NO cancela el pedido ni devuelve el dinero** (`POST /api/admin/purchases/{id}/cancel`).
-  El pedido sigue `PAID`; el reembolso lo hace cancelar el PEDIDO (`POST /api/admin/orders/{id}/cancel` o el
-  comprador con `POST /api/me/orders/{id}/cancel`), que además cancela sus compras sin comprar. Por eso
-  `AdminSupplierPurchaseDtoOut` lleva **`orderStatus`** (4-dic-2026): el estado del pedido del cliente (`PAID`,
-  `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra. El panel avisa con él de una compra
-  cancelada cuyo pedido sigue cobrado. Nulo si el pedido no se encuentra.
+- Para qué sirve hoy: solo para compras canceladas ANTES del 5-dic-2026 cuyo pedido siga cobrado. Desde
+  entonces cancelar una compra cancela el pedido (punto siguiente), y reabrir la de un pedido cancelado se
+  niega con `PURCHASE_ORDER_CLOSED`.
+- **Cancelar una compra CANCELA EL PEDIDO y lo reembolsa** (`POST /api/admin/purchases/{id}/cancel`, regla
+  del titular del 5-dic-2026: la compra es la de todo lo que el cliente pidió). Hace lo mismo que
+  `POST /api/admin/orders/{id}/cancel` —reembolso al método original, correo con la factura cancelada,
+  stock y el resto de compras sin comprar— y deja ESA compra en `CANCELLED` con el motivo del admin. Un
+  pedido ya `CANCELLED` o `REFUNDED` no se reembolsa otra vez; por eso se puede llamar también sobre una
+  compra ya cancelada cuyo pedido siga cobrado (las anteriores a la regla). Si el reembolso falla, la
+  compra no se cancela. `AdminSupplierPurchaseDtoOut` lleva **`orderStatus`** (4-dic-2026): el estado del
+  pedido del cliente (`PAID`, `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra.
+  Nulo si el pedido no se encuentra.
 - Cada línea (`items[]`) lleva, además de `variantName` (traducida al idioma de la petición),
   **`variantNameZh`** y **`supplierSkuId`** (5-dic-2026). `variantNameZh` es la variante con el texto del
   proveedor tal cual —los valores de `options_json` unidos con « / », sin escapado HTML—, que es como aparece la
