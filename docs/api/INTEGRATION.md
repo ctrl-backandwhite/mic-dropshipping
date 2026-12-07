@@ -186,10 +186,10 @@ Idempotency-Key: <tu_order_id>
 {
   "externalOrderId": "shop-1234",
   "items": [{"productId":"uuid","quantity":2}],
-  "shippingAddress": {"fullName":"Ada","line1":"…","city":"London","country":"GB"}
+  "shippingAddress": {"fullName":"Ada","line1":"Baker St","houseNumber":"221B","city":"London","country":"GB"}
 }
 
-# o shape Shopify-like:
+# o shape Shopify-like (el número de casa puede venir como `houseNumber` o `house_number`):
 {
   "id": "shop-1234",
   "line_items": [{"sku":"NX-001","quantity":2}],
@@ -227,9 +227,15 @@ Authorization: Bearer <JWT>
 {
   "externalOrderId": "shop-1234",
   "items": [{ "productId": "uuid", "quantity": 2 }],
-  "shippingAddress": { "fullName": "Ada", "line1": "…", "city": "Madrid", "country": "ES" }
+  "shippingAddress": { "fullName": "Ada", "line1": "Gran Vía", "houseNumber": "12B", "city": "Madrid", "country": "ES" }
 }
 ```
+
+**Número de casa (`houseNumber`, v192, 7-dic-2026).** Campo opcional (máx. 50 caracteres) de toda dirección
+—`shippingAddress`, `billingAddress` y las direcciones guardadas—, aparte de `line1`. Va al transportista en
+su campo propio y pegado a la calle en la línea que se imprime en la etiqueta («Gran Vía 12B»). Sin él, `line1`
+se usa tal cual. Los detalles de pedido (`/api/me/orders/{id}`, panel de admin) lo devuelven en
+`shippingAddress.houseNumber` / `billingAddress.houseNumber`.
 
 **Aduana UE (DDP) al crear el pedido.** El total se calcula con el **país de envío** (`shippingAddress.country`),
 no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **por artículo** = producto distinto,
@@ -248,6 +254,26 @@ no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **p
 
 > El desglose de aduana es información interna: no viaja en el detalle de producto de un JWT partner
 > (`catalog.read`). Lo que sí recibes es el arancel ya resuelto del pedido.
+
+### 5.4 bis Direcciones guardadas: `/api/me/addresses` (v192, 7-dic-2026)
+
+`GET/POST /api/me/addresses` y `PUT/DELETE /api/me/addresses/{id}` (sesión del comprador). Campos de la dirección:
+
+| Campo | Entrada | Notas |
+|---|---|---|
+| `label` | opcional, ≤60 | «Casa», «Oficina»… |
+| `fullName` | obligatorio, ≤120 | destinatario |
+| `phone` | opcional, ≤40 | |
+| `email` | opcional, email válido, ≤100 | **destinatario**. Si va vacío, el servidor usa el email de la cuenta (al crear y al editar), así que la respuesta siempre lo trae |
+| `line1` | obligatorio, ≤200 | calle, sin el número |
+| `houseNumber` | opcional, ≤50 | número de casa; más de 50 → `400` |
+| `line2` | opcional, ≤200 | piso, puerta… |
+| `city`, `state`, `postalCode`, `country` | como siempre | `country` ISO-2; el código postal se valida por país |
+| `isDefault` (entrada) / `default` (salida) | bool | dirección por defecto |
+
+En el checkout con `shippingAddressId`, el pedido copia `houseNumber` y `email` de la dirección guardada; si la
+dirección no tiene email (anterior a v192), el pedido usa el email de la cuenta del comprador. En los pedidos
+antiguos sin email de destinatario, el alta de la guía lo rellena en memoria con el de la cuenta.
 
 ### 5.5 Envío: cotizar y elegir canal (storefront)
 

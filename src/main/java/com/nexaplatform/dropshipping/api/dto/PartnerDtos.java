@@ -6,6 +6,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
+import jakarta.validation.constraints.Size;
 
 import java.math.BigDecimal;
 import java.time.Instant;
@@ -34,7 +35,14 @@ public final class PartnerDtos {
     /* ============ Orders ============ */
 
     public record AddressInput(@NotBlank String fullName, String phone, String email, @NotBlank String line1,
-            String line2, @NotBlank String city, String state, String postalCode, @NotBlank String country) {
+            String line2, @NotBlank String city, String state, String postalCode, @NotBlank String country,
+            @Size(max = 50) String houseNumber) {
+
+        /** Sin número de casa (integraciones anteriores). */
+        public AddressInput(String fullName, String phone, String email, String line1, String line2, String city,
+                String state, String postalCode, String country) {
+            this(fullName, phone, email, line1, line2, city, state, postalCode, country, null);
+        }
     }
 
     public record OrderItemInput(@NotNull UUID productId, UUID variantId,

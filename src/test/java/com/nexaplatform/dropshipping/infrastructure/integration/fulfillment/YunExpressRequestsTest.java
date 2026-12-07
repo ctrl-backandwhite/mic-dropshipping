@@ -115,6 +115,75 @@ class YunExpressRequestsTest {
     }
 
     @Test
+    void laGuiaCompletaSerializaRemitentePlataformaPagoYNumerosDePedido() throws IOException {
+        YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
+                "PDF", List.of(), null, List.of(), null, null,
+                new YunExpressRequests.Sender("NX036 LLC", "", "NX036 LLC", "US", "WY", "Sheridan",
+                        List.of("30 N Gould St, Ste R"), "82801", "", "support@nx036.com"),
+                new YunExpressRequests.Platform("NX036", "support@nx036.com", "https://nx036.com", "W"),
+                new YunExpressRequests.Payment("Stripe", "pi_123"), new YunExpressRequests.OrderNumbers("NX-1"));
+
+        String json = mapper.writeValueAsString(req);
+
+        assertThat(json).contains("\"sender\":{").contains("\"first_name\":\"NX036 LLC\"")
+                .contains("\"company\":\"NX036 LLC\"").contains("\"country_code\":\"US\"")
+                .contains("\"province\":\"WY\"").contains("\"city\":\"Sheridan\"")
+                .contains("\"address_lines\":[\"30 N Gould St, Ste R\"]").contains("\"postal_code\":\"82801\"")
+                .contains("\"platform\":{").contains("\"platform_name\":\"NX036\"")
+                .contains("\"sale_platform_url\":\"https://nx036.com\"").contains("\"goods_type\":\"W\"")
+                .contains("\"payment\":{").contains("\"pay_platform\":\"Stripe\"")
+                .contains("\"pay_transaction\":\"pi_123\"").contains("\"order_numbers\":{")
+                .contains("\"platform_order_number\":\"NX-1\"");
+        // Lo vacio no viaja: ni el apellido ni el telefono del remitente.
+        assertThat(json).doesNotContain("last_name").doesNotContain("phone_number");
+    }
+
+    @Test
+    void sinRemitenteNiPagoLosObjetosNoAparecen() throws IOException {
+        YunExpressRequests.CreateShipment req = new YunExpressRequests.CreateShipment("BPA", "NX-1", "KG", "CM", "W",
+                "PDF", List.of(), null, List.of(), null, null);
+
+        assertThat(mapper.writeValueAsString(req)).doesNotContain("sender").doesNotContain("platform")
+                .doesNotContain("payment").doesNotContain("order_numbers");
+    }
+
+    @Test
+    void elDestinatarioLlevaElNumeroDeCasaSoloSiHayUno() throws IOException {
+        YunExpressRequests.Receiver con = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
+                List.of("Calle Mayor 12"), "50001", "+34600000000", "a@b.c", "12");
+        YunExpressRequests.Receiver sin = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
+                List.of("Calle Mayor"), "50001", "+34600000000", "a@b.c", "");
+
+        assertThat(mapper.writeValueAsString(con)).contains("\"house_number\":\"12\"");
+        assertThat(mapper.writeValueAsString(sin)).doesNotContain("house_number");
+    }
+
+    @Test
+    void laLineaDeDeclaracionLlevaMarcaOrigenFabricanteYPrecioDeVenta() throws IOException {
+        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+                new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "6109100000", null, null, null, "SKU-1", null,
+                null, null, "Unbranded", "Black / M", "Yiwu Co", "CN", "K", new BigDecimal("12.5"), "CN");
+
+        String json = mapper.writeValueAsString(linea);
+
+        assertThat(json).contains("\"brand\":\"Unbranded\"").contains("\"spec\":\"Black / M\"")
+                .contains("\"manufacturer_name\":\"Yiwu Co\"").contains("\"manufacturer_country\":\"CN\"")
+                .contains("\"fabric_creation_method\":\"K\"").contains("\"selling_price\":12.5")
+                .contains("\"origin_country\":\"CN\"");
+    }
+
+    @Test
+    void laLineaSinMarcaNiOrigenNoLosManda() throws IOException {
+        YunExpressRequests.DeclarationLine linea = new YunExpressRequests.DeclarationLine("Watch", "手表", 1,
+                new BigDecimal("12.5"), new BigDecimal("0.3"), "USD", "9102190000", null, null, null, "SKU-1", null,
+                null, null);
+
+        assertThat(mapper.writeValueAsString(linea)).doesNotContain("brand").doesNotContain("origin_country")
+                .doesNotContain("manufacturer").doesNotContain("selling_price").doesNotContain("spec\"")
+                .doesNotContain("fabric");
+    }
+
+    @Test
     void unBultoSinMedidasSoloDeclaraElPeso() throws IOException {
         YunExpressRequests.Parcel parcel = new YunExpressRequests.Parcel(new BigDecimal("1.000"), null, null, null);
 

@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
+import com.nexaplatform.dropshipping.domain.model.StreetAddress;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
@@ -855,12 +856,18 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      *
      * <p>Ojo con sus nombres: {@code street} es la PRIMERA línea de la dirección y {@code district} la
      * segunda. Leerlos como «calle» y «barrio» —que es lo que parecen— manda la dirección incompleta.
+     * Con número de casa, {@code street} lleva «calle número» (la etiqueta se imprime de ahí) y
+     * {@code house_number} el número solo.
      */
     private FourPxRequests.Party destinatarioDe(Order order) {
         String[] nombre = YunExpressFulfillmentService.splitName(order.getShippingFullName());
         return new FourPxRequests.Party(nombre[0], nombre[1], null, order.getShippingPhone(), order.getShippingEmail(),
                 order.getShippingPostalCode(), normaliza(order.getShippingCountry()), order.getShippingState(),
-                order.getShippingCity(), order.getShippingLine2(), order.getShippingLine1(), null);
+                order.getShippingCity(), order.getShippingLine2(),
+                StreetAddress.withNumber(order.getShippingLine1(), order.getShippingHouseNumber()),
+                order.getShippingHouseNumber() == null || order.getShippingHouseNumber().isBlank()
+                        ? null
+                        : order.getShippingHouseNumber().trim());
     }
 
     /**

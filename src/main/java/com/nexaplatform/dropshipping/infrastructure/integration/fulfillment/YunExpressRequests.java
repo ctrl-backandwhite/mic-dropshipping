@@ -30,7 +30,46 @@ public final class YunExpressRequests {
             @JsonProperty("packages") List<Parcel> packages, @JsonProperty("receiver") Receiver receiver,
             @JsonProperty("declaration_info") List<DeclarationLine> declarationInfo,
             @JsonProperty("customs_number") CustomsNumber customsNumber,
-            @JsonProperty("extra_services") List<ExtraService> extraServices) {
+            @JsonProperty("extra_services") List<ExtraService> extraServices, @JsonProperty("sender") Sender sender,
+            @JsonProperty("platform") Platform platform, @JsonProperty("payment") Payment payment,
+            @JsonProperty("order_numbers") OrderNumbers orderNumbers) {
+
+        /** Alta sin remitente, plataforma, pago ni numeros de pedido: lo que se mandaba antes de v192. */
+        public CreateShipment(String productCode, String customerOrderNumber, String weightUnit, String sizeUnit,
+                String sensitiveType, String labelType, List<Parcel> packages, Receiver receiver,
+                List<DeclarationLine> declarationInfo, CustomsNumber customsNumber, List<ExtraService> extraServices) {
+            this(productCode, customerOrderNumber, weightUnit, sizeUnit, sensitiveType, labelType, packages, receiver,
+                    declarationInfo, customsNumber, extraServices, null, null, null, null);
+        }
+    }
+
+    /**
+     * Remitente: la sociedad que vende (NX036 LLC). Con {@code sender} presente la API exige nombre, pais,
+     * provincia, ciudad, direccion y codigo postal; lo vacio no se manda.
+     */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Sender(@JsonProperty("first_name") String firstName, @JsonProperty("last_name") String lastName,
+            @JsonProperty("company") String company, @JsonProperty("country_code") String countryCode,
+            @JsonProperty("province") String province, @JsonProperty("city") String city,
+            @JsonProperty("address_lines") List<String> addressLines, @JsonProperty("postal_code") String postalCode,
+            @JsonProperty("phone_number") String phoneNumber, @JsonProperty("email") String email) {
+    }
+
+    /** Plataforma de venta; {@code goods_type} W = mercancia de compra en linea. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Platform(@JsonProperty("platform_name") String platformName, @JsonProperty("email") String email,
+            @JsonProperty("sale_platform_url") String salePlatformUrl, @JsonProperty("goods_type") String goodsType) {
+    }
+
+    /** Pago del pedido con pasarela externa (Stripe/PayPal); sin pasarela (wallet) el objeto no se manda. */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record Payment(@JsonProperty("pay_platform") String payPlatform,
+            @JsonProperty("pay_transaction") String payTransaction) {
+    }
+
+    /** Numeros de pedido propios: el de la tienda ({@code NX-...}). */
+    @JsonInclude(JsonInclude.Include.NON_EMPTY)
+    public record OrderNumbers(@JsonProperty("platform_order_number") String platformOrderNumber) {
     }
 
     /**
@@ -57,7 +96,14 @@ public final class YunExpressRequests {
             @JsonProperty("country_code") String countryCode, @JsonProperty("province") String province,
             @JsonProperty("city") String city, @JsonProperty("address_lines") List<String> addressLines,
             @JsonProperty("postal_code") String postalCode, @JsonProperty("phone_number") String phoneNumber,
-            @JsonProperty("email") String email) {
+            @JsonProperty("email") String email,
+            @JsonProperty("house_number") @JsonInclude(JsonInclude.Include.NON_EMPTY) String houseNumber) {
+
+        /** Destinatario sin numero de casa aparte (la calle ya lo lleva, o no lo hay). */
+        public Receiver(String firstName, String lastName, String countryCode, String province, String city,
+                List<String> addressLines, String postalCode, String phoneNumber, String email) {
+            this(firstName, lastName, countryCode, province, city, addressLines, postalCode, phoneNumber, email, null);
+        }
     }
 
     /**
@@ -78,7 +124,22 @@ public final class YunExpressRequests {
             @JsonProperty("sku_code") String skuCode,
             @JsonProperty("mpid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String mpid,
             @JsonProperty("nspid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String nspid,
-            @JsonProperty("spid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String spid) {
+            @JsonProperty("spid") @JsonInclude(JsonInclude.Include.NON_EMPTY) String spid,
+            @JsonProperty("brand") @JsonInclude(JsonInclude.Include.NON_EMPTY) String brand,
+            @JsonProperty("spec") @JsonInclude(JsonInclude.Include.NON_EMPTY) String spec,
+            @JsonProperty("manufacturer_name") @JsonInclude(JsonInclude.Include.NON_EMPTY) String manufacturerName,
+            @JsonProperty("manufacturer_country") @JsonInclude(JsonInclude.Include.NON_EMPTY) String manufacturerCountry,
+            @JsonProperty("fabric_creation_method") @JsonInclude(JsonInclude.Include.NON_EMPTY) String fabricCreationMethod,
+            @JsonProperty("selling_price") BigDecimal sellingPrice,
+            @JsonProperty("origin_country") @JsonInclude(JsonInclude.Include.NON_EMPTY) String originCountry) {
+
+        /** Linea con solo los datos de siempre (sin marca, origen ni fabricante). */
+        public DeclarationLine(String nameEn, String nameLocal, int quantity, BigDecimal unitPrice,
+                BigDecimal unitWeight, String currency, String hsCode, String material, String purpose, String salesUrl,
+                String skuCode, String mpid, String nspid, String spid) {
+            this(nameEn, nameLocal, quantity, unitPrice, unitWeight, currency, hsCode, material, purpose, salesUrl,
+                    skuCode, mpid, nspid, spid, null, null, null, null, null, null, null);
+        }
     }
 
     /** Identificadores fiscales del despacho. Solo se envía el IOSS cuando el pedido no supera el umbral. */

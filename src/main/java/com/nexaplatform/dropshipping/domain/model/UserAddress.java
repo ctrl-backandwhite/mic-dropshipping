@@ -28,11 +28,13 @@ public class UserAddress {
     private String label;
     private String fullName;
     private String phone;
+    private String email;
     private String line1;
     private String line2;
     private String city;
     private String state;
     private String postalCode;
+    private String houseNumber;
     private String country;
     private boolean isDefault;
     private Instant createdAt;

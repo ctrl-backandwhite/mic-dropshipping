@@ -167,7 +167,8 @@ public class MeOrderDtoMapper {
             return null;
         }
         return MeOrderAddressDtoOut.builder().fullName(model.getShippingFullName()).phone(model.getShippingPhone())
-                .email(model.getShippingEmail()).line1(model.getShippingLine1()).line2(model.getShippingLine2())
+                .email(model.getShippingEmail()).line1(model.getShippingLine1())
+                .houseNumber(model.getShippingHouseNumber()).line2(model.getShippingLine2())
                 .city(model.getShippingCity()).state(model.getShippingState()).postalCode(model.getShippingPostalCode())
                 .country(model.getShippingCountry()).build();
     }
@@ -178,8 +179,9 @@ public class MeOrderDtoMapper {
             return null;
         }
         return MeOrderAddressDtoOut.builder().fullName(model.getBillingFullName()).phone(model.getBillingPhone())
-                .email(model.getBillingEmail()).line1(model.getBillingLine1()).line2(model.getBillingLine2())
-                .city(model.getBillingCity()).state(model.getBillingState()).postalCode(model.getBillingPostalCode())
+                .email(model.getBillingEmail()).line1(model.getBillingLine1())
+                .houseNumber(model.getBillingHouseNumber()).line2(model.getBillingLine2()).city(model.getBillingCity())
+                .state(model.getBillingState()).postalCode(model.getBillingPostalCode())
                 .country(model.getBillingCountry()).build();
     }
 }

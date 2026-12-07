@@ -16,6 +16,7 @@ public class MeOrderAddressDtoOut {
     String phone;
     String email;
     String line1;
+    String houseNumber;
     String line2;
     String city;
     String state;
@@ -26,7 +27,7 @@ public class MeOrderAddressDtoOut {
         if (a == null)
             return null;
         return MeOrderAddressDtoOut.builder().fullName(a.getFullName()).phone(a.getPhone()).email(a.getEmail())
-                .line1(a.getLine1()).line2(a.getLine2()).city(a.getCity()).state(a.getState())
-                .postalCode(a.getPostalCode()).country(a.getCountry()).build();
+                .line1(a.getLine1()).houseNumber(a.getHouseNumber()).line2(a.getLine2()).city(a.getCity())
+                .state(a.getState()).postalCode(a.getPostalCode()).country(a.getCountry()).build();
     }
 }

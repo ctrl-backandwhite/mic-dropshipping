@@ -4,8 +4,10 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.mapper.UserAddressUpdateMapper;
 import com.nexaplatform.dropshipping.application.service.PostalCodeCheck;
 import com.nexaplatform.dropshipping.application.usecase.UserAddressUseCase;
+import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.model.UserAddress;
 import com.nexaplatform.dropshipping.domain.repository.UserAddressRepository;
+import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class UserAddressUseCaseImpl implements UserAddressUseCase {
 
     private final UserAddressRepository userAddressRepository;
     private final UserAddressUpdateMapper userAddressUpdateMapper;
+    private final UserRepository userRepository;
 
     /** List the user's addresses, default first then newest. */
     @Override
@@ -46,6 +49,7 @@ public class UserAddressUseCaseImpl implements UserAddressUseCase {
             clearExistingDefault(userId);
         }
         model.setUserId(userId);
+        defaultEmail(userId, model);
         UserAddress saved = userAddressRepository.save(model);
         log.info("::> [ADDRESS] Address created id={} userId={}", saved.getId(), userId);
         return saved;
@@ -60,6 +64,7 @@ public class UserAddressUseCaseImpl implements UserAddressUseCase {
         // Se comprueba sobre el resultado de la mezcla, no sobre lo que llega: una edición parcial puede
         // cambiar solo el país y dejar el código postal viejo, que entonces ya no vale para ese país.
         PostalCodeCheck.require(existing.getCountry(), existing.getPostalCode());
+        defaultEmail(userId, existing);
         if (model.isDefault() && !existing.isDefault()) {
             clearExistingDefault(existing.getUserId());
             existing.setDefault(true);
@@ -76,6 +81,14 @@ public class UserAddressUseCaseImpl implements UserAddressUseCase {
         require(userId, id);
         userAddressRepository.delete(id);
         log.info("::> [ADDRESS] Address deleted id={} userId={}", id, userId);
+    }
+
+    /** Sin email en la direccion, se rellena con el de la cuenta: el transportista lo pide para avisar al destinatario. */
+    private void defaultEmail(UUID userId, UserAddress address) {
+        if (address.getEmail() == null || address.getEmail().isBlank()) {
+            User account = userRepository.getById(userId);
+            address.setEmail(account == null ? null : account.getEmail());
+        }
     }
 
     private void clearExistingDefault(UUID userId) {

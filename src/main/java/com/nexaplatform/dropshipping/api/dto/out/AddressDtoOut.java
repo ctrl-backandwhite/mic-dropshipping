@@ -46,6 +46,12 @@ public class AddressDtoOut {
     @Schema(description = "Postal / ZIP code", example = "EC1A1")
     private String postalCode;
 
+    @Schema(description = "House / street number")
+    private String houseNumber;
+
+    @Schema(description = "Contact email of the recipient")
+    private String email;
+
     @Schema(description = "ISO country code", example = "GB")
     private String country;
 

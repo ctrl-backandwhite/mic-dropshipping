@@ -83,6 +83,20 @@ class InvoiceServiceTest {
     }
 
     @Test
+    void model_shipLineShowsStreetAndHouseNumber() {
+        when(currencyRateService.formatDisplay(any(BigDecimal.class), anyString()))
+                .thenAnswer(InvoiceServiceTest::display);
+        Order o = order("USD", item(1000, 1, "Camiseta"));
+        o.setShippingLine1("Calle Mayor");
+        o.setShippingHouseNumber("12B");
+
+        assertThat(service.model(o, "es", "http://dl")).containsEntry("shipLine1", "Calle Mayor 12B");
+
+        o.setShippingHouseNumber(null);
+        assertThat(service.model(o, "es", "http://dl")).containsEntry("shipLine1", "Calle Mayor");
+    }
+
+    @Test
     void model_usdSumsLinesAndUsesSpanishLabels() {
         when(currencyRateService.formatDisplay(any(BigDecimal.class), anyString()))
                 .thenAnswer(InvoiceServiceTest::display);

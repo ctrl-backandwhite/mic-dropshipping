@@ -14,6 +14,7 @@ public class AdminOrderAddressDtoOut {
 
     String fullName;
     String line1;
+    String houseNumber;
     String line2;
     String city;
     String region;

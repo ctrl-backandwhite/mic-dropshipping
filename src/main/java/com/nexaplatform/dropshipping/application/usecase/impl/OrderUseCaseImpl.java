@@ -1310,8 +1310,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
             if (!saved.getUser().getId().equals(userId)) {
                 throw new NotFoundException("Address not found");
             }
-            addr = new AddressInput(saved.getFullName(), saved.getPhone(), null, saved.getLine1(), saved.getLine2(),
-                    saved.getCity(), saved.getState(), saved.getPostalCode(), saved.getCountry());
+            // El email del destinatario es el de la direccion guardada; sin el, el de la cuenta del comprador
+            // (el transportista lo pide para avisar de la entrega).
+            String email = saved.getEmail() != null && !saved.getEmail().isBlank()
+                    ? saved.getEmail()
+                    : userRepository.findById(userId).map(u -> u.getEmail()).orElse(null);
+            addr = new AddressInput(saved.getFullName(), saved.getPhone(), email, saved.getLine1(), saved.getLine2(),
+                    saved.getCity(), saved.getState(), saved.getPostalCode(), saved.getCountry(),
+                    saved.getHouseNumber());
         }
         if (addr == null) {
             throw new BusinessException("SHIPPING_ADDRESS_REQUIRED", "Shipping address is required");
@@ -1585,6 +1591,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             order.setBillingEmail(in.email());
             order.setBillingLine1(in.line1());
             order.setBillingLine2(in.line2());
+            order.setBillingHouseNumber(in.houseNumber());
             order.setBillingCity(in.city());
             order.setBillingState(in.state());
             order.setBillingPostalCode(in.postalCode());
@@ -1595,6 +1602,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             order.setShippingEmail(in.email());
             order.setShippingLine1(in.line1());
             order.setShippingLine2(in.line2());
+            order.setShippingHouseNumber(in.houseNumber());
             order.setShippingCity(in.city());
             order.setShippingState(in.state());
             order.setShippingPostalCode(in.postalCode());

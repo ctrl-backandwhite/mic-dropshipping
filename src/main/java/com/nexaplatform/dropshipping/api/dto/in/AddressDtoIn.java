@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.dto.in;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.AllArgsConstructor;
@@ -51,6 +52,15 @@ public class AddressDtoIn {
     @Size(max = 20)
     @Schema(description = "Postal / ZIP code", example = "EC1A1")
     private String postalCode;
+
+    @Size(max = 50)
+    @Schema(description = "House / street number, separate from the street line", example = "221B")
+    private String houseNumber;
+
+    @Size(max = 100)
+    @Email
+    @Schema(description = "Contact email of the recipient; defaults to the account email when blank")
+    private String email;
 
     @NotBlank
     @Size(max = 2)

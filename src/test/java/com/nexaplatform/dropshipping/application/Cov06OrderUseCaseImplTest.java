@@ -306,6 +306,62 @@ class Cov06OrderUseCaseImplTest {
         verify(orderRepository, never()).save(any(Order.class));
     }
 
+    /** Desde una direccion guardada, el numero de casa y el email de la direccion pasan al pedido. */
+    @Test
+    void elCheckoutDesdeUnaDireccionGuardadaCopiaElNumeroDeCasaYSuEmail() {
+        UUID userId = UUID.randomUUID();
+        ProductEntity producto = producto("12.50");
+        prepararCatalogo(producto, "12.50");
+        UserEntity cuenta = usuario("cuenta@x.com", "es");
+        cuenta.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(cuenta));
+        UUID direccionId = UUID.randomUUID();
+        UserAddressEntity guardada = direccionGuardada(cuenta, "destinatario@x.com");
+        when(userAddressRepository.findById(direccionId)).thenReturn(Optional.of(guardada));
+        MeCheckoutDtoIn req = checkout(producto.getId(), 1, "WALLET");
+        req.setShippingAddressInline(null);
+        req.setShippingAddressId(direccionId);
+
+        Order pedido = useCase.checkout(userId, req, "idem-casa");
+
+        assertThat(pedido.getShippingHouseNumber()).isEqualTo("221B");
+        assertThat(pedido.getShippingLine1()).isEqualTo("Calle Mayor");
+        assertThat(pedido.getShippingEmail()).isEqualTo("destinatario@x.com");
+    }
+
+    /** Una direccion guardada sin email (anterior al campo) usa el de la cuenta del comprador. */
+    @Test
+    void laDireccionGuardadaSinEmailUsaElDeLaCuentaDelComprador() {
+        UUID userId = UUID.randomUUID();
+        ProductEntity producto = producto("12.50");
+        prepararCatalogo(producto, "12.50");
+        UserEntity cuenta = usuario("cuenta@x.com", "es");
+        cuenta.setId(userId);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(cuenta));
+        UUID direccionId = UUID.randomUUID();
+        when(userAddressRepository.findById(direccionId)).thenReturn(Optional.of(direccionGuardada(cuenta, null)));
+        MeCheckoutDtoIn req = checkout(producto.getId(), 1, "WALLET");
+        req.setShippingAddressInline(null);
+        req.setShippingAddressId(direccionId);
+
+        Order pedido = useCase.checkout(userId, req, "idem-casa-2");
+
+        assertThat(pedido.getShippingEmail()).isEqualTo("cuenta@x.com");
+    }
+
+    private static UserAddressEntity direccionGuardada(UserEntity dueno, String email) {
+        UserAddressEntity guardada = new UserAddressEntity();
+        guardada.setUser(dueno);
+        guardada.setFullName("Ana Pérez");
+        guardada.setLine1("Calle Mayor");
+        guardada.setHouseNumber("221B");
+        guardada.setEmail(email);
+        guardada.setCity("Madrid");
+        guardada.setPostalCode("28001");
+        guardada.setCountry("ES");
+        return guardada;
+    }
+
     @Test
     void elCheckoutSinDireccionDeEnvioSeRechaza() {
         UUID userId = UUID.randomUUID();
