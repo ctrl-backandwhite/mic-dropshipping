@@ -267,6 +267,21 @@ class Cov03MeOrderDtoMapperTest {
     }
 
     @Test
+    void elNumeroDeCasaSeExponeEnLasDireccionesDelPedido() {
+        Order o = pedido(0, 0, 0, linea(1000, 1));
+        o.setShippingFullName("Ana Pérez");
+        o.setShippingLine1("Calle Mayor");
+        o.setShippingHouseNumber("12B");
+        o.setBillingLine1("Gran Vía");
+        o.setBillingHouseNumber("7");
+
+        MeOrderDetailDtoOut d = mapper.toDetailDtoOut(o);
+
+        assertThat(d.getShippingAddress().getHouseNumber()).isEqualTo("12B");
+        assertThat(d.getBillingAddress().getHouseNumber()).isEqualTo("7");
+    }
+
+    @Test
     void laDireccionDeEnvioSeMontaConLaInstantaneaGuardadaEnElPedido() {
         Order o = pedido(0, 0, 0, linea(1000, 1));
         o.setShippingFullName("Ana Pérez");

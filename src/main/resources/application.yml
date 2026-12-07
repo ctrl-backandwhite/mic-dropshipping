@@ -647,6 +647,23 @@ nexadrop:
     # VACIARLO lo desactiva: si la cuenta del transportista no tuviera el servicio de alta, mandarlo hace
     # fallar la creación del envío, y eso debe poder apagarse sin desplegar.
     prepaid-vat-service-code: ${YUNEXPRESS_PREPAID_VAT_CODE:V1}
+    # Remitente que se declara en el alta de cada guia: la sociedad que vende (NX036 LLC, Wyoming). Con
+    # `sender` presente la API exige nombre, pais, provincia, ciudad, direccion y codigo postal.
+    sender:
+      first-name: ${YUNEXPRESS_SENDER_FIRST_NAME:NX036 LLC}
+      last-name: ${YUNEXPRESS_SENDER_LAST_NAME:}
+      company: ${YUNEXPRESS_SENDER_COMPANY:NX036 LLC}
+      country-code: ${YUNEXPRESS_SENDER_COUNTRY:US}
+      province: ${YUNEXPRESS_SENDER_PROVINCE:WY}
+      city: ${YUNEXPRESS_SENDER_CITY:Sheridan}
+      address: ${YUNEXPRESS_SENDER_ADDRESS:30 N Gould St, Ste R}
+      postal-code: ${YUNEXPRESS_SENDER_POSTAL_CODE:82801}
+      phone: ${YUNEXPRESS_SENDER_PHONE:}
+      email: ${YUNEXPRESS_SENDER_EMAIL:support@nx036.com}
+    # Plataforma de venta que se declara (platform): la web y el correo de soporte.
+    platform:
+      url: ${YUNEXPRESS_PLATFORM_URL:https://nx036.com}
+      email: ${YUNEXPRESS_PLATFORM_EMAIL:support@nx036.com}
     # Peso VOLUMÉTRICO: el transportista factura el mayor entre peso real y L×W×H(cm)/divisor, y solo
     # aplica el volumétrico a partir de cierto volumen (los bultos pequeños en bolsa van por peso real).
     # El DIVISOR tampoco sale ya de aquí salvo como último recurso: está en `carrier_channel_limit` por

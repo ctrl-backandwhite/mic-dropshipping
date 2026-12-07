@@ -504,6 +504,33 @@ class FourPxFulfillmentServiceTest {
             assertThat(linea.declareProductNameEn()).isEqualTo("Cotton t-shirt");
         }
 
+        /** La etiqueta se imprime desde street: con numero de casa va «calle numero», y house_number lo lleva solo. */
+        @Test
+        void elNumeroDeCasaViajaEnHouseNumberYPegadoALaCalle() {
+            Order o = pedido("KE");
+            o.setShippingHouseNumber("12B");
+            conCompraEnCamino(o);
+            sinValoracionEspecial("KE");
+
+            FourPxRequests.Party destinatario = service.cuerpoDelAlta(o, bulto(), "NX-900-1", "QC").recipientInfo();
+
+            assertThat(destinatario.street()).isEqualTo("Calle Mayor 1 12B");
+            assertThat(destinatario.houseNumber()).isEqualTo("12B");
+            assertThat(destinatario.district()).isEqualTo("Piso 3");
+        }
+
+        @Test
+        void sinNumeroDeCasaLaCalleVaTalCualYHouseNumberVacio() {
+            Order o = pedido("KE");
+            conCompraEnCamino(o);
+            sinValoracionEspecial("KE");
+
+            FourPxRequests.Party destinatario = service.cuerpoDelAlta(o, bulto(), "NX-900-1", "QC").recipientInfo();
+
+            assertThat(destinatario.street()).isEqualTo("Calle Mayor 1");
+            assertThat(destinatario.houseNumber()).isNull();
+        }
+
         /** Su guía recomienda el mismo unitario en los dos sentidos: distintos abren dos bases imponibles. */
         @Test
         void losDosUnitariosSeDeclaranIguales() {

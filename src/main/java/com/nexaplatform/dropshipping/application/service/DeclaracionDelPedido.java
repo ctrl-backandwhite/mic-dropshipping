@@ -5,6 +5,9 @@ import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,7 +17,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.regex.Pattern;
 
 /**
  * Qué se le declara a la aduana de un pedido, <b>con independencia del transportista</b>.
@@ -47,6 +52,10 @@ public class DeclaracionDelPedido {
 
     /** Peso que se asume para un artículo cuyo producto ya no está en el catálogo. */
     private static final int PESO_DESCONOCIDO_GRAMOS = 500;
+    /** Largo maximo de la especificacion que se declara. */
+    private static final int MAX_ESPECIFICACION = 100;
+    /** Ideogramas: una especificacion con ellos no es inglesa. */
+    private static final Pattern HAN = Pattern.compile("\\p{IsHan}");
 
     private final ProductRepository productRepository;
     private final CustomsDutyLinesService customsDutyLines;
@@ -74,7 +83,16 @@ public class DeclaracionDelPedido {
      */
     public record Linea(String nombreEn, String nombreLocal, String partida, String marca, String origen, int cantidad,
             double unitario, String moneda, double pesoUnitarioKg, String material, String uso, String sku,
-            String urlVenta, String mpid, String nspid, String spid, String salesUrl) {
+            String urlVenta, String mpid, String nspid, String spid, String salesUrl, String fabricante,
+            String especificacion) {
+
+        /** Linea sin fabricante ni especificacion (quien no los declara). */
+        public Linea(String nombreEn, String nombreLocal, String partida, String marca, String origen, int cantidad,
+                double unitario, String moneda, double pesoUnitarioKg, String material, String uso, String sku,
+                String urlVenta, String mpid, String nspid, String spid, String salesUrl) {
+            this(nombreEn, nombreLocal, partida, marca, origen, cantidad, unitario, moneda, pesoUnitarioKg, material,
+                    uso, sku, urlVenta, mpid, nspid, spid, salesUrl, null, null);
+        }
     }
 
     /**
@@ -126,14 +144,76 @@ public class DeclaracionDelPedido {
                             MarcaDeclarada.de(product != null ? product.getBrand() : null), origen, 0, 0.0, moneda,
                             pesoUnitarioKg(product, item), product != null ? product.getCustomsMaterial() : null,
                             product != null ? product.getCustomsUsage() : null, item.getSkuSnapshot(),
-                            item.getProductSourceUrl(), null, null, null, urlDeVenta(product))))
-                    .suma(cantidad, (long) item.getUnitPriceCents() * cantidad, pid);
+                            item.getProductSourceUrl(), null, null, null, urlDeVenta(product), fabricanteDe(product),
+                            null)))
+                    .suma(cantidad, (long) item.getUnitPriceCents() * cantidad, pid,
+                            especificacionEnIngles(product, varianteDe(product, item)));
         }
         List<Linea> out = new ArrayList<>();
         for (Acumulador acumulado : porLinea.values()) {
             out.addAll(acumulado.cierra());
         }
         return out;
+    }
+
+    /**
+     * El proveedor de 1688 del producto, que es quien lo fabrica (decision del dueno, 7-dic-2026). Sale del
+     * proveedor enlazado y, si el producto no lo tiene, de la columna {@code brand}, que en este catalogo
+     * guarda el nombre de la fabrica (ver {@link MarcaDeclarada}).
+     */
+    private static String fabricanteDe(ProductEntity product) {
+        if (product == null) {
+            return null;
+        }
+        if (product.getSupplier() != null && product.getSupplier().getName() != null
+                && !product.getSupplier().getName().isBlank()) {
+            return product.getSupplier().getName().trim();
+        }
+        return product.getBrand() == null || product.getBrand().isBlank() ? null : product.getBrand().trim();
+    }
+
+    /**
+     * La variante comprada con sus valores en INGLES, solo si hay traduccion al ingles de cada uno: lo que no
+     * esta traducido se omite, porque a la aduana no se le manda chino ni otro idioma que no sea el ingles.
+     */
+    static String especificacionEnIngles(ProductEntity product, ProductVariantEntity variante) {
+        if (product == null || variante == null || variante.getOptions() == null || variante.getOptions().isEmpty()
+                || product.getVariantOptions() == null) {
+            return null;
+        }
+        List<String> valores = new ArrayList<>();
+        for (String crudo : variante.getOptions().values()) {
+            String ingles = traduccionAlIngles(product, crudo);
+            if (ingles != null) {
+                valores.add(ingles);
+            }
+        }
+        if (valores.isEmpty()) {
+            return null;
+        }
+        String spec = String.join(" / ", valores);
+        return spec.length() > MAX_ESPECIFICACION ? spec.substring(0, MAX_ESPECIFICACION) : spec;
+    }
+
+    private static String traduccionAlIngles(ProductEntity product, String valorEnChino) {
+        for (VariantOptionEntity opcion : product.getVariantOptions()) {
+            if (opcion.getValues() == null) {
+                continue;
+            }
+            for (VariantValueEntity valor : opcion.getValues()) {
+                if (valor.getValueZh() == null || !valor.getValueZh().equals(valorEnChino)
+                        || valor.getTranslations() == null) {
+                    continue;
+                }
+                for (VariantValueTranslationEntity t : valor.getTranslations()) {
+                    if ("en".equalsIgnoreCase(t.getLanguage()) && t.getValue() != null && !t.getValue().isBlank()
+                            && !HAN.matcher(t.getValue()).find()) {
+                        return t.getValue().trim();
+                    }
+                }
+            }
+        }
+        return null;
     }
 
     /** Ficha del producto en la tienda; vacía si no hay slug o no hay base. Nunca la URL del proveedor. */
@@ -349,8 +429,9 @@ public class DeclaracionDelPedido {
             this.plantilla = plantilla;
         }
 
-        private Acumulador suma(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid) {
-            aportes.add(new Aporte(cantidad, valorCents, pid));
+        private Acumulador suma(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid,
+                String especificacion) {
+            aportes.add(new Aporte(cantidad, valorCents, pid, especificacion));
             return this;
         }
 
@@ -394,11 +475,17 @@ public class DeclaracionDelPedido {
                     IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().mpid()).toList()),
                     IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().nspid()).toList()),
                     IdentificadoresDeProducto.une(trozo.stream().map(a -> a.pid().spid()).toList()),
-                    plantilla.salesUrl());
+                    plantilla.salesUrl(), plantilla.fabricante(), especificacionComun(trozo));
+        }
+
+        /** La especificacion solo se declara si TODAS las unidades fusionadas comparten la misma. */
+        private static String especificacionComun(List<Aporte> trozo) {
+            String primera = trozo.get(0).especificacion();
+            return trozo.stream().allMatch(a -> Objects.equals(a.especificacion(), primera)) ? primera : null;
         }
     }
 
     /** Lo que aporta un artículo a una línea fusionada: unidades, valor en céntimos y sus PID. */
-    private record Aporte(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid) {
+    private record Aporte(int cantidad, long valorCents, IdentificadoresDeProducto.Ids pid, String especificacion) {
     }
 }

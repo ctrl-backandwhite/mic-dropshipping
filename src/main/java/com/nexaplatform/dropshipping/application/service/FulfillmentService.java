@@ -139,6 +139,23 @@ public class FulfillmentService {
     }
 
     /**
+     * Los pedidos anteriores a la direccion con email llevan el destinatario sin correo. Se rellena EN MEMORIA con
+     * el de la cuenta del comprador antes de pedir la guia; no se persiste.
+     */
+    private void completarEmailDelDestinatario(Order o) {
+        if (o.getShippingEmail() != null && !o.getShippingEmail().isBlank()) {
+            return;
+        }
+        if (o.getUserId() == null) {
+            return;
+        }
+        User cuenta = userRepository.getById(o.getUserId());
+        if (cuenta != null && cuenta.getEmail() != null && !cuenta.getEmail().isBlank()) {
+            o.setShippingEmail(cuenta.getEmail());
+        }
+    }
+
+    /**
      * Al despachar el pedido: crea el envío en el carrier y registra el primer evento del timeline.
      *
      * <p>Si el transportista falla, el pedido NO se queda reintentando en silencio: el motivo se guarda
@@ -188,6 +205,7 @@ public class FulfillmentService {
                     transportista.nombre(), o.getOrderNumber());
             return;
         }
+        completarEmailDelDestinatario(o);
         List<FulfillmentResult> results;
         try {
             results = transportista.createShipments(o);

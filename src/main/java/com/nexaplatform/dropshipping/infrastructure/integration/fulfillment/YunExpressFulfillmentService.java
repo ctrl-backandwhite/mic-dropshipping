@@ -13,13 +13,17 @@ import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.Payment;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
+import com.nexaplatform.dropshipping.domain.model.StreetAddress;
+import com.nexaplatform.dropshipping.domain.repository.PaymentRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
@@ -29,6 +33,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Carri
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Primary;
 import org.springframework.core.env.Environment;
@@ -124,6 +129,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     /** Etiqueta del servicio de prepago tal y como la nombra el transportista en su documentación. */
     private static final String PREPAID_VAT_LABEL = "云途预缴";
 
+    /** Marca declarada SIEMPRE (decision del dueno): la columna brand del catalogo es la fabrica de 1688. */
+    private static final String BRAND_UNBRANDED = "Unbranded";
+    private static final String PLATFORM_NAME = "NX036";
+    /** W = mercancia de compra en linea. */
+    private static final String GOODS_TYPE_ONLINE = "W";
+
     /** Prefijo de las propiedades que permiten reapuntar una ruta de la Open Platform sin tocar código. */
     private static final String ROUTE_PROPERTY_PREFIX = "nexadrop.yunexpress.path.";
 
@@ -162,8 +173,38 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     private final CanalDelEnvio canalDelEnvio;
 
+    /** Pagos del pedido, para declarar la transaccion de Stripe/PayPal. Nulo en pruebas unitarias que no la usan. */
+    @Autowired(required = false)
+    private PaymentRepository paymentRepository;
+
     @Value("${nexadrop.yunexpress.enabled:false}")
     private boolean enabled;
+    /** Remitente (NX036 LLC) que se declara en el alta; la API exige nombre, pais, provincia, ciudad, direccion y CP. */
+    @Value("${nexadrop.yunexpress.sender.first-name:NX036 LLC}")
+    private String senderFirstName = "NX036 LLC";
+    @Value("${nexadrop.yunexpress.sender.last-name:}")
+    private String senderLastName = "";
+    @Value("${nexadrop.yunexpress.sender.company:NX036 LLC}")
+    private String senderCompany = "NX036 LLC";
+    @Value("${nexadrop.yunexpress.sender.country-code:US}")
+    private String senderCountryCode = "US";
+    @Value("${nexadrop.yunexpress.sender.province:WY}")
+    private String senderProvince = "WY";
+    @Value("${nexadrop.yunexpress.sender.city:Sheridan}")
+    private String senderCity = "Sheridan";
+    @Value("${nexadrop.yunexpress.sender.address:30 N Gould St, Ste R}")
+    private String senderAddress = "30 N Gould St, Ste R";
+    @Value("${nexadrop.yunexpress.sender.postal-code:82801}")
+    private String senderPostalCode = "82801";
+    @Value("${nexadrop.yunexpress.sender.phone:}")
+    private String senderPhone = "";
+    @Value("${nexadrop.yunexpress.sender.email:support@nx036.com}")
+    private String senderEmail = "support@nx036.com";
+    /** Plataforma de venta que se declara: la web de la tienda y su correo de soporte. */
+    @Value("${nexadrop.yunexpress.platform.url:https://nx036.com}")
+    private String platformUrl = "https://nx036.com";
+    @Value("${nexadrop.yunexpress.platform.email:support@nx036.com}")
+    private String platformEmail = "support@nx036.com";
     /** DDP = impuestos incluidos (los paga el comercio); DDU = los paga el destinatario en destino. */
     @Value("${nexadrop.yunexpress.default-tax-mode:DDP}")
     private String defaultTaxMode;
@@ -884,12 +925,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             List<YunExpressRequests.DeclarationLine> lines) {
         List<FulfillmentProvider.DeclaredLine> declared = new ArrayList<>();
         for (YunExpressRequests.DeclarationLine line : lines) {
-            // Marca y origen van a NULO en la copia de YunExpress porque su API no los recibe, y esta
-            // copia es «lo que se transmitió», no «lo que se podría haber transmitido». Rellenarlos aquí
-            // haría creer, al investigar una retención en aduana, que viajaron.
-            declared.add(new FulfillmentProvider.DeclaredLine(line.nameEn(), line.nameLocal(), line.hsCode(), null,
-                    null, line.quantity(), line.unitPrice(), line.currency(), line.unitWeight(), line.material(),
-                    line.purpose(), line.skuCode(), line.salesUrl(), line.mpid(), line.nspid(), line.spid()));
+            // Marca y origen son los que viajan en declaration_info (la API de YunExpress los acepta desde que
+            // se mandan): la copia es «lo que se transmitió», asi que lleva lo mismo que la peticion.
+            declared.add(new FulfillmentProvider.DeclaredLine(line.nameEn(), line.nameLocal(), line.hsCode(),
+                    line.brand(), line.originCountry(), line.quantity(), line.unitPrice(), line.currency(),
+                    line.unitWeight(), line.material(), line.purpose(), line.skuCode(), line.salesUrl(), line.mpid(),
+                    line.nspid(), line.spid()));
         }
         FulfillmentProvider.DeclaredReceiver to = new FulfillmentProvider.DeclaredReceiver(receiver.firstName(),
                 receiver.lastName(), receiver.countryCode(), receiver.province(), receiver.city(),
@@ -1017,7 +1058,16 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     public record ParcelDeclaration(String eName, String cName, String hsCode, String brand, String originCountry,
             int quantity, double unitPrice, String currencyCode, double unitWeightKg, String invoicePart,
-            String invoiceUsage, String productUrl, String sku, String mpid, String nspid, String spid) {
+            String invoiceUsage, String productUrl, String sku, String mpid, String nspid, String spid,
+            String manufacturer, String spec) {
+
+        /** Declaracion sin fabricante ni especificacion. */
+        public ParcelDeclaration(String eName, String cName, String hsCode, String brand, String originCountry,
+                int quantity, double unitPrice, String currencyCode, double unitWeightKg, String invoicePart,
+                String invoiceUsage, String productUrl, String sku, String mpid, String nspid, String spid) {
+            this(eName, cName, hsCode, brand, originCountry, quantity, unitPrice, currencyCode, unitWeightKg,
+                    invoicePart, invoiceUsage, productUrl, sku, mpid, nspid, spid, null, null);
+        }
     }
 
     /**
@@ -1048,8 +1098,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     private static ParcelDeclaration toParcel(DeclaracionDelPedido.Linea linea) {
         return new ParcelDeclaration(linea.nombreEn(), linea.nombreLocal(), linea.partida(), linea.marca(),
                 linea.origen(), linea.cantidad(), linea.unitario(), linea.moneda(), linea.pesoUnitarioKg(),
-                linea.material(), linea.uso(), linea.salesUrl(), linea.sku(), linea.mpid(), linea.nspid(),
-                linea.spid());
+                linea.material(), linea.uso(), linea.salesUrl(), linea.sku(), linea.mpid(), linea.nspid(), linea.spid(),
+                linea.fabricante(), linea.especificacion());
     }
 
     /**
@@ -1065,7 +1115,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         for (ParcelDeclaration p : parcels) {
             lineas.add(new DeclaracionDelPedido.Linea(p.eName(), p.cName(), p.hsCode(), p.brand(), p.originCountry(),
                     p.quantity(), p.unitPrice(), p.currencyCode(), p.unitWeightKg(), p.invoicePart(), p.invoiceUsage(),
-                    p.sku(), null, p.mpid(), p.nspid(), p.spid(), p.productUrl()));
+                    p.sku(), null, p.mpid(), p.nspid(), p.spid(), p.productUrl(), p.manufacturer(), p.spec()));
         }
         return declaracion.huecosAduaneros(lineas);
     }
@@ -1197,7 +1247,48 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 : null;
 
         return new YunExpressRequests.CreateShipment(channel, customerOrderNumber, "KG", "CM", "W", labelType,
-                List.of(box), receiver, declaration, customs, prepaidVatServices(valuation));
+                List.of(box), receiver, declaration, customs, prepaidVatServices(valuation), senderOf(), platformOf(),
+                paymentOf(order), new YunExpressRequests.OrderNumbers(order.getOrderNumber()));
+    }
+
+    /** Remitente: NX036 LLC, desde {@code nexadrop.yunexpress.sender.*}. */
+    private YunExpressRequests.Sender senderOf() {
+        return new YunExpressRequests.Sender(senderFirstName, senderLastName, senderCompany, senderCountryCode,
+                senderProvince, senderCity,
+                senderAddress == null || senderAddress.isBlank() ? null : List.of(senderAddress.trim()),
+                senderPostalCode, senderPhone, senderEmail);
+    }
+
+    private YunExpressRequests.Platform platformOf() {
+        return new YunExpressRequests.Platform(PLATFORM_NAME, platformEmail, platformUrl, GOODS_TYPE_ONLINE);
+    }
+
+    /**
+     * Pago del pedido por una pasarela externa. Con wallet (o sin pago confirmado) no hay transaccion externa
+     * que declarar y el objeto no se manda.
+     */
+    private YunExpressRequests.Payment paymentOf(Order order) {
+        if (paymentRepository == null || order.getId() == null) {
+            return null;
+        }
+        for (Payment payment : paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId())) {
+            if (payment.getStatus() != PaymentStatus.SUCCEEDED || payment.getProviderRef() == null
+                    || payment.getProviderRef().isBlank()) {
+                continue;
+            }
+            String platform = payPlatformOf(payment.getProvider());
+            if (platform != null) {
+                return new YunExpressRequests.Payment(platform, payment.getProviderRef().trim());
+            }
+        }
+        return null;
+    }
+
+    private static String payPlatformOf(String provider) {
+        if ("stripe".equalsIgnoreCase(provider)) {
+            return "Stripe";
+        }
+        return "paypal".equalsIgnoreCase(provider) ? "PayPal" : null;
     }
 
     /**
@@ -1236,13 +1327,18 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         String[] name = splitName(order.getShippingFullName());
         return new YunExpressRequests.Receiver(name[0], name[1], upper(order.getShippingCountry()),
                 order.getShippingState(), order.getShippingCity(), addressLines(order), order.getShippingPostalCode(),
-                order.getShippingPhone(), order.getShippingEmail());
+                order.getShippingPhone(), order.getShippingEmail(), blankToNull(order.getShippingHouseNumber()));
+    }
+
+    private static String blankToNull(String value) {
+        return value == null || value.isBlank() ? null : value.trim();
     }
 
     private static List<String> addressLines(Order order) {
         List<String> lines = new ArrayList<>();
         if (order.getShippingLine1() != null && !order.getShippingLine1().isBlank()) {
-            lines.add(order.getShippingLine1().trim());
+            // La etiqueta se imprime desde address_lines: el numero va pegado a la calle o el paquete no se entrega.
+            lines.add(StreetAddress.withNumber(order.getShippingLine1(), order.getShippingHouseNumber()));
         }
         if (order.getShippingLine2() != null && !order.getShippingLine2().isBlank()) {
             lines.add(order.getShippingLine2().trim());
@@ -1280,7 +1376,21 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         return new YunExpressRequests.DeclarationLine(parcel.eName(), parcel.cName(), quantity,
                 BigDecimal.valueOf(parcel.unitPrice()), BigDecimal.valueOf(parcel.unitWeightKg()),
                 parcel.currencyCode(), parcel.hsCode(), parcel.invoicePart(), parcel.invoiceUsage(),
-                parcel.productUrl(), parcel.sku(), parcel.mpid(), parcel.nspid(), parcel.spid());
+                parcel.productUrl(), parcel.sku(), parcel.mpid(), parcel.nspid(), parcel.spid(), BRAND_UNBRANDED,
+                parcel.spec(), parcel.manufacturer(), parcel.originCountry(), fabricOf(parcel.hsCode()),
+                BigDecimal.valueOf(parcel.unitPrice()), parcel.originCountry());
+    }
+
+    /**
+     * Metodo de confeccion de la prenda: K (punto) en el capitulo 61 del arancel y W (tejido plano) en el 62.
+     * Fuera de esos capitulos no aplica y el campo no se manda.
+     */
+    static String fabricOf(String hsCode) {
+        String digits = hsCode == null ? "" : hsCode.replaceAll("\\D", "");
+        if (digits.startsWith("61")) {
+            return "K";
+        }
+        return digits.startsWith("62") ? "W" : null;
     }
 
     /**

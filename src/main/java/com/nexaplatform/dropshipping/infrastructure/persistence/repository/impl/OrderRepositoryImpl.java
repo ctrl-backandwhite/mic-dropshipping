@@ -160,8 +160,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         }
         return addressRepository.save(AddressEntity.builder().fullName(model.getShippingFullName())
                 .phone(model.getShippingPhone()).email(model.getShippingEmail()).line1(model.getShippingLine1())
-                .line2(model.getShippingLine2()).city(model.getShippingCity()).state(model.getShippingState())
-                .postalCode(model.getShippingPostalCode()).country(model.getShippingCountry()).build());
+                .houseNumber(model.getShippingHouseNumber()).line2(model.getShippingLine2())
+                .city(model.getShippingCity()).state(model.getShippingState()).postalCode(model.getShippingPostalCode())
+                .country(model.getShippingCountry()).build());
     }
 
     /** Persists a fresh billing address from the flat snapshot fields (optional). */
@@ -175,8 +176,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         }
         return addressRepository.save(AddressEntity.builder().fullName(model.getBillingFullName())
                 .phone(model.getBillingPhone()).email(model.getBillingEmail()).line1(model.getBillingLine1())
-                .line2(model.getBillingLine2()).city(model.getBillingCity()).state(model.getBillingState())
-                .postalCode(model.getBillingPostalCode()).country(model.getBillingCountry()).build());
+                .houseNumber(model.getBillingHouseNumber()).line2(model.getBillingLine2()).city(model.getBillingCity())
+                .state(model.getBillingState()).postalCode(model.getBillingPostalCode())
+                .country(model.getBillingCountry()).build());
     }
 
     /** Builds a managed order line, resolving the product / variant relations from ids. */

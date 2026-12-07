@@ -53,6 +53,19 @@ class AdminOrderMapperTest {
     }
 
     @Test
+    void elDetalleDelAdminExponeElNumeroDeCasa() {
+        Order order = new Order();
+        order.setOrderNumber("NX-1");
+        order.setShippingFullName("Ana");
+        order.setShippingLine1("Calle Mayor");
+        order.setShippingHouseNumber("12B");
+
+        AdminOrderDetailDtoOut detail = mapper.toDetail(order);
+
+        assertThat(detail.getShippingAddress().getHouseNumber()).isEqualTo("12B");
+    }
+
+    @Test
     void sinEnvioCreadoNoSeInventaUnNumeroDeSeguimiento() {
         Order order = new Order();
         order.setOrderNumber("NX-1784936692-7159");

@@ -3,8 +3,10 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.mapper.UserAddressUpdateMapper;
 import com.nexaplatform.dropshipping.application.usecase.impl.UserAddressUseCaseImpl;
+import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.model.UserAddress;
 import com.nexaplatform.dropshipping.domain.repository.UserAddressRepository;
+import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -28,6 +30,8 @@ class UserAddressUseCaseImplTest {
     UserAddressRepository userAddressRepository;
     @Mock
     UserAddressUpdateMapper userAddressUpdateMapper;
+    @Mock
+    UserRepository userRepository;
     @InjectMocks
     UserAddressUseCaseImpl useCase;
 
@@ -42,6 +46,33 @@ class UserAddressUseCaseImplTest {
         assertThat(saved.getId()).isNotNull();
         assertThat(model.getUserId()).isEqualTo(userId);
         verify(userAddressRepository).save(model);
+    }
+
+    @Test
+    void save_withoutEmail_defaultsToTheAccountEmail() {
+        UUID userId = UUID.randomUUID();
+        User account = new User();
+        account.setEmail("cuenta@x.com");
+        when(userRepository.getById(userId)).thenReturn(account);
+        UserAddress model = UserAddress.builder().fullName("Ada").houseNumber("12").build();
+        when(userAddressRepository.save(model)).thenReturn(model);
+
+        UserAddress saved = useCase.save(userId, model);
+
+        assertThat(saved.getEmail()).isEqualTo("cuenta@x.com");
+        assertThat(saved.getHouseNumber()).isEqualTo("12");
+    }
+
+    @Test
+    void save_withEmail_keepsIt() {
+        UUID userId = UUID.randomUUID();
+        UserAddress model = UserAddress.builder().fullName("Ada").email("otro@x.com").build();
+        when(userAddressRepository.save(model)).thenReturn(model);
+
+        UserAddress saved = useCase.save(userId, model);
+
+        assertThat(saved.getEmail()).isEqualTo("otro@x.com");
+        verify(userRepository, never()).getById(userId);
     }
 
     @Test

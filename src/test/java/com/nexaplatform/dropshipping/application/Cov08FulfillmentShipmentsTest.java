@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.EnvioParcialException;
@@ -39,6 +40,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -153,6 +155,50 @@ class Cov08FulfillmentShipmentsTest {
         assertThat(saved.getAllValues()).extracting(OrderShipmentEntity::getWeightGrams).containsExactly(500, 700);
         assertThat(saved.getAllValues()).extracting(OrderShipmentEntity::getDeclaredValueCents).containsExactly(1200,
                 900);
+    }
+
+    /**
+     * Los pedidos anteriores a la direccion con email llevan el destinatario sin correo: antes de pedir la
+     * guia se rellena, en memoria, con el de la cuenta del comprador.
+     */
+    @Test
+    void sinEmailDelDestinatarioElTransportistaRecibeElDeLaCuenta() {
+        UUID compradorId = UUID.randomUUID();
+        order.setUserId(compradorId);
+        order.setShippingEmail(" ");
+        UserRepository usuarios = mock(UserRepository.class);
+        User comprador = new User();
+        comprador.setEmail("cuenta@x.com");
+        when(usuarios.getById(compradorId)).thenReturn(comprador);
+        FulfillmentService conUsuarios = new FulfillmentService(orderRepository, trackingRepository,
+                unSoloTransportista(provider), usuarios, mock(NotificationsPublisher.class),
+                mock(OrderEmailService.class), new ObjectMapper(), mock(YunExpressEventCipher.class),
+                mock(OpsAlertService.class), shipmentRepository, shipmentItemRepository, trackingViewMapper,
+                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+        List<String> emailVisto = new ArrayList<>();
+        when(provider.createShipments(order)).thenAnswer(inv -> {
+            emailVisto.add(((Order) inv.getArgument(0)).getShippingEmail());
+            return List.of(new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01"));
+        });
+
+        conUsuarios.createShipment(order.getId());
+
+        assertThat(emailVisto).containsExactly("cuenta@x.com");
+    }
+
+    @Test
+    void conEmailDelDestinatarioNoSeToca() {
+        order.setUserId(UUID.randomUUID());
+        order.setShippingEmail("destinatario@x.com");
+        List<String> emailVisto = new ArrayList<>();
+        when(provider.createShipments(order)).thenAnswer(inv -> {
+            emailVisto.add(((Order) inv.getArgument(0)).getShippingEmail());
+            return List.of(new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01"));
+        });
+
+        service.createShipment(order.getId());
+
+        assertThat(emailVisto).containsExactly("destinatario@x.com");
     }
 
     @Test

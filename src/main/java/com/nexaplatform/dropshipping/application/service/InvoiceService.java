@@ -13,6 +13,7 @@ import com.nexaplatform.dropshipping.domain.enums.PaymentMethodLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.StreetAddress;
 import com.nexaplatform.dropshipping.infrastructure.email.PlantillaDeCorreo;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ObjectStorageService;
@@ -195,7 +196,7 @@ public class InvoiceService {
         m.put("shipName", nz(o.getShippingFullName()));
         m.put("shipEmail", nz(o.getShippingEmail()));
         m.put("shipPhone", nz(o.getShippingPhone()));
-        m.put("shipLine1", nz(o.getShippingLine1()));
+        m.put("shipLine1", nz(StreetAddress.withNumber(o.getShippingLine1(), o.getShippingHouseNumber())));
         m.put("shipCityLine", city);
         m.put("shipCountry", countryName(o.getShippingCountry(), locale));
         m.put("colItem", InvoiceLabel.DESCRIPTION.of(lang));

@@ -184,7 +184,8 @@ public abstract class AdminOrderMapper {
             return null;
         }
         return AdminOrderAddressDtoOut.builder().fullName(order.getShippingFullName()).line1(order.getShippingLine1())
-                .line2(order.getShippingLine2()).city(order.getShippingCity()).region(order.getShippingState())
+                .houseNumber(order.getShippingHouseNumber()).line2(order.getShippingLine2())
+                .city(order.getShippingCity()).region(order.getShippingState())
                 .postalCode(order.getShippingPostalCode()).country(order.getShippingCountry())
                 .phone(order.getShippingPhone()).build();
     }
