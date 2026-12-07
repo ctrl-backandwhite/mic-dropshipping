@@ -215,7 +215,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         UUID compradorId = crearCompradorConSaldo();
         UUID pedidoId = pedidoPagado(compradorId, productoId, 1);
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).isEqualTo(200);
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
         assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
     }
 
@@ -229,7 +229,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         UUID pedidoId = pedidoPagado(compradorId, productoId, 1);
         forzarEstado(pedidoId, estadoOrigen);
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).as("cancelar como cliente en %s", estadoOrigen)
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).as("cancelar como cliente en %s", estadoOrigen)
                 .isEqualTo(422);
         assertThat(estadoDe(pedidoId)).isEqualTo(estadoOrigen);
     }
@@ -242,7 +242,7 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
         UUID intrusoId = crearCompradorConSaldo();
         UUID pedidoId = pedidoPagado(compradorId, productoId, 1);
 
-        assertThat(cancelarComoCliente(intrusoId, pedidoId, true))
+        assertThat(cancelarComoCliente(intrusoId, pedidoId))
                 .as("un 403 confirmaría que el pedido existe; tiene que ser 404").isEqualTo(404);
 
         client.get().uri("/api/me/orders/" + pedidoId).header("Authorization", bearer(tokenDe(intrusoId, USER)))

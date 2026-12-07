@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
@@ -12,9 +13,9 @@ import com.nexaplatform.dropshipping.infrastructure.integration.currency.Currenc
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.RateOption;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -55,10 +56,13 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class Cov04YunExpressQuoteTest {
 
+    /** El nombre con el que YunExpress se identifica como transportista. */
+    private static final String NOMBRE_YUN = "YUNEXPRESS";
+
     private static final String PATH_PRICE_TRIAL = "/v1/price-trial/get";
 
     @Mock
-    CainiaoZoneRepository zoneRepository;
+    CarrierShippingZoneRepository zoneRepository;
     @Mock
     YunExpressClient client;
     @Mock
@@ -72,7 +76,8 @@ class Cov04YunExpressQuoteTest {
     @BeforeEach
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
-                new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null, null);
+                new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(), null, null,
+                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "quoteTimeoutSeconds", 5L);
         ReflectionTestUtils.setField(service, "volumetricDivisor", 6000.0);
@@ -89,10 +94,12 @@ class Cov04YunExpressQuoteTest {
         when(client.hasCredentials()).thenReturn(true);
     }
 
-    private CainiaoZoneEntity zonaEspana() {
-        CainiaoZoneEntity z = CainiaoZoneEntity.builder().countryCode("ES").countryName("España").zone("EU")
-                .baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12).enabled(true).build();
-        when(zoneRepository.findByCountryCodeIgnoreCase("ES")).thenReturn(Optional.of(z));
+    private CarrierShippingZoneEntity zonaEspana() {
+        CarrierShippingZoneEntity z = CarrierShippingZoneEntity.builder().carrier(NOMBRE_YUN).countryCode("ES")
+                .countryName("España").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
+                .enabled(true).build();
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, "ES"))
+                .thenReturn(Optional.of(z));
         return z;
     }
 
@@ -104,7 +111,8 @@ class Cov04YunExpressQuoteTest {
 
     @Test
     void unPaisSinZonaEnLaTablaNoSePuedeEnviar() {
-        when(zoneRepository.findByCountryCodeIgnoreCase("XX")).thenReturn(Optional.empty());
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, "XX"))
+                .thenReturn(Optional.empty());
 
         assertThat(service.isSupported("XX")).isFalse();
     }
@@ -113,9 +121,11 @@ class Cov04YunExpressQuoteTest {
     void unaZonaDesactivadaDejaDeSerDestinoValido() {
         // El admin apaga un país cuando el transportista deja de cubrirlo: seguir aceptando pedidos ahí
         // significaría cobrar un envío que nadie puede hacer.
-        CainiaoZoneEntity z = CainiaoZoneEntity.builder().countryCode("RU").countryName("Rusia").zone("EU")
-                .baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12).enabled(false).build();
-        when(zoneRepository.findByCountryCodeIgnoreCase("RU")).thenReturn(Optional.of(z));
+        CarrierShippingZoneEntity z = CarrierShippingZoneEntity.builder().carrier(NOMBRE_YUN).countryCode("RU")
+                .countryName("Rusia").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
+                .enabled(false).build();
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, "RU"))
+                .thenReturn(Optional.of(z));
 
         assertThat(service.isSupported("RU")).isFalse();
     }
@@ -124,7 +134,7 @@ class Cov04YunExpressQuoteTest {
     void unPaisNuloOEnBlancoNiSiquieraSeConsultaEnLaTabla() {
         assertThat(service.isSupported(null)).isFalse();
         assertThat(service.isSupported("   ")).isFalse();
-        verify(zoneRepository, never()).findByCountryCodeIgnoreCase(anyString());
+        verify(zoneRepository, never()).findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString());
     }
 
     @Test
@@ -136,9 +146,11 @@ class Cov04YunExpressQuoteTest {
 
     @Test
     void losPaisesCubiertosSonSoloLosHabilitados() {
-        CainiaoZoneEntity es = CainiaoZoneEntity.builder().countryCode("ES").countryName("España").zone("EU")
-                .baseCents(1).perKgCents(1).etaMinDays(1).etaMaxDays(2).enabled(true).build();
-        when(zoneRepository.findByEnabledTrueOrderByCountryNameAsc()).thenReturn(List.of(es));
+        CarrierShippingZoneEntity es = CarrierShippingZoneEntity.builder().carrier(NOMBRE_YUN).countryCode("ES")
+                .countryName("España").zone("EU").baseCents(1).perKgCents(1).etaMinDays(1).etaMaxDays(2).enabled(true)
+                .build();
+        when(zoneRepository.findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(NOMBRE_YUN))
+                .thenReturn(List.of(es));
 
         List<SupportedCountry> countries = service.supportedCountries();
 
@@ -149,7 +161,8 @@ class Cov04YunExpressQuoteTest {
 
     @Test
     void unDestinoNoCubiertoNoSeCotizaYSeMarcaComoNoSoportado() {
-        when(zoneRepository.findByCountryCodeIgnoreCase("XX")).thenReturn(Optional.empty());
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(NOMBRE_YUN, "XX"))
+                .thenReturn(Optional.empty());
 
         ShippingQuote quote = service.quote("XX", ParcelSpec.ofWeight(500));
 
@@ -169,6 +182,35 @@ class Cov04YunExpressQuoteTest {
         assertThat(quote.etaMaxDays()).isEqualTo(12);
         assertThat(quote.zone()).isEqualTo("EU");
         assertThat(quote.carrier()).isEqualTo("Standard Shipping");
+    }
+
+    @Test
+    void enModoSimuladoLaTablaDeZonasSeOfreceComoUnaOpcionDeMercanciaGeneral() {
+        // Sin transportista real (local y pruebas) la tabla de zonas ES la tarifa: sin una opción con
+        // canal no se podría crear ni un pedido de prueba, ahora que un pedido exige canal.
+        zonaEspana();
+
+        ShippingQuote quote = service.quote("ES", ParcelSpec.ofWeight(250));
+
+        assertThat(quote.options()).singleElement().satisfies(o -> {
+            assertThat(o.code()).isEqualTo("THPHR");
+            assertThat(o.amountUsdCents()).isEqualTo(750);
+        });
+    }
+
+    @Test
+    void enPreYProLaTablaDeZonasNoSeOfreceComoOpcion() {
+        // Allí la tabla de zonas es solo una reserva: sin canal real no hay nada que vender, y simular uno
+        // vendería envíos que ningún transportista va a recoger.
+        zonaEspana();
+        MockEnvironment pre = new MockEnvironment();
+        pre.setActiveProfiles("pre");
+        ReflectionTestUtils.setField(service, "environment", pre);
+
+        ShippingQuote quote = service.quote("ES", ParcelSpec.ofWeight(250));
+
+        assertThat(quote.amountUsdCents()).isEqualTo(750);
+        assertThat(quote.options()).isEmpty();
     }
 
     @Test
@@ -206,12 +248,12 @@ class Cov04YunExpressQuoteTest {
         CarrierRateEntity fila = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").hastaGramos(2_000)
                 .registroRmb(new BigDecimal("18.00")).precioRmbKg(new BigDecimal("69.00")).minGramos(0).escalonGramos(0)
                 .desvioRmb(BigDecimal.ZERO).nombreCanal("Ropa").diasMin(4).diasMax(14).activo(true).build();
-        when(tarifas.canalesDe("ES")).thenReturn(List.of("FZZXR"));
-        when(tarifas.tarifaPara("FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
-        when(tarifas.fleteRmb("FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
+        when(tarifas.canalesDe(NOMBRE_YUN, "ES")).thenReturn(List.of("FZZXR"));
+        when(tarifas.tarifaPara(NOMBRE_YUN, "FZZXR", "ES", 250)).thenReturn(Optional.of(fila));
+        when(tarifas.fleteRmb(NOMBRE_YUN, "FZZXR", "ES", 250)).thenReturn(Optional.of(new BigDecimal("35.25")));
         YunExpressFulfillmentService conTabla = new YunExpressFulfillmentService(zoneRepository, client,
                 customsValuation, new CustomsDutyLinesService(null), null, currencyRateService, new MockEnvironment(),
-                null, tarifas);
+                null, tarifas, new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(conTabla, "enabled", true);
         when(client.hasCredentials()).thenReturn(true);
         ReflectionTestUtils.setField(conTabla, "volumetricDivisor", 6000.0);

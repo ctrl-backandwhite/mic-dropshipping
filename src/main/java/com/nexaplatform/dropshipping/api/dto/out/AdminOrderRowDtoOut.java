@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api.dto.out;
 
+import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import lombok.Builder;
 import lombok.Value;
 
@@ -44,4 +45,14 @@ public class AdminOrderRowDtoOut {
     String shopName;
     String shopHandle;
     String supplierName;
+    /** Transportista y canal por los que se cobró el envío; vacíos en un pedido sin canal. */
+    String shippingCarrier;
+    String shippingChannelCode;
+    /**
+     * Si el pedido saldría hoy por su canal. Solo se calcula en el listado paginado; en las demás
+     * respuestas que devuelven una fila (transiciones de estado) viene a {@code null}.
+     */
+    Boolean canalAdmisible;
+    /** Por qué no es admisible; nulo si lo es o no se calculó. */
+    MotivoCanalNoAdmisible canalMotivo;
 }

@@ -229,6 +229,76 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
+    void unBultoYaRegistradoPorApiNoSaleEnElAvisoDeDestruccion() {
+        // Qué se rompería: el aviso de «20 días sin instrucciones» saltaría para bultos que SÍ tienen orden
+        // en el almacén, y el admin dejaría de fiarse de la lista que le salva de la destrucción.
+        SupplierPurchaseEntity registrado = SupplierPurchaseEntity.builder().id(UUID.randomUUID())
+                .status(SupplierPurchaseStatus.AT_WAREHOUSE).receivedAt(Instant.now().minus(25, ChronoUnit.DAYS))
+                .packOrderNo("OC-1").build();
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection())).thenReturn(List.of(registrado));
+
+        assertThat(service.atRiskOfDestruction()).isEmpty();
+    }
+
+    @Test
+    void registrarPorApiAnotaLaOrdenSinMoverElEstadoFisicoDelBulto() {
+        // El registro ocurre con el bulto aún en tránsito: pasarlo a PACKED borraría el seguimiento de
+        // llegada que el admin necesita para saber cuándo corre el reloj de los 30 días.
+        SupplierPurchaseEntity viva = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).build();
+        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.CANCELLED).build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(viva, cancelada));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.markRegisteredByApi(ORDER_ID, "OC-9", "REPACKAGING");
+
+        assertThat(viva.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
+        assertThat(viva.getPackOrderNo()).isEqualTo("OC-9");
+        assertThat(viva.getPackServiceType()).isEqualTo("REPACKAGING");
+        assertThat(viva.getPackSubmittedAt()).isNotNull();
+        // exportedAt la saca de la cola del .xls.
+        assertThat(viva.getExportedAt()).isNotNull();
+        assertThat(cancelada.getPackOrderNo()).isNull();
+        verify(purchaseRepository, never()).save(cancelada);
+    }
+
+    @Test
+    void registrarPorApiRespetaLaFechaDeExportacionYaExistente() {
+        Instant antes = Instant.now().minus(2, ChronoUnit.DAYS);
+        SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).exportedAt(antes).build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.markRegisteredByApi(ORDER_ID, "OC-9", "CONSOLIDATE");
+
+        assertThat(p.getExportedAt()).isEqualTo(antes);
+    }
+
+    @Test
+    void anularLaOrdenDelAlmacenDevuelveLasComprasASuEstadoSinOrden() {
+        // Qué se rompería: tras cancelar en el almacén las compras seguirían con pack_order_no, el .xls no las
+        // incluiría y el bulto llegaría sin instrucciones a contar sus 30 días sin que nadie lo avisara.
+        SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).packOrderNo("OC-1").packServiceType("REPACKAGING")
+                .packSubmittedAt(Instant.now()).exportedAt(Instant.now()).build();
+        SupplierPurchaseEntity cancelada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.CANCELLED).packOrderNo("X").build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p, cancelada));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.clearRegistrationByApi(ORDER_ID);
+
+        assertThat(p.getPackOrderNo()).isNull();
+        assertThat(p.getPackServiceType()).isNull();
+        assertThat(p.getPackSubmittedAt()).isNull();
+        assertThat(p.getExportedAt()).isNull();
+        assertThat(p.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
+        assertThat(cancelada.getPackOrderNo()).isEqualTo("X");
+    }
+
+    @Test
     void elEstadoCanceladoNoGanaAUnoQueAvanza() {
         assertThat(SupplierPurchaseStatus.CANCELLED.progress()).isLessThan(SupplierPurchaseStatus.PENDING.progress());
         assertThat(SupplierPurchaseStatus.IN_TRANSIT.merchandiseOnTheMove()).isTrue();
@@ -447,5 +517,18 @@ class SupplierPurchaseServiceTest {
 
         assertThat(service.cancelUnbought(ORDER_ID, "pedido cancelado")).isZero();
         verify(purchaseRepository, never()).save(any());
+    }
+
+    @Test
+    void elPedidoDeUnaCompraSaleDeLaCompraYUnaInexistenteEsNoEncontrada() {
+        UUID id = UUID.randomUUID();
+        when(purchaseRepository.findById(id))
+                .thenReturn(Optional.of(SupplierPurchaseEntity.builder().id(id).orderId(ORDER_ID).build()));
+        assertThat(service.orderIdOf(id)).isEqualTo(ORDER_ID);
+
+        UUID otra = UUID.randomUUID();
+        when(purchaseRepository.findById(otra)).thenReturn(Optional.empty());
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.orderIdOf(otra))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.NotFoundException.class);
     }
 }

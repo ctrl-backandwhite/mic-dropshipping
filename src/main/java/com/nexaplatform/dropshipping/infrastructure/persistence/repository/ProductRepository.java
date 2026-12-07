@@ -495,6 +495,46 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     long countByBusEstado(BusAnuncioEstado estado);
 
+    /**
+     * Marca UN producto certificado como pendiente de anunciar. Si no está certificado no toca nada:
+     * lo que no se vende en destino no se anuncia.
+     */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
+            + "p.busIntentos = 0, p.busError = null WHERE p.id = :id AND p.verified = true")
+    int marcarParaAnunciar(@Param("id") UUID id);
+
+    /** Los identificadores de origen, de entre los pedidos, que están verificados (los únicos que se anuncian). */
+    @Query("SELECT p.externalId FROM ProductEntity p WHERE p.externalId IN :externalIds AND p.verified = true")
+    List<String> externalIdsVerificados(@Param("externalIds") List<String> externalIds);
+
+    /** Marca en cola, por identificador de origen, los certificados de la lista. Devuelve cuántos marcó. */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
+            + "p.busIntentos = 0, p.busError = null WHERE p.externalId IN :externalIds AND p.verified = true")
+    int marcarParaAnunciarPorExternalId(@Param("externalIds") List<String> externalIds);
+
+    /**
+     * Verificados cuya ficha cambió DESPUÉS de su último anuncio, del más antiguo al más nuevo. Los que
+     * ya están en cola o fallidos se dejan: están a la vista, y re-marcarlos les borraría el motivo.
+     */
+    @Query("SELECT p.id FROM ProductEntity p WHERE p.verified = true AND p.busAnunciadoAt IS NOT NULL "
+            + "AND p.updatedAt > p.busAnunciadoAt AND p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.ANUNCIADO ORDER BY p.updatedAt ASC")
+    List<UUID> idsVerificadosCambiadosDesdeElAnuncio(Pageable limite);
+
+    /** Marca en cola los certificados de la lista de identificadores internos. */
+    @Modifying(flushAutomatically = true)
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
+            + "p.busIntentos = 0, p.busError = null WHERE p.id IN :ids AND p.verified = true")
+    int marcarParaAnunciarPorIds(@Param("ids") List<UUID> ids);
+
     /** Anunciado: la ficha ya está en la bandeja de salida. Se limpia el error de intentos previos. */
     @Modifying
     @Transactional
@@ -517,7 +557,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
      * Los que se dieron por perdidos, para ENSENARLOS en el panel. El admin marca un producto como
      * certificado y se va; si el anuncio no llegó a producción, nadie se enteraría sin esta lista.
      */
-    List<ProductEntity> findTop100ByBusEstadoOrderByUpdatedAtDesc(BusAnuncioEstado estado);
+    List<ProductEntity> findTop100ByBusEstadoInOrderByUpdatedAtDesc(List<BusAnuncioEstado> estados);
 
     /**
      * Devuelve a la cola todo lo que se dio por perdido, con el contador a cero.
@@ -530,9 +570,38 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @Transactional
     @Query("UPDATE ProductEntity p SET p.busEstado = "
             + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.PENDIENTE, "
-            + "p.busIntentos = 0 WHERE p.busEstado = "
-            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO")
+            + "p.busIntentos = 0 WHERE p.busEstado IN ("
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO, "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.RECHAZADO_EN_DESTINO)")
     int reencolarAnunciosFallidos();
+
+    /**
+     * Una puerta cerrada, no un fallo pasajero: el motivo queda a la vista y el producto sale de la cola
+     * SIN gastar intentos, porque reintentar no lo arregla —lo arregla quien corrige los datos, y al
+     * editar el producto vuelve a quedar marcado—.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.FALLIDO, p.busError = :error "
+            + "WHERE p.id = :id")
+    void bloquearAnuncio(@Param("id") UUID id, @Param("error") String error);
+
+    /**
+     * El destino rechazó el producto. Solo si sigue en {@code ANUNCIADO} Y su último anuncio es anterior al
+     * descarte: si desde entonces se editó y está de nuevo en cola, o se re-anunció y llegó bien, el
+     * rechazo es de una versión anterior y anotarlo taparía lo que ya está bien. Cuenta porque el tema
+     * conserva semanas de descartes y el consumidor los lee todos al arrancar.
+     */
+    @Modifying
+    @Transactional
+    @Query("UPDATE ProductEntity p SET p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.RECHAZADO_EN_DESTINO, "
+            + "p.busError = :motivo WHERE p.externalId = :externalId AND p.busEstado = "
+            + "com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado.ANUNCIADO "
+            + "AND (p.busAnunciadoAt IS NULL OR p.busAnunciadoAt <= :descartadoEn)")
+    int marcarRechazadoEnDestino(@Param("externalId") String externalId, @Param("motivo") String motivo,
+            @Param("descartadoEn") Instant descartadoEn);
 
     /** Se agotaron los intentos: deja de barrerse y queda a la vista con su motivo. */
     @Modifying

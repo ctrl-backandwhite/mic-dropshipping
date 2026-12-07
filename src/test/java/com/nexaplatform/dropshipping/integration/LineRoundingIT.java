@@ -346,9 +346,11 @@ class LineRoundingIT extends BaseIntegration {
     }
 
     private void insertarZona(String pais, int baseCents) {
-        jdbcTemplate.update("INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone,"
-                + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
-                + " VALUES (gen_random_uuid(), ?, ?, 'EU', ?, 0, 5, 10, true)", pais, pais, baseCents);
+        jdbcTemplate.update(
+                "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
+                        + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled)"
+                        + " VALUES (gen_random_uuid(), 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 5, 10, true)",
+                pais, pais, baseCents);
     }
 
     /** Producto tarifado en USD y sin regla de margen: el precio de venta ES el precio sembrado. */

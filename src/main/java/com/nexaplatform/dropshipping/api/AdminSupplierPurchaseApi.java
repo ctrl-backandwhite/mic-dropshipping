@@ -1,15 +1,18 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -77,6 +80,12 @@ public interface AdminSupplierPurchaseApi {
     ResponseEntity<AdminSupplierPurchaseDtoOut> cancel(@PathVariable UUID id,
             @RequestParam(required = false) String reason);
 
+    @Operation(summary = "Reabrir una compra cancelada: vuelve a «Por comprar». Deshace una cancelación por error.")
+    @ApiResponse(responseCode = "200", description = "Compra reabierta")
+    @ApiResponse(responseCode = "422", description = "PURCHASE_NOT_CANCELLED si no está cancelada; PURCHASE_ORDER_CLOSED si el pedido está cancelado o reembolsado")
+    @PostMapping("/{id}/reopen")
+    ResponseEntity<AdminSupplierPurchaseDtoOut> reopen(@PathVariable UUID id);
+
     @Operation(summary = "Vista previa del fichero de re-empaquetado: qué se exporta y qué falta arreglar")
     @ApiResponse(responseCode = "200", description = "Plan devuelto")
     @GetMapping("/pack-sheet/preview")
@@ -99,4 +108,34 @@ public interface AdminSupplierPurchaseApi {
     @ApiResponse(responseCode = "200", description = "Compras marcadas")
     @PostMapping("/pack-sheet/confirm")
     ResponseEntity<Map<String, Object>> confirmPacked(@RequestBody List<UUID> purchaseIds);
+
+    @Operation(summary = "Estado del registro por API del pedido en Yunfulfillment (order_code, estado, error)")
+    @ApiResponse(responseCode = "200", description = "Registro devuelto")
+    @ApiResponse(responseCode = "204", description = "El pedido aún no tiene registro")
+    @GetMapping("/order/{orderId}/pack-order")
+    ResponseEntity<PackOrderRegistrationDtoOut> packOrder(@PathVariable UUID orderId);
+
+    @Operation(summary = "Enviar a Yunfulfillment el pedido PENDIENTE (o reintentar uno FAILED). El cron nunca envía.")
+    @ApiResponse(responseCode = "200", description = "Resultado del envío; un Failure del almacén viaja en el registro (FAILED)")
+    @PostMapping("/order/{orderId}/pack-order/send")
+    ResponseEntity<PackOrderRegistrationDtoOut> sendPackOrder(@PathVariable UUID orderId);
+
+    @Operation(summary = "Cancelar el registro. Si la orden ya está en el almacén (DRAFT/REGISTERED) se anula allí.")
+    @ApiResponse(responseCode = "200", description = "Registro cancelado")
+    @ApiResponse(responseCode = "422", description = "PACK_ORDER_CANCEL_REJECTED si el almacén no la anula; PACK_ORDER_IN_PROGRESS")
+    @PostMapping("/order/{orderId}/pack-order/cancel")
+    ResponseEntity<PackOrderRegistrationDtoOut> cancelPackOrder(@PathVariable UUID orderId,
+            @Valid @RequestBody AdminPackOrderCancelDtoIn body);
+
+    @Operation(summary = "Bandeja de registros en Yunfulfillment, paginada en servidor y filtrable por estado (lista separada por comas)")
+    @ApiResponse(responseCode = "200", description = "Página de la bandeja")
+    @GetMapping("/pack-orders")
+    ResponseEntity<PageResponse<PackOrderRegistrationDtoOut>> packOrders(
+            @RequestParam(required = false) List<String> status, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size);
+
+    @Operation(summary = "Borrar un registro CANCELADO para que el cron vuelva a detectar el pedido como pendiente")
+    @ApiResponse(responseCode = "204", description = "Registro borrado")
+    @DeleteMapping("/order/{orderId}/pack-order")
+    ResponseEntity<Void> resetPackOrder(@PathVariable UUID orderId);
 }

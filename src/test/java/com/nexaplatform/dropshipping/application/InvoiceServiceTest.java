@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -53,7 +54,8 @@ class InvoiceServiceTest {
         lenient().when(currencyRateService.decimalsOf(anyString())).thenReturn(2);
         service = new InvoiceService(templateEngine, currencyRateService, mock(EuComplianceService.class),
                 new OrderAmounts(currencyRateService), mock(PaymentJpaRepositoryAdapter.class),
-                mock(ProductRepository.class), mock(ProductVariantRepository.class), mock(ObjectStorageService.class));
+                mock(ProductRepository.class), mock(ProductVariantRepository.class), mock(ObjectStorageService.class),
+                mock(OrderChargeService.class));
     }
 
     private static Order order(String currency, OrderItem... items) {
@@ -78,6 +80,20 @@ class InvoiceServiceTest {
         BigDecimal v = inv.getArgument(0);
         String c = inv.getArgument(1);
         return ("EUR".equals(c) ? "€" : "$") + v.setScale(2, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    @Test
+    void model_shipLineShowsStreetAndHouseNumber() {
+        when(currencyRateService.formatDisplay(any(BigDecimal.class), anyString()))
+                .thenAnswer(InvoiceServiceTest::display);
+        Order o = order("USD", item(1000, 1, "Camiseta"));
+        o.setShippingLine1("Calle Mayor");
+        o.setShippingHouseNumber("12B");
+
+        assertThat(service.model(o, "es", "http://dl")).containsEntry("shipLine1", "Calle Mayor 12B");
+
+        o.setShippingHouseNumber(null);
+        assertThat(service.model(o, "es", "http://dl")).containsEntry("shipLine1", "Calle Mayor");
     }
 
     @Test

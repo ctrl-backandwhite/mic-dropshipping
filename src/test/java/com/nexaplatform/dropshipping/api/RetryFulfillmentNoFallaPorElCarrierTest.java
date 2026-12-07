@@ -47,8 +47,8 @@ class RetryFulfillmentNoFallaPorElCarrierTest {
         controller = new TrackingController(fulfillmentService, syncScheduler, mock(TrackingViewMapper.class));
         orderId = UUID.randomUUID();
 
-        when(fulfillmentService.adminTrackingView(orderId)).thenReturn(
-                new TrackingView("FORWARDED", "YUNEXPRESS", "YT-NUEVA", null, null, List.of(), List.of(), List.of()));
+        when(fulfillmentService.adminTrackingView(orderId)).thenReturn(new TrackingView("FORWARDED", "YUNEXPRESS",
+                "YT-NUEVA", null, null, List.of(), List.of(), List.of(), null, null, false));
     }
 
     @Test

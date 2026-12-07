@@ -3,6 +3,10 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
 import jakarta.persistence.*;
 import lombok.*;
+import org.hibernate.annotations.BatchSize;
+
+import java.util.ArrayList;
+import java.util.List;
 
 /** DROP-445: reseña de un producto. */
 @Entity
@@ -65,4 +69,14 @@ public class ProductReviewEntity extends BaseEntity {
 
     @Column(length = 8)
     private String language;
+
+    /**
+     * Fotos del comprador, por orden. Solo las reseñas CUSTOMER las tienen; el bus no las lleva (cada
+     * entorno tiene su almacén). {@code @BatchSize} evita una consulta por reseña al listar una página.
+     */
+    @OneToMany(mappedBy = "review", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OrderBy("position ASC")
+    @BatchSize(size = 50)
+    @Builder.Default
+    private List<ProductReviewImageEntity> images = new ArrayList<>();
 }

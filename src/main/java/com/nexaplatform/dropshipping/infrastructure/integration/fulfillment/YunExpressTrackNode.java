@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 
 /**
  * Nodos de trazabilidad de YunExpress (轨迹节点表) y su equivalencia con {@link OrderStatus}.
@@ -144,6 +145,41 @@ public enum YunExpressTrackNode {
     /** Estado de pedido que implica este nodo. */
     public OrderStatus status() {
         return status;
+    }
+
+    /**
+     * En qué fase del envío está un paquete que pasa por este nodo, o {@code null} si el nodo no dice nada
+     * de la fase ({@code EDD}, {@code STATUS_UPDATED}, un retraso sin más): un nodo así no mueve el bulto.
+     *
+     * <p>Un {@code switch} sobre el propio enum y no una columna más del constructor: son ~60 constantes y
+     * así la clasificación se lee de un vistazo sin tocar la tabla de descripciones.
+     */
+    public ShipmentPhase phase() {
+        return switch (this) {
+            case APPROVED, ORDER_CREATION, PRE_ADVICING, PRE_INFO, CARRIER_PICKUP, PICKED_UP, FIRST_MILE_ARRIVE,
+                    FIRST_MILE_DEPART, ARRIVE_CONFIRM_OC ->
+                ShipmentPhase.EN_ALMACEN;
+            case AIRPORT_INSPECTION, AIRPORT_RELEASE, ARRIVED_AT_BORDER, CONTAINER_ARRIVAL, CONTAINER_DEVANNED,
+                    CONTAINER_LOADED, DEPART_CONFIRM_CCA, DEPART_CONFIRM_OC, EC_RETURN, EXPORT_CUSTOMS_COMPLETE,
+                    IN_TRANSIT, MAIN_LINE_DEPART, READY_FOR_OUTBOUND, TRANSIT_IN, TRANSIT_OUT,
+                    TRANSSHIPMENT_COMPLETED ->
+                ShipmentPhase.EN_TRANSITO;
+            case ARRIVE_ORIN_CUSTOMS, CUSTOMS_COMPLETE, CUSTOMS_INSPCTION, CUSTOMS_PROCESSING, CUSTOMS_RELEASE,
+                    INBOUND_CCA, OUTBOUND_CCA, TAXES_PAYABLE ->
+                ShipmentPhase.EN_ADUANA;
+            case ARRIVAL_WAREHOUSE, ARRIVE_AT_DESTINATION, CONTAINER_UNLOADED, IN_TRANSIT_CARRIER, MAIN_LINE_ARRIVE,
+                    TRANSITHUB_ARRIVE ->
+                ShipmentPhase.EN_DESTINO;
+            case DELIVERY_ATTEMPT, REDELIVERY, SCHEDULE_DELIVERY -> ShipmentPhase.EN_REPARTO;
+            case PICKUP_CARGO_TERMINAL, READY_FOR_PICKUP -> ShipmentPhase.LISTO_PARA_RECOGER;
+            case DELIVERED -> ShipmentPhase.ENTREGADO;
+            case AIRPORT_HOLD, CUSTOMS_DELAY, CUSTOMS_HOLD, DELIVERY_FAILURE, DISCARDED_PARCEL, PACKAGE_EXCEPTION,
+                    PACKAGE_LOST ->
+                ShipmentPhase.INCIDENCIA;
+            case ARRANGE_FOR_RETURN, RETURN_TRANSIT_IN, RETURN_TRANSIT_OUT, RETURNED, RETURNED_TO_SENDER ->
+                ShipmentPhase.DEVUELTO;
+            case EDD, STATUS_UPDATED, TRANSIT_DELAY -> null;
+        };
     }
 
     /** Busca el nodo por su {@code track_node_code}; {@code null} si YunExpress manda uno que no conocemos. */

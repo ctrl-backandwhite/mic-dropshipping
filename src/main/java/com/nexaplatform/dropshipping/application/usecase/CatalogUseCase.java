@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nexaplatform.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
@@ -29,6 +30,7 @@ import org.springframework.data.domain.Pageable;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -323,6 +325,29 @@ public interface CatalogUseCase {
      */
     List<AnuncioBusFallidoView> anunciosAlBusFallidos();
 
+    /**
+     * Aplica la ficha que llega por el bus de integración: el importador de la carga masiva, pero con lo
+     * recibido mandando (ver {@code OrigenDeFicha}) y sin borrar lo que no viaja en el mensaje.
+     *
+     * @throws com.nexaplatform.dropshipping.application.service.FichaRechazadaException si la ficha no
+     *         lleva los datos de aduana que el destino exige; no se reintenta
+     */
+    void aplicarFichaDelBus(BulkProductDtoIn ficha, int versionDelEvento);
+
+    /**
+     * Aplica una categoría que llega por el bus: respeta su {@code activa}, admite que vuelva a la raíz
+     * (padre nulo) y NO pisa el identificador de origen, la posición ni el icono, que son de este entorno.
+     */
+    CategoryEntity aplicarCategoriaDelBus(String slug, UUID parentId, String nameZh, boolean activa,
+            Map<String, String> nameTranslations);
+
     /** Devuelve a la cola los anuncios dados por perdidos. Devuelve cuántos se reencolaron. */
     int reintentarAnunciosAlBusFallidos();
+
+    /**
+     * Vuelve a anunciar al bus productos verificados, por lista de identificadores de origen y/o por
+     * «cambiados desde su último anuncio», con tope y en lotes. Es la vía para lo que se cambió por SQL
+     * directo, que no pasa por el marcado automático.
+     */
+    ReanuncioView reanunciarAlBus(List<String> externalIds, boolean cambiadosDesdeElAnuncio, Integer limite);
 }

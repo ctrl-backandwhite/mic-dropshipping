@@ -105,30 +105,34 @@ public class CarrierChannelLimitService {
      * el transportista recomiende nada— donde todavía no se sabe por dónde va a ir el envío.
      */
     @Transactional(readOnly = true)
-    public ChannelLimit resolve(String channelCode, String countryCode) {
+    public ChannelLimit resolve(String carrier, String channelCode, String countryCode) {
+        String transportista = normalize(carrier);
         String canal = normalize(channelCode);
         String pais = normalize(countryCode);
         if (canal.isEmpty()) {
+            // Sin canal no hay fila que buscar, y entonces el transportista tampoco pinta nada: se cae a
+            // la configuración global. Es el caso de quien pregunta antes del checkout.
             return global(canal, pais);
         }
         if (!pais.isEmpty()) {
-            Optional<CarrierChannelLimitEntity> exacta = activa(canal, pais);
+            Optional<CarrierChannelLimitEntity> exacta = activa(transportista, canal, pais);
             if (exacta.isPresent()) {
                 return from(exacta.get(), Origen.EXACTA);
             }
         }
-        Optional<CarrierChannelLimitEntity> porDefecto = activa(canal, CUALQUIER_PAIS);
+        Optional<CarrierChannelLimitEntity> porDefecto = activa(transportista, canal, CUALQUIER_PAIS);
         if (porDefecto.isPresent()) {
             return from(porDefecto.get(), Origen.CANAL);
         }
         // Ni excepción ni valor por defecto: el canal no está sembrado. Es el caso del sandbox.
-        log.debug("Sin límites sembrados para el canal {} ({}): se usa la configuración global", canal, pais);
+        log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", canal,
+                transportista, pais);
         return global(canal, pais);
     }
 
     /** La fila, si existe y está activa. Desactivarla es volver al escalón siguiente sin perder el dato. */
-    private Optional<CarrierChannelLimitEntity> activa(String canal, String pais) {
-        return repository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais)
+    private Optional<CarrierChannelLimitEntity> activa(String carrier, String canal, String pais) {
+        return repository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal, pais)
                 .filter(CarrierChannelLimitEntity::isActive);
     }
 
@@ -157,7 +161,7 @@ public class CarrierChannelLimitService {
     /** Todos los límites configurados, ordenados por canal y país (lo que pinta el panel). */
     @Transactional(readOnly = true)
     public List<CarrierChannelLimitEntity> listAll() {
-        return repository.findAllByOrderByChannelCodeAscCountryCodeAsc();
+        return repository.findAllByOrderByCarrierAscChannelCodeAscCountryCodeAsc();
     }
 
     /**
@@ -171,10 +175,13 @@ public class CarrierChannelLimitService {
      */
     @Transactional
     public CarrierChannelLimitEntity upsert(CarrierChannelLimitEntity input) {
+        String transportista = normalize(input.getCarrier());
         String canal = normalize(input.getChannelCode());
         String pais = normalize(input.getCountryCode());
-        CarrierChannelLimitEntity e = repository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais)
+        CarrierChannelLimitEntity e = repository
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(transportista, canal, pais)
                 .orElseGet(CarrierChannelLimitEntity::new);
+        e.setCarrier(transportista);
         e.setChannelCode(canal);
         e.setCountryCode(pais);
         // Negativos a cero: un tope negativo no significa nada y «0 = sin límite» ya es el neutro.
@@ -197,9 +204,10 @@ public class CarrierChannelLimitService {
      * del canal, que es justo lo que se quiere cuando el transportista retira una excepción.
      */
     @Transactional
-    public boolean delete(String channelCode, String countryCode) {
+    public boolean delete(String carrier, String channelCode, String countryCode) {
         Optional<CarrierChannelLimitEntity> found = repository
-                .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(normalize(channelCode), normalize(countryCode));
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(normalize(carrier),
+                        normalize(channelCode), normalize(countryCode));
         found.ifPresent(repository::delete);
         return found.isPresent();
     }

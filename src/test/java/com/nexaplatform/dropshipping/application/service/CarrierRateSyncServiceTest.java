@@ -1,10 +1,10 @@
 package com.nexaplatform.dropshipping.application.service;
 
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.Sondeo;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Sondeo;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,7 +52,7 @@ class CarrierRateSyncServiceTest {
             460, 500, 600, 650, 700, 750, 800, 900, 1_000, 1_100, 1_200, 1_300, 1_400, 1_500, 1_600, 1_700, 1_800,
             1_900, 2_000};
 
-    private YunExpressFulfillmentService transportista;
+    private FulfillmentProvider transportista;
     private CarrierRateRepository rateRepository;
     private CarrierRateService rateService;
     private CarrierRateSyncService sincronizador;
@@ -62,7 +62,9 @@ class CarrierRateSyncServiceTest {
 
     @BeforeEach
     void preparaElSincronizador() {
-        transportista = mock(YunExpressFulfillmentService.class);
+        transportista = mock(FulfillmentProvider.class);
+        when(transportista.nombre()).thenReturn("YUNEXPRESS");
+        when(transportista.isSupported(anyString())).thenReturn(true);
         rateRepository = mock(CarrierRateRepository.class);
         rateService = mock(CarrierRateService.class);
         transaccionAbierta.set(false);
@@ -71,10 +73,10 @@ class CarrierRateSyncServiceTest {
             transaccionAbierta.set(true);
             return mock(TransactionStatus.class);
         });
-        sincronizador = new CarrierRateSyncService(transportista, mock(CainiaoZoneRepository.class), rateRepository,
-                rateService, gestor);
-        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(anyString(), anyString(),
-                anyInt())).thenReturn(Optional.empty());
+        sincronizador = new CarrierRateSyncService(List.of(transportista), mock(CarrierShippingZoneRepository.class),
+                rateRepository, rateService, gestor);
+        when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(
+                anyString(), anyString(), anyString(), anyInt())).thenReturn(Optional.empty());
         when(rateRepository.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -262,8 +264,8 @@ class CarrierRateSyncServiceTest {
         CarrierRateEntity previa = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES").hastaGramos(2_000)
                 .registroRmb(BigDecimal.ONE).precioRmbKg(BigDecimal.ONE).desvioRmb(BigDecimal.ZERO).activo(false)
                 .build();
-        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos("FZZXR", "ES", 2_000))
-                .thenReturn(Optional.of(previa));
+        when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(
+                "YUNEXPRESS", "FZZXR", "ES", 2_000)).thenReturn(Optional.of(previa));
         cotiza("FZZXR", recta(18, 69));
 
         sincronizador.refrescaDestino("ES");
@@ -482,8 +484,8 @@ class CarrierRateSyncServiceTest {
         // transportista pasa 30,72. Había tres marcas de tiempo en 35 tramos del mismo canal.
         CarrierRateEntity huerfano = CarrierRateEntity.builder().channelCode("FZZXR").countryCode("ES")
                 .hastaGramos(99_999).build();
-        when(rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("FZZXR", "ES"))
-                .thenReturn(List.of(huerfano));
+        when(rateRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
+                "FZZXR", "ES")).thenReturn(List.of(huerfano));
         cotiza("FZZXR", recta(18, 70));
 
         sincronizador.refrescaDestino("ES");
@@ -503,6 +505,7 @@ class CarrierRateSyncServiceTest {
 
         sincronizador.refrescaDestino("ES");
 
-        verify(rateRepository, never()).findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("THPHR", "ES");
+        verify(rateRepository, never())
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS", "THPHR", "ES");
     }
 }

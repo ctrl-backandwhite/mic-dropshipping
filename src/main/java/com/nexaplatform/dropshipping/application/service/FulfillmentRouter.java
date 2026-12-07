@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -12,6 +14,8 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
+import java.util.Map;
 
 /**
  * Una sola lista de formas de envío, preguntando a todos los transportistas que puedan llevar el pedido.
@@ -53,6 +57,38 @@ public class FulfillmentRouter {
     }
 
     /**
+     * ¿Llega ALGÚN transportista a ese país?
+     *
+     * <p>Vive aquí y no en quien pregunta porque esta clase es la que tiene la lista de transportistas.
+     * Antes la respondía un {@code FulfillmentProvider} suelto inyectado en el caso de uso del pedido,
+     * que Spring resolvía al {@code @Primary}: con eso, una dirección a un destino que solo cubre el
+     * segundo transportista se rechazaba en el checkout con «No realizamos envíos a este destino»,
+     * aunque sí los realizáramos. Y no daba ningún error: simplemente se perdía la venta.
+     */
+    public boolean algunoLlegaA(String pais) {
+        return transportistas.stream().anyMatch(t -> t.isSupported(pais));
+    }
+
+    /**
+     * Los países a los que llega CUALQUIER transportista, sin repetir y ordenados por nombre.
+     *
+     * <p>Se deduplica por código ISO porque los dos pueden servir el mismo país, y el aviso de cobertura
+     * del escaparate enseña países, no transportistas: quién lo lleva se decide al cotizar.
+     */
+    public List<FulfillmentProvider.SupportedCountry> paisesCubiertos() {
+        Map<String, FulfillmentProvider.SupportedCountry> porPais = new LinkedHashMap<>();
+        for (FulfillmentProvider t : transportistas) {
+            for (FulfillmentProvider.SupportedCountry c : t.supportedCountries()) {
+                if (c.countryCode() != null && !c.countryCode().isBlank()) {
+                    porPais.putIfAbsent(c.countryCode().trim().toUpperCase(Locale.ROOT), c);
+                }
+            }
+        }
+        return porPais.values().stream().sorted(Comparator.comparing(FulfillmentProvider.SupportedCountry::countryName,
+                Comparator.nullsLast(String::compareToIgnoreCase))).toList();
+    }
+
+    /**
      * Lo que se le puede ofrecer al cliente para este pedido y este destino.
      *
      * <p>La cotización devuelta conserva la cabecera del transportista más barato —importe, plazo y
@@ -60,6 +96,12 @@ public class FulfillmentRouter {
      * {@code options}, que es de donde el cliente elige.
      */
     public ShippingQuote cotizar(String pais, FulfillmentProvider.ParcelSpec bulto, List<ProductEntity> productos) {
+        if (!elegibilidad.sinPartida(productos).isEmpty()) {
+            // Ni se pregunta a los transportistas: sin partida arancelaria no hay declaración posible y
+            // cualquier porte que se cotizase se cobraría para después fallar al emitir la guía.
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        }
         List<ShippingOption> todas = new ArrayList<>();
         ShippingQuote cabecera = null;
         for (FulfillmentProvider transportista : transportistas) {
@@ -72,9 +114,13 @@ public class FulfillmentRouter {
             }
             todas.addAll(suya.options());
         }
+        if (bulto == null || !bulto.withBattery()) {
+            todas = sinLineasDeBateriaSiHayOtra(todas);
+        }
         List<ShippingOption> ofrecibles = lasMasBaratas(ordenar(sinLineasRepetidas(todas)));
         if (cabecera == null) {
-            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles);
+            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+                    MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
         }
         return new ShippingQuote(cabecera.supported(), pais, cabecera.amountUsdCents(), cabecera.carrier(),
                 cabecera.serviceName(), cabecera.etaMinDays(), cabecera.etaMaxDays(), cabecera.zone(), ofrecibles);
@@ -96,14 +142,31 @@ public class FulfillmentRouter {
             if (suya == null || !suya.supported()) {
                 return null;
             }
+            if (suya.options().isEmpty()) {
+                // Cotización de reserva por tabla de zonas: da un precio pero ningún canal. Antes se
+                // saltaba el filtro de mercancía y llegaba al checkout como si fuese contratable; con
+                // ella nacía un pedido sin canal que al despachar caía en el transportista por defecto,
+                // sin mirar qué llevaba. Sin canal por el que despachar no hay nada que vender.
+                log.warn("{} solo cotiza a {} por su tabla de zonas, sin ningún canal: no se ofrece",
+                        transportista.nombre(), pais);
+                return null;
+            }
             List<ShippingOption> admitidas = new ArrayList<>();
             for (ShippingOption opcion : suya.options()) {
-                if (elegibilidad.admiteCanal(opcion.code(), productos)) {
+                if (elegibilidad.admiteCanal(transportista.nombre(), opcion.code(), productos,
+                        bulto != null && bulto.withBattery())) {
                     // Se sella aquí: el transportista construye sus opciones sin saber con qué nombre
                     // se le conoce dentro de la plataforma, y sin ese sello no se sabría a quién pedirle
                     // la guía cuando el cliente elija.
-                    admitidas.add(opcion.con(transportista.nombre()));
+                    admitidas.add(opcion.con(transportista.nombre())
+                            .conLinea(elegibilidad.tipoDeLinea(transportista.nombre(), opcion.code())));
                 }
+            }
+            if (admitidas.isEmpty()) {
+                // Ofrecía líneas y ninguna admite ESTA mercancía: este transportista no puede llevarla.
+                // Devolver su cotización sin opciones dejaba viva su cabecera —importe y plazo—, y el
+                // checkout cobraba ese porte sin ningún canal por el que despachar después.
+                return null;
             }
             return new ShippingQuote(suya.supported(), suya.countryCode(), suya.amountUsdCents(), suya.carrier(),
                     suya.serviceName(), suya.etaMinDays(), suya.etaMaxDays(), suya.zone(), admitidas);
@@ -111,6 +174,21 @@ public class FulfillmentRouter {
             log.warn("El transportista {} no pudo cotizar a {}: {}", transportista.nombre(), pais, e.getMessage());
             return null;
         }
+    }
+
+    /**
+     * Para una cesta SIN batería, retira las líneas de batería siempre que quede otra que la lleve.
+     *
+     * <p>Decisión del titular (19-nov-2026). Una línea 带电 admite batería pero no la exige, así que es
+     * admisible para cualquier mercancía y salía en el checkout de una camiseta rotulada «Mercancía con
+     * batería»: más cara y desconcertante. <b>Solo se retira si hay alternativa</b>, de este
+     * transportista o de otro: medido en PRE ese día, a Chile y a Malta es la única línea para mercancía
+     * general, y quitarla sin más dejaba a los dos destinos sin envío.
+     */
+    private static List<ShippingOption> sinLineasDeBateriaSiHayOtra(List<ShippingOption> opciones) {
+        List<ShippingOption> sinBateria = opciones.stream()
+                .filter(opcion -> opcion.lineType() != TipoDeLinea.CON_BATERIA).toList();
+        return sinBateria.isEmpty() ? opciones : new ArrayList<>(sinBateria);
     }
 
     /**

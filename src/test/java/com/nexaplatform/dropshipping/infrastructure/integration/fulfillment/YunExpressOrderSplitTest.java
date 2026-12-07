@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -42,7 +43,8 @@ class YunExpressOrderSplitTest {
     /** Servicio con los topes del canal de pruebas: 2 kg, 24 $ y 10 unidades por bulto. */
     private YunExpressFulfillmentService service(int maxWeightGrams, int maxValueCents, int maxUnits) {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
-                new CustomsDutyLinesService(null), productRepository, null, null, null, null);
+                new CustomsDutyLinesService(null), productRepository, null, null, null, null,
+                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)), null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", maxWeightGrams);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", maxValueCents);
         ReflectionTestUtils.setField(s, "maxParcelUnits", maxUnits);

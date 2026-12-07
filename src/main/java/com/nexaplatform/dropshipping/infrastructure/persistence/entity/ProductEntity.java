@@ -168,6 +168,18 @@ public class ProductEntity extends BaseEntity {
     @Builder.Default
     private BigDecimal dutyUserCny = BigDecimal.ZERO;
 
+    /**
+     * Etiquetado (servicio de almacén de YunExpress), en CNY por unidad vendida. Valor PROPIO del
+     * producto: <b>nulo significa «hereda el global»</b> ({@code warehouse_service_setting}) y cero es un
+     * cero propio que anula el global. Por eso es nulable y sin DEFAULT (v190).
+     */
+    @Column(name = "etiquetado_cny", precision = 12, scale = 4)
+    private BigDecimal etiquetadoCny;
+
+    /** Reempaquetado (almacén), igual que {@link #etiquetadoCny}: nulo = hereda el global. */
+    @Column(name = "reempaquetado_cny", precision = 12, scale = 4)
+    private BigDecimal reempaquetadoCny;
+
     @Column(length = 8)
     private String currency;
 

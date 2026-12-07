@@ -192,6 +192,9 @@ public class ViewedProductsDigestService {
      * fila desde el bucle habría que emitir etiquetas descompensadas, que es justo lo que el parser de
      * plantillas no garantiza. Con las filas ya hechas, la plantilla solo recorre dos listas.
      *
+     * <p>Cuando hay más de una fila, la última se completa con celdas vacías: la plantilla las pinta como
+     * huecos de 180 px, y sin ellas la fila corta pierde las columnas de las de arriba.
+     *
      * <p>Las fotos se referencian como {@code cid:} y su URL se anota en {@code imagenesAdjuntas} para que
      * el despacho las descargue del bucket y las meta DENTRO del mensaje. Por URL no se ven: en local la
      * del storage es {@code localhost} —inalcanzable para el proxy de Gmail— y Outlook y Apple Mail
@@ -222,6 +225,10 @@ public class ViewedProductsDigestService {
             }
         }
         if (!fila.isEmpty()) {
+            // Solo si hay filas encima: una única fila corta se queda como está y sale centrada.
+            while (!filas.isEmpty() && fila.size() < COLUMNAS) {
+                fila.add(Map.of());
+            }
             filas.add(fila);
         }
         return filas;

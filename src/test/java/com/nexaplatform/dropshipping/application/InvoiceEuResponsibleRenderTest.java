@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -70,7 +71,7 @@ class InvoiceEuResponsibleRenderTest {
         compliance = mock(EuComplianceService.class);
         service = new InvoiceService(engine, currency, compliance, new OrderAmounts(currency),
                 mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
-                mock(ProductVariantRepository.class), mock(ObjectStorageService.class));
+                mock(ProductVariantRepository.class), mock(ObjectStorageService.class), mock(OrderChargeService.class));
         ReflectionTestUtils.setField(service, "issuerLegalName", "NX036 Dropshipping S.L.");
         ReflectionTestUtils.setField(service, "issuerTaxId", "B12345678");
         ReflectionTestUtils.setField(service, "issuerEmail", "facturacion@example.com");

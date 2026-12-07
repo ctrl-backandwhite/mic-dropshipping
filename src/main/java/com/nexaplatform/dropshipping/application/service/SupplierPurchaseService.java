@@ -198,7 +198,7 @@ public class SupplierPurchaseService {
      */
     public record PurchaseView(SupplierPurchaseEntity purchase, String orderNumber, String orderTracking,
             int parcelsInOrder, String supplierName, List<OrderItem> lines, List<Integer> quantities,
-            String orderCurrency) {
+            String orderCurrency, String orderStatus) {
     }
 
     /**
@@ -263,7 +263,8 @@ public class SupplierPurchaseService {
             int parcels = purchaseRepository.findByOrderId(p.getOrderId()).size();
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
                     order != null ? order.getTrackingNumber() : null, parcels, supplierName, lines, quantities,
-                    order != null ? order.getCurrency() : null));
+                    order != null ? order.getCurrency() : null,
+                    order != null && order.getStatus() != null ? order.getStatus().name() : null));
         }
         return out;
     }
@@ -340,11 +341,92 @@ public class SupplierPurchaseService {
         return save(p);
     }
 
+    /**
+     * Anota en las compras vigentes del pedido la orden que el almacén acaba de aceptar POR API.
+     *
+     * <p>Distinto de {@link #markPacked}: no cambia el estado de la compra. La orden se registra en cuanto
+     * hay seguimiento nacional y YT, mucho antes de que el bulto llegue al almacén, así que pasarla a
+     * {@code PACKED} aquí borraría el «en tránsito / recibido» que el admin sigue necesitando. Lo que sí
+     * hace es sacarla de la cola del .xls ({@code exportedAt}) y dejar el número de orden a la vista, que
+     * es también lo que la saca del aviso de bultos en riesgo de destrucción.
+     */
+    @Transactional
+    public void markRegisteredByApi(UUID orderId, String orderCode, String serviceType) {
+        Instant now = Instant.now();
+        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
+            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
+                continue;
+            }
+            p.setPackOrderNo(orderCode);
+            p.setPackServiceType(serviceType);
+            p.setPackSubmittedAt(now);
+            if (p.getExportedAt() == null) {
+                p.setExportedAt(now);
+            }
+            save(p);
+        }
+    }
+
+    /**
+     * Deshace {@link #markRegisteredByApi} cuando la orden se anula en el almacén: las compras vuelven a no
+     * tener orden, para que el .xls y el aviso de destrucción las vuelvan a contar.
+     */
+    @Transactional
+    public void clearRegistrationByApi(UUID orderId) {
+        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
+            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
+                continue;
+            }
+            p.setPackOrderNo(null);
+            p.setPackServiceType(null);
+            p.setPackSubmittedAt(null);
+            p.setExportedAt(null);
+            save(p);
+        }
+    }
+
+    /** El pedido al que pertenece una compra; {@code NotFoundException} si la compra no existe. */
+    @Transactional(readOnly = true)
+    public UUID orderIdOf(UUID purchaseId) {
+        return require(purchaseId).getOrderId();
+    }
+
     @Transactional
     public SupplierPurchaseEntity cancel(UUID id, String reason) {
         SupplierPurchaseEntity p = require(id);
         p.setStatus(SupplierPurchaseStatus.CANCELLED);
         p.setNotes(reason);
+        return save(p);
+    }
+
+    /**
+     * Deshace una cancelación: la compra vuelve a «Por comprar».
+     *
+     * <p>Sin esto, cancelar por error no tenía vuelta atrás. {@link #planPurchases} no regenera nada en un
+     * pedido que ya tiene compras, aunque estén todas canceladas, así que el pedido se quedaba cobrado y
+     * sin forma de comprarse. Vuelve a PENDING y no al estado que tenía antes de cancelarse, porque ese
+     * estado no se guarda; desde ahí el admin la avanza como cualquier otra.
+     *
+     * <p>Se niega si el PEDIDO está cancelado o reembolsado: reabrir la compra de una venta que ya no
+     * existe es invitar a pagar en 1688 una mercancía que nadie va a recibir. También limpia la marca de
+     * exportación, para que el siguiente .xls y la detección del almacén la vuelvan a contar.
+     */
+    @Transactional
+    public SupplierPurchaseEntity reopen(UUID id) {
+        SupplierPurchaseEntity p = require(id);
+        if (p.getStatus() != SupplierPurchaseStatus.CANCELLED) {
+            throw new BusinessException(ErrorCode.PURCHASE_NOT_CANCELLED.name(),
+                    "Solo se puede reabrir una compra cancelada.");
+        }
+        Optional<Order> order = orderRepository.findById(p.getOrderId());
+        if (order.isPresent() && order.get().getStatus() != null && order.get().getStatus().progress() < 0) {
+            throw new BusinessException(ErrorCode.PURCHASE_ORDER_CLOSED.name(),
+                    "El pedido de esta compra está cancelado o reembolsado: no se puede volver a comprar.");
+        }
+        p.setStatus(SupplierPurchaseStatus.PENDING);
+        p.setNotes(null);
+        p.setExportedAt(null);
+        log.info("Compra {} del pedido {} reabierta: vuelve a «Por comprar»", p.getId(), p.getOrderId());
         return save(p);
     }
 
@@ -464,7 +546,9 @@ public class SupplierPurchaseService {
     public List<SupplierPurchaseEntity> atRiskOfDestruction() {
         Instant limit = Instant.now().minus(DESTRUCTION_WARNING);
         return purchaseRepository.findByStatusInOrderByCreatedAtAsc(EnumSet.of(SupplierPurchaseStatus.AT_WAREHOUSE))
-                .stream().filter(p -> p.getReceivedAt() != null && p.getReceivedAt().isBefore(limit)).toList();
+                .stream().filter(p -> p.getPackOrderNo() == null && p.getReceivedAt() != null
+                        && p.getReceivedAt().isBefore(limit))
+                .toList();
     }
 
     private SupplierPurchaseEntity save(SupplierPurchaseEntity p) {

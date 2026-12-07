@@ -4,12 +4,15 @@ import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderPlan;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderRow;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
+import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
 import org.apache.poi.ss.usermodel.Sheet;
 import org.apache.poi.ss.usermodel.Workbook;
@@ -35,6 +38,8 @@ class PackOrderExportServiceTest {
     SupplierPurchaseService purchaseService;
     @Mock
     OrderRepository orderRepository;
+    @Mock
+    PackOrderRegistrationRepository registrationRepository;
 
     @InjectMocks
     PackOrderExportService service;
@@ -212,5 +217,49 @@ class PackOrderExportServiceTest {
         assertThat(PackServiceType.LABEL_ONLY.allowsRemarks()).isFalse();
         assertThat(PackServiceType.REPACKAGING.allowsRemarks()).isFalse();
         assertThat(PackServiceType.CUSTOM.allowsRemarks()).isTrue();
+    }
+
+    @Test
+    void unPedidoYaRegistradoPorApiNoVuelveAlFicheroManual() {
+        // Si el .xls lo incluyera, el almacén rechazaría el YT duplicado y el fichero entero se perdería por
+        // esa fila: los demás pedidos se quedarían sin registrar corriendo hacia los 30 días.
+        when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
+        PackOrderRegistrationEntity registered = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.REGISTERED).build();
+        when(registrationRepository.findByOrderIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(registered));
+
+        PackOrderPlan plan = service.plan();
+
+        assertThat(plan.rows()).isEmpty();
+        assertThat(plan.issues()).singleElement()
+                .satisfies(i -> assertThat(i.reason()).contains("Ya registrado por API"));
+    }
+
+    @Test
+    void unRegistroFallidoNoBloqueaElRespaldoManual() {
+        // Mientras la API no lo haya conseguido, el .xls sigue siendo la salida: el bulto no puede quedarse
+        // sin orden por un fallo de la integración.
+        when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
+        PackOrderRegistrationEntity failed = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.FAILED).build();
+        when(registrationRepository.findByOrderIdIn(org.mockito.ArgumentMatchers.anyCollection()))
+                .thenReturn(List.of(failed));
+
+        assertThat(service.plan().rows()).hasSize(1);
+    }
+
+    @Test
+    void laLecturaParaLaApiNoExcluyeLosRegistrosPeroSiLosValida() {
+        when(purchaseService.exportQueue()).thenReturn(List.of(purchase("SF123")));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(order("YT999")));
+
+        PackOrderExportService.Readiness readiness = service.readiness();
+
+        assertThat(readiness.ready()).singleElement()
+                .satisfies(r -> assertThat(r.row().ytNumbers()).containsExactly("YT999"));
+        assertThat(readiness.issues()).isEmpty();
     }
 }

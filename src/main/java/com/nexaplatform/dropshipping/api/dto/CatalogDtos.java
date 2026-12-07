@@ -132,7 +132,11 @@ public final class CatalogDtos {
     public record DesgloseView(String baseFormatted, String margenInternoFormatted, BigDecimal margenInternoPct,
             String shippingFormatted, String surchargeFormatted, BigDecimal surchargePct, String shippingUserFormatted,
             String dutyUserFormatted, String precioBaseFormatted, String margenGananciaFormatted,
-            String gananciaFormatted) {
+            String gananciaFormatted,
+            // Servicios de almacén (27-nov-2026). El valor PROPIO del producto (nulo = hereda el global) y el
+            // importe que se aplica, ya en la moneda de la petición. SOLO ADMIN, como el resto del desglose.
+            BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
+            String reempaquetadoFormatted) {
     }
 
     public record VariantView(UUID id, String sku, String title, BigDecimal price, String priceFormatted, int stock,
@@ -200,9 +204,22 @@ public final class CatalogDtos {
      * <p>Existe para que el fallo SE VEA. El admin marca un producto como certificado, la petición
      * responde al instante y el envío se hace después: si ese envío no llega, sin esta lista nadie se
      * enteraría hasta echar en falta el producto en producción, semanas más tarde.
+     *
+     * <p>{@code estado} distingue lo que este entorno no pudo anunciar ({@code FALLIDO}, incluida la
+     * puerta de aduana incompleta) de lo que el destino rechazó ({@code RECHAZADO_EN_DESTINO}).
      */
     public record AnuncioBusFallidoView(UUID id, String externalId, String slug, String title, int intentos,
-            String error, Instant actualizadoEn) {
+            String error, Instant actualizadoEn, String estado) {
+    }
+
+    /**
+     * Resultado de re-anunciar productos al bus.
+     *
+     * @param marcados     cuántos quedaron en cola; el barrido los publica de 50 en 50
+     * @param noMarcados   identificadores pedidos que no existen o no están verificados (no se anuncian)
+     * @param quedanMas    hay más «cambiados desde el anuncio» de los que cupieron en el tope: repetir la llamada
+     */
+    public record ReanuncioView(int marcados, List<String> noMarcados, boolean quedanMas) {
     }
 
     public record ProductSummaryView(UUID id, String slug, String title, String mainImage, BigDecimal basePrice, // legacy display in CNY (kept for back-compat)
@@ -358,7 +375,13 @@ public final class CatalogDtos {
             // producto prometía en el listado algo que al abrirlo desaparecía. Es PÚBLICO —un booleano, no
             // el importe— y por eso sobrevive a sinDatosInternos(): lo que no se publica es cuánto pone la
             // tienda, no que lo ponga.
-            boolean shippingCovered) {
+            boolean shippingCovered,
+            // Servicios de almacén (27-nov-2026): etiquetado y reempaquetado. `...Cny` es el valor PROPIO del
+            // producto (nulo = hereda el global; la web pinta «(global)») y `...Formatted` el importe que se
+            // aplica, propio o global, en la moneda de la petición. SOLO ADMIN: sinDatosInternos() y
+            // sinImportesInternos() los anulan.
+            BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
+            String reempaquetadoFormatted) {
 
         /** La misma ficha con el arancel resuelto; se decora fuera del detalle, que va cacheado. */
         public ProductDetailView withDuty(Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId,
@@ -372,7 +395,8 @@ public final class CatalogDtos {
                     margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
-                    dutyCovered, shippingCovered);
+                    dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
+                    reempaquetadoFormatted);
         }
 
         /**
@@ -412,7 +436,8 @@ public final class CatalogDtos {
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
+                    null, null, null);
         }
 
         /**
@@ -439,7 +464,8 @@ public final class CatalogDtos {
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
+                    null, null, null);
         }
 
         /**
@@ -476,7 +502,7 @@ public final class CatalogDtos {
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
                     shippingFormatted, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false,
-                    false);
+                    false, null, null, null, null);
         }
     }
 

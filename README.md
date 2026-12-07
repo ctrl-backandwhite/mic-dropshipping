@@ -2,7 +2,7 @@
 
 La API y toda la lógica de negocio: catálogo, precios, aduana, pedidos, cobro y envío.
 
-**Spring Boot 4.1.1 · Java 25 · PostgreSQL · Liquibase**
+**Spring Boot 4.1.3 · Java 25 (JRE ≥ 25.0.5.1) · PostgreSQL · Liquibase**
 
 > Las **normas para escribir aquí** están en [`CLAUDE.md`](CLAUDE.md), y mandan sobre cualquier
 > costumbre: pruebas obligatorias, convenciones de Java, errores en ocho idiomas. Léelo antes de
@@ -89,6 +89,30 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
                              =  precio de venta
   ```
 
+- **Registro automático del pedido de almacén en Yunfulfillment** (v191). El backend registra por API SOAP, en
+  el almacén de Dongguan, la orden de reempaquetado/consolidación de cada pedido cuando todos sus bultos
+  tienen seguimiento nacional y el pedido tiene su YT; el .xls de `pack-sheet` queda de respaldo. Apagado por
+  defecto (`YUNFULFILLMENT_ENABLED`), `YUNFULFILLMENT_VERIFY=false` lo deja en borrador. Estados, idempotencia
+  y endpoints admin: `docs/yunfulfillment-registro-automatico.md`.
+- **Servicios de almacén: etiquetado y reempaquetado** (27-nov-2026, v190). Lo que cobra el almacén de
+  YunExpress, en **CNY por unidad vendida**. Hay un **importe global** de cada uno (nace a 0; tabla
+  `warehouse_service_setting`, `GET/PUT /api/admin/pricing/warehouse-services`, solo ADMIN) y cada
+  producto puede llevar el **suyo** (`product.etiquetado_cny` / `reempaquetado_cny`): **nulo = hereda el
+  global, cero = un cero propio que lo anula**. Cada uno es una línea propia del desglose, **sin factor de
+  margen y sin escalar con el tramo** (se suma igual en todos), entra en el cobrado y en el **precio base**
+  —el suelo de campañas y cupones— y se **resta de la ganancia**. Con los dos a 0 el precio es idéntico al
+  de antes. Por producto viajan por el **bus PRE→PRO** (nulo viaja como nulo); el global no, cada entorno
+  tiene el suyo. Edición por producto: `etiquetadoCny` / `heredaEtiquetado` (y los de reempaquetado) en el
+  PUT de edición rápida. Una carga manual que no los trae **conserva** el valor del administrador. El
+  contrato completo, con la parte que consume la web: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
+  **Al cambiar el global** (y en `quickEdit`, `bulkUpdateSurcharge` y `bulkUpdateSubsidy`) la réplica que
+  recibe la petición vacía sus cachés de precio y **avisa a las demás por Redis pub/sub** (canal
+  `nexadrop:precio:invalidado`, `InvalidacionDePreciosEntreReplicas`, después del commit): cada réplica
+  vacía `pricing`, `pdp`, `summary`, `product-list` y `home-sections` y recarga el global, en segundos. No
+  se usó el topic Kafka `cache.invalidation`: su grupo de consumo es compartido y cada mensaje lo recibiría
+  UNA réplica. Si Redis falla, el cambio se guarda igual y las otras réplicas caen en la caducidad de su
+  caché `pricing` (5 min en memoria; 20 con caché distribuida). Los endpoints de administración responden
+  `Cache-Control: no-store`, así que el navegador no congela la ficha del admin.
 - **Manda el porcentaje MÁS INMEDIATO** (28-sep-2026): si un tramo declara el suyo, ese sustituye a
   los del producto —margen interno y recargo—, no se suma. Antes se sumaban, y un tramo escrito al
   200 % sobre un producto al 300 % costaba más que comprar una sola unidad. Nulo = hereda; un cero
@@ -105,7 +129,8 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
 
 ### Aduana
 
-Derecho de la Unión de 3 EUR **por línea de declaración**, no por producto. Los productos que
+En la Unión se cobran 5 EUR **por línea de declaración** (3 del derecho fijo más 2 de la tasa de
+gestión de paquetes), no por producto. Los productos que
 comparten partida, material y uso se agrupan en una sola línea, y esa agrupación la aprueba una
 persona a mano en `/admin/declaration-groups`: aprobar es firmar lo que se declara ante 27 aduanas.
 

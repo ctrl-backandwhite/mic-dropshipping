@@ -26,12 +26,39 @@ de `infrastructure` directamente está saltándose el diseño.
 - **OpenSearch** como motor de búsqueda, con un índice versionado por esquema. El listado NO pasa
   por él —va por SQL—, así que un índice roto no vacía el catálogo: solo rompe el buscador.
 - **Redis** para caché y para la sesión.
-- **Kafka** para el bus de catálogo entre entornos. Ojo: un consumidor que falla **no avisa**.
+- **Kafka** para el bus de catálogo entre entornos (ver «El bus de catálogo» más abajo). Ojo: un consumidor que falla **no avisa**.
 - **MinIO** para las imágenes espejadas.
 - **Stripe** y **PayPal** para el cobro; **YunExpress** para el envío.
 
 Cada integración vive en `infrastructure/integration/<nombre>`: `search`, `payment`, `fulfillment`,
 `storage`, `translation`, `currency`, `bus`, `crawler`, `chat`, `push`, `shop`, `pricing`, `locale`.
+
+## El bus de catálogo (PRE -> PRO)
+
+PRO es una **réplica de lo verificado en PRE**, y su catálogo se alimenta solo de aquí. Código:
+`infrastructure/integration/bus`. Contrato del mensaje: versión **4** (`EventoBus.VERSION`).
+
+- **Publica PRE, consume PRO.** Interruptores por entorno: `publicar`, `consumir` y `consumir-descartes`
+  (PRE lee SOLO descartes; PRO lee SOLO productos y categorías).
+- **Marcado.** Cualquier cambio de un producto verificado lo deja `PENDIENTE` en `bus_estado`: el alta
+  masiva (`CatalogFillWriter`, único punto de JSON/NDJSON/manual), el estado, las variantes, imágenes,
+  tramos y `quickEdit`. `AnuncioBusScheduler` (cada 5 s, lotes de 50) construye y publica. Lo que cambió por
+  SQL directo no pasa por la aplicación: `POST /api/admin/catalog/bus/reanunciar`.
+- **Puerta de origen.** Un verificado con la aduana incompleta (`CustomsDataCheck.faltantesDe`) no se
+  anuncia: queda `FALLIDO` con `ADUANA_INCOMPLETA: …` en `bus_error`. Verificar con huecos sigue permitido.
+  PAUSED/ARCHIVED sale como retirada.
+- **Puerta de destino.** `CatalogoBusConsumer` -> `CatalogUseCase.aplicarFichaDelBus`: sin partida, origen o
+  peso la ficha se rechaza **antes de escribir** y va a `catalogo.descartes` como `ProductoDescartado`.
+  `DescartesBusConsumer` (PRE) lo anota en el producto: `bus_estado = RECHAZADO_EN_DESTINO` + `bus_error`.
+- **Lo recibido manda (v4).** `OrigenDeFicha`: por el bus un campo aduanero o peso vacío vacía el de destino y
+  no se rellena con el perfil de la categoría; un mensaje v3 conserva el comportamiento anterior. La carga
+  masiva manual no cambia.
+- **No destructivo.** Por el bus solo se reconstruye lo que viaja (tramos, fichas técnicas, atributos, reseñas
+  de proveedor). Reseñas de compradores, listados de tienda, stock de almacén y señales no se tocan.
+- **Variantes.** Casan por SKU y, sin él, por la firma de sus opciones (`FirmaDeVariante`); el id de la
+  variante existente se conserva y las que ya no viajan se desactivan, nunca se borran.
+- **Compatibilidad de despliegue.** Un consumidor anterior a la v4 rechaza el campo nuevo `variants[].active`
+  (lectura estricta): desplegar PRO antes que PRE.
 
 ## Lo que conviene saber antes de buscar
 

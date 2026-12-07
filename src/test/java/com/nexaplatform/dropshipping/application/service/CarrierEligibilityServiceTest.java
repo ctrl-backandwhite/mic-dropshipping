@@ -31,7 +31,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class CarrierEligibilityServiceTest {
 
-    private final CarrierEligibilityService servicio = new CarrierEligibilityService();
+    private final CarrierEligibilityService servicio = new CarrierEligibilityService(
+            ContratoDePrueba.conLasLineasContratadas());
+
+    /** La línea de ropa de YunExpress, sin batería: lo que comprueban casi todas estas pruebas. */
+    private boolean admiteLaLineaDeRopa(List<ProductEntity> productos) {
+        return servicio.admiteCanal("YUNEXPRESS", "FZZXR", productos, false);
+    }
 
     /** Un producto con la partida indicada. */
     private static ProductEntity con(String hs) {
@@ -57,7 +63,7 @@ class CarrierEligibilityServiceTest {
             "691200, false", "711719, false", "900410, false", "910211, false", "420222, false",})
     @DisplayName("la línea de ropa admite prendas, sombrerería y calzado, y nada más")
     void laLineaDeRopaSoloAdmiteRopa(String hs, boolean admitida) {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con(hs)))).isEqualTo(admitida);
+        assertThat(admiteLaLineaDeRopa(List.of(con(hs)))).isEqualTo(admitida);
     }
 
     @Test
@@ -65,20 +71,20 @@ class CarrierEligibilityServiceTest {
     void elPedidoMixtoNoEsRopa() {
         List<ProductEntity> mixto = List.of(con("610910"), con("691200"));
 
-        assertThat(servicio.admiteLaLineaDeRopa(mixto))
+        assertThat(admiteLaLineaDeRopa(mixto))
                 .as("basta una taza en la bolsa para que el transportista rechace la guía entera").isFalse();
     }
 
     @Test
     @DisplayName("varias prendas distintas siguen siendo ropa")
     void variasPrendasSiguenSiendoRopa() {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con("610910"), con("620342"), con("650500")))).isTrue();
+        assertThat(admiteLaLineaDeRopa(List.of(con("610910"), con("620342"), con("650500")))).isTrue();
     }
 
     @Test
     @DisplayName("un pedido de prendas y zapatos va entero por la línea de ropa")
     void laRopaYElCalzadoViajanJuntos() {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con("610910"), con("640520"))))
+        assertThat(admiteLaLineaDeRopa(List.of(con("610910"), con("640520"))))
                 .as("la línea acepta las dos cosas, así que la bolsa mixta no obliga a cambiar de canal").isTrue();
     }
 
@@ -88,41 +94,42 @@ class CarrierEligibilityServiceTest {
     @ValueSource(strings = {" 610910", "610910 ", "6109.10", "61 09 10"})
     @DisplayName("la partida se normaliza: espacios y puntos no cambian de qué capítulo es")
     void normalizaLaPartida(String hs) {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con(hs)))).isTrue();
+        assertThat(admiteLaLineaDeRopa(List.of(con(hs)))).isTrue();
     }
 
     @ParameterizedTest(name = "partida ausente: [{0}]")
     @ValueSource(strings = {"", "   ", "6"})
     @DisplayName("sin partida utilizable no se arriesga la guía: la línea de ropa se descarta")
     void sinPartidaSeDescarta(String hs) {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con(hs))))
+        assertThat(admiteLaLineaDeRopa(List.of(con(hs))))
                 .as("un producto sin partida ya no se puede activar; la regla cubre los pedidos antiguos").isFalse();
     }
 
     @Test
     @DisplayName("partida nula: se descarta igual, sin reventar")
     void partidaNula() {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of(con(null)))).isFalse();
+        assertThat(admiteLaLineaDeRopa(List.of(con(null)))).isFalse();
     }
 
     @Test
     @DisplayName("sin productos no hay nada que decidir: no se ofrece la línea restringida")
     void sinProductos() {
-        assertThat(servicio.admiteLaLineaDeRopa(List.of())).isFalse();
-        assertThat(servicio.admiteLaLineaDeRopa(null)).isFalse();
+        assertThat(admiteLaLineaDeRopa(List.of())).isFalse();
+        assertThat(admiteLaLineaDeRopa(null)).isFalse();
     }
 
     // ------------------------------------------------------------------ qué canales quedan
 
     @Test
-    @DisplayName("un canal sin restricción se admite para cualquier mercancía")
+    @DisplayName("un canal de mercancía general admite cualquier mercancía; uno sin regla, ninguna")
     void losCanalesSinRestriccionAdmitenTodo() {
         List<ProductEntity> taza = List.of(con("691200"));
 
-        assertThat(servicio.admiteCanal("THPHR", taza)).isTrue();
-        assertThat(servicio.admiteCanal("CANAL_LIBRE", taza)).isTrue();
-        assertThat(servicio.admiteCanal("FZZXR", taza))
-                .as("la de ropa es la única con restricción, y por eso es la única que se pregunta").isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THPHR", taza, false)).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "CANAL_LIBRE", taza, false))
+                .as("un canal sin fila en las reglas NO admite todo: lo que no se conoce, no pasa").isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR", taza, false))
+                .as("la de ropa solo admite su mercancía, y una taza no lo es").isFalse();
     }
 
     @Test
@@ -130,15 +137,109 @@ class CarrierEligibilityServiceTest {
     void laVarianteAmazonDeLaLineaDeRopaTambienEstaRestringida() {
         List<ProductEntity> taza = List.of(con("691200"));
 
-        assertThat(servicio.admiteCanal("FZZXR-AMZ", taza))
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR-AMZ", taza, false))
                 .as("es la misma línea con otro nombre: admite lo mismo, y una taza no entra").isFalse();
-        assertThat(servicio.admiteCanal("FZZXR-AMZ", List.of(con("610910")))).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR-AMZ", List.of(con("610910")), false)).isTrue();
     }
 
     @Test
     @DisplayName("el nombre del canal se compara sin distinguir mayúsculas")
     void elCanalSeComparaSinMayusculas() {
-        assertThat(servicio.admiteCanal("fzzxr", List.of(con("691200")))).isFalse();
-        assertThat(servicio.admiteCanal("fzzxr", List.of(con("610910")))).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "fzzxr", List.of(con("691200")), false)).isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "fzzxr", List.of(con("610910")), false)).isTrue();
+    }
+
+    // ------------------------------------------------------------------ las líneas de ropa de 4PX
+
+    @ParameterizedTest(name = "{0} · partida {1} → {2}")
+    @CsvSource({
+            // «只接收普通服装类产品，包括普通衣服、帽子、围巾、袜子、床上四件套等»
+            "S1427, 610910, true", "S1427, 620342, true", "S1427, 650500, true", "S1427, 611595, true",
+            // Los juegos de cama son la partida 6302; el resto del capítulo 63 (mantas, cortinas) no entra.
+            "S1427, 630221, true", "S1427, 630140, false", "S1427, 630392, false",
+            // El calzado NO está en su lista, al contrario que en la línea de ropa de YunExpress.
+            "S1427, 640411, false", "S1427, 640399, false",
+            // Y lo demás, tampoco.
+            "S1427, 420222, false", "S1427, 711719, false",
+            // Las otras dos líneas de ropa de 4PX llevan la misma cláusula.
+            "S5234, 610910, true", "S5234, 640411, false", "S5537, 610910, true", "S5537, 420222, false",})
+    @DisplayName("las líneas de ropa de 4PX admiten prendas, sombreros y juegos de cama — no calzado")
+    void lasLineasDeRopaDeCuatroPx(String canal, String hs, boolean admitida) {
+        // Lo que se rompía: los siete canales de 4PX se ofrecían para cualquier mercancía, y tres son
+        // 服装专线. Un bolso por S1427 se cotizaba, se cobraba y se rechazaba en su almacén.
+        assertThat(servicio.admiteCanal("FOURPX", canal, List.of(con(hs)), false)).isEqualTo(admitida);
+    }
+
+    @Test
+    @DisplayName("las líneas generales de 4PX admiten cualquier mercancía sin batería")
+    void lasLineasGeneralesDeCuatroPx() {
+        List<ProductEntity> bolso = List.of(con("420222"));
+
+        for (String canal : List.of("QC", "O5", "S5058", "S5554")) {
+            assertThat(servicio.admiteCanal("FOURPX", canal, bolso, false)).as(canal).isTrue();
+        }
+    }
+
+    // ------------------------------------------------------------------ la batería
+
+    @ParameterizedTest(name = "{0} {1}")
+    @CsvSource({"FOURPX, QC", "FOURPX, O5", "FOURPX, S5058", "FOURPX, S5554", "FOURPX, S1427", "FOURPX, S5234",
+            "FOURPX, S5537", "YUNEXPRESS, THPHR", "YUNEXPRESS, FZZXR", "YUNEXPRESS, ZBZXRPH", "YUNEXPRESS, DHZXRPH",})
+    @DisplayName("ninguna línea 普货 acepta un bulto con batería")
+    void lasLineasSinBateriaRechazanLaBateria(String carrier, String canal) {
+        // «本渠道只接收普货，不接收任何带电包裹». Un reloj con pila por una línea 普货 se cotizaba igual.
+        List<ProductEntity> prenda = List.of(con("610910"));
+
+        assertThat(servicio.admiteCanal(carrier, canal, prenda, true))
+                .as("la mercancía entra, pero el bulto lleva batería y esta línea no la acepta").isFalse();
+    }
+
+    @Test
+    @DisplayName("la línea 带电 de YunExpress sí acepta batería, y también lo que no la lleva")
+    void laLineaConBateria() {
+        List<ProductEntity> reloj = List.of(con("910211"));
+
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THZXR", reloj, true)).isTrue();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THZXR", reloj, false)).isTrue();
+    }
+
+    @Test
+    @DisplayName("la regla es de UN transportista: el mismo código en otro no la hereda ni se da por bueno")
+    void laRestriccionEsDelTransportista() {
+        // Un canal `FZZXR` de 4PX no es la línea de ropa de YunExpress, y tampoco tiene regla propia: al
+        // no estar sembrado es desconocido y no se admite. Antes «sin regla» valía «admite todo» y esta
+        // pareja se ofrecía para cualquier mercancía.
+        assertThat(servicio.admiteCanal("FOURPX", "FZZXR", List.of(con("691200")), false)).isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "S1427", List.of(con("610910")), false)).isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "FZZXR", List.of(con("610910")), false)).isTrue();
+    }
+
+    // ------------------------------------------------------------------ lo que no se sabe, no pasa
+
+    @Test
+    @DisplayName("un producto sin partida no sale por NINGÚN canal, tampoco por los de mercancía general")
+    void sinPartidaNoSaleNiPorLaLineaGeneral() {
+        // Lo que se rompía: por una línea general la partida vacía no se miraba, el pedido se cobraba y
+        // la guía fallaba después en `requireCompleteCustoms` con el dinero ya recibido.
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THPHR", List.of(con(null)), false)).isFalse();
+        assertThat(servicio.admiteCanal("FOURPX", "QC", List.of(con("  ")), false)).isFalse();
+        assertThat(servicio.admiteCanal("FOURPX", "QC", List.of(con("691200"), con("")), false))
+                .as("basta un producto sin partida en el pedido").isFalse();
+    }
+
+    @Test
+    @DisplayName("se puede preguntar cuáles son los productos sin partida, para decírselo al comprador")
+    void losProductosSinPartidaSeSenalan() {
+        ProductEntity sin = con(null);
+
+        assertThat(servicio.sinPartida(List.of(con("691200"), sin))).containsExactly(sin);
+        assertThat(servicio.sinPartida(List.of(con("691200")))).isEmpty();
+        assertThat(servicio.sinPartida(null)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("un canal sin regla no admite nada, ni siquiera sin batería y con partida")
+    void unCanalSinReglaNoAdmiteNada() {
+        assertThat(servicio.admiteCanal("FOURPX", "NUEVO", List.of(con("691200")), false)).isFalse();
     }
 }

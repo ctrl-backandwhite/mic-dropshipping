@@ -120,9 +120,10 @@ class AffiliateFlowIT extends BaseIntegration {
     void prepararEscenario() {
         currencyRateService.applyBulkSync(Map.of("CNY", new BigDecimal("7.00")));
         marginService.invalidateCache();
-        jdbcTemplate.update("INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone, base_cents,"
-                + " per_kg_cents, eta_min_days, eta_max_days) VALUES (?, 'ES', 'España', 'EU', 499, 350, 8, 18)",
-                UUID.randomUUID());
+        jdbcTemplate
+                .update("INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone, base_cents,"
+                        + " per_kg_cents, eta_min_days, eta_max_days)"
+                        + " VALUES (?, 'YUNEXPRESS', 'ES', 'España', 'EU', 499, 350, 8, 18)", UUID.randomUUID());
 
         afiliadoId = crearUsuario("afiliado-" + UUID.randomUUID() + "@example.com", "USER");
         afiliadoToken = jwt.userToken(afiliadoId, "afiliado@example.com", "USER");
@@ -636,6 +637,8 @@ class AffiliateFlowIT extends BaseIntegration {
         producto.put("ivaCny", BigDecimal.ZERO);
         producto.put("imageUrls", List.of("https://example.com/certificacion.jpg"));
         producto.put("weightGrams", 500);
+        // Con su partida: sin ella ningún canal admite el producto y no se cotiza el envío.
+        producto.put("hsCode", "691200");
         producto.put("moq", 1);
         producto.put("variants", List
                 .of(Map.of("sku", "CERT-1", "price", new BigDecimal("70.00"), "stock", 500, "optionValues", Map.of())));

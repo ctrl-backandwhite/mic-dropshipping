@@ -4,7 +4,10 @@ import com.nexaplatform.dropshipping.application.service.CheckoutPreviewService;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ShippingQuoteService;
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.PostalCodeFormat;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.SupportedCountry;
@@ -35,7 +38,7 @@ import java.util.UUID;
  * TODO el cálculo y el formateo se hacen aquí (backend); el frontend solo pinta los strings, igual que
  * con el resto de precios (margen + tasa del día), para que el resumen coincida con lo que se cobra.
  */
-@Tag(name = "Storefront · Shipping", description = "Cotización de envío Cainiao + desglose de checkout")
+@Tag(name = "Storefront · Shipping", description = "Cotización de envío con los transportistas activos + desglose de checkout")
 @RestController
 @RequestMapping("/api/shipping")
 @RequiredArgsConstructor
@@ -69,7 +72,13 @@ public class ShippingQuoteController {
              * cotiza la primera vez. Se revalida contra la cotización recién hecha: un canal que ya no
              * está no abarata el envío, se cae a la más barata (ver {@code ShippingOptionResolver}).
              */
-            String shippingOptionCode) {
+            String shippingOptionCode,
+            /**
+             * Transportista de la forma de envío elegida ({@code carrier} de la opción cotizada). Opcional:
+             * dos transportistas pueden usar el mismo código de canal, y con él la opción se casa por
+             * (transportista, código). Sin él se casa solo por código, como hasta ahora.
+             */
+            String shippingCarrier) {
     }
 
     /** Región (estado/provincia) para el dropdown del checkout. */
@@ -171,7 +180,17 @@ public class ShippingQuoteController {
              * que el cobro rechaza después: el cliente confirma, se crea el pedido y el cargo falla con
              * el envío y el impuesto por medio.
              */
-            int totalUsdCents) {
+            int totalUsdCents,
+            /**
+             * Transportista de la forma de envío con la que está calculado este desglose: junto con
+             * {@code selectedShippingOptionCode} identifica la opción, que por código solo no basta.
+             */
+            String selectedShippingCarrier,
+            /**
+             * Por qué no hay ningún canal cuando {@code supported} es falso por culpa de la mercancía
+             * ({@code PRODUCTO_SIN_PARTIDA}, {@code SIN_CANAL_ADMISIBLE}); nulo en el resto de casos.
+             */
+            MotivoSinEnvio shippingBlockedReason) {
     }
 
     /**
@@ -188,7 +207,17 @@ public class ShippingQuoteController {
      * correos.
      */
     public record ShippingOptionOut(String code, int amountUsdCents, String amountFormatted, int etaMinDays,
-            int etaMaxDays, String carrierName) {
+            int etaMaxDays, String carrierName,
+            /** Identificador interno del transportista ({@code YUNEXPRESS}, {@code FOURPX}): la otra mitad de la clave. */
+            String carrier,
+            /** Qué clase de línea es; el front lo traduce («Línea de ropa · YunExpress»). */
+            TipoDeLinea lineType,
+            /**
+             * Lo que el comprador PAGA por esta opción: su precio menos la bolsa de envío, sin bajar de
+             * cero. Es el precio que enseña el checkout (decisión del titular, 19-nov-2026): la tarjeta de
+             * la opción decía «5,61 €» y el resumen «a pagar 2,34 €», dos cifras para el mismo envío.
+             */
+            int netAmountUsdCents, String netAmountFormatted) {
     }
 
     /**
@@ -200,7 +229,16 @@ public class ShippingQuoteController {
      */
     public enum NombreDelTransportista {
 
-        YUNEXPRESS("YUNEXPRESS", "YunExpress");
+        /** El transportista histórico, activo desde el principio. */
+        YUNEXPRESS("YUNEXPRESS", "YunExpress"),
+
+        /**
+         * 4PX (递四方), el de las líneas 联邮通. Entró en noviembre de 2026 al lado del anterior.
+         *
+         * <p>Sin esta entrada la opción se rotularía «Transporte estándar», indistinguible de la otra
+         * en el checkout — y con dos transportistas el comprador tiene que poder ver con cuál va.
+         */
+        FOURPX("FOURPX", "4PX");
 
         private final String interno;
         private final String visible;
@@ -242,7 +280,7 @@ public class ShippingQuoteController {
         CheckoutPreviewService.Preview preview = checkoutPreview.compute(
                 req.country(), req.region(), items.stream()
                         .map(i -> new CheckoutPreviewService.Line(i.productId(), i.variantId(), i.quantity())).toList(),
-                userId, req.couponCode(), req.shippingOptionCode());
+                userId, req.couponCode(), req.shippingOptionCode(), req.shippingCarrier());
 
         ShippingQuote q = preview.quote();
         String code = pricingService.displayCurrencyCode();
@@ -282,12 +320,7 @@ public class ShippingQuoteController {
                 preview.totals().customs().deMinimisExceeded(), preview.totals().blocked(),
                 preview.totals().customs().taxMode().name(), preview.totals().customs().deMinimisLabel(),
                 preview.couponCode(), preview.couponError(),
-                q.options().stream()
-                        .map(o -> new ShippingOptionOut(o.code(), o.amountUsdCents(),
-                                currencyService.formatDisplay(currencyService
-                                        .usdToDisplay(java.math.BigDecimal.valueOf(o.amountUsdCents(), 2)), code),
-                                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier())))
-                        .toList(),
+                q.options().stream().map(o -> opcionPublicada(o, preview.shippingBagUsdCents(), code)).toList(),
                 preview.shippingOption() != null ? preview.shippingOption().code() : null, preview.subtotalUsdCents(),
                 preview.totals().customsHandlingCents(), shippingBaseFmt, customsFmt,
                 currencyService.formatDisplay(preview.subtotalDisplay(), code),
@@ -298,8 +331,21 @@ public class ShippingQuoteController {
                 subsidyFmt, preview.totals().shippingSubsidyPercent(), customsSubsidyFmt,
                 preview.totals().customsSubsidyPercent(), shippingNetFmt, customsNetFmt,
                 preview.totals().freeShipping(),
-                preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()));
+                preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
+                preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason());
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Una opción tal como la ve el checkout: con su precio íntegro y con lo que se paga por ella una vez
+     * descontada la bolsa de envío. La resta es la misma que {@code CheckoutTotals.shippingNetCents()},
+     * para que el neto de la opción aplicada y la línea «Envío» del resumen sean el mismo importe.
+     */
+    private ShippingOptionOut opcionPublicada(ShippingOption o, int bolsaDeEnvio, String code) {
+        int neto = Math.max(0, o.amountUsdCents() - bolsaDeEnvio);
+        return new ShippingOptionOut(o.code(), o.amountUsdCents(), importeExacto(o.amountUsdCents(), code),
+                o.etaMinDays(), o.etaMaxDays(), NombreDelTransportista.visibleDe(o.carrier()), o.carrier(),
+                o.lineType(), neto, importeExacto(neto, code));
     }
 
     /** Un importe formateado en la divisa del comprador, incluido el cero: aquí un 0,00 € es información. */

@@ -1,8 +1,8 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.bus;
 
+import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestCategoryRequest;
-import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
+import com.nexaplatform.dropshipping.application.service.FichaRechazadaException;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
@@ -10,15 +10,19 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.annotation.KafkaListener;
+import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.stereotype.Component;
 
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 /**
  * Recibe el catálogo certificado desde el bus y lo aplica en este entorno.
@@ -39,16 +43,25 @@ import java.util.UUID;
 @ConditionalOnExpression("${nexadrop.bus.enabled:false}")
 public class CatalogoBusConsumer {
 
-    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
+    // Tolerante con lo que no conoce: un mensaje de una versión POSTERIOR del contrato (campos nuevos) no
+    // debe volverse «ilegible» y acabar en descartes; se lee lo que se entiende y se ignora el resto.
+    private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules()
+            .configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, false);
+
+    /** Cuánto se espera a que el broker confirme el descarte antes de dar el mensaje por no procesado. */
+    private static final long ESPERA_DEL_DESCARTE_SEGUNDOS = 15;
 
     private final CatalogUseCase catalogo;
     private final CategoryRepository categoriasJpa;
     private final ProductRepository productos;
+    private final KafkaTemplate<String, Object> bus;
 
-    public CatalogoBusConsumer(CatalogUseCase catalogo, CategoryRepository categoriasJpa, ProductRepository productos) {
+    public CatalogoBusConsumer(CatalogUseCase catalogo, CategoryRepository categoriasJpa, ProductRepository productos,
+            @Qualifier("busKafkaTemplate") KafkaTemplate<String, Object> bus) {
         this.catalogo = catalogo;
         this.categoriasJpa = categoriasJpa;
         this.productos = productos;
+        this.bus = bus;
     }
 
     @KafkaListener(topics = EventoBus.CATEGORIA_PUBLICADA, containerFactory = "busListenerContainerFactory")
@@ -75,8 +88,8 @@ public class CatalogoBusConsumer {
             throw new IllegalStateException(
                     "Todavía no ha llegado la categoría padre " + evento.padre() + " de " + evento.codigo());
         }
-        catalogo.upsertCategory(new IngestCategoryRequest(evento.codigo(), padre, "bus", evento.codigo(),
-                evento.nombre().get("zh"), 0, null, sinChino(evento.nombre())));
+        catalogo.aplicarCategoriaDelBus(evento.codigo(), padre, evento.nombre().get("zh"), evento.activa(),
+                sinChino(evento.nombre()));
         log.info("Bus -> categoría {} aplicada", evento.codigo());
     }
 
@@ -89,14 +102,36 @@ public class CatalogoBusConsumer {
         ProductoCertificado evento = leer(mensaje, ProductoCertificado.class);
         // El importador hace upsert por identificador de origen: reprocesar el mismo mensaje deja
         // el producto igual, no duplicado. Es lo que permite reintentar sin miedo.
-        BulkResultDtoOut resultado = catalogo.bulkCreateProducts(List.of(evento.ficha()));
-        if (resultado.getFailed() > 0) {
-            // Se lanza para que NO se confirme y se reintente: dar por bueno un producto que no ha
-            // entrado lo perdería para siempre, sin más rastro que una línea de registro.
-            throw new IllegalStateException(
-                    "No se pudo aplicar el producto " + evento.ficha().getExternalId() + ": " + resultado.getErrors());
+        try {
+            catalogo.aplicarFichaDelBus(evento.ficha(), evento.version());
+        } catch (FichaRechazadaException e) {
+            // Reintentar no la arregla: se aparta YA, con su motivo, hacia descartes. Dejarla reintentar cinco
+            // veces solo retrasa lo inevitable y la deja sin motivo propio.
+            descartar(e);
+            return;
         }
+        // Si falla cualquier otra cosa la excepción sube SIN confirmar el mensaje: dar por bueno un
+        // producto que no ha entrado lo perdería para siempre, sin más rastro que una línea de registro.
         log.info("Bus -> producto {} aplicado", evento.ficha().getExternalId());
+    }
+
+    /**
+     * Deja constancia en el tema de descartes de que este entorno rechazó el producto. Se espera la
+     * confirmación del broker: si el descarte no sale, el mensaje no se da por procesado y se reintenta,
+     * porque un rechazo que nadie ve es justo el fallo que esto viene a evitar.
+     */
+    private void descartar(FichaRechazadaException rechazo) {
+        try {
+            bus.send(EventoBus.DESCARTES, rechazo.externalId(),
+                    ProductoDescartado.de(rechazo.externalId(), rechazo.getMessage()))
+                    .get(ESPERA_DEL_DESCARTE_SEGUNDOS, TimeUnit.SECONDS);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException("Interrumpido al descartar el producto " + rechazo.externalId(), e);
+        } catch (ExecutionException | TimeoutException e) {
+            throw new IllegalStateException("No se pudo descartar el producto " + rechazo.externalId(), e);
+        }
+        log.warn("Bus -> producto {} RECHAZADO: {}", rechazo.externalId(), rechazo.getMessage());
     }
 
     @KafkaListener(topics = EventoBus.PRODUCTO_RETIRADO, containerFactory = "busListenerContainerFactory")

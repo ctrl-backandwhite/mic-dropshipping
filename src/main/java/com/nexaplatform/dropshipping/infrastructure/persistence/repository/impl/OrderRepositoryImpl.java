@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -19,6 +20,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -91,10 +93,20 @@ public class OrderRepositoryImpl implements OrderRepository {
     }
 
     @Override
+    public List<Order> findByUserId(UUID userId) {
+        return orderJpaRepositoryAdapter.findByUserId(userId).stream().map(orderEntityMapper::toDomain).toList();
+    }
+
+    @Override
     public Page<Order> findFailedFulfillments(Pageable pageable) {
         return orderJpaRepositoryAdapter
                 .findByFulfillmentFailedAtIsNotNullAndTrackingNumberIsNullOrderByFulfillmentFailedAtDesc(pageable)
                 .map(orderEntityMapper::toDomain);
+    }
+
+    @Override
+    public List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses) {
+        return orderJpaRepositoryAdapter.findIdsByStatusIn(statuses);
     }
 
     @Override
@@ -148,8 +160,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         }
         return addressRepository.save(AddressEntity.builder().fullName(model.getShippingFullName())
                 .phone(model.getShippingPhone()).email(model.getShippingEmail()).line1(model.getShippingLine1())
-                .line2(model.getShippingLine2()).city(model.getShippingCity()).state(model.getShippingState())
-                .postalCode(model.getShippingPostalCode()).country(model.getShippingCountry()).build());
+                .houseNumber(model.getShippingHouseNumber()).line2(model.getShippingLine2())
+                .city(model.getShippingCity()).state(model.getShippingState()).postalCode(model.getShippingPostalCode())
+                .country(model.getShippingCountry()).build());
     }
 
     /** Persists a fresh billing address from the flat snapshot fields (optional). */
@@ -163,8 +176,9 @@ public class OrderRepositoryImpl implements OrderRepository {
         }
         return addressRepository.save(AddressEntity.builder().fullName(model.getBillingFullName())
                 .phone(model.getBillingPhone()).email(model.getBillingEmail()).line1(model.getBillingLine1())
-                .line2(model.getBillingLine2()).city(model.getBillingCity()).state(model.getBillingState())
-                .postalCode(model.getBillingPostalCode()).country(model.getBillingCountry()).build());
+                .houseNumber(model.getBillingHouseNumber()).line2(model.getBillingLine2()).city(model.getBillingCity())
+                .state(model.getBillingState()).postalCode(model.getBillingPostalCode())
+                .country(model.getBillingCountry()).build());
     }
 
     /** Builds a managed order line, resolving the product / variant relations from ids. */

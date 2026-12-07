@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.domain.model;
 
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
+
 /**
  * Una forma de envío que se le ofrece al cliente en el checkout.
  *
@@ -13,9 +15,17 @@ package com.nexaplatform.dropshipping.domain.model;
  * @param name           nombre con el que la anuncia el transportista, no el que ve el cliente
  * @param amountUsdCents porte en céntimos de dólar, con los recargos ya dentro
  * @param carrier        quién la lleva ({@code YUNEXPRESS}); nulo si no se sabe
+ * @param lineType       qué clase de línea es, derivada de su regla en {@code carrier_channel_rule}; nulo si
+ *                       todavía no se ha sellado
  */
 public record ShippingOption(String code, String name, int amountUsdCents, int etaMinDays, int etaMaxDays,
-        String carrier) {
+        String carrier, TipoDeLinea lineType) {
+
+    /** Opción con transportista pero sin tipo de línea sellado todavía. */
+    public ShippingOption(String code, String name, int amountUsdCents, int etaMinDays, int etaMaxDays,
+            String carrier) {
+        this(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, null);
+    }
 
     /**
      * Opción sin transportista asignado.
@@ -30,6 +40,11 @@ public record ShippingOption(String code, String name, int amountUsdCents, int e
 
     /** La misma opción, sellada con el transportista que la ofrece. */
     public ShippingOption con(String carrier) {
-        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier);
+        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, lineType);
+    }
+
+    /** La misma opción, con el tipo de línea que le corresponde según el contrato de su canal. */
+    public ShippingOption conLinea(TipoDeLinea tipo) {
+        return new ShippingOption(code, name, amountUsdCents, etaMinDays, etaMaxDays, carrier, tipo);
     }
 }

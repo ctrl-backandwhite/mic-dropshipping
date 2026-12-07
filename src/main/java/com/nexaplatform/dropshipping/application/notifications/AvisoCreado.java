@@ -12,6 +12,8 @@ import java.util.UUID;
  *
  * @param avisoId    para que la aplicación pueda abrirlo al tocar la notificación
  * @param eventType  qué ha pasado; la aplicación decide con esto a qué pantalla llevar
+ * @param orderId    el pedido al que se refiere el aviso (el {@code payload.orderId} del buzón), o {@code null};
+ *                   viaja en el push como {@code data.orderId} para que tocarlo abra el pedido
  */
-public record AvisoCreado(UUID userId, UUID avisoId, String titulo, String cuerpo, String eventType) {
+public record AvisoCreado(UUID userId, UUID avisoId, String titulo, String cuerpo, String eventType, String orderId) {
 }

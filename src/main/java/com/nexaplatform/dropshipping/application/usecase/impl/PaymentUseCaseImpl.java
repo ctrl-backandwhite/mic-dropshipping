@@ -95,6 +95,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * {@code ErrorCode} en su idioma; el motivo literal de la pasarela viaja en el detalle y en el log.
      */
     private static final String REFUND_NOT_POSSIBLE = "REFUND_NOT_POSSIBLE";
+    /** Código con el que Stripe rechaza devolver un cargo que ya está devuelto por completo. */
+    private static final String STRIPE_YA_DEVUELTO = "charge_already_refunded";
 
     private final List<PaymentGateway> gateways;
     private final PaymentRepository paymentRepository;
@@ -343,6 +345,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getStatus() == PaymentStatus.SUCCEEDED)
             return p;
+        // Un pago devuelto no vuelve a cobrarse por una confirmación tardía: Stripe reenvía webhooks
+        // horas después, y aceptarlo dejaba el pago «cobrado», abonaba otra vez una recarga y mandaba al
+        // cliente el correo «pago confirmado» de un dinero ya devuelto (PRE, 19-nov-2026).
+        if (p.getStatus() == PaymentStatus.REFUNDED) {
+            log.warn("Confirmación ignorada: el pago {} ya está reembolsado", p.getId());
+            return p;
+        }
 
         p.setStatus(PaymentStatus.SUCCEEDED);
         Map<String, Object> merged = new HashMap<>(
@@ -588,6 +597,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String status = String.valueOf(result.getOrDefault(STATUS, ""));
         boolean ok = "succeeded".equalsIgnoreCase(status) || "pending".equalsIgnoreCase(status)
                 || Boolean.TRUE.equals(result.get("mock"));
+        if (!ok && String.valueOf(result.get(ERROR)).contains(STRIPE_YA_DEVUELTO)) {
+            // El cargo ya está devuelto ENTERO en Stripe: es justo el resultado que se pedía. Pasa cuando una
+            // cancelación anterior falló después de devolver el dinero y la transacción deshizo lo nuestro;
+            // sin esto cada reintento daba 422 y el pedido quedaba «pagado» con el dinero ya en la tarjeta.
+            log.warn("Stripe: el cobro {} ya estaba devuelto; se da el pago por reembolsado", p.getId());
+            return result;
+        }
         if (!ok) {
             // El motivo que da Stripe («No such payment_intent», «charge_already_refunded»…) viaja en la
             // excepción: antes solo se escribía en el log del servidor y quien cancelaba veía un 422 mudo,

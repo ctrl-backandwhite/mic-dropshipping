@@ -2,20 +2,30 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.CanalDelEnvio;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.Payment;
+import com.nexaplatform.dropshipping.domain.repository.PaymentRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,6 +42,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -43,6 +54,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -59,12 +71,15 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class Cov04YunExpressShipmentTest {
 
+    /** El nombre con el que YunExpress se identifica como transportista. */
+    private static final String NOMBRE_YUN = "YUNEXPRESS";
+
     private static final String PATH_CREATE = "/v1/order/package/create";
     private static final String PATH_SUBSCRIBE = "/v1/track-service/subscribe-by-order";
     private static final String PATH_PRICE_TRIAL = "/v1/price-trial/get";
 
     @Mock
-    CainiaoZoneRepository zoneRepository;
+    CarrierShippingZoneRepository zoneRepository;
     @Mock
     YunExpressClient client;
     @Mock
@@ -73,6 +88,9 @@ class Cov04YunExpressShipmentTest {
     ProductRepository productRepository;
     @Mock
     CurrencyRateService currencyRateService;
+    /** Por defecto admite todo (un simulacro no hace nada); las pruebas del canal le dicen lo contrario. */
+    @Mock
+    CanalDelEnvio canalDelEnvio;
 
     private final ObjectMapper mapper = new ObjectMapper();
     private YunExpressFulfillmentService service;
@@ -81,7 +99,7 @@ class Cov04YunExpressShipmentTest {
     void setUp() {
         service = new YunExpressFulfillmentService(zoneRepository, client, customsValuation,
                 new CustomsDutyLinesService(null), productRepository, currencyRateService, new MockEnvironment(), null,
-                null);
+                null, new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(null)), canalDelEnvio);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "productCode", "BPA");
         ReflectionTestUtils.setField(service, "productGroupCode", "");
@@ -99,9 +117,10 @@ class Cov04YunExpressShipmentTest {
         ReflectionTestUtils.setField(service, "maxParcelUnits", 0);
 
         when(client.hasCredentials()).thenReturn(true);
-        when(zoneRepository.findByCountryCodeIgnoreCase(anyString()))
-                .thenReturn(Optional.of(CainiaoZoneEntity.builder().countryCode("ES").countryName("España").zone("EU")
-                        .baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12).enabled(true).build()));
+        when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString()))
+                .thenReturn(Optional.of(CarrierShippingZoneEntity.builder().carrier(NOMBRE_YUN).countryCode("ES")
+                        .countryName("España").zone("EU").baseCents(500).perKgCents(1000).etaMinDays(5).etaMaxDays(12)
+                        .enabled(true).build()));
         when(customsValuation.valuate(anyString(), anyInt(), anyInt(), anyList())).thenReturn(valoracion(false));
         when(client.post(eq(PATH_SUBSCRIBE), any(Object.class))).thenReturn(ok("{\"success\":true}"));
     }
@@ -154,7 +173,8 @@ class Cov04YunExpressShipmentTest {
         // 500 g a propósito: es el peso que ParcelAggregator da por supuesto cuando el producto no lo
         // trae, así que el reparto en bultos sale igual que cuando estos pedidos no tenían ficha y las
         // cuentas de peso que comprueban los tests siguen valiendo.
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(500).build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(500).build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
     }
@@ -168,6 +188,10 @@ class Cov04YunExpressShipmentTest {
         order.setOrderNumber("NX-1");
         order.setCurrency("USD");
         order.setShippingCountry("ES");
+        // Un pedido con su transportista y su canal anotados, que es lo que ya no se puede omitir: sin
+        // canal la guía no se emite, y la configuración dejó de ser una vía de escape.
+        order.setShippingCarrier(NOMBRE_YUN);
+        order.setShippingChannelCode("BPA");
         order.setShippingFullName("Ana López");
         order.setShippingLine1("Calle Mayor 1");
         order.setShippingCity("Zaragoza");
@@ -308,18 +332,6 @@ class Cov04YunExpressShipmentTest {
                         .containsExactly("YT-A"));
     }
 
-    @Test
-    void sinCanalConfiguradoYSinTarifaElFalloEsPermanenteYPideConfiguracion() {
-        ReflectionTestUtils.setField(service, "productCode", "");
-        when(client.get(eq(PATH_PRICE_TRIAL), any(), any()))
-                .thenReturn(ok("{\"success\":false,\"code\":\"02030008\",\"msg\":\"no product\"}"));
-        Order order = pedido(linea(1, 1000));
-
-        assertThatThrownBy(() -> service.createShipment(order))
-                .asInstanceOf(InstanceOfAssertFactories.type(FulfillmentFailure.class))
-                .matches(FulfillmentFailure::isPermanent);
-    }
-
     // ── Suscripción al push de trazabilidad ──────────────────────────────────────────────────────
 
     @Test
@@ -359,7 +371,8 @@ class Cov04YunExpressShipmentTest {
         // Declarar de menos es infradeclaración; declarar el total (con envío/impuesto) hace que el
         // transportista liquide impuesto de más a cargo del comercio.
         OrderItem item = linea(1, 4500);
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(300).build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(300).build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
 
@@ -403,16 +416,74 @@ class Cov04YunExpressShipmentTest {
         order.setShippingChannelCode("FZZXR");
 
         YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500),
-                service.channelFor(order, ParcelSpec.ofWeight(500)), valoracion(false));
+                service.channelFor(order), valoracion(false));
 
         assertThat(payload.productCode()).isEqualTo("FZZXR");
     }
 
     @Test
-    void sinEleccionDelClienteSeUsaElCanalDeConfiguracion() {
-        Order order = pedido(linea(1, 4500)); // sin canal elegido
+    void sinCanalEnElPedidoNoSeInventaUnoDeConfiguracionNiElMasBarato() {
+        // Lo que se rompía: sin canal anotado se usaba el `product-code` de configuración o `cheapestRate`
+        // —«el más barato de ahora»—, sin mirar qué llevaba el pedido: un reloj con pila acababa por una
+        // línea sin batería, o una taza por la de ropa, y el almacén lo rechazaba con el pedido cobrado.
+        Order order = pedido(linea(1, 4500));
+        order.setShippingChannelCode(null);
 
-        assertThat(service.channelFor(order, ParcelSpec.ofWeight(500))).isEqualTo("BPA");
+        assertThatThrownBy(() -> service.channelFor(order))
+                .isInstanceOfSatisfying(FulfillmentFailure.class, f -> assertThat(f.isPermanent()).isTrue())
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(client, never()).get(eq(PATH_PRICE_TRIAL), any(), any());
+    }
+
+    // ── Revalidación del canal antes de emitir ───────────────────────────────────────────────────
+
+    @Test
+    void antesDeEmitirSePreguntaSiElPedidoTieneCanalYTransportista() {
+        when(client.post(eq(PATH_CREATE), any(Object.class)))
+                .thenReturn(ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-A\"}}"));
+        Order order = pedido(linea(1, 1000));
+
+        service.createShipments(order);
+
+        verify(canalDelEnvio).exigeCanal(order, NOMBRE_YUN);
+    }
+
+    @Test
+    void siElPedidoNoTieneCanalNoSeLlamaAlTransportista() {
+        Order order = pedido(linea(1, 1000));
+        org.mockito.Mockito.doThrow(FulfillmentFailure.canalNoAdmisible("NX-1", "sin canal")).when(canalDelEnvio)
+                .exigeCanal(order, NOMBRE_YUN);
+
+        assertThatThrownBy(() -> service.createShipments(order)).isInstanceOf(FulfillmentFailure.class)
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(client, never()).post(eq(PATH_CREATE), any(Object.class));
+    }
+
+    @Test
+    void cadaBultoSeRevalidaAntesDeEmitirNinguna() {
+        // Con dos bultos, si el SEGUNDO no es admisible no debe haberse emitido ya la guía del primero:
+        // esa guía está pagada y habría que anularla a mano. Se comprueba TODO antes de crear nada.
+        ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 1200);
+        Order order = pedido(linea(3, 1000));
+        org.mockito.Mockito.doNothing().doThrow(FulfillmentFailure.canalNoAdmisible("NX-1", "bulto 2"))
+                .when(canalDelEnvio).exige(eq(order), eq(NOMBRE_YUN), any());
+
+        assertThatThrownBy(() -> service.createShipments(order)).isInstanceOf(FulfillmentFailure.class)
+                .hasMessageStartingWith(FulfillmentFailure.CANAL_NO_ADMISIBLE);
+        verify(canalDelEnvio, times(2)).exige(eq(order), eq(NOMBRE_YUN), any());
+        verify(client, never()).post(eq(PATH_CREATE), any(Object.class));
+    }
+
+    @Test
+    void elSimuladoTambienRevalidaYGuardaElCanalDelPedidoNoElDeConfiguracion() {
+        ReflectionTestUtils.setField(service, "enabled", false);
+        Order order = pedido(linea(1, 1000));
+        order.setShippingChannelCode("FZZXR");
+
+        List<FulfillmentResult> results = service.createShipments(order);
+
+        assertThat(results).extracting(FulfillmentResult::productCode).containsExactly("FZZXR");
+        verify(canalDelEnvio).exige(eq(order), eq(NOMBRE_YUN), any());
     }
 
     // ── Prepago del IVA por el transportista ─────────────────────────────────────────────────────
@@ -487,8 +558,8 @@ class Cov04YunExpressShipmentTest {
         // Antes solo quedaba el RESULTADO (guía, canal, peso y valor): ante un rechazo de aduana no había
         // forma de comprobar qué se declaró sin entrar al panel del transportista.
         OrderItem item = linea(2, 1500);
-        ProductEntity producto = ProductEntity.builder().hsCode("610910").weightGrams(400).customsMaterial("cotton")
-                .customsUsage("daily use").build();
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(400).customsMaterial("cotton").customsUsage("daily use").build();
         producto.setId(item.getProductId());
         when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
         when(client.post(eq(PATH_CREATE), any(Object.class)))
@@ -511,6 +582,11 @@ class Cov04YunExpressShipmentTest {
         assertThat(archivada.lines().get(0).hsCode()).isEqualTo("610910");
         assertThat(archivada.lines().get(0).quantity()).isEqualTo(2);
         assertThat(archivada.lines().get(0).material()).isEqualTo("cotton");
+        // Los PID que viajan en declaration_info son los mismos que quedan archivados.
+        assertThat(enviado.declarationInfo().get(0).mpid()).isEqualTo("NX036-1000019252366");
+        assertThat(enviado.declarationInfo().get(0).nspid()).isEqualTo("1688-1000019252366");
+        assertThat(archivada.lines().get(0).mpid()).isEqualTo(enviado.declarationInfo().get(0).mpid());
+        assertThat(archivada.lines().get(0).nspid()).isEqualTo(enviado.declarationInfo().get(0).nspid());
     }
 
     @Test
@@ -544,5 +620,195 @@ class Cov04YunExpressShipmentTest {
         assertThat(payload.receiver().lastName()).isEqualTo("López");
         // Una línea 2 en blanco no debe ocupar una línea de la etiqueta.
         assertThat(payload.receiver().addressLines()).containsExactly("Calle Mayor 1");
+    }
+
+    // ── Campos opcionales del alta (v192): remitente, plataforma, pago, numero de casa y declaracion ────────
+
+    @Test
+    void elRemitenteEsNx036LlcYLaPlataformaEsLaTienda() {
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
+                ParcelSpec.ofWeight(500), "BPA", valoracion(false));
+
+        assertThat(payload.sender().firstName()).isEqualTo("NX036 LLC");
+        assertThat(payload.sender().company()).isEqualTo("NX036 LLC");
+        assertThat(payload.sender().countryCode()).isEqualTo("US");
+        assertThat(payload.sender().province()).isEqualTo("WY");
+        assertThat(payload.sender().city()).isEqualTo("Sheridan");
+        assertThat(payload.sender().addressLines()).containsExactly("30 N Gould St, Ste R");
+        assertThat(payload.sender().postalCode()).isEqualTo("82801");
+        assertThat(payload.sender().email()).isEqualTo("support@nx036.com");
+        assertThat(payload.platform().platformName()).isEqualTo("NX036");
+        assertThat(payload.platform().salePlatformUrl()).isEqualTo("https://nx036.com");
+        assertThat(payload.platform().email()).isEqualTo("support@nx036.com");
+        assertThat(payload.platform().goodsType()).isEqualTo("W");
+    }
+
+    @Test
+    void elNumeroDePedidoDeLaTiendaViajaComoPlatformOrderNumber() {
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
+                ParcelSpec.ofWeight(500), "BPA", valoracion(false));
+
+        assertThat(payload.orderNumbers().platformOrderNumber()).isEqualTo("NX-1");
+    }
+
+    @Test
+    void elPagoConStripeDeclaraLaPlataformaYLaTransaccion() {
+        PaymentRepository pagos = mock(PaymentRepository.class);
+        ReflectionTestUtils.setField(service, "paymentRepository", pagos);
+        Order order = pedido(linea(1, 4500));
+        when(pagos.findByOrderIdOrderByCreatedAtDesc(order.getId())).thenReturn(List.of(
+                Payment.builder().provider("stripe").providerRef("pi_fallido").status(PaymentStatus.FAILED).build(),
+                Payment.builder().provider("stripe").providerRef("pi_3Abc").status(PaymentStatus.SUCCEEDED).build()));
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500), "BPA",
+                valoracion(false));
+
+        assertThat(payload.payment().payPlatform()).isEqualTo("Stripe");
+        assertThat(payload.payment().payTransaction()).isEqualTo("pi_3Abc");
+    }
+
+    @Test
+    void elPagoConPaypalDeclaraPaypal() {
+        PaymentRepository pagos = mock(PaymentRepository.class);
+        ReflectionTestUtils.setField(service, "paymentRepository", pagos);
+        Order order = pedido(linea(1, 4500));
+        when(pagos.findByOrderIdOrderByCreatedAtDesc(order.getId())).thenReturn(List
+                .of(Payment.builder().provider("paypal").providerRef("CAP-1").status(PaymentStatus.SUCCEEDED).build()));
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500), "BPA",
+                valoracion(false));
+
+        assertThat(payload.payment().payPlatform()).isEqualTo("PayPal");
+        assertThat(payload.payment().payTransaction()).isEqualTo("CAP-1");
+    }
+
+    @Test
+    void pagadoConMonederoNoSeDeclaraPago() {
+        PaymentRepository pagos = mock(PaymentRepository.class);
+        ReflectionTestUtils.setField(service, "paymentRepository", pagos);
+        Order order = pedido(linea(1, 4500));
+        when(pagos.findByOrderIdOrderByCreatedAtDesc(order.getId())).thenReturn(List
+                .of(Payment.builder().provider("wallet").providerRef("w-1").status(PaymentStatus.SUCCEEDED).build()));
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500), "BPA",
+                valoracion(false));
+
+        assertThat(payload.payment()).isNull();
+    }
+
+    @Test
+    void sinPagoExternoNoSeDeclaraPago() {
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
+                ParcelSpec.ofWeight(500), "BPA", valoracion(false));
+
+        assertThat(payload.payment()).isNull();
+    }
+
+    @Test
+    void elNumeroDeCasaViajaAparteYPegadoALaPrimeraLineaDeDireccion() {
+        Order order = pedido(linea(1, 1000));
+        order.setShippingLine1("Calle Mayor");
+        order.setShippingHouseNumber("12B");
+        order.setShippingLine2("Piso 3");
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(order, ParcelSpec.ofWeight(500), "BPA",
+                valoracion(false));
+
+        assertThat(payload.receiver().houseNumber()).isEqualTo("12B");
+        assertThat(payload.receiver().addressLines()).containsExactly("Calle Mayor 12B", "Piso 3");
+    }
+
+    @Test
+    void sinNumeroDeCasaLaCalleVaTalCual() {
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 1000)),
+                ParcelSpec.ofWeight(500), "BPA", valoracion(false));
+
+        assertThat(payload.receiver().houseNumber()).isNull();
+        assertThat(payload.receiver().addressLines()).containsExactly("Calle Mayor 1");
+    }
+
+    @Test
+    void laDeclaracionLlevaMarcaUnbrandedOrigenPrecioDeVentaYFabricante() {
+        OrderItem item = linea(2, 1250);
+        Order order = pedido(item);
+        ProductEntity producto = ProductEntity.builder().externalId("1000019252366").source("1688").hsCode("610910")
+                .weightGrams(500).brand("某某服饰厂").countryOfOrigin("CN")
+                .supplier(SupplierEntity.builder().name("Yiwu Fashion Factory").build()).build();
+        producto.setId(item.getProductId());
+        when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
+
+        YunExpressRequests.DeclarationLine linea = service
+                .createPayload(order, ParcelSpec.ofWeight(500), "BPA", valoracion(false)).declarationInfo().getFirst();
+
+        // La columna brand del catalogo es la fabrica de 1688: jamas se declara como marca.
+        assertThat(linea.brand()).isEqualTo("Unbranded");
+        assertThat(linea.originCountry()).isEqualTo("CN");
+        assertThat(linea.manufacturerCountry()).isEqualTo("CN");
+        assertThat(linea.manufacturerName()).isEqualTo("Yiwu Fashion Factory");
+        assertThat(linea.sellingPrice()).isEqualByComparingTo(linea.unitPrice());
+        assertThat(linea.sellingPrice()).isEqualByComparingTo("12.5");
+    }
+
+    @Test
+    void elMetodoDeConfeccionSaleDelCapituloDeLaPartida() {
+        assertThat(YunExpressFulfillmentService.fabricOf("6109100000")).isEqualTo("K");
+        assertThat(YunExpressFulfillmentService.fabricOf("61.09.10")).isEqualTo("K");
+        assertThat(YunExpressFulfillmentService.fabricOf("6205200000")).isEqualTo("W");
+        assertThat(YunExpressFulfillmentService.fabricOf("9102190000")).isNull();
+        assertThat(YunExpressFulfillmentService.fabricOf(null)).isNull();
+    }
+
+    @Test
+    void laLineaDeUnaCamisetaDeTejidoDePuntoDeclaraK() {
+        YunExpressRequests.DeclarationLine linea = service
+                .createPayload(pedido(linea(1, 1000)), ParcelSpec.ofWeight(500), "BPA", valoracion(false))
+                .declarationInfo().getFirst();
+
+        assertThat(linea.fabricCreationMethod()).isEqualTo("K");
+    }
+
+    @Test
+    void laEspecificacionEsLaVarianteEnInglesYSinTraduccionSeOmite() {
+        OrderItem item = linea(1, 1000);
+        UUID varianteId = UUID.randomUUID();
+        item.setVariantId(varianteId);
+        Order order = pedido(item);
+        ProductVariantEntity variante = new ProductVariantEntity();
+        variante.setId(varianteId);
+        variante.setOptions(Map.of("颜色", "黑色"));
+        VariantValueEntity valor = VariantValueEntity.builder().valueZh("黑色").value("negro")
+                .translations(List.of(VariantValueTranslationEntity.builder().language("en").value("Black").build()))
+                .build();
+        VariantOptionEntity eje = VariantOptionEntity.builder().nameZh("颜色").name("Color").values(List.of(valor))
+                .build();
+        ProductEntity producto = ProductEntity.builder().externalId("1").source("1688").hsCode("610910")
+                .weightGrams(500).variants(new ArrayList<>(List.of(variante))).variantOptions(List.of(eje)).build();
+        producto.setId(item.getProductId());
+        when(productRepository.findById(item.getProductId())).thenReturn(Optional.of(producto));
+
+        YunExpressRequests.DeclarationLine conTraduccion = service
+                .createPayload(order, ParcelSpec.ofWeight(500), "BPA", valoracion(false)).declarationInfo().getFirst();
+        assertThat(conTraduccion.spec()).isEqualTo("Black");
+
+        // Sin traduccion al ingles no se manda nada: jamas chino ni el idioma de la ficha.
+        valor.setTranslations(List.of());
+        YunExpressRequests.DeclarationLine sinTraduccion = service
+                .createPayload(order, ParcelSpec.ofWeight(500), "BPA", valoracion(false)).declarationInfo().getFirst();
+        assertThat(sinTraduccion.spec()).isNull();
+    }
+
+    @Test
+    void laCopiaArchivadaEnseniaLaMismaMarcaYOrigenQueSeTransmitieron() {
+        YunExpressRequests.DeclarationLine linea = service
+                .createPayload(pedido(linea(1, 1000)), ParcelSpec.ofWeight(500), "BPA", valoracion(false))
+                .declarationInfo().getFirst();
+        YunExpressRequests.Receiver receptor = new YunExpressRequests.Receiver("Ana", "Lopez", "ES", "Z", "Zaragoza",
+                List.of("Calle Mayor 1"), "50001", "+34600000000", "a@b.c");
+
+        FulfillmentProvider.DeclaredLine archivada = YunExpressFulfillmentService.declaredCopy(receptor, List.of(linea))
+                .lines().getFirst();
+
+        assertThat(archivada.brand()).isEqualTo("Unbranded");
+        assertThat(archivada.originCountry()).isEqualTo(linea.originCountry());
     }
 }

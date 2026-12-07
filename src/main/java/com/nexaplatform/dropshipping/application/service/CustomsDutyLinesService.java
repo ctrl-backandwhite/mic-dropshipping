@@ -104,7 +104,7 @@ public class CustomsDutyLinesService {
      * configuración global. Solo para llamantes que de verdad no conocen el destino ni el canal.
      */
     public List<DutyParcel> parcelsOf(List<Line> lines) {
-        return parcelsOf(lines, null, null);
+        return parcelsOf(lines, null, null, null);
     }
 
     /**
@@ -118,10 +118,11 @@ public class CustomsDutyLinesService {
      *
      * <p>Si no hay nada que declarar devuelve la lista vacía: sin mercancía no hay envío ni derecho.
      *
+     * @param carrier transportista dueño del canal; vacío = todavía no se sabe
      * @param channelCode canal del transportista; vacío = todavía no se sabe, se usa la configuración
      * @param countryCode país de destino (ISO-2)
      */
-    public List<DutyParcel> parcelsOf(List<Line> lines, String channelCode, String countryCode) {
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
@@ -142,7 +143,7 @@ public class CustomsDutyLinesService {
             }
         }
         List<ParcelSplitter.Bin> bins = ParcelSplitter.split(units, new ParcelSplitter.Limits(
-                maxWeightGramsFor(channelCode, countryCode), maxParcelValueCents, maxParcelUnits));
+                maxWeightGramsFor(carrier, channelCode, countryCode), maxParcelValueCents, maxParcelUnits));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {
@@ -169,11 +170,11 @@ public class CustomsDutyLinesService {
      * Peso máximo por bulto de ese canal en ese destino, con la configuración global como último recurso
      * (canal sin sembrar, o resolutor ausente en pruebas unitarias).
      */
-    private int maxWeightGramsFor(String channelCode, String countryCode) {
+    private int maxWeightGramsFor(String carrier, String channelCode, String countryCode) {
         if (channelLimits == null) {
             return maxParcelWeightGrams;
         }
-        ChannelLimit limite = channelLimits.resolve(channelCode, countryCode);
+        ChannelLimit limite = channelLimits.resolve(carrier, channelCode, countryCode);
         return limite.maxWeightGrams();
     }
 

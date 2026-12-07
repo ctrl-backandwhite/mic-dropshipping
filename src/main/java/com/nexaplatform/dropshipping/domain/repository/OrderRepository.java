@@ -1,9 +1,11 @@
 package com.nexaplatform.dropshipping.domain.repository;
 
+import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -25,6 +27,12 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
     /** Orders placed through the given partner application. */
     List<Order> findByPartnerAppId(UUID partnerAppId);
 
+    /**
+     * Los pedidos de un usuario. «Mis pedidos» hacía {@code findAll()} de la tienda entera y filtraba por
+     * usuario en memoria: cada visita leía toda la tabla.
+     */
+    List<Order> findByUserId(UUID userId);
+
     /** Single order by id as an {@link Optional} (ownership checks in the use case). */
     Optional<Order> findById(UUID id);
 
@@ -33,4 +41,11 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
      * primero. Se pagina EN SERVIDOR: no se carga la tabla entera de pedidos para filtrarla en memoria.
      */
     Page<Order> findFailedFulfillments(Pageable pageable);
+
+    /**
+     * Ids de los pedidos en alguno de esos estados. Es una consulta por estado y no {@code findAll()} +
+     * filtro: el sondeo de envíos la hace cada minuto y cargar la tabla entera de pedidos para quedarse con
+     * un puñado cuesta más cuanto más vende la tienda.
+     */
+    List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses);
 }

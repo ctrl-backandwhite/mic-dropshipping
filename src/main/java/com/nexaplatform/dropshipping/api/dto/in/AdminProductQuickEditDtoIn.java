@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.dto.in;
 
 import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.constraints.PositiveOrZero;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;
@@ -48,6 +49,22 @@ public class AdminProductQuickEditDtoIn {
 
     @Schema(description = "Bolsa de subvención del arancel en CNY (default 0). Se descuenta del arancel.")
     private BigDecimal dutyUserCny;
+
+    @PositiveOrZero
+    @Schema(description = "Etiquetado (almacén) PROPIO del producto, en CNY por unidad. Ausente = no cambia. "
+            + "Para volver a heredar el global, heredaEtiquetado = true.")
+    private BigDecimal etiquetadoCny;
+
+    @Schema(description = "true = borra el etiquetado propio y el producto vuelve a heredar el global.")
+    private Boolean heredaEtiquetado;
+
+    @PositiveOrZero
+    @Schema(description = "Reempaquetado (almacén) PROPIO del producto, en CNY por unidad. Ausente = no cambia. "
+            + "Para volver a heredar el global, heredaReempaquetado = true.")
+    private BigDecimal reempaquetadoCny;
+
+    @Schema(description = "true = borra el reempaquetado propio y el producto vuelve a heredar el global.")
+    private Boolean heredaReempaquetado;
 
     @Schema(description = "Localized short description")
     private String shortDescription;

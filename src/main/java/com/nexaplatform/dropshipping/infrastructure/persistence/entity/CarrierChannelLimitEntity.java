@@ -33,6 +33,17 @@ import lombok.Setter;
 @Builder
 public class CarrierChannelLimitEntity extends BaseEntity {
 
+    /**
+    * Transportista al que pertenece esta fila: el {@code nombre()} de su {@code FulfillmentProvider}
+    * ({@code YUNEXPRESS}, {@code FOURPX}).
+    *
+    * <p>Se rellena SIEMPRE desde el código. La columna tiene {@code DEFAULT 'YUNEXPRESS'} en la base,
+    * pero ese default solo actúa cuando el INSERT no menciona la columna: está para las filas que ya
+    * existían, no para que el código se lo salte.
+    */
+    @Column(name = "carrier", nullable = false, length = 32)
+    private String carrier;
+
     /** Código del producto logístico: {@code FZZXR} (ropa), {@code THPHR} (carga general)... */
     @Column(name = "channel_code", nullable = false, length = 32)
     private String channelCode;

@@ -49,6 +49,20 @@ public class CustomsProfileService {
      * Devuelve {@code true} si tocó algo.
      */
     public boolean applyDefaults(ProductEntity product, String categorySlug) {
+        return applyDefaults(product, categorySlug, false);
+    }
+
+    /**
+     * Igual, pero respetando una batería que la ficha declaró EXPLÍCITAMENTE.
+     *
+     * <p>Sin esto un {@code NONE} que llegaba por el bus se trataba como un hueco y lo rellenaba el perfil de
+     * la categoría de destino: un producto verificado sin batería en preproducción acababa en producción
+     * como producto con batería, y con ello en otro canal y otra tarifa. {@code NONE} es una respuesta, no
+     * la ausencia de una.
+     *
+     * @param bateriaExplicita la ficha trajo un tipo de batería (aunque sea {@code NONE}): no se sustituye
+     */
+    public boolean applyDefaults(ProductEntity product, String categorySlug, boolean bateriaExplicita) {
         if (isNoneOrBlank(product.getBatteryType())) {
             product.setBatteryType("NONE"); // columna obligatoria: nunca puede quedar nula
         }
@@ -61,13 +75,14 @@ public class CustomsProfileService {
         CategoryCustomsProfileEntity profile = found.get();
         // Las dos mitades se evalúan SIEMPRE (no se usa ||, que cortocircuitaría): la segunda también
         // tiene huecos que rellenar aunque la primera ya haya tocado algo.
-        boolean touchedCustoms = applyCustomsDefaults(product, profile);
+        boolean touchedCustoms = applyCustomsDefaults(product, profile, bateriaExplicita);
         boolean touchedPackaging = applyPackagingDefaults(product, profile);
         return touchedCustoms || touchedPackaging;
     }
 
     /** Partida arancelaria, material, uso declarado y tipo de batería: lo que exige la declaración. */
-    private static boolean applyCustomsDefaults(ProductEntity product, CategoryCustomsProfileEntity profile) {
+    private static boolean applyCustomsDefaults(ProductEntity product, CategoryCustomsProfileEntity profile,
+            boolean bateriaExplicita) {
         boolean touched = false;
         if (isBlank(product.getHsCode()) && !isBlank(profile.getHsCode())) {
             product.setHsCode(profile.getHsCode());
@@ -81,7 +96,7 @@ public class CustomsProfileService {
             product.setCustomsUsage(profile.getUsageText());
             touched = true;
         }
-        if (isNoneOrBlank(product.getBatteryType()) && !isNoneOrBlank(profile.getBatteryType())) {
+        if (!bateriaExplicita && isNoneOrBlank(product.getBatteryType()) && !isNoneOrBlank(profile.getBatteryType())) {
             product.setBatteryType(profile.getBatteryType());
             touched = true;
         }

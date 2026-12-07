@@ -59,6 +59,10 @@ public class ReviewItemDtoOut {
     @Schema(description = "Review origin: SUPPLIER (imported from the supplier catalogue) or CUSTOMER")
     private String source;
 
+    @Schema(description = "Photos attached by the buyer, ordered, hidden ones excluded (empty list if none)")
+    @Builder.Default
+    private List<ReviewImageDtoOut> images = List.of();
+
     @Schema(description = "Creation timestamp")
     private Instant createdAt;
 }

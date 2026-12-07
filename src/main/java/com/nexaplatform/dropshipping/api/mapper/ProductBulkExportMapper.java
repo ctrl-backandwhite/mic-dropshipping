@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn.BulkSpec;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn.BulkTier;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn.BulkTranslation;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn.BulkVariant;
+import com.nexaplatform.dropshipping.application.service.FirmaDeVariante;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
@@ -36,6 +37,19 @@ import java.util.Objects;
  */
 @Component
 public class ProductBulkExportMapper {
+
+    /**
+     * Orden de las variantes en el export: por identificador, luego SKU y luego firma de opciones.
+     *
+     * <p>Sin orden propio salían como las devolviera la base, que no promete ninguno: dos exports del
+     * mismo producto podían traerlas en orden distinto, y el destino —que las numeraba por posición—
+     * escribía los datos de una variante en otra. Con orden estable el mensaje de un producto sin
+     * cambios es idéntico al anterior.
+     */
+    private static final Comparator<ProductVariantEntity> ORDEN_ESTABLE = Comparator
+            .comparing(ProductVariantEntity::getExternalId, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(ProductVariantEntity::getSku, Comparator.nullsLast(Comparator.naturalOrder()))
+            .thenComparing(v -> FirmaDeVariante.de(v.getOptions()));
 
     public BulkProductDtoIn toBulk(ProductEntity p, List<ProductAttributeEntity> attributes,
             List<ProductSpecificationEntity> specifications, List<ProductPriceTierEntity> tiers,
@@ -93,6 +107,10 @@ public class ProductBulkExportMapper {
         // paga el cliente y el destino tiene que quedárselas iguales.
         d.setShippingUserCny(p.getShippingUserCny());
         d.setDutyUserCny(p.getDutyUserCny());
+        // Servicios de almacén: el valor PROPIO del producto. Nulo viaja como nulo —el destino hereda su
+        // propio global—; el importe global NO viaja, cada entorno tiene el suyo.
+        d.setEtiquetadoCny(p.getEtiquetadoCny());
+        d.setReempaquetadoCny(p.getReempaquetadoCny());
         d.setMoq(p.getMoq());
         d.setMonthlySales(p.getMonthlySales());
         d.setRating(p.getRating());
@@ -147,7 +165,7 @@ public class ProductBulkExportMapper {
 
         d.setVariantAxes(safe(p.getVariantOptions()).stream()
                 .sorted(Comparator.comparingInt(VariantOptionEntity::getPosition)).map(this::axis).toList());
-        d.setVariants(safe(p.getVariants()).stream().map(this::variant).toList());
+        d.setVariants(safe(p.getVariants()).stream().sorted(ORDEN_ESTABLE).map(this::variant).toList());
 
         d.setAttributes(safe(attributes).stream()
                 .map(a -> new BulkAttr(a.getAttrKey(), a.getAttrValue(), a.getLocale())).toList());
@@ -219,6 +237,7 @@ public class ProductBulkExportMapper {
         b.setPrice(v.getPrice());
         b.setStock(v.getStock());
         b.setImageUrl(v.getImageSourceUrl());
+        b.setActive(v.isActive());
         b.setSupplierSkuId(v.getSupplierSkuId());
         b.setWeightGrams(v.getWeightGrams());
         b.setPackageWeightGrams(v.getPackageWeightGrams());

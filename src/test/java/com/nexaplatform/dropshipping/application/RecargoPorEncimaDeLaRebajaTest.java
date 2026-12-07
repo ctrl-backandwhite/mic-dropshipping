@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -239,7 +240,8 @@ class RecargoPorEncimaDeLaRebajaTest {
             return new PromotionService.Discounted(precio, rebajado, pct, "Rebaja global", null);
         });
 
-        return new PricingService(currencyService, promociones, marginService, aduanas);
+        return new PricingService(currencyService, promociones, marginService, aduanas,
+                org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
     }
 
     /** La ficha de la hoja: base 20, porte del proveedor 1, margen interno 26 % (= 5,20). */

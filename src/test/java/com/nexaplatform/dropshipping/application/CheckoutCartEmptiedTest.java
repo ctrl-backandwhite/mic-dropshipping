@@ -24,8 +24,8 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -110,8 +110,6 @@ class CheckoutCartEmptiedTest {
     @Mock
     OrderEmailService orderEmailService;
     @Mock
-    FulfillmentProvider fulfillment;
-    @Mock
     FulfillmentRouter router;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
@@ -147,7 +145,7 @@ class CheckoutCartEmptiedTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, fulfillment, router,
+                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, router,
                 checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
                 mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
                 supplierPurchaseService,
@@ -165,16 +163,17 @@ class CheckoutCartEmptiedTest {
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("20.00"), null,
                         "USD", "$", null, null, null, null, null, null, null, null, null));
 
-        when(fulfillment.isSupported("ES")).thenReturn(true);
-        when(router.cotizar(anyString(), any(), anyList()))
-                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU"));
+        when(router.algunoLlegaA("ES")).thenReturn(true);
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+                "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenAnswer(i -> i.getArgument(0));
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any())).thenReturn(totals);
+        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
+                .thenReturn(totals);
 
         // El pedido guardado se recuerda para que el findById posterior del checkout devuelva ESE pedido.
         when(orderRepository.save(any())).thenAnswer(i -> {

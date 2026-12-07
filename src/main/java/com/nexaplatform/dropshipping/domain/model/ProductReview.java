@@ -38,6 +38,8 @@ public class ProductReview {
     private ReviewSource source;
     private boolean approved;
     private String language;
+    @Builder.Default
+    private List<ReviewImage> images = List.of();
     private Instant createdAt;
     private Instant updatedAt;
     private String createdBy;

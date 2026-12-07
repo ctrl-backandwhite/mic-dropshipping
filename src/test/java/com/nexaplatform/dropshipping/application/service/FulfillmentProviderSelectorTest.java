@@ -18,16 +18,14 @@ import static org.assertj.core.api.Assertions.assertThat;
  * aquí no da error: se cobra un porte y se paga otro, y el cliente recibe el paquete de quien no eligió
  * —o no lo recibe—. Por eso el caso «no sé quién es» no cae en ninguno, en vez de caer en el primero.
  *
- * <p>Los pedidos anteriores a que existiera ese dato sí caen en el transportista primario: son los que ya
- * están en marcha y todos son suyos.
+ * <p>Los pedidos que no lo anotan no caen en ningún transportista: ni en el primario ni en otro.
  */
 class FulfillmentProviderSelectorTest {
 
     private final FulfillmentProvider yunExpress = new TransportistaDePrueba("YUNEXPRESS");
     private final FulfillmentProvider segundo = new TransportistaDePrueba("SEGUNDO");
 
-    private final FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo),
-            yunExpress);
+    private final FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
 
     @Test
     void eligeAlTransportistaQueCobroElPorte() {
@@ -36,10 +34,12 @@ class FulfillmentProviderSelectorTest {
     }
 
     @Test
-    void unPedidoSinTransportistaAnotadoVaAlPrimario() {
-        // Los pedidos anteriores a la columna: todos eran de YunExpress y hay que poder despacharlos.
-        assertThat(selector.para(pedidoDe(null))).contains(yunExpress);
-        assertThat(selector.para(pedidoDe("   "))).contains(yunExpress);
+    void unPedidoSinTransportistaAnotadoNoVaANingunoNiAlPrimario() {
+        // Lo que se rompía: los pedidos anteriores a la columna caían en el primario y se emitían con el
+        // canal de configuración, sin mirar qué llevaban. Sin transportista anotado no se elige a nadie.
+        assertThat(selector.para(pedidoDe(null))).isEmpty();
+        assertThat(selector.para(pedidoDe("   "))).isEmpty();
+        assertThat(selector.para(null)).isEmpty();
     }
 
     @Test

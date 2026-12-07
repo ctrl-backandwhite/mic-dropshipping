@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.usecase.impl.NotificationUseCaseImpl;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
@@ -110,6 +111,56 @@ class NotificationUseCaseImplTest {
     void orderPaid_noGuardaNadaSinDatos() {
         useCase.orderPaid(null, "NX-1", "es");
         useCase.orderPaid(UUID.randomUUID(), "  ", "es");
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    /**
+     * El aviso de fase va al buzón con el pedido en {@code payload.orderId}: es lo que la web y la app usan
+     * para abrir el pedido al tocar el aviso, y lo que el push copia a {@code data.orderId}.
+     */
+    @Test
+    void orderShipmentPhase_dejaElAvisoConElPedidoEnElPayload() {
+        UUID userId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        useCase.orderShipmentPhase(userId, orderId, "NX-9", ShipmentPhase.EN_REPARTO, "en", false);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("ORDER_OUT_FOR_DELIVERY");
+        assertThat(aviso.getTitle()).isEqualTo("Your order is out for delivery");
+        assertThat(aviso.getBody()).contains("NX-9").doesNotContain("import taxes");
+        assertThat(aviso.getPayload()).containsEntry("orderId", orderId.toString());
+    }
+
+    /** En DDU, quien recibe paga el impuesto en la puerta: el aviso de aduana y de reparto lo recuerda. */
+    @Test
+    void orderShipmentPhase_enDduRecuerdaElImpuestoAlRecibir() {
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ADUANA, "es", true);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getBody()).contains("impuestos de importación se pagan al recibir");
+    }
+
+    @Test
+    void orderShipmentPhase_losAvisosDelPedidoNoLlevanElRecordatorioDelImpuesto() {
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.ENTREGADO, "es", true);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo("ORDER_DELIVERED");
+        assertThat(captor.getValue().getBody()).doesNotContain("impuestos");
+    }
+
+    @Test
+    void orderShipmentPhase_sinDestinatarioPedidoOFaseConAvisoNoGuardaNada() {
+        useCase.orderShipmentPhase(null, UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ADUANA, "es", false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), null, "NX-9", ShipmentPhase.EN_ADUANA, "es", false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ALMACEN, "es", false);
+        useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es", false);
 
         verify(notificationRepository, never()).save(any());
     }

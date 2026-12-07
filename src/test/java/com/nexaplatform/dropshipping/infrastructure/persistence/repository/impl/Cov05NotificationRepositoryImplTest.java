@@ -236,6 +236,23 @@ class Cov05NotificationRepositoryImplTest {
         assertThat(anunciado.titulo()).isEqualTo("Tu pedido va en camino");
     }
 
+    /** El pedido del aviso viaja al push: es lo que hace que tocarlo en el móvil abra el pedido. */
+    @Test
+    void elAvisoAnunciadoLlevaElPedidoDelPayload() {
+        UUID pedido = UUID.randomUUID();
+        when(notificationEntityMapper.toDomain(any()))
+                .thenReturn(PlatformNotification.builder().id(NOTIFICATION_ID).userId(USER_ID).title("t").body("b")
+                        .eventType("ORDER_IN_CUSTOMS").payload(java.util.Map.of("orderId", pedido.toString())).build());
+        when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
+
+        repository.save(PlatformNotification.builder().userId(USER_ID).title("t").body("b")
+                .eventType("ORDER_IN_CUSTOMS").payload(java.util.Map.of("orderId", pedido.toString())).build());
+
+        ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+        verify(eventos).publishEvent(captor.capture());
+        assertThat(((AvisoCreado) captor.getValue()).orderId()).isEqualTo(pedido.toString());
+    }
+
     /**
      * Marcar leído o archivar pasa por el mismo `save`. Si también anunciara, sonaría un aviso en el
      * teléfono cada vez que alguien abre el que ya tenía.

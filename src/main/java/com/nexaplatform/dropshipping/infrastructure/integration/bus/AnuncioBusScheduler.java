@@ -1,7 +1,9 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.bus;
 
+import com.nexaplatform.dropshipping.application.service.CustomsDataCheck;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
+import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import jakarta.annotation.PreDestroy;
@@ -165,6 +167,10 @@ public class AnuncioBusScheduler {
         try {
             transaccion.executeWithoutResult(estado -> publicar(bus, id));
             return true;
+        } catch (AnuncioBloqueadoException e) {
+            // Una puerta cerrada no se reintenta: se deja el motivo a la vista y se pasa al siguiente.
+            bloquear(pendiente, e);
+            return false;
         } catch (Exception e) {
             anotarElFallo(pendiente, e);
             return false;
@@ -175,13 +181,17 @@ public class AnuncioBusScheduler {
      * Publica UN producto. Qué evento sale se decide por cómo ha quedado el producto AHORA, no por lo
      * que pasó cuando se marcó: si alguien lo certificó y lo descertificó seguido, al destino llega el
      * estado final, que es justo lo que tiene que llegar.
+     *
+     * <p>Un producto certificado pero PAUSADO o ARCHIVADO aquí no se vende aquí, así que sale como
+     * retirada: antes llegaba como alta y el destino lo dejaba a la venta.
      */
     private void publicar(CatalogoBusService bus, UUID id) {
         ProductEntity p = productRepository.findById(id).orElse(null);
         if (p == null) {
             return; // lo borraron entre el barrido y ahora: no hay nada que contar
         }
-        if (Boolean.TRUE.equals(p.getVerified())) {
+        if (Boolean.TRUE.equals(p.getVerified()) && !estaRetirado(p)) {
+            exigirAduanaCompleta(p);
             // La categoría PRIMERO y con toda su rama: el destino puede no haberla visto nunca, y un
             // producto que llega antes que su categoría se queda huérfano y no aparece en el escaparate.
             if (p.getCategory() != null) {
@@ -189,9 +199,42 @@ public class AnuncioBusScheduler {
             }
             bus.publicarCertificado(catalogUseCase.exportProduct(id));
         } else {
-            bus.publicarRetirado(p, "descertificado en la edición del catálogo");
+            bus.publicarRetirado(p,
+                    Boolean.TRUE.equals(p.getVerified())
+                            ? "retirado del escaparate (" + p.getStatus() + ")"
+                            : "descertificado en la edición del catálogo");
         }
         productRepository.marcarBusAnunciado(id, Instant.now());
+    }
+
+    private static boolean estaRetirado(ProductEntity p) {
+        return p.getStatus() == ProductStatus.PAUSED || p.getStatus() == ProductStatus.ARCHIVED;
+    }
+
+    /**
+     * La puerta de origen: lo que no se puede declarar en aduana no se anuncia.
+     *
+     * <p>Verificar con huecos SIGUE permitido —es decisión del titular, y a veces el dato se completa
+     * después—; lo que se frena es el ANUNCIO. Si saliera, el destino lo daría de alta ACTIVE sin
+     * partida o sin peso y el fallo aparecería con el pedido ya cobrado.
+     */
+    private static void exigirAduanaCompleta(ProductEntity p) {
+        List<CustomsDataCheck.CustomsField> faltantes = CustomsDataCheck.faltantesDe(p);
+        if (!faltantes.isEmpty()) {
+            String nombre = p.getSlug() != null && !p.getSlug().isBlank() ? p.getSlug() : p.getExternalId();
+            throw new AnuncioBloqueadoException(AnuncioBloqueadoException.ADUANA_INCOMPLETA + ": "
+                    + CustomsDataCheck.describe(String.valueOf(nombre), faltantes));
+        }
+    }
+
+    private void bloquear(ProductEntity pendiente, AnuncioBloqueadoException causa) {
+        try {
+            productRepository.bloquearAnuncio(pendiente.getId(), recortar(causa.getMessage()));
+            log.info("Anuncio al bus: {} NO se anuncia: {}", pendiente.getExternalId(), causa.getMessage());
+        } catch (Exception e) {
+            log.warn("Anuncio al bus: no se pudo anotar el bloqueo del producto {}: {}", pendiente.getExternalId(),
+                    e.toString());
+        }
     }
 
     /**

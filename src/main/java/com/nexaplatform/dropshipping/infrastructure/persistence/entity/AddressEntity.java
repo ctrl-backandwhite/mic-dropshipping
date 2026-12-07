@@ -56,6 +56,9 @@ public class AddressEntity {
     @Column(name = "postal_code", length = 40)
     private String postalCode;
 
+    @Column(name = "house_number", length = 50)
+    private String houseNumber;
+
     @Column(nullable = false, length = 60)
     private String country;
 

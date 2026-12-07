@@ -5,10 +5,12 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
+import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -31,6 +33,14 @@ public class CatalogFillWriter {
 
     private final CatalogUseCase catalogService;
     private final ProductRepository productRepository;
+
+    /**
+     * El bus solo existe en el entorno que publica. Aquí hace falta para marcar el producto como
+     * pendiente de anunciar: este es el punto por el que pasa TODA carga —el JSON de {@code /products/bulk},
+     * el NDJSON y el alta manual—, y antes ninguna de ellas avisaba al bus, de modo que lo corregido por
+     * carga masiva en preproducción no volvía a llegar a producción.
+     */
+    private final ObjectProvider<CatalogoBusService> busCatalogo;
 
     /** Título y descripción de un idioma: viajan juntos porque siempre se escriben en pareja. */
     public record LocalizedText(String title, String description) {
@@ -100,6 +110,9 @@ public class CatalogFillWriter {
         upsertTranslation(managed, "pt", blankTo(texts.pt().title(), esTitle),
                 blankTo(texts.pt().description(), descEs));
 
+        // Antes de enriquecer: la carga puede cambiar el valor de «verificado», y descertificar también
+        // hay que contarlo al destino para que lo retire.
+        boolean estabaCertificado = Boolean.TRUE.equals(managed.getVerified());
         if (enrich != null) {
             enrich.accept(managed);
         }
@@ -130,6 +143,10 @@ public class CatalogFillWriter {
         double score = 0.4 * salesNorm + 0.3 * rating + 0.2 * repurchase + 0.1 * reviews;
         managed.setTrendScore(BigDecimal.valueOf(Math.round(score * 10000) / 10000.0));
 
+        // Solo se deja la marca, en la MISMA transacción que el cambio; construye y publica el barrido.
+        if (busCatalogo.getIfAvailable() != null && (estabaCertificado || Boolean.TRUE.equals(managed.getVerified()))) {
+            managed.marcarParaAnunciarAlBus();
+        }
         productRepository.save(managed);
         return saved.getId();
     }

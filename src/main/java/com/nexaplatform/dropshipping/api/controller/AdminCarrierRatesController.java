@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.application.service.CarrierRateService;
 import com.nexaplatform.dropshipping.application.service.CarrierRateSyncService;
+import com.nexaplatform.dropshipping.domain.enums.NombreDePais;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -53,15 +54,17 @@ public class AdminCarrierRatesController {
     private final CarrierRateService rateService;
 
     /** Una fila de la tarifa, con lo que cuesta un bulto de muestra para poder leerla de un vistazo. */
-    public record CarrierRateDtoOut(UUID id, String channelCode, String countryCode, String nombreCanal,
-            int hastaGramos, BigDecimal registroRmb, BigDecimal precioRmbKg, int minGramos, int diasMin, int diasMax,
-            BigDecimal desvioRmb, boolean activo, Instant medidoEn, BigDecimal ejemplo500gRmb, boolean vieja) {
+    public record CarrierRateDtoOut(UUID id, String carrier, String channelCode, String countryCode, String countryName,
+            String nombreCanal, int hastaGramos, BigDecimal registroRmb, BigDecimal precioRmbKg, int minGramos,
+            int diasMin, int diasMax, BigDecimal desvioRmb, boolean activo, Instant medidoEn, BigDecimal ejemplo500gRmb,
+            boolean vieja) {
 
         static CarrierRateDtoOut from(CarrierRateEntity e, boolean vieja) {
             BigDecimal ejemplo = ejemploDe(e);
-            return new CarrierRateDtoOut(e.getId(), e.getChannelCode(), e.getCountryCode(), e.getNombreCanal(),
-                    e.getHastaGramos(), e.getRegistroRmb(), e.getPrecioRmbKg(), e.getMinGramos(), e.getDiasMin(),
-                    e.getDiasMax(), e.getDesvioRmb(), e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
+            return new CarrierRateDtoOut(e.getId(), e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
+                    NombreDePais.de(e.getCountryCode()), e.getNombreCanal(), e.getHastaGramos(), e.getRegistroRmb(),
+                    e.getPrecioRmbKg(), e.getMinGramos(), e.getDiasMin(), e.getDiasMax(), e.getDesvioRmb(),
+                    e.isActivo(), e.getMedidoEn(), ejemplo, vieja);
         }
 
         /** Lo que costaría medio kilo. Es la columna que hace comprensible una tabla de parámetros. */
@@ -74,10 +77,11 @@ public class AdminCarrierRatesController {
     }
 
     /** Alta y edición a mano de una fila. Los importes van en RMB, que es como tarifa el carrier. */
-    public record UpsertCarrierRateDtoIn(@NotBlank @Size(max = 32) String channelCode,
-            @NotBlank @Size(min = 2, max = 2) String countryCode, @Min(1) int hastaGramos,
-            @DecimalMin("0.0") BigDecimal registroRmb, @DecimalMin("0.0") BigDecimal precioRmbKg, @Min(0) int minGramos,
-            @Min(0) int diasMin, @Min(0) int diasMax, @Size(max = 160) String nombreCanal, boolean activo) {
+    public record UpsertCarrierRateDtoIn(@NotBlank @Size(max = 32) String carrier,
+            @NotBlank @Size(max = 32) String channelCode, @NotBlank @Size(min = 2, max = 2) String countryCode,
+            @Min(1) int hastaGramos, @DecimalMin("0.0") BigDecimal registroRmb,
+            @DecimalMin("0.0") BigDecimal precioRmbKg, @Min(0) int minGramos, @Min(0) int diasMin, @Min(0) int diasMax,
+            @Size(max = 160) String nombreCanal, boolean activo) {
     }
 
     /** Lo que deja un refresco: cuántas filas se escribieron y en cuántos destinos. */
@@ -97,29 +101,38 @@ public class AdminCarrierRatesController {
             @RequestParam(required = false) String channel,
             @RequestParam(required = false, defaultValue = "false") boolean soloViejas,
             @RequestParam(required = false, defaultValue = "false") boolean soloDesviadas,
-            @RequestParam(required = false, defaultValue = "false") boolean incluirInactivas) {
+            @RequestParam(required = false, defaultValue = "false") boolean incluirInactivas,
+            @RequestParam(required = false) String carrier) {
         List<UUID> viejas = rateService.lasQueEstanViejas().stream().map(CarrierRateEntity::getId).toList();
-        return ResponseEntity.ok(repository.findAllByOrderByCountryCodeAscChannelCodeAscHastaGramosAsc().stream()
-                .filter(e -> incluirInactivas || e.isActivo())
+        return ResponseEntity.ok(repository.findAllByOrderByCarrierAscCountryCodeAscChannelCodeAscHastaGramosAsc()
+                .stream().filter(e -> incluirInactivas || e.isActivo())
+                .filter(e -> carrier == null || carrier.isBlank() || e.getCarrier().equalsIgnoreCase(carrier.trim()))
                 .filter(e -> country == null || country.isBlank()
                         || e.getCountryCode().equalsIgnoreCase(country.trim()))
                 .filter(e -> channel == null || channel.isBlank()
                         || e.getChannelCode().equalsIgnoreCase(channel.trim()))
                 .filter(e -> !soloViejas || viejas.contains(e.getId()))
                 .filter(e -> !soloDesviadas || e.getDesvioRmb().compareTo(BigDecimal.ZERO) > 0)
-                .map(e -> CarrierRateDtoOut.from(e, viejas.contains(e.getId()))).sorted(Comparator
-                        .comparing(CarrierRateDtoOut::countryCode).thenComparing(CarrierRateDtoOut::channelCode))
+                .map(e -> CarrierRateDtoOut.from(e, viejas.contains(e.getId())))
+                .sorted(Comparator.comparing(CarrierRateDtoOut::carrier).thenComparing(CarrierRateDtoOut::countryCode)
+                        .thenComparing(CarrierRateDtoOut::channelCode))
                 .toList());
     }
 
-    /** Fuerza la medición de UN destino. Es lo que se pulsa cuando el carrier acaba de cambiar precios. */
+    /**
+     * Fuerza la medición de UN destino, con todos los transportistas que lo sirven.
+     *
+     * <p>Se mide con todos y no con uno a propósito: quien pulsa esto acaba de ver que un precio no
+     * cuadra, y si solo se remidiera un transportista el otro seguiría cotizando con la tarifa vieja sin
+     * que nada lo dijera.
+     */
     @Operation(summary = "Vuelve a medir la tarifa de un destino")
     @PostMapping("/refresh/{country}")
     public ResponseEntity<RefrescoDtoOut> refreshOne(@PathVariable String country) {
         int filas = syncService.refrescaDestino(country.trim().toUpperCase(Locale.ROOT));
         rateService.invalida();
         return ResponseEntity.ok(new RefrescoDtoOut(filas, filas > 0 ? 1 : 0,
-                filas > 0 ? "medido" : "el transportista no cotizó ningún canal utilizable"));
+                filas > 0 ? "medido" : "ningún transportista cotizó un canal utilizable para ese destino"));
     }
 
     /**
@@ -140,11 +153,13 @@ public class AdminCarrierRatesController {
     @Operation(summary = "Crea o corrige a mano una fila de tarifa")
     @PutMapping
     public ResponseEntity<CarrierRateDtoOut> upsert(@Valid @RequestBody UpsertCarrierRateDtoIn in) {
+        String transportista = in.carrier().trim().toUpperCase(Locale.ROOT);
         String canal = in.channelCode().trim().toUpperCase(Locale.ROOT);
         String pais = in.countryCode().trim().toUpperCase(Locale.ROOT);
         CarrierRateEntity fila = repository
-                .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(canal, pais, in.hastaGramos())
-                .orElseGet(() -> CarrierRateEntity.builder().channelCode(canal).countryCode(pais)
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(transportista,
+                        canal, pais, in.hastaGramos())
+                .orElseGet(() -> CarrierRateEntity.builder().carrier(transportista).channelCode(canal).countryCode(pais)
                         .hastaGramos(in.hastaGramos()).desvioRmb(BigDecimal.ZERO).build());
         fila.setRegistroRmb(in.registroRmb());
         fila.setPrecioRmbKg(in.precioRmbKg());

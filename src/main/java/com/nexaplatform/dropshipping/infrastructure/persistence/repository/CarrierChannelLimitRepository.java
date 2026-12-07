@@ -7,11 +7,18 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-/** Spring Data repo de los límites de bulto por canal y país. */
+/**
+ * Límites de bulto por <b>transportista</b>, canal y país: peso máximo, divisor volumétrico, mínimo
+ * facturable y medidas.
+ *
+ * <p>El transportista entra en la clave desde la migración v183, por el mismo motivo que en la tarifa:
+ * un canal de 4PX y uno de YunExpress con el mismo código se pisarían en silencio, y lo que se pisa
+ * aquí decide en cuántos bultos se parte un pedido — y cada bulto son 3 EUR de arancel en la UE.
+ */
 public interface CarrierChannelLimitRepository extends JpaRepository<CarrierChannelLimitEntity, UUID> {
 
-    Optional<CarrierChannelLimitEntity> findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(String channelCode,
-            String countryCode);
+    Optional<CarrierChannelLimitEntity> findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(
+            String carrier, String channelCode, String countryCode);
 
-    List<CarrierChannelLimitEntity> findAllByOrderByChannelCodeAscCountryCodeAsc();
+    List<CarrierChannelLimitEntity> findAllByOrderByCarrierAscChannelCodeAscCountryCodeAsc();
 }

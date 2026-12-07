@@ -21,7 +21,6 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
@@ -91,6 +90,16 @@ public class EmailQueueService {
         return doEnqueue(to, replyTo, subject, template, vars, inlineImages, null, null);
     }
 
+    /**
+     * Encola un correo con TODO a la vez: {@code replyTo}, imágenes inline y un adjunto PDF (la factura del
+     * pedido). {@code attachment} nulo o vacío = sin adjunto; el nombre solo se usa si hay adjunto.
+     */
+    @Transactional
+    public OutboundEmailEntity enqueue(String to, String replyTo, String subject, String template,
+            Map<String, Object> vars, Map<String, String> inlineImages, byte[] attachment, String attachmentFilename) {
+        return doEnqueue(to, replyTo, subject, template, vars, inlineImages, attachment, attachmentFilename);
+    }
+
     /** Encola un correo con un adjunto (p. ej. el PDF de la factura del plan). */
     @Transactional
     public OutboundEmailEntity enqueueWithAttachment(String to, String subject, String template,
@@ -99,16 +108,14 @@ public class EmailQueueService {
     }
 
     /**
-     * Cuerpo compartido por las tres sobrecargas. Encadenarlas con {@code this} dejaba el
+     * Cuerpo compartido por las sobrecargas. Encadenarlas con {@code this} dejaba el
      * {@code @Transactional} de las variantes cortas sin efecto (el proxy de Spring no intercepta la
      * autoinvocación); ahora la transacción se abre en la sobrecarga por la que se entra y aquí solo
      * se escribe.
      */
     private OutboundEmailEntity doEnqueue(String to, String replyTo, String subject, String template,
             Map<String, Object> vars, Map<String, String> inlineImages, byte[] attachment, String attachmentFilename) {
-        Context ctx = new Context();
-        vars.forEach(ctx::setVariable);
-        String html = templateEngine.process(template, ctx);
+        String html = PlantillaDeCorreo.renderizar(templateEngine, template, vars);
         OutboundEmailEntity email = OutboundEmailEntity.builder().toAddress(to).replyTo(replyTo).subject(subject)
                 .bodyHtml(html).template(template).status("PENDING").inlineImages(writeInlineImages(inlineImages))
                 .attachmentBytes(attachment != null && attachment.length > 0 ? attachment : null)

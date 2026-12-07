@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.mapper;
 
+import com.nexaplatform.dropshipping.application.service.TextoDelProveedor;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
@@ -66,6 +67,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "shippingEmail", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getEmail() : null)")
     @Mapping(target = "shippingLine1", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getLine1() : null)")
     @Mapping(target = "shippingLine2", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getLine2() : null)")
+    @Mapping(target = "shippingHouseNumber", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getHouseNumber() : null)")
     @Mapping(target = "shippingCity", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getCity() : null)")
     @Mapping(target = "shippingState", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getState() : null)")
     @Mapping(target = "shippingPostalCode", expression = "java(entity.getShippingAddress() != null ? entity.getShippingAddress().getPostalCode() : null)")
@@ -76,6 +78,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "billingEmail", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getEmail() : null)")
     @Mapping(target = "billingLine1", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getLine1() : null)")
     @Mapping(target = "billingLine2", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getLine2() : null)")
+    @Mapping(target = "billingHouseNumber", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getHouseNumber() : null)")
     @Mapping(target = "billingCity", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getCity() : null)")
     @Mapping(target = "billingState", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getState() : null)")
     @Mapping(target = "billingPostalCode", expression = "java(entity.getBillingAddress() != null ? entity.getBillingAddress().getPostalCode() : null)")
@@ -141,6 +144,8 @@ public interface OrderEntityMapper {
     @Mapping(target = "lineTotalCents", source = "lineTotalCents")
     @Mapping(target = "productTitleZh", expression = "java(item.getProduct() != null ? item.getProduct().getTitleZh() : null)")
     @Mapping(target = "variantName", expression = "java(variantLabel(item.getVariant(), item.getProduct()))")
+    @Mapping(target = "variantNameZh", expression = "java(supplierVariantLabel(item.getVariant()))")
+    @Mapping(target = "supplierSkuId", expression = "java(item.getVariant() != null ? item.getVariant().getSupplierSkuId() : null)")
     @Mapping(target = "supplierName", expression = "java(item.getProduct() != null && item.getProduct().getSupplier() != null ? item.getProduct().getSupplier().getName() : null)")
     @Mapping(target = "productImageUrl", source = "product", qualifiedByName = "resolveLiveImage")
     @Mapping(target = "variantImageUrl", source = "variant", qualifiedByName = "resolveVariantImage")
@@ -186,6 +191,28 @@ public interface OrderEntityMapper {
         // Sin opciones no hay variante real que mostrar. NO usamos v.getTitle() porque en estos productos
         // es el título del producto y duplicaría la descripción.
         return null;
+    }
+
+    /**
+     * La variante como la escribe el proveedor: los valores de {@code options_json} sin traducir, unidos con
+     * « / ». Es lo que hay que buscar en la ficha de 1688 al comprar; la etiqueta traducida no aparece allí.
+     * Se deshace el escapado HTML con el que 1688 manda a veces el separador («&gt;»).
+     */
+    default String supplierVariantLabel(ProductVariantEntity v) {
+        if (v == null || v.getOptions() == null || v.getOptions().isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String val : v.getOptions().values()) {
+            String limpio = TextoDelProveedor.limpia(val);
+            if (limpio != null) {
+                if (!sb.isEmpty()) {
+                    sb.append(" / ");
+                }
+                sb.append(limpio);
+            }
+        }
+        return sb.isEmpty() ? null : sb.toString();
     }
 
     /** Picks the first live catalog image, preferring the CDN url over the source url. */

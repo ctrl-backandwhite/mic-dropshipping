@@ -115,6 +115,15 @@ public class BulkProductDtoIn {
 
     private BigDecimal dutyUserCny;
 
+    /**
+     * Servicios de almacén (etiquetado y reempaquetado), en CNY por unidad vendida. OPCIONALES y sin valor
+     * por defecto: AUSENTE = nulo = «hereda el global» del entorno (que no viaja por el bus). Un bulk o un
+     * mensaje del bus anteriores a la v190 no los traen y siguen valiendo.
+     */
+    private BigDecimal etiquetadoCny;
+
+    private BigDecimal reempaquetadoCny;
+
     private Integer moq;
 
     private Integer monthlySales;
@@ -366,6 +375,16 @@ public class BulkProductDtoIn {
         private Integer lengthMm;
         private Integer widthMm;
         private Integer heightMm;
+
+        /**
+         * Si la variante se puede comprar. Nulo = «no hablo de ello» (los JSON de carga de siempre no lo
+         * traen y siguen dejando todas activas); {@code false} la deja inactiva en destino.
+         *
+         * <p>Lo manda el export, y por tanto el bus: sin él, una variante que preproducción había
+         * desactivado llegaba a producción ACTIVA, porque el importador activa todo lo que recibe
+         * (22 productos el 19-nov-2026).
+         */
+        private Boolean active;
     }
 
     /**

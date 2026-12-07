@@ -3,13 +3,14 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
@@ -39,11 +41,15 @@ import static org.mockito.Mockito.mock;
  */
 class YunExpressMockGuardTest {
 
+    /** El nombre con el que YunExpress se identifica como transportista. */
+    private static final String NOMBRE_YUN = "YUNEXPRESS";
+
     private YunExpressFulfillmentService serviceOn(String... activeProfiles) {
-        CainiaoZoneRepository zones = mock(CainiaoZoneRepository.class);
+        CarrierShippingZoneRepository zones = mock(CarrierShippingZoneRepository.class);
         CustomsValuationService customs = mock(CustomsValuationService.class);
         YunExpressClient client = mock(YunExpressClient.class);
-        lenient().when(zones.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+        lenient().when(zones.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString()))
+                .thenReturn(Optional.empty());
         lenient().when(customs.valuate(anyString(), anyInt(), anyInt(), anyList())).thenReturn(
                 new CustomsValuation("ES", TaxMode.DDP, 1000, false, OverThresholdPolicy.ALLOW, 0, false, "", false));
         lenient().when(client.hasCredentials()).thenReturn(false);
@@ -51,7 +57,9 @@ class YunExpressMockGuardTest {
         MockEnvironment environment = new MockEnvironment();
         environment.setActiveProfiles(activeProfiles);
         YunExpressFulfillmentService service = new YunExpressFulfillmentService(zones, client, customs,
-                new CustomsDutyLinesService(null), null, null, environment, null, null);
+                new CustomsDutyLinesService(null), null, null, environment, null, null,
+                new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)),
+                mock(com.nexaplatform.dropshipping.application.service.CanalDelEnvio.class));
         ReflectionTestUtils.setField(service, "enabled", false);
         ReflectionTestUtils.setField(service, "mockStageMinutes", 2L);
         return service;
@@ -62,6 +70,9 @@ class YunExpressMockGuardTest {
         order.setId(UUID.randomUUID());
         order.setOrderNumber("NX-1784936692-7159");
         order.setShippingCountry("ES");
+        // Con su transportista y su canal: sin ellos la guía —simulada o no— ya no se emite.
+        order.setShippingCarrier("YUNEXPRESS");
+        order.setShippingChannelCode("FZZXR");
         order.setItems(new ArrayList<>());
         return order;
     }

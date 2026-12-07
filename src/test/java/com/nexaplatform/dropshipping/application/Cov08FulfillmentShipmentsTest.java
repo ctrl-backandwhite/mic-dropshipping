@@ -10,11 +10,13 @@ import com.nexaplatform.dropshipping.application.service.FulfillmentService.Trac
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingView;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
+import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
+import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.EnvioParcialException;
@@ -38,6 +40,7 @@ import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -82,14 +85,17 @@ class Cov08FulfillmentShipmentsTest {
         orderRepository = mock(OrderRepository.class);
         trackingRepository = mock(OrderTrackingEventRepository.class);
         provider = mock(FulfillmentProvider.class);
+        // Un transportista de verdad SIEMPRE tiene nombre, y es lo que se graba como origen del
+        // hito. Sin esto el origen cae al valor neutro y el timeline no dice de quién vino el paso.
+        lenient().when(provider.nombre()).thenReturn("YUNEXPRESS");
         shipmentRepository = mock(OrderShipmentRepository.class);
         shipmentItemRepository = mock(OrderShipmentItemRepository.class);
         trackingViewMapper = mock(TrackingViewMapper.class);
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
                 mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
-                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class),
-                mock(NotificationUseCase.class), shipmentRepository, shipmentItemRepository, trackingViewMapper,
-                readyPurchases());
+                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                shipmentItemRepository, trackingViewMapper, readyPurchases(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
 
         order = new Order();
         order.setId(UUID.randomUUID());
@@ -108,9 +114,9 @@ class Cov08FulfillmentShipmentsTest {
         return new FulfillmentProvider.ShipmentDeclaration(
                 new FulfillmentProvider.DeclaredReceiver("Ana", "López", "ES", "Zaragoza", "Zaragoza",
                         List.of("Calle Mayor 1"), "50001", "+34600000000", "ana@example.com"),
-                List.of(new FulfillmentProvider.DeclaredLine("Cotton T-shirt", "棉T恤", "610910", 2,
+                List.of(new FulfillmentProvider.DeclaredLine("Cotton T-shirt", "棉T恤", "610910", "none", "CN", 2,
                         new BigDecimal("15.00"), "USD", new BigDecimal("0.400"), "cotton", "daily use", "SKU-1",
-                        "https://detail.1688.com/offer/1.html")));
+                        "https://detail.1688.com/offer/1.html", null, null, null)));
     }
 
     /** La misma declaración tal como queda archivada en la columna jsonb del bulto. */
@@ -149,6 +155,50 @@ class Cov08FulfillmentShipmentsTest {
         assertThat(saved.getAllValues()).extracting(OrderShipmentEntity::getWeightGrams).containsExactly(500, 700);
         assertThat(saved.getAllValues()).extracting(OrderShipmentEntity::getDeclaredValueCents).containsExactly(1200,
                 900);
+    }
+
+    /**
+     * Los pedidos anteriores a la direccion con email llevan el destinatario sin correo: antes de pedir la
+     * guia se rellena, en memoria, con el de la cuenta del comprador.
+     */
+    @Test
+    void sinEmailDelDestinatarioElTransportistaRecibeElDeLaCuenta() {
+        UUID compradorId = UUID.randomUUID();
+        order.setUserId(compradorId);
+        order.setShippingEmail(" ");
+        UserRepository usuarios = mock(UserRepository.class);
+        User comprador = new User();
+        comprador.setEmail("cuenta@x.com");
+        when(usuarios.getById(compradorId)).thenReturn(comprador);
+        FulfillmentService conUsuarios = new FulfillmentService(orderRepository, trackingRepository,
+                unSoloTransportista(provider), usuarios, mock(NotificationsPublisher.class),
+                mock(OrderEmailService.class), new ObjectMapper(), mock(YunExpressEventCipher.class),
+                mock(OpsAlertService.class), shipmentRepository, shipmentItemRepository, trackingViewMapper,
+                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+        List<String> emailVisto = new ArrayList<>();
+        when(provider.createShipments(order)).thenAnswer(inv -> {
+            emailVisto.add(((Order) inv.getArgument(0)).getShippingEmail());
+            return List.of(new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01"));
+        });
+
+        conUsuarios.createShipment(order.getId());
+
+        assertThat(emailVisto).containsExactly("cuenta@x.com");
+    }
+
+    @Test
+    void conEmailDelDestinatarioNoSeToca() {
+        order.setUserId(UUID.randomUUID());
+        order.setShippingEmail("destinatario@x.com");
+        List<String> emailVisto = new ArrayList<>();
+        when(provider.createShipments(order)).thenAnswer(inv -> {
+            emailVisto.add(((Order) inv.getArgument(0)).getShippingEmail());
+            return List.of(new FulfillmentResult("YunExpress", "YT-1", "WB-1", 15, 1, 500, 1200, "CH01"));
+        });
+
+        service.createShipment(order.getId());
+
+        assertThat(emailVisto).containsExactly("destinatario@x.com");
     }
 
     @Test
@@ -325,18 +375,39 @@ class Cov08FulfillmentShipmentsTest {
     // ─────────────────────── vistas ───────────────────────
 
     @Test
-    void unPedidoDeUnSoloPaqueteNoMuestraDesglosePorBulto() {
-        // "Paquete 1 de 1" no aporta nada: la lista global ya lo dice todo.
+    void unPedidoDeUnSoloPaqueteNoMuestraAlCompradorDesglosePorBulto() {
+        // "Paquete 1 de 1" no aporta nada al comprador: la lista global y la raíz ya lo dicen todo. El admin
+        // sí lo recibe (ver la prueba siguiente), porque en el bulto están la etiqueta y las incidencias.
         order.setStatus(OrderStatus.SHIPPED);
+        UUID comprador = UUID.randomUUID();
+        order.setUserId(comprador);
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId()))
                 .thenReturn(List.of(shipment(1, "WB-1", "YT-1")));
 
-        TrackingView view = service.adminTrackingView(order.getId());
+        TrackingView view = service.myTrackingView(comprador, order.getId());
 
         assertThat(view.shipments()).isEmpty();
-        verify(trackingViewMapper, never()).toShipmentView(any(), anyList(), anyList());
+        verify(trackingViewMapper, never()).toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any());
+    }
+
+    @Test
+    void elAdminRecibeElBultoAunqueSeaUnoSolo() {
+        // La etiqueta, la anulación de guía y el contador de incidencias viven en el bulto: con una sola guía
+        // también tienen que estar en la ficha del admin.
+        order.setStatus(OrderStatus.SHIPPED);
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
+        when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId()))
+                .thenReturn(List.of(shipment(1, "WB-1", "YT-1")));
+        when(trackingViewMapper.toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any()))
+                .thenReturn(new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(),
+                        List.of(), null, null, null, null, 0));
+
+        TrackingView view = service.adminTrackingView(order.getId());
+
+        assertThat(view.shipments()).hasSize(1);
     }
 
     @Test
@@ -349,13 +420,14 @@ class Cov08FulfillmentShipmentsTest {
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of(deUno));
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
         when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(uno, dos));
-        when(trackingViewMapper.toShipmentView(any(), anyList(), anyList())).thenReturn(
-                new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(), List.of()));
+        when(trackingViewMapper.toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any()))
+                .thenReturn(new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(),
+                        List.of(), null, null, null, null, null));
 
         TrackingView view = service.adminTrackingView(order.getId());
 
         assertThat(view.shipments()).hasSize(2);
-        verify(trackingViewMapper, times(2)).toShipmentView(any(), anyList(), anyList());
+        verify(trackingViewMapper, times(2)).toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any());
     }
 
     // ─────────────────────── consultas del panel ───────────────────────
@@ -375,7 +447,8 @@ class Cov08FulfillmentShipmentsTest {
         Order entregado = new Order();
         entregado.setId(UUID.randomUUID());
         entregado.setStatus(OrderStatus.DELIVERED);
-        when(orderRepository.findAll()).thenReturn(List.of(despachado, enCamino, pagado, entregado));
+        when(orderRepository.findIdsByStatusIn(List.of(OrderStatus.FORWARDED, OrderStatus.SHIPPED)))
+                .thenReturn(List.of(despachado.getId(), enCamino.getId()));
 
         List<UUID> activos = service.activeOrderIds();
 
@@ -463,8 +536,9 @@ class Cov08FulfillmentShipmentsTest {
                 OrderShipmentItemEntity.builder().shipmentId(uno.getId()).orderItemId(lineaId).quantity(2).build()));
 
         ArgumentCaptor<List<FulfillmentService.ParcelItemView>> captor = ArgumentCaptor.forClass(List.class);
-        when(trackingViewMapper.toShipmentView(any(), anyList(), captor.capture())).thenReturn(
-                new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(), List.of()));
+        when(trackingViewMapper.toShipmentView(any(), anyList(), captor.capture(), any(), any(), any(), any()))
+                .thenReturn(new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(),
+                        List.of(), null, null, null, null, null));
 
         service.adminTrackingView(order.getId());
 
@@ -491,8 +565,9 @@ class Cov08FulfillmentShipmentsTest {
         when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(List.of());
         when(trackingViewMapper.toEventViews(anyList())).thenReturn(List.of());
         when(shipmentItemRepository.findByShipmentIdIn(anyCollection())).thenReturn(List.of());
-        when(trackingViewMapper.toShipmentView(any(), anyList(), anyList())).thenReturn(
-                new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(), List.of()));
+        when(trackingViewMapper.toShipmentView(any(), anyList(), anyList(), any(), any(), any(), any()))
+                .thenReturn(new ShipmentTrackingView(1, "YunExpress", "YT-1", "SHIPPED", 500, null, List.of(),
+                        List.of(), null, null, null, null, null));
 
         TrackingView view = service.adminTrackingView(order.getId());
 

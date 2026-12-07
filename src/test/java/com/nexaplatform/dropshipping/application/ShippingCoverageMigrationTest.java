@@ -19,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * La cobertura de envío que la tienda ANUNCIA, verificada sobre las migraciones que la definen.
  *
  * <p><b>Por qué existe.</b> El escaparate enseña una bandera por destino, y una bandera es una promesa de
- * entrega. Durante mucho tiempo fueron 86, heredadas de {@code cainiao_shipping_zone} —la tabla del
+ * entrega. Durante mucho tiempo fueron 86, heredadas de {@code carrier_shipping_zone} —la tabla del
  * transportista ANTERIOR—: la v85 montó la cobertura de YunExpress quitándole Asia y África a la lista de
  * Cainiao, con tarifas que su propio comentario llamaba «mock hasta el rate card real». Era provisional y
  * así se quedó. Nadie comprobó nunca si YunExpress entrega de verdad en esos países, y el que no entrega

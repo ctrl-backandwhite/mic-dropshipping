@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.usecase;
 
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 
@@ -35,6 +36,18 @@ public interface NotificationUseCase {
      * <p>No puede tumbar el cobro: se llama best-effort desde el checkout y su fallo se registra.
      */
     void orderPaid(UUID userId, String orderNumber, String lang);
+
+    /**
+     * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de
+     * que un bulto cambió de fase: {@code eventType} es uno de {@code ORDER_SHIPPED}, {@code ORDER_IN_CUSTOMS},
+     * {@code ORDER_IN_DESTINATION}, {@code ORDER_OUT_FOR_DELIVERY}, {@code ORDER_READY_FOR_PICKUP},
+     * {@code ORDER_DELIVERED}, {@code ORDER_SHIPMENT_INCIDENT} u {@code ORDER_RETURNED}. El pedido va en
+     * {@code payload.orderId}. Con {@code taxesOnDelivery} el texto recuerda que el impuesto se paga al recibir.
+     *
+     * <p>No puede tumbar el seguimiento: se llama best-effort.
+     */
+    void orderShipmentPhase(UUID userId, UUID orderId, String orderNumber, ShipmentPhase phase, String lang,
+            boolean taxesOnDelivery);
 
     /** Lists the user's notifications in a folder, newest first. */
     List<PlatformNotification> myNotifications(UUID userId, Folder folder);

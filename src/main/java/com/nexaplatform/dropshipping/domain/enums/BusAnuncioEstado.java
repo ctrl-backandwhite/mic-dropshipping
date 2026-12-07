@@ -22,5 +22,13 @@ public enum BusAnuncioEstado {
      * No se pudo construir o publicar, y ya agotó sus intentos. El motivo queda en {@code bus_error}
      * para poder enseñarlo en el panel: un producto que no llega a producción tiene que verse.
      */
-    FALLIDO
+    FALLIDO,
+
+    /**
+     * El entorno de destino recibió la ficha y la RECHAZÓ (aduana incompleta, categoría que allí no
+     * existe…). Lo anota el consumidor de descartes de este entorno en el propio producto, con el motivo
+     * en {@code bus_error}: sin esto el producto figuraba como entregado y no existía en producción, y
+     * nadie lo veía (146 productos el 19-nov-2026).
+     */
+    RECHAZADO_EN_DESTINO
 }

@@ -361,4 +361,75 @@ class CustomsValuationServiceTest {
     void una_regla_nueva_nace_con_franquicia_para_no_bloquear_el_pais_sin_querer() {
         assertThat(CountryCustomsRuleEntity.builder().countryCode("ZZ").build().isDeMinimisApplies()).isTrue();
     }
+
+    // ===== El régimen que impone el transportista =====
+
+    @Test
+    void elRegimenDelTransportistaMandaSobreElDelPais() {
+        // El país despacha DDP con su recargo; el transportista que lleva ESTE paquete no recauda.
+        // Si la valoración siguiera leyendo el país, cobraría el recargo de un despacho que no hace.
+        CountryCustomsRuleEntity regla = rule("RS");
+        regla.setHandlingFeeCents(5_00);
+        givenRule(regla);
+        givenEurRate();
+
+        CustomsValuation conElPais = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)));
+        CustomsValuation conElTransportista = service.valuate("RS", 50_00, 10_00, List.of(new DutyParcel(50_00, 1)),
+                TaxMode.DDU);
+
+        assertThat(conElPais.taxMode()).isEqualTo(TaxMode.DDP);
+        assertThat(conElPais.handlingFeeCents()).isEqualTo(5_00);
+        assertThat(conElTransportista.taxMode()).isEqualTo(TaxMode.DDU);
+        assertThat(conElTransportista.handlingFeeCents()).isZero();
+    }
+
+    @Test
+    void sinReglaElRegimenDelTransportistaTambienSeRespeta() {
+        // Varios destinos que solo cubre 4PX no tienen regla de aduana. La valoración neutra decía
+        // siempre DDP: el resumen le habría prometido al comprador un impuesto incluido que no lo está.
+        when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+
+        CustomsValuation v = service.valuate("ZA", 50_00, 0, List.of(new DutyParcel(50_00, 1)), TaxMode.DDU);
+
+        assertThat(v.taxMode()).isEqualTo(TaxMode.DDU);
+    }
+
+    // ===== El tope de valor del transportista =====
+
+    @Test
+    void siElTransportistaNoAceptaElValorElPedidoSeBloqueaConSuLimite() {
+        // El país no lo prohíbe (franquicia 150 EUR, política de recargo) y el pedido está por debajo.
+        // Quien lo rechaza es el contrato del transportista, y el límite que se enseña tiene que ser el
+        // suyo: es el único que el comprador puede cumplir.
+        givenRule(rule("RS"));
+        givenEurRate();
+
+        CustomsValuation v = service.valuate("RS", 116_00, 0, List.of(new DutyParcel(116_00, 1)), TaxMode.DDU,
+                "50 EUR");
+
+        assertThat(v.blocked()).isTrue();
+        assertThat(v.deMinimisLabel()).isEqualTo("50 EUR");
+    }
+
+    @Test
+    void unPaisSinReglaTambienRespetaElTopeDelTransportista() {
+        // Sudáfrica y Rusia no tienen regla de aduana. Sin esto, «sin regla» significaba «sin límite».
+        when(repository.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.empty());
+
+        CustomsValuation v = service.valuate("RU", 200_00, 0, List.of(new DutyParcel(200_00, 1)), TaxMode.DDU,
+                "130 USD");
+
+        assertThat(v.blocked()).isTrue();
+        assertThat(v.deMinimisLabel()).isEqualTo("130 USD");
+    }
+
+    @Test
+    void sinTopeDelTransportistaTodoSigueComoEstaba() {
+        givenRule(rule("RS"));
+        givenEurRate();
+
+        CustomsValuation v = service.valuate("RS", 50_00, 0, List.of(new DutyParcel(50_00, 1)), TaxMode.DDU, null);
+
+        assertThat(v.blocked()).isFalse();
+    }
 }

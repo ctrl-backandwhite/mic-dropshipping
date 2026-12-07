@@ -33,6 +33,9 @@ public class UserAddressEntity extends BaseEntity {
 
     @Column(length = 40)
     private String phone;
+
+    @Column(length = 100)
+    private String email;
     @Column(nullable = false, length = 300)
     private String line1;
     @Column(length = 300)
@@ -43,6 +46,9 @@ public class UserAddressEntity extends BaseEntity {
     private String state;
     @Column(name = "postal_code", length = 40)
     private String postalCode;
+    @Column(name = "house_number", length = 50)
+    private String houseNumber;
+
     @Column(nullable = false, length = 60)
     private String country;
 

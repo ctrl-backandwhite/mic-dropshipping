@@ -8,13 +8,14 @@ import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionEmailLabel;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.User;
 import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -312,19 +313,20 @@ class EmailOrderContentIT extends EmailITSupport {
     }
 
     @Test
-    @DisplayName("la actualización de seguimiento traduce el estado y la ubicación al idioma del usuario")
-    void correoDeActualizacionDeSeguimiento() {
+    @DisplayName("el aviso de fase sale con el texto propio de la fase, en el idioma del usuario, y el aviso DDU")
+    void correoDeFaseDelEnvio() {
         Order pedido = pedidoDeUnaLinea();
         pedido.setTrackingNumber("YT2699999999999999");
 
-        orderEmailService.trackingUpdate(pedido, CLIENTE, "en", "En tránsito internacional", "Shenzhen, CN");
+        orderEmailService.shipmentPhase(pedido, CLIENTE, "en", ShipmentPhase.EN_ADUANA, "YT2699999999999999", null,
+                true);
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
         String html = cuerpoHtml(correo);
-        assertThat(asuntoDe(correo)).isEqualTo(OrderEmailLabel.TRACK_TITLE.of("en"));
-        assertThat(html).contains("In international transit").contains("Shenzhen, China").contains("YT2699999999999999")
-                .doesNotContain("En tránsito internacional");
+        assertThat(asuntoDe(correo)).isEqualTo(ShipmentPhaseMessage.IN_CUSTOMS.title("en"));
+        assertThat(html).contains("customs clearance").contains("YT2699999999999999")
+                .contains("import taxes are paid when you receive");
     }
 
     @Test
@@ -472,45 +474,26 @@ class EmailOrderContentIT extends EmailITSupport {
     }
 
     /**
-     * Contrato ACTUAL de la factura del pedido: viaja en el CUERPO del correo (con sus fotos incrustadas)
-     * y con un botón para descargar el PDF; el mensaje no lleva ningún fichero adjunto. Se fija aquí para
-     * que un cambio en esa decisión no pase inadvertido.
+     * Contrato ACTUAL de la factura del pedido (desde el 19-nov-2026): viaja en el CUERPO del correo (con
+     * sus fotos incrustadas y un botón a la web) Y adjunta el PDF {@code factura-{pedido}.pdf}.
      */
     @Test
-    @DisplayName("la factura del pedido va en el cuerpo con enlace de descarga, sin fichero adjunto")
-    void laFacturaDelPedidoVaEnElCuerpoYNoComoFichero() {
+    @DisplayName("la factura del pedido va en el cuerpo con enlace de descarga y ADJUNTA en PDF")
+    void laFacturaDelPedidoVaEnElCuerpoYAdjuntaEnPdf() {
         Order pedido = pedidoDeUnaLinea();
 
         orderEmailService.paymentConfirmed(pedido, CLIENTE, "es", "CARD");
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
-        assertThat(ficherosAdjuntos(correo)).isEmpty();
         assertThat(cuerpoHtml(correo)).contains(InvoiceLabel.INVOICE.of("es"))
                 .contains(comoSeVeEnElHtml(InvoiceLabel.CTA_VIEW.of("es")))
                 .contains("http://localhost:3003/orders/" + pedido.getId());
-    }
-
-    @Test
-    @Disabled("""
-            No se puede ejecutar: hoy el correo de pago confirmado NO adjunta el PDF de la factura del
-            PEDIDO. La plataforma sabe generarlo (InvoiceService.renderPdf) y la cola sabe adjuntarlo
-            (EmailQueueService.enqueueWithAttachment, que sí usa la factura del PLAN), pero
-            OrderEmailService.paymentConfirmed solo encola el HTML con un enlace de descarga, que exige
-            volver a la web e iniciar sesión. Cuando se decida adjuntarlo, quitar @Disabled: el caso ya
-            comprueba que el adjunto existe, se llama como el pedido y viaja como application/pdf.""")
-    @DisplayName("el correo de pago confirmado debería llevar la factura del pedido ADJUNTA en PDF")
-    void laFacturaDelPedidoDeberiaViajarAdjuntaEnPdf() {
-        Order pedido = pedidoDeUnaLinea();
-
-        orderEmailService.paymentConfirmed(pedido, CLIENTE, "es", "CARD");
-        despacharCola();
-
-        List<Part> adjuntos = ficherosAdjuntos(unicoCorreoPara(CLIENTE));
+        List<Part> adjuntos = ficherosAdjuntos(correo);
         assertThat(adjuntos).hasSize(1);
-        assertThat(nombreDe(adjuntos.get(0))).contains(pedido.getOrderNumber()).endsWith(".pdf");
+        assertThat(nombreDe(adjuntos.get(0))).isEqualTo("factura-" + pedido.getOrderNumber() + ".pdf");
         assertThat(tipoMimeDe(adjuntos.get(0))).containsIgnoringCase("application/pdf");
-        assertThat(bytesDe(adjuntos.get(0))).isNotEmpty();
+        assertThat(new String(bytesDe(adjuntos.get(0)), 0, 4, StandardCharsets.ISO_8859_1)).isEqualTo("%PDF");
     }
 
     /* ==================================================================================

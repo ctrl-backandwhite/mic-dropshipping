@@ -102,12 +102,14 @@ public class PersonalDataExportService {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("nombreCompleto", a.getFullName());
             m.put("linea1", a.getLine1());
+            m.put("numeroCasa", a.getHouseNumber());
             m.put("linea2", a.getLine2());
             m.put("ciudad", a.getCity());
             m.put("provincia", a.getState());
             m.put("codigoPostal", a.getPostalCode());
             m.put("pais", a.getCountry());
             m.put("telefono", a.getPhone());
+            m.put("email", a.getEmail());
             m.put("porDefecto", a.isDefault());
             list.add(m);
         }

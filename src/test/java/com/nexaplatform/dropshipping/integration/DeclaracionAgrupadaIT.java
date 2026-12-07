@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.integration;
 
+import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.config.BaseIntegration;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
@@ -248,7 +250,7 @@ class DeclaracionAgrupadaIT extends BaseIntegration {
      */
     private List<ParcelDeclaration> declaracionDe(UUID pedidoId) {
         YunExpressFulfillmentService despacho = new YunExpressFulfillmentService(null, null, null, null, productos,
-                null, null, null, null);
+                null, null, null, null, new DeclaracionDelPedido(productos, new CustomsDutyLinesService(null)), null);
         return new TransactionTemplate(transacciones)
                 .execute(estado -> despacho.declaredParcels(pedidos.findById(pedidoId).orElseThrow()));
     }

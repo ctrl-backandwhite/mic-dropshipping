@@ -35,6 +35,18 @@ El porcentaje del tramo se escribe en `surcharge_pct`, que es el que manda.
 que sobre de una NO cubre la otra; el sobrante queda como ganancia. Se cuentan **una vez por
 producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente una unidad o cinco.
 
+## Servicios de almacén (27-nov-2026)
+
+**Etiquetado y reempaquetado** son importes fijos en CNY **por unidad vendida**: global (nace a 0) y por
+producto (nulo = hereda; cero = cero propio). Van como líneas propias, **sin factor de margen y sin escalar
+con el tramo**, dentro del precio base (el suelo) y restados de la ganancia. Contrato:
+`docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`.
+
+**Un cambio de precio llega a todas las réplicas por Redis pub/sub** (`InvalidacionDePreciosEntreReplicas`,
+28-nov-2026): las cachés de precio son locales a cada réplica y un `@CacheEvict` solo limpia la que atendió
+la petición. Quien cambie un precio y evicte `pricing` debe llamar a `publicarTrasCommit()`, o la otra
+réplica sirve el precio viejo hasta 20 minutos sin ningún error.
+
 ## Rebajas, campañas y cupones
 
 - **El porcentaje de una campaña son PUNTOS DE MARGEN**, no un porcentaje del precio final. El suelo
@@ -45,9 +57,12 @@ producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente 
 
 ## Aduana
 
-- **El derecho de la UE de 3 EUR se cobra por partida arancelaria y por bulto**, no por producto ni
-  por unidad. Por eso un producto **sin país de origen abre su propia línea** y cuesta 3 EUR más: el
-  origen forma parte de la terna que decide si dos productos comparten línea.
+- **En la UE se cobran 5 EUR por partida arancelaria y por bulto** (v187, 12-nov-2026), no por
+  producto ni por unidad: 3 del derecho fijo de la Unión más 2 de la tasa de gestión de paquetes, que
+  es lo que los dos transportistas nos precobran desde el 1-nov-2026. Hasta la v187 se cobraban 3. El
+  importe es DATO (`country_customs_rule.per_article_fee_amount`), editable desde el panel. Por eso
+  un producto **sin país de origen abre su propia línea** y cuesta 5 EUR más: el origen forma parte
+  de la terna que decide si dos productos comparten línea.
 - El arancel se calcula **íntegro** y la subvención se descuenta después: **lo declarado no baja
   nunca** con la subvención. Abarata lo que el cliente paga, no lo que se declara.
 
@@ -68,7 +83,7 @@ catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y
   `YUNEXPRESS_ALLOWED_PRODUCT_CODES` **sin sembrar su fila** deja el peso facturable inflado.
 - Eso sí, **el precio cotizado no depende de ese divisor**: a `price-trial` se le mandan también las
   dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
-  reparto en bultos — y cada bulto son 3 EUR de arancel en la UE.
+  reparto en bultos — y cada bulto son 5 EUR por línea en la UE.
 
 ## La tarifa está GUARDADA, y no es una recta en todas partes
 

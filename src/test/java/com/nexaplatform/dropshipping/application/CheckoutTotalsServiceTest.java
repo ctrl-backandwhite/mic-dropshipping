@@ -1,13 +1,16 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.CarrierContractService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -15,11 +18,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -33,17 +39,36 @@ class CheckoutTotalsServiceTest {
     CountryTaxService taxService;
     @Mock
     CustomsValuationService customsValuationService;
+    @Mock
+    FulfillmentProviderSelector transportistas;
+    @Mock
+    FulfillmentProvider cuatroPx;
+    @Mock
+    CarrierContractService contrato;
     @InjectMocks
     CheckoutTotalsService service;
 
     private void givenTax(int rateBps, int taxCents) {
+        // El modo fiscal se consulta ANTES de calcular nada: en DDU no se cobra impuesto aqui. Todas
+        // estas pruebas describen el caso normal, DDP, asi que se declara explicitamente.
+        when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(taxService.rateBpsFor(any(), any())).thenReturn(rateBps);
         when(taxService.taxCentsFor(any(), any(), anyInt())).thenReturn(taxCents);
     }
 
+    /** El destino donde el impuesto lo paga el destinatario: no se le puede cobrar tambien aqui. */
+    private void givenDdu(int rateBps) {
+        when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDU);
+        // El tipo del pais EXISTE y es correcto; lo que cambia es quien lo liquida. Por eso se declara:
+        // la prueba tiene que demostrar que no se cobra AUNQUE haya tipo, no que no haya tipo.
+        lenient().when(taxService.rateBpsFor(any(), any())).thenReturn(rateBps);
+        lenient().when(taxService.taxCentsFor(any(), any(), anyInt())).thenReturn(rateBps * 100);
+    }
+
     private void givenCustoms(int handlingCents, boolean exceeded, boolean blocked) {
-        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList())).thenReturn(new CustomsValuation(
-                "ES", TaxMode.DDP, 0, exceeded, OverThresholdPolicy.SURCHARGE, handlingCents, blocked, "", false));
+        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any()))
+                .thenReturn(new CustomsValuation("ES", TaxMode.DDP, 0, exceeded, OverThresholdPolicy.SURCHARGE,
+                        handlingCents, blocked, "", false));
     }
 
     @Test
@@ -332,5 +357,153 @@ class CheckoutTotalsServiceTest {
         assertThat(t.shippingSubsidyCents()).isZero();
         assertThat(t.customsSubsidyCents()).isZero();
         assertThat(t.shippingNetCents()).isEqualTo(20_00);
+    }
+
+    @Test
+    void enDduNoSeCobraImpuestoAqui() {
+        // Lo que se rompia en produccion: JP, KR, PH, SG, TH, VN y ZA no tienen IOSS ni prepago del
+        // transportista, asi que el IVA que cobraba el checkout no lo liquidaba NADIE en destino. El
+        // comprador podia pagarlo otra vez en su puerta. Si esta prueba falla, ha vuelto ese cobro.
+        givenDdu(1000);
+        givenCustoms(0, false, false);
+
+        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+
+        assertThat(totales.taxCents()).isZero();
+    }
+
+    @Test
+    void enDduTampocoSeEnseniaElTipo() {
+        // Con importe a cero y tipo a 10 %, el resumen pintaria «IVA (10 %) 0,00»: el comprador leeria
+        // que se le cobra un impuesto que no se le cobra, justo donde hay que decirle lo contrario.
+        givenDdu(1000);
+        givenCustoms(0, false, false);
+
+        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+
+        assertThat(totales.taxRateBps()).isZero();
+    }
+
+    @Test
+    void enDduNiSiquieraSePreguntaElImporteDelImpuesto() {
+        // No es cosmetica: preguntarlo y descartarlo deja la puerta abierta a que alguien «arregle» el
+        // cero devolviendo el valor preguntado. En DDU ese importe no se calcula.
+        givenDdu(1000);
+        givenCustoms(0, false, false);
+
+        service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+
+        verify(taxService, never()).taxCentsFor(any(), any(), anyInt());
+    }
+
+    @Test
+    void enDduElPorteSubvencionadoNoResucitaElImpuesto() {
+        // El recalculo del impuesto sobre el porte realmente cobrado tiene su propio camino. Sin la
+        // guarda, una subvencion de envio lo volvia a calcular y el cero se perdia por la puerta de atras.
+        givenDdu(1000);
+        givenCustoms(0, false, false);
+
+        CheckoutTotals totales = service.compute("JP", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                new CheckoutTotalsService.Subsidy(20_00, 0));
+
+        assertThat(totales.taxCents()).isZero();
+        assertThat(totales.shippingCents()).isZero();
+    }
+
+    // ── El régimen lo decide QUIEN LLEVA el paquete, no el país ──────────────────────────────────
+
+    /** El país dice DDP —otro transportista lo lleva con el impuesto incluido—, pero este no recauda. */
+    private void elPaisEsDdpPeroEsteTransportistaNoRecauda() {
+        when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
+        when(transportistas.llamado("FOURPX")).thenReturn(Optional.of(cuatroPx));
+        when(cuatroPx.taxModeFor("RS")).thenReturn(TaxMode.DDU);
+        lenient().when(taxService.rateBpsFor(any(), any())).thenReturn(2000);
+        lenient().when(taxService.taxCentsFor(any(), any(), anyInt())).thenReturn(24_00);
+        givenCustoms(0, false, false);
+    }
+
+    @Test
+    void conUnTransportistaQueNoRecaudaNoSeCobraElImpuestoAunqueElPaisSeaDdp() {
+        // Serbia, 11-nov-2026: la regla del país dice DDP, 4PX declara DDU. El checkout cobraba el 20 %
+        // y el paquete salía con el impuesto a cargo del destinatario. Si esto falla, ha vuelto.
+        elPaisEsDdpPeroEsteTransportistaNoRecauda();
+
+        CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
+
+        assertThat(totales.taxCents()).isZero();
+        assertThat(totales.taxRateBps()).isZero();
+    }
+
+    @Test
+    void laValoracionRecibeElRegimenDelTransportistaYNoElDelPais() {
+        // El recargo de despacho y el modo que se le enseña al comprador salen de la valoración. Si
+        // siguiera leyendo el país, el resumen diría DDP con el impuesto a cero.
+        elPaisEsDdpPeroEsteTransportistaNoRecauda();
+
+        service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
+
+        verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(),
+                org.mockito.ArgumentMatchers.eq(TaxMode.DDU), any());
+    }
+
+    @Test
+    void elMismoPaisPorElOtroTransportistaSigueCobrandoElImpuesto() {
+        // La otra mitad de la convivencia: que 4PX no recaude no puede quitarle el impuesto a quien sí
+        // lo liquida. Por eso el régimen no se cambió en la regla del país.
+        givenTax(2000, 24_00);
+        givenCustoms(0, false, false);
+        FulfillmentProvider yunExpress = org.mockito.Mockito.mock(FulfillmentProvider.class);
+        when(transportistas.llamado("YUNEXPRESS")).thenReturn(Optional.of(yunExpress));
+        when(yunExpress.taxModeFor("RS")).thenReturn(TaxMode.DDP);
+
+        CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 100_00));
+
+        assertThat(totales.taxCents()).isEqualTo(24_00);
+        assertThat(totales.taxRateBps()).isEqualTo(2000);
+    }
+
+    @Test
+    void unTransportistaDesconocidoNoDejaElCalculoSinRegimen() {
+        // Un nombre que nadie reconoce —un pedido antiguo, un proveedor apagado— cae en la regla del
+        // país. Lo contrario sería dejar de cobrar el impuesto por una errata en una columna de texto.
+        givenTax(2100, 25_20);
+        givenCustoms(0, false, false);
+        when(transportistas.llamado("NADIE")).thenReturn(Optional.empty());
+
+        CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("NADIE", "X", 100_00));
+
+        assertThat(totales.taxCents()).isEqualTo(25_20);
+    }
+
+    // ── El tope de valor es del contrato del transportista ───────────────────────────────────────
+
+    @Test
+    void elTopeDelTransportistaLlegaALaValoracionParaQueElPedidoSeRechace() {
+        // Serbia por 4PX admite 50 EUR. Si el límite no llegara a la valoración, el pedido se cobraría y
+        // el transportista lo rechazaría al recibirlo.
+        givenTax(2000, 24_00);
+        givenCustoms(0, false, false);
+        when(contrato.rechazoPorValor("FOURPX", "QC", "RS", 116_00)).thenReturn(Optional.of("50 EUR"));
+
+        service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 116_00));
+
+        verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(), any(),
+                org.mockito.ArgumentMatchers.eq("50 EUR"));
+    }
+
+    @Test
+    void sinOpcionCotizadaNoSePreguntaNingunTope() {
+        // La tarifa de la tabla de zonas no tiene canal: no hay contrato que consultar.
+        givenTax(2100, 25_20);
+        givenCustoms(0, false, false);
+
+        service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)));
+
+        verify(contrato, never()).rechazoPorValor(any(), any(), any(), anyInt());
     }
 }

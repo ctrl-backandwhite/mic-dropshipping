@@ -2,21 +2,27 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.AdminSupplierPurchaseApi;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchasePackedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderPlan;
 import com.nexaplatform.dropshipping.application.service.PurchaseEconomics;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
+import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
+import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
+import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -61,6 +67,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private final PackOrderExportService packOrderExportService;
     private final CurrencyRateService currencyRateService;
     private final OrderUseCase orderUseCase;
+    private final YunfulfillmentPackOrderService packOrderRegistrationService;
 
     /** Código de cliente en Yunfulfillment: va en el destinatario y pegado al final de la dirección. */
     @Value("${nexadrop.fulfillment.customer-code:CNHC459832}")
@@ -69,7 +76,8 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     @Override
     public ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(String status, int page, int size) {
         Page<PurchaseView> result = purchaseService.openQueueView(parseStatus(status), page, size);
-        return ResponseEntity.ok(PageResponse.map(result, this::toDto));
+        Map<UUID, PackOrderRegistrationEntity> registrations = registrationsOf(result.getContent());
+        return ResponseEntity.ok(PageResponse.map(result, v -> toDto(v, registrations)));
     }
 
     /**
@@ -160,7 +168,14 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
 
     @Override
     public ResponseEntity<AdminSupplierPurchaseDtoOut> cancel(UUID id, String reason) {
-        return ResponseEntity.ok(reload(purchaseService.cancel(id, reason)));
+        // Cancelar la compra es cancelar el PEDIDO, con su reembolso (regla del titular, 5-dic-2026).
+        Order pedido = orderUseCase.cancelOrderFromPurchase(id, reason);
+        return ResponseEntity.ok(reload(id, pedido.getId(), SupplierPurchaseStatus.CANCELLED));
+    }
+
+    @Override
+    public ResponseEntity<AdminSupplierPurchaseDtoOut> reopen(UUID id) {
+        return ResponseEntity.ok(reload(purchaseService.reopen(id)));
     }
 
     @Override
@@ -171,6 +186,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         out.put("orderIds", plan.orderIds());
         out.put("rows", plan.rows());
         out.put("issues", plan.issues());
+        out.put("apiRegistrationEnabled", packOrderRegistrationService.isEnabled());
         return ResponseEntity.ok(out);
     }
 
@@ -221,15 +237,75 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     }
 
     private List<AdminSupplierPurchaseDtoOut> toDtos(List<PurchaseView> views) {
-        return views.stream().map(this::toDto).toList();
+        Map<UUID, PackOrderRegistrationEntity> registrations = registrationsOf(views);
+        return views.stream().map(v -> toDto(v, registrations)).toList();
+    }
+
+    /** Los registros de la API de todos los pedidos de la página, en una sola consulta. */
+    private Map<UUID, PackOrderRegistrationEntity> registrationsOf(List<PurchaseView> views) {
+        return packOrderRegistrationService
+                .findAll(views.stream().map(v -> v.purchase().getOrderId()).distinct().toList());
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> packOrder(UUID orderId) {
+        return packOrderRegistrationService.find(orderId).map(r -> ResponseEntity.ok(toRegistrationDto(r, null)))
+                .orElseGet(() -> ResponseEntity.noContent().build());
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> sendPackOrder(UUID orderId) {
+        return ResponseEntity.ok(toRegistrationDto(packOrderRegistrationService.send(orderId), null));
+    }
+
+    @Override
+    public ResponseEntity<PackOrderRegistrationDtoOut> cancelPackOrder(UUID orderId, AdminPackOrderCancelDtoIn body) {
+        return ResponseEntity
+                .ok(toRegistrationDto(packOrderRegistrationService.cancel(orderId, body.getReason()), null));
+    }
+
+    @Override
+    public ResponseEntity<PageResponse<PackOrderRegistrationDtoOut>> packOrders(List<String> status, int page,
+            int size) {
+        List<PackOrderRegistrationStatus> filter = new ArrayList<>();
+        if (status != null) {
+            for (String s : status) {
+                try {
+                    filter.add(PackOrderRegistrationStatus.valueOf(s.trim().toUpperCase(Locale.ROOT)));
+                } catch (IllegalArgumentException ignored) {
+                    // Un estado desconocido se ignora, como en el filtro del tablero.
+                }
+            }
+        }
+        return ResponseEntity.ok(PageResponse.map(packOrderRegistrationService.list(filter, page, size),
+                item -> toRegistrationDto(item.registration(), item.orderNumber())));
+    }
+
+    @Override
+    public ResponseEntity<Void> resetPackOrder(UUID orderId) {
+        packOrderRegistrationService.reset(orderId);
+        return ResponseEntity.noContent().build();
+    }
+
+    private PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r, String orderNumber) {
+        return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).orderNumber(orderNumber)
+                .status(r.getStatus().name()).orderCode(r.getOrderCode()).serviceType(r.getServiceType())
+                .ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers()).draft(r.isDraft())
+                .attempts(r.getAttempts()).error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt())
+                .pendingSince(r.getPendingSince()).daysPending(packOrderRegistrationService.daysPending(r))
+                .cancelReason(r.getCancelReason()).registeredAt(r.getRegisteredAt()).updatedAt(r.getUpdatedAt())
+                .needsAttention(packOrderRegistrationService.needsAttention(r)).build();
     }
 
     /** Proyección tras una acción suelta: recarga la vista para devolver la fila completa, no un trozo. */
     private AdminSupplierPurchaseDtoOut reload(SupplierPurchaseEntity p) {
-        return purchaseService.viewsForOrder(p.getOrderId()).stream()
-                .filter(v -> v.purchase().getId().equals(p.getId())).findFirst().map(this::toDto)
-                .orElseGet(() -> AdminSupplierPurchaseDtoOut.builder().id(p.getId()).orderId(p.getOrderId())
-                        .status(p.getStatus().name()).build());
+        return reload(p.getId(), p.getOrderId(), p.getStatus());
+    }
+
+    private AdminSupplierPurchaseDtoOut reload(UUID purchaseId, UUID orderId, SupplierPurchaseStatus status) {
+        return purchaseService.viewsForOrder(orderId).stream().filter(v -> v.purchase().getId().equals(purchaseId))
+                .findFirst().map(v -> toDto(v, registrationsOf(List.of(v)))).orElseGet(() -> AdminSupplierPurchaseDtoOut
+                        .builder().id(purchaseId).orderId(orderId).status(status.name()).build());
     }
 
     /**
@@ -239,13 +315,14 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
      * adaptador con el título chino, la variante y la URL de la ficha de 1688, pero es una colección
      * perezosa que hay que leer dentro de la transacción.
      */
-    private AdminSupplierPurchaseDtoOut toDto(PurchaseView view) {
+    private AdminSupplierPurchaseDtoOut toDto(PurchaseView view, Map<UUID, PackOrderRegistrationEntity> registrations) {
         SupplierPurchaseEntity p = view.purchase();
         List<AdminSupplierPurchaseDtoOut.Line> lines = new ArrayList<>();
         for (int i = 0; i < view.lines().size(); i++) {
             OrderItem item = view.lines().get(i);
             lines.add(AdminSupplierPurchaseDtoOut.Line.builder().orderItemId(item.getId())
                     .title(item.getTitleSnapshot()).titleZh(item.getProductTitleZh()).variantName(item.getVariantName())
+                    .variantNameZh(item.getVariantNameZh()).supplierSkuId(item.getSupplierSkuId())
                     .imageUrl(item.getVariantImageUrl() != null ? item.getVariantImageUrl() : item.getProductImageUrl())
                     .sourceUrl(item.getProductSourceUrl()).quantity(view.quantities().get(i)).build());
         }
@@ -258,11 +335,12 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 p.getShippingCnyCents());
         String currency = view.orderCurrency();
         return AdminSupplierPurchaseDtoOut.builder().id(p.getId()).orderId(p.getOrderId())
-                .orderNumber(view.orderNumber()).status(p.getStatus().name()).supplierId(p.getSupplierId())
-                .supplierName(supplierName).warehouseCode(p.getWarehouseCode())
+                .orderNumber(view.orderNumber()).orderStatus(view.orderStatus()).status(p.getStatus().name())
+                .supplierId(p.getSupplierId()).supplierName(supplierName).warehouseCode(p.getWarehouseCode())
                 .warehouseAddress(warehouse.fullAddress(customerCode)).purchaseRef(p.getPurchaseRef())
                 .costCny(fromCents(p.getCostCnyCents())).shippingCny(fromCents(p.getShippingCnyCents()))
                 .expectedCostCnyFormatted(cny(economics.expectedCostCnyCents()))
+                .costCnyFormatted(cny(p.getCostCnyCents())).shippingCnyFormatted(cny(p.getShippingCnyCents()))
                 .realCostCnyFormatted(cny(economics.realCostCnyCents()))
                 .costVarianceCnyFormatted(signed(economics.varianceCnyCents(), CNY)).overBudget(economics.overBudget())
                 .expectedMarginFormatted(money(economics.expectedMarginCents(), currency))
@@ -273,7 +351,11 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 .packServiceType(p.getPackServiceType()).packSubmittedAt(p.getPackSubmittedAt())
                 .exportedAt(p.getExportedAt()).daysInWarehouse(daysInWarehouse(p.getReceivedAt()))
                 .suggestedServiceType(PackServiceType.forIncomingParcels(parcels).name()).notes(p.getNotes())
-                .createdAt(p.getCreatedAt()).items(lines).build();
+                .createdAt(p.getCreatedAt()).items(lines)
+                .yunfulfillment(registrations.containsKey(p.getOrderId())
+                        ? toRegistrationDto(registrations.get(p.getOrderId()), view.orderNumber())
+                        : null)
+                .build();
     }
 
     /** Días que el bulto lleva en el almacén; a los 30 se destruye sin compensación. */

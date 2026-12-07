@@ -166,6 +166,64 @@ class OrderEntityMapperTest {
         return value;
     }
 
+    /**
+     * La compra al proveedor necesita la variante tal y como la escribe 1688. El panel enseñaba solo la
+     * traducción («Caja de acero, esfera verde (aspecto mecánico)») y había que adivinar a mano qué fila
+     * de la ficha china era —«A56银刚绿面【仿机械】»—: equivocarse es comprar otro artículo (PRE, 5-dic-2026).
+     */
+    @Test
+    void laEtiquetaDelProveedorConservaElTextoOriginalAunqueHayaTraduccion() {
+        Map<String, String> opts = new LinkedHashMap<>();
+        opts.put("Color", "A56银刚绿面【仿机械】");
+        opts.put("Talla", "均码");
+        ProductVariantEntity v = new ProductVariantEntity();
+        v.setOptions(opts);
+
+        LocaleHolder.set("es");
+        try {
+            assertThat(mapper.supplierVariantLabel(v)).isEqualTo("A56银刚绿面【仿机械】 / 均码");
+        } finally {
+            LocaleHolder.clear();
+        }
+    }
+
+    /** 1688 manda a veces el separador escapado para HTML; en el panel se pintaría «&gt;» literal. */
+    @Test
+    void laEtiquetaDelProveedorDeshaceElEscapadoYSaltaLosValoresVacios() {
+        Map<String, String> opts = new LinkedHashMap<>();
+        opts.put("Color", "红色&gt;S");
+        opts.put("Talla", "  ");
+        ProductVariantEntity v = new ProductVariantEntity();
+        v.setOptions(opts);
+
+        assertThat(mapper.supplierVariantLabel(v)).isEqualTo("红色>S");
+    }
+
+    @Test
+    void laEtiquetaDelProveedorEsNulaSinVarianteOSinOpciones() {
+        assertThat(mapper.supplierVariantLabel(null)).isNull();
+        ProductVariantEntity sinOpciones = new ProductVariantEntity();
+        assertThat(mapper.supplierVariantLabel(sinOpciones)).isNull();
+        sinOpciones.setOptions(Map.of());
+        assertThat(mapper.supplierVariantLabel(sinOpciones)).isNull();
+    }
+
+    @Test
+    void laLineaDelPedidoLlevaLaVarianteDelProveedorYSuSkuDe1688() {
+        Map<String, String> opts = new LinkedHashMap<>();
+        opts.put("Color", "黑色");
+        ProductVariantEntity v = new ProductVariantEntity();
+        v.setOptions(opts);
+        v.setSupplierSkuId("5484012574012");
+        OrderItemEntity entity = new OrderItemEntity();
+        entity.setVariant(v);
+
+        OrderItem item = mapper.toItemDomain(entity);
+
+        assertThat(item.getVariantNameZh()).isEqualTo("黑色");
+        assertThat(item.getSupplierSkuId()).isEqualTo("5484012574012");
+    }
+
     @Test
     void variantLabel_nullWhenNoOptions() {
         ProductVariantEntity v = new ProductVariantEntity();

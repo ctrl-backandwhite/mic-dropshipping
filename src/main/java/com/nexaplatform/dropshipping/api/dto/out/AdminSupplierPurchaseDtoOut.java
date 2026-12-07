@@ -22,6 +22,13 @@ public class AdminSupplierPurchaseDtoOut {
     UUID id;
     UUID orderId;
     String orderNumber;
+
+    /**
+     * Estado del PEDIDO del cliente (PAID, CANCELLED, REFUNDED…), no de la compra. Cancelar una compra no
+     * cancela el pedido ni devuelve el dinero; con este dato el panel avisa de una compra cancelada cuyo
+     * pedido sigue cobrado.
+     */
+    String orderStatus;
     String status;
     UUID supplierId;
     String supplierName;
@@ -43,8 +50,13 @@ public class AdminSupplierPurchaseDtoOut {
      * contrastar—, y entonces el bloque no se pinta.
      */
     String expectedCostCnyFormatted;
+    /** Mercancía pagada al proveedor ({@code costCny}), formateada. */
+    String costCnyFormatted;
+    /** Envío nacional pagado ({@code shippingCny}), formateado. */
+    String shippingCnyFormatted;
+    /** Total pagado: mercancía más envío nacional. */
     String realCostCnyFormatted;
-    /** Diferencia con signo: positiva si se pagó de más. */
+    /** Diferencia con signo de la MERCANCÍA frente al catálogo: positiva si se pagó de más. */
     String costVarianceCnyFormatted;
     boolean overBudget;
     String expectedMarginFormatted;
@@ -76,6 +88,12 @@ public class AdminSupplierPurchaseDtoOut {
 
     List<Line> items;
 
+    /**
+     * Registro por API del pedido en Yunfulfillment (compartido por todas las compras del pedido: la unidad
+     * es el pedido, un YT). Null si todavía no se ha intentado.
+     */
+    PackOrderRegistrationDtoOut yunfulfillment;
+
     /** Una línea del pedido que cubre esta compra. */
     @Value
     @Builder(toBuilder = true)
@@ -84,7 +102,12 @@ public class AdminSupplierPurchaseDtoOut {
         String title;
         /** Título original del proveedor: es como aparece en 1688 y evita comprar el producto de al lado. */
         String titleZh;
+        /** Variante traducida al idioma de quien mira. */
         String variantName;
+        /** Variante con el texto original del proveedor: es la fila que hay que elegir en 1688. */
+        String variantNameZh;
+        /** Identificador de la variante en 1688. */
+        String supplierSkuId;
         String imageUrl;
         /** Ficha de origen en 1688, para abrirla directamente. */
         String sourceUrl;

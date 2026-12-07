@@ -119,21 +119,32 @@ class CategoryRepositoryIT extends PersistenceITBase {
                 .containsExactly("Electronica");
     }
 
+    /**
+     * Página lo bastante grande para que quepan TODAS las coincidencias de la taxonomía real.
+     *
+     * <p>Estas dos pruebas fallaban de forma intermitente en CI (19-nov-2026, y antes el 12-nov): según
+     * el contexto de Spring que toque, la taxonomía de la v162 —1.966 categorías— está sembrada o no, y
+     * cuando lo está hay más de diez categorías con «mov» o «electronica» dentro. La fila de la prueba
+     * quedaba fuera de la primera página de diez y la búsqueda, que funcionaba, salía acusada.
+     */
+    private static final int CABEN_TODAS = 2_500;
+
     @Test
     void search_bySlugFragment_isPaginatedAndCaseInsensitive() {
-        Page<CategoryEntity> page = adapter.search("MOV", PageRequest.of(0, 10));
+        Page<CategoryEntity> page = adapter.search("MOV", PageRequest.of(0, CABEN_TODAS));
 
         // «MOV» en mayúsculas encuentra el slug en minúsculas: eso es lo que se está probando.
         assertThat(page.getContent()).extracting(CategoryEntity::getSlug).contains("moviles");
-        // La página se respeta. No se exige que «moviles» sea el ÚNICO resultado porque la búsqueda
-        // también mira los nombres traducidos, y en la taxonomía real hay categorías que llevan «mov»
-        // dentro (removedor, y demás). Que aparezcan es la búsqueda funcionando, no un fallo.
-        assertThat(page.getContent()).hasSizeLessThanOrEqualTo(10);
+
+        // Y la página se respeta: pidiendo una fila llega una, aunque coincidan más.
+        Page<CategoryEntity> deUna = adapter.search("MOV", PageRequest.of(0, 1));
+        assertThat(deUna.getContent()).hasSize(1);
+        assertThat(deUna.getTotalElements()).isEqualTo(page.getTotalElements());
     }
 
     @Test
     void search_byTranslatedName_matchesViaExistsSubquery() {
-        Page<CategoryEntity> page = adapter.search("electronica", PageRequest.of(0, 10));
+        Page<CategoryEntity> page = adapter.search("electronica", PageRequest.of(0, CABEN_TODAS));
 
         assertThat(page.getContent()).extracting(CategoryEntity::getSlug).contains("electronica");
     }

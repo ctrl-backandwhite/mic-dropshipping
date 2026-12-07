@@ -84,6 +84,11 @@ public abstract class AdminOrderMapper {
     @Mapping(target = "shopName", source = "shopName")
     @Mapping(target = "shopHandle", source = "shopHandle")
     @Mapping(target = "supplierName", source = "supplierName")
+    @Mapping(target = "shippingCarrier", source = "shippingCarrier")
+    @Mapping(target = "shippingChannelCode", source = "shippingChannelCode")
+    // El indicador de canal lo calcula el listado con el servicio de canales, no el mapper.
+    @Mapping(target = "canalAdmisible", ignore = true)
+    @Mapping(target = "canalMotivo", ignore = true)
     public abstract AdminOrderRowDtoOut toRow(Order order);
 
     public abstract List<AdminOrderRowDtoOut> toRows(List<Order> orders);
@@ -116,6 +121,18 @@ public abstract class AdminOrderMapper {
     // (externalOrderId, del tipo "ME-1784936692"): mostrar esa hacía que el admin viese en la ficha un
     // número distinto del que aparece en el bloque de seguimiento y del que se comunica al cliente.
     @Mapping(target = "trackingNumber", source = "trackingNumber")
+    // El transportista y el canal que el cliente ELIGIÓ y pagó, no el de la guía ya emitida. Desde que
+    // hay dos transportistas es el único dato que explica por qué un pedido salió por donde salió.
+    @Mapping(target = "shippingCarrier", source = "shippingCarrier")
+    @Mapping(target = "shippingChannelCode", source = "shippingChannelCode")
+    @Mapping(target = "shippingChannelName", source = "shippingChannelName")
+    // Lo que sale del contrato del canal lo rellena el controlador con el servicio de canales.
+    @Mapping(target = "shippingCarrierName", ignore = true)
+    @Mapping(target = "shippingLineType", ignore = true)
+    @Mapping(target = "canalAdmisible", ignore = true)
+    @Mapping(target = "canalMotivo", ignore = true)
+    @Mapping(target = "canalDetalle", ignore = true)
+    @Mapping(target = "shipments", ignore = true)
     public abstract AdminOrderDetailDtoOut toDetail(Order order);
 
     @Mapping(target = "id", source = "id")
@@ -167,7 +184,8 @@ public abstract class AdminOrderMapper {
             return null;
         }
         return AdminOrderAddressDtoOut.builder().fullName(order.getShippingFullName()).line1(order.getShippingLine1())
-                .line2(order.getShippingLine2()).city(order.getShippingCity()).region(order.getShippingState())
+                .houseNumber(order.getShippingHouseNumber()).line2(order.getShippingLine2())
+                .city(order.getShippingCity()).region(order.getShippingState())
                 .postalCode(order.getShippingPostalCode()).country(order.getShippingCountry())
                 .phone(order.getShippingPhone()).build();
     }

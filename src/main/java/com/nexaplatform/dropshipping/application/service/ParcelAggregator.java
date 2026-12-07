@@ -105,10 +105,17 @@ public final class ParcelAggregator {
         return fallback != null && fallback > 0 ? fallback : 0;
     }
 
-    /** ¿El producto lleva batería? Determina el {@code PackageType} de YunExpress (0 普货 / 1 带电). */
+    /**
+     * ¿Hay que tratar al producto como con batería? Determina el {@code PackageType} de YunExpress
+     * (0 普货 / 1 带电) y qué líneas pueden llevarlo.
+     *
+     * <p>Solo {@code NONE} explícito afirma que NO la lleva. Un tipo nulo o vacío es «desconocido» y se
+     * trata como con batería: lo contrario lo ofrecía por las líneas 普货, que no aceptan ninguna, con
+     * un producto que quizá sí la llevaba. El transportista lo rechaza en su almacén con el pedido cobrado.
+     */
     public static boolean hasBattery(ProductEntity product) {
         String type = product.getBatteryType();
-        return type != null && !type.isBlank() && !"NONE".equalsIgnoreCase(type.trim());
+        return type == null || type.isBlank() || !"NONE".equalsIgnoreCase(type.trim());
     }
 
     /** Medida del embalaje: manda la del producto (es la del paquete) y la variante solo suple. */

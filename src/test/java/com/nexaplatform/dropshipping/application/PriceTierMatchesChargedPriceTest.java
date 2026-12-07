@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.application.service.MarginService.PriceWith
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
+import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -63,6 +64,10 @@ class PriceTierMatchesChargedPriceTest {
      */
     @Mock
     private CustomsValuationService customsValuation;
+
+    /** Sin importes globales de almacén (el mock devuelve nulo = cero): no entran en lo que esta prueba mide. */
+    @Mock
+    private WarehouseServiceSettingService servicioDeAlmacen;
 
     @InjectMocks
     private PricingService pricingService;

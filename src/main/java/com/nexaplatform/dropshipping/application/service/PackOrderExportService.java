@@ -5,7 +5,10 @@ import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.poi.hssf.usermodel.HSSFWorkbook;
@@ -21,6 +24,7 @@ import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -29,9 +33,9 @@ import java.util.UUID;
 /**
  * Construye el fichero de importación masiva de órdenes de re-empaquetado de Yunfulfillment.
  *
- * <p>Su OMS no tiene (todavía) API abierta para nosotros, pero sí admite subir hasta 1000 órdenes de
- * una vez en un .xls con un formato fijo. Esto genera ese fichero a partir de las compras ya
- * despachadas por el proveedor, de modo que el trabajo manual se reduce a subirlo.
+ * <p>Es el RESPALDO MANUAL del registro por API ({@link YunfulfillmentPackOrderService}): el OMS admite
+ * subir hasta 1000 órdenes de una vez en un .xls con un formato fijo. Genera ese fichero a partir de las
+ * compras ya despachadas por el proveedor y que la API no haya registrado ya.
  *
  * <p>Lo importante no es escribir el Excel sino <b>no escribir filas malas</b>: el OMS rechaza la orden
  * y el bulto se queda en el almacén corriendo hacia los 30 días que acaban en destrucción. Por eso cada
@@ -63,8 +67,20 @@ public class PackOrderExportService {
     /** Los números YT del transportista empiezan siempre por «YT». Sirve para detectar campos cruzados. */
     private static final String YT_PREFIX = "YT";
 
+    /**
+     * ¿El pedido viaja con YunExpress?
+     *
+     * <p>Un pedido sin transportista anotado es anterior a que hubiera más de uno, así que se da por
+     * suyo: era el único que despachaba. Con dos transportistas, en cambio, el valor está siempre.
+     */
+    private static boolean esDeYunExpress(Order order) {
+        String transportista = order.getShippingCarrier();
+        return isBlank(transportista) || YunExpressFulfillmentService.NOMBRE.equalsIgnoreCase(transportista.trim());
+    }
+
     private final SupplierPurchaseService supplierPurchaseService;
     private final OrderRepository orderRepository;
+    private final PackOrderRegistrationRepository registrationRepository;
 
     /** Una fila del fichero: exactamente lo que el OMS espera en cada columna. */
     public record PackOrderRow(PackServiceType service, String warehouse, List<String> domesticNumbers,
@@ -80,6 +96,14 @@ public class PackOrderExportService {
     public record PackOrderPlan(List<PackOrderRow> rows, List<UUID> orderIds, List<PackOrderIssue> issues) {
     }
 
+    /** Un pedido listo para registrar: él, sus bultos vigentes y la fila exacta que se mandaría al almacén. */
+    public record ReadyOrder(Order order, List<SupplierPurchaseEntity> purchases, PackOrderRow row) {
+    }
+
+    /** Lo que se puede registrar ya y lo que no, con el motivo. Base común del .xls y de la API. */
+    public record Readiness(List<ReadyOrder> ready, List<PackOrderIssue> issues) {
+    }
+
     /**
      * Planifica el fichero con todo lo que está listo para reempaquetar.
      *
@@ -87,25 +111,63 @@ public class PackOrderExportService {
      * nacional) y la guía internacional ya existe (hay número YT). Lo que no cumple se devuelve en
      * {@code issues} con el motivo: un pedido excluido sin explicación es un bulto que nadie va a
      * reclamar hasta que lo destruyan.
+     *
+     * <p>Un pedido ya registrado por API (o con el registro en curso) NO entra: el almacén rechaza un YT
+     * duplicado y el fichero entero se perdería por esa fila.
      */
     @Transactional(readOnly = true)
     public PackOrderPlan plan() {
+        Readiness readiness = evaluate(true);
+        List<PackOrderRow> rows = new ArrayList<>();
+        List<UUID> orderIds = new ArrayList<>();
+        List<PackOrderIssue> issues = new ArrayList<>(readiness.issues());
+        for (ReadyOrder r : readiness.ready()) {
+            if (rows.size() >= MAX_ROWS) {
+                // No se recorta en silencio: el resto queda anotado para la siguiente tanda.
+                issues.add(new PackOrderIssue(r.order().getId(), r.order().getOrderNumber(),
+                        "Supera las " + MAX_ROWS + " órdenes por fichero; va en la siguiente tanda"));
+                continue;
+            }
+            rows.add(r.row());
+            orderIds.add(r.order().getId());
+        }
+        log.info("Plan de re-empaquetado: {} fila(s) exportables, {} pendiente(s) de arreglar", rows.size(),
+                issues.size());
+        return new PackOrderPlan(rows, orderIds, issues);
+    }
+
+    /**
+     * Los pedidos listos para registrar por API, sin tope de filas y sin tocar nada.
+     *
+     * <p>Es lo mismo que ve el .xls: una sola definición de «listo», para que las dos vías no discrepen.
+     */
+    @Transactional(readOnly = true)
+    public Readiness readiness() {
+        return evaluate(false);
+    }
+
+    private Readiness evaluate(boolean skipBlockedByRegistration) {
         Map<UUID, List<SupplierPurchaseEntity>> byOrder = new LinkedHashMap<>();
         for (SupplierPurchaseEntity p : supplierPurchaseService.exportQueue()) {
             byOrder.computeIfAbsent(p.getOrderId(), k -> new ArrayList<>()).add(p);
         }
-        List<PackOrderRow> rows = new ArrayList<>();
-        List<UUID> orderIds = new ArrayList<>();
+        Map<UUID, PackOrderRegistrationEntity> registrations = new HashMap<>();
+        for (PackOrderRegistrationEntity r : registrationRepository.findByOrderIdIn(byOrder.keySet())) {
+            registrations.put(r.getOrderId(), r);
+        }
+        List<ReadyOrder> ready = new ArrayList<>();
         List<PackOrderIssue> issues = new ArrayList<>();
         for (Map.Entry<UUID, List<SupplierPurchaseEntity>> e : byOrder.entrySet()) {
             Order order = orderRepository.findById(e.getKey()).orElse(null);
             if (order == null) {
                 continue;
             }
-            if (rows.size() >= MAX_ROWS) {
-                // No se recorta en silencio: el resto queda anotado para la siguiente tanda.
+            PackOrderRegistrationEntity registration = registrations.get(e.getKey());
+            if (skipBlockedByRegistration && registration != null && registration.getStatus().blocksManualExport()) {
+                // Ya está en el almacén, o lo estará en cuanto se aclare. Se avisa, no se calla.
                 issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(),
-                        "Supera las " + MAX_ROWS + " órdenes por fichero; va en la siguiente tanda"));
+                        "Ya registrado por API en Yunfulfillment (" + registration.getStatus()
+                                + "): no se incluye en el" + " fichero para no duplicar el YT"));
                 continue;
             }
             List<String> problems = validate(order, e.getValue());
@@ -113,12 +175,9 @@ public class PackOrderExportService {
                 problems.forEach(r -> issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), r)));
                 continue;
             }
-            rows.add(toRow(order, e.getValue()));
-            orderIds.add(order.getId());
+            ready.add(new ReadyOrder(order, e.getValue(), toRow(order, e.getValue())));
         }
-        log.info("Plan de re-empaquetado: {} fila(s) exportables, {} pendiente(s) de arreglar", rows.size(),
-                issues.size());
-        return new PackOrderPlan(rows, orderIds, issues);
+        return new Readiness(ready, issues);
     }
 
     /**
@@ -130,6 +189,15 @@ public class PackOrderExportService {
      */
     public List<String> validate(Order order, List<SupplierPurchaseEntity> purchases) {
         List<String> problems = new ArrayList<>();
+        // Esta plantilla es la del OMS de YunExpress, y el re-empaquetado es SU servicio de almacén. Un
+        // pedido que viaja con otro transportista no tiene nada que hacer en este fichero: su mercancía
+        // va a otro almacén. Se dice así y no se deja caer en la comprobación del prefijo YT de abajo,
+        // que acusaría a su guía de «no parecer un YT» — cierto, y completamente irrelevante.
+        if (!esDeYunExpress(order)) {
+            problems.add("El pedido viaja con " + order.getShippingCarrier() + ": su re-empaquetado no se pide con"
+                    + " este fichero, que es la plantilla del almacén de YunExpress");
+            return problems;
+        }
         List<SupplierPurchaseEntity> pending = purchases.stream()
                 .filter(p -> p.getStatus() != SupplierPurchaseStatus.CANCELLED).toList();
         if (pending.isEmpty()) {

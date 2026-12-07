@@ -54,6 +54,9 @@ class CatalogDatosAduanerosTest {
     ProductRepository productJpaRepository;
     @Mock
     ProductIndexer productIndexer;
+    /** Sin bus (como en producción): cambiar el estado no marca nada para anunciar. */
+    @Mock
+    org.springframework.beans.factory.ObjectProvider<com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService> busCatalogo;
 
     @InjectMocks
     CatalogUseCaseImpl useCase;

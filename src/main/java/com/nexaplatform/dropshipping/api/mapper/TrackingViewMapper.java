@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrac
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
+import java.time.Instant;
 import java.util.List;
 
 /**
@@ -38,8 +39,14 @@ public interface TrackingViewMapper {
     @Mapping(target = "weightGrams", source = "shipment.weightGrams")
     @Mapping(target = "estimatedDeliveryAt", source = "shipment.estimatedDeliveryAt")
     @Mapping(target = "items", source = "items")
+    @Mapping(target = "phase", source = "shipment.phase")
+    @Mapping(target = "lastTrackedAt", source = "lastTrackedAt")
+    @Mapping(target = "labelUrl", source = "labelUrl")
+    @Mapping(target = "openIncidents", source = "openIncidents")
+    @Mapping(target = "trackingUrl", source = "trackingUrl")
     ShipmentTrackingView toShipmentView(OrderShipmentEntity shipment, List<TrackingEventView> events,
-            List<ParcelItemView> items);
+            List<ParcelItemView> items, String trackingUrl, Instant lastTrackedAt, String labelUrl,
+            Integer openIncidents);
 
     /** Fila de la bandeja de incidencias: qué pedido, cuántos intentos y por qué se abandonó. */
     @Mapping(target = "orderId", source = "id")

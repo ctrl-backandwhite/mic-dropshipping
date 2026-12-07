@@ -20,6 +20,7 @@ import com.nexaplatform.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
@@ -148,7 +149,7 @@ class CheckoutInvariantsTest {
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
-        when(fulfillment.isSupported(anyString())).thenReturn(true);
+        when(router.algunoLlegaA(anyString())).thenReturn(true);
     }
 
     private static AddressInput address(String country) {
@@ -182,15 +183,16 @@ class CheckoutInvariantsTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any()))
                 .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("40.00"), null,
                         "USD", "$", null, null, null, null, null, null, null, null, null));
-        when(router.cotizar(anyString(), any(), anyList()))
-                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU"));
+        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
+                "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenReturn(totalCents);
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any())).thenReturn(totals);
+        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
+                .thenReturn(totals);
         when(orderRepository.save(any())).thenAnswer(i -> {
             Order o = i.getArgument(0);
             if (o.getId() == null) {
@@ -233,7 +235,7 @@ class CheckoutInvariantsTest {
     @Test
     void noSeCobraSiNoSePuedeEnviarAEseDestino() {
         // Cobrar y luego descubrir que no hay transporte deja un reembolso y un cliente enfadado.
-        when(fulfillment.isSupported("XX")).thenReturn(false);
+        when(router.algunoLlegaA("XX")).thenReturn(false);
         MeCheckoutDtoIn req = request("WALLET", null);
         req.setShippingAddressInline(address("XX"));
 

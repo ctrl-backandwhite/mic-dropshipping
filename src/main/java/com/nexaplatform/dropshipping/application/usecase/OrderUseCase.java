@@ -7,8 +7,10 @@ import com.nexaplatform.dropshipping.domain.model.Order;
 import org.springframework.security.oauth2.jwt.Jwt;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.UUID;
+import java.util.function.Predicate;
 
 /**
  * Use-case port for customer orders; operates on the {@link Order} domain model.
@@ -77,6 +79,17 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
      */
     OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, int page, int size);
 
+    /**
+     * Igual que el anterior, pero además solo con los pedidos que cumplan {@code filtro}.
+     *
+     * <p>El filtro es una propiedad CALCULADA —p. ej. «el canal ya no admitiría su mercancía»—, que el
+     * índice de OpenSearch no conoce, así que aquí NO se sirve del índice: se filtra la lista de la base de
+     * datos y la página y el total salen de ese resultado. Más lento que el listado normal, y por eso solo
+     * se usa cuando el panel pide el filtro.
+     */
+    OrderPage pageAdminOrders(String status, String q, AdminOrderDateFilter dates, Predicate<Order> filtro, int page,
+            int size);
+
     /** Admin order detail (enriched, with items + shipping address), localised to {@code lang}. */
     Order getAdminOrderDetail(UUID id, String lang);
 
@@ -92,6 +105,13 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /** Mark order CANCELLED and publish {@code order.cancelled}. */
     Order cancelOrder(UUID id);
 
+    /**
+     * Cancela una compra al proveedor y, con ella, el PEDIDO entero: reembolso, correo y las demás compras
+     * sin comprar, como {@link #cancelOrder}. La compra se queda con el motivo del admin. Un pedido ya
+     * cancelado o reembolsado no se toca ni se reembolsa otra vez.
+     */
+    Order cancelOrderFromPurchase(UUID purchaseId, String reason);
+
     /** Administrative refund: mark REFUNDED, credit the buyer wallet and publish {@code order.refunded}. */
     Order refundOrder(UUID id);
 
@@ -103,6 +123,20 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /** Authenticated user's own orders, newest first. */
     List<Order> listMyOrders(UUID userId);
 
+    /**
+     * Una página de los pedidos del usuario, filtrada en el servidor, más los años en que tiene pedidos
+     * (para el desplegable del filtro, que no puede salir de una sola página).
+     */
+    record MyOrderPage(List<Order> items, int page, int size, long total, List<Integer> years) {
+    }
+
+    /**
+     * «Mis pedidos» paginado. Mismos filtros que el panel (estado, texto y fechas), pero las fechas se leen
+     * en la zona horaria de quien mira: «los del día 3» es el día 3 en SU reloj. {@code zone} nulo = UTC.
+     */
+    MyOrderPage pageMyOrders(UUID userId, String status, String q, AdminOrderDateFilter dates, ZoneId zone, int page,
+            int size);
+
     /** Checkout the authenticated user's cart, optionally charging the wallet, and publish the outbox event. */
     Order checkout(UUID userId, MeCheckoutDtoIn req, String idem);
 
@@ -112,8 +146,8 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /**
      * Customer self-cancellation from their orders panel. Only allowed while the order is {@code PAID}
      * (paid but not yet forwarded to the supplier): refunds the money and marks the order CANCELLED.
-     * {@code refundToWallet} = true credits the wallet (immediate); false refunds to the original method
-     * (card/PayPal via the provider, with its own processing time).
+     * The money always goes back to the original method: card/PayPal via the provider (with its own
+     * processing time), or the wallet when the order was paid with it.
      */
-    Order cancelMyOrder(UUID userId, UUID orderId, boolean refundToWallet);
+    Order cancelMyOrder(UUID userId, UUID orderId);
 }

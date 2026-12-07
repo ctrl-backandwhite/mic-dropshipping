@@ -3,6 +3,8 @@ package com.nexaplatform.dropshipping.integration;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.config.BaseIntegration;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -110,7 +112,9 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
     private static final long SALDO_INICIAL_CENTS = 100_000L;
 
     /** Asunto del aviso por paso intermedio del envío, en el idioma del comprador. */
-    private static final String AVISO_DE_SEGUIMIENTO = "Actualización de tu envío";
+    /** Asuntos de los correos de aviso por fase (los dos que salen en este recorrido). */
+    private static final List<String> AVISOS_DE_SEGUIMIENTO = List.of(ShipmentPhaseMessage.IN_DESTINATION.title("es"),
+            ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
 
     /* ---------- Lo que devuelve el transportista doblado ---------- */
 
@@ -290,7 +294,11 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
         sincronizarSeguimiento(pedidoId);
         assertThat(estadoDelPedido(pedidoId)).isEqualTo(OrderStatus.SHIPPED.name());
         assertThat(asuntosDeCorreosDelCliente()).contains("Tu pedido va en camino");
-        assertThat(avisosDeSeguimiento()).as("la llegada al país de destino es novedad para el comprador y se le avisa")
+        assertThat(avisosDeSeguimiento())
+                .as("la llegada al país de destino es UNA fase nueva para el comprador y se le avisa, una sola vez")
+                .isEqualTo(1);
+        assertThat(avisosEnElBuzon("ORDER_IN_DESTINATION")).isEqualTo(1);
+        assertThat(avisosEnElBuzon("ORDER_SHIPPED")).as("el aviso de «en camino» del buzón, una vez por pedido")
                 .isEqualTo(1);
 
         // 12 · Y se entrega, con un paso intermedio más («En reparto») por el camino.
@@ -298,8 +306,12 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
         sincronizarSeguimiento(pedidoId);
         assertThat(estadoDelPedido(pedidoId)).isEqualTo(OrderStatus.DELIVERED.name());
         assertThat(asuntosDeCorreosDelCliente()).contains("Tu pedido ha sido entregado");
-        assertThat(avisosDeSeguimiento()).as("un aviso por paso intermedio nuevo, y ni uno repetido de los ya avisados")
-                .isEqualTo(2);
+        assertThat(avisosDeSeguimiento())
+                .as("el sondeo pasó de «llegó al país» directo a «entregado»: «en reparto» se atravesó sin que"
+                        + " nadie lo viera y no se avisa tarde de ello; la entrega la avisa su propio correo")
+                .isEqualTo(1);
+        assertThat(avisosEnElBuzon("ORDER_OUT_FOR_DELIVERY")).isZero();
+        assertThat(avisosEnElBuzon("ORDER_DELIVERED")).isEqualTo(1);
 
         // 13 · Sondear otra vez lo mismo no puede volver a contarlo: el transportista reenvía sus eventos
         // en cada consulta, y avisar dos veces del mismo paso es el motivo por el que el comprador acaba
@@ -376,34 +388,41 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
     /** Guía dada de alta: el paquete existe en el sistema del transportista pero no se ha movido. */
     private static TrackingSnapshot registrado() {
         return new TrackingSnapshot(OrderStatus.FORWARDED,
-                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0)));
+                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN)), false,
+                ShipmentPhase.EN_ALMACEN, List.of());
     }
 
     /** El transportista ya lo lleva encima y el paquete ha llegado al país de destino. */
     private static TrackingSnapshot enCamino() {
         return new TrackingSnapshot(OrderStatus.SHIPPED,
-                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0),
-                        paso(OrderStatus.SHIPPED, PASO_RECOGIDA, "Dongguan, CN", 2),
-                        paso(OrderStatus.SHIPPED, PASO_LLEGADA, "Madrid, ES", 6)));
+                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
+                        paso(OrderStatus.SHIPPED, PASO_RECOGIDA, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
+                        paso(OrderStatus.SHIPPED, PASO_LLEGADA, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO)),
+                false, ShipmentPhase.EN_DESTINO, List.of());
     }
 
     /** Entregado al destinatario, con el intento de reparto por el camino. */
     private static TrackingSnapshot entregado() {
         return new TrackingSnapshot(OrderStatus.DELIVERED,
-                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0),
-                        paso(OrderStatus.SHIPPED, PASO_RECOGIDA, "Dongguan, CN", 2),
-                        paso(OrderStatus.SHIPPED, PASO_LLEGADA, "Madrid, ES", 6),
-                        paso(OrderStatus.SHIPPED, PASO_REPARTO, "Madrid, ES", 8),
-                        paso(OrderStatus.DELIVERED, PASO_ENTREGA, "Madrid, ES", 9)));
+                List.of(paso(OrderStatus.FORWARDED, PASO_ALTA, "Dongguan, CN", 0, ShipmentPhase.EN_ALMACEN),
+                        paso(OrderStatus.SHIPPED, PASO_RECOGIDA, "Dongguan, CN", 2, ShipmentPhase.EN_TRANSITO),
+                        paso(OrderStatus.SHIPPED, PASO_LLEGADA, "Madrid, ES", 6, ShipmentPhase.EN_DESTINO),
+                        paso(OrderStatus.SHIPPED, PASO_REPARTO, "Madrid, ES", 8, ShipmentPhase.EN_REPARTO),
+                        paso(OrderStatus.DELIVERED, PASO_ENTREGA, "Madrid, ES", 9, ShipmentPhase.ENTREGADO)),
+                false, ShipmentPhase.ENTREGADO, List.of());
     }
 
     /** Un paso ocurrido hace {@code hace} horas, para que el timeline salga en orden cronológico. */
-    private static TrackingStep paso(OrderStatus estado, String descripcion, String lugar, int hace) {
-        return new TrackingStep(estado, descripcion, lugar, Instant.now().minus(24L - hace, ChronoUnit.HOURS));
+    private static TrackingStep paso(OrderStatus estado, String descripcion, String lugar, int hace,
+            ShipmentPhase fase) {
+        return new TrackingStep(estado, descripcion, lugar, Instant.now().minus(24L - hace, ChronoUnit.HOURS), fase,
+                null);
     }
 
     private void devolverTrazabilidad(TrackingSnapshot instantanea) {
         when(fulfillment.track(anyString(), any(), anyString())).thenReturn(instantanea);
+        // «Sincronizar» del panel salta el freno: en un doble de Mockito el método por defecto no delega.
+        when(fulfillment.trackSinFreno(anyString(), any(), anyString())).thenReturn(instantanea);
     }
 
     /* ==================================================================================
@@ -445,9 +464,19 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
      *  Peticiones del administrador
      * ================================================================================== */
 
+    /**
+     * La cola de compras del administrador, ya desenvuelta de su página.
+     *
+     * <p><b>Esta vista pagina en servidor</b> y devuelve {@code {items, page, size, totalElements,
+     * totalPages}}, no un array. Leer la raíz como si fuera la lista no da un error que lo diga: la
+     * comprobación del tamaño veía los CINCO campos del sobre («expected size 1 but was 5») y el
+     * acceso por índice devolvía nulo, con lo que el segundo caso moría en un
+     * {@code NullPointerException} a cincuenta líneas de donde estaba el problema.
+     */
     private JsonNode colaDeCompras() {
-        return cuerpo(client.get().uri(COMPRAS_ADMIN).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin)).exchange()
-                .expectStatus().isOk());
+        JsonNode pagina = cuerpo(client.get().uri(COMPRAS_ADMIN).header(HttpHeaders.AUTHORIZATION, bearer(tokenAdmin))
+                .exchange().expectStatus().isOk());
+        return pagina.has("items") ? pagina.get("items") : pagina;
     }
 
     private JsonNode registrarCompra(UUID compraId) {
@@ -529,8 +558,16 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
     }
 
     /** Cuántos avisos de paso intermedio del envío («Actualización de tu envío») ha recibido el cliente. */
+    /** Avisos del buzón de la aplicación del comprador de ese tipo, con el pedido en su payload. */
+    private int avisosEnElBuzon(String eventType) {
+        Integer n = jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM notification WHERE event_type = ? AND payload ->> 'orderId' IS NOT NULL",
+                Integer.class, eventType);
+        return n == null ? 0 : n;
+    }
+
     private int avisosDeSeguimiento() {
-        return (int) asuntosDeCorreosDelCliente().stream().filter(AVISO_DE_SEGUIMIENTO::equals).count();
+        return (int) asuntosDeCorreosDelCliente().stream().filter(AVISOS_DE_SEGUIMIENTO::contains).count();
     }
 
     /**

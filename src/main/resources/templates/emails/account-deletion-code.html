@@ -1,35 +1,17 @@
 <!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="es">
-<head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta http-equiv="X-UA-Compatible" content="IE=edge" />
-    <title th:text="${title}">NX036</title>
-    <style>
-        body { margin: 0; padding: 0; }
-        a { text-decoration: none; }
-    </style>
-</head>
-<body style="margin:0;padding:0;background:#f4f6f9;font-family:Arial,Helvetica,sans-serif;color:#14212e;">
-<!-- preheader oculto -->
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;mso-hide:all;" th:text="${preheader}">Tu código para confirmar la eliminación de la cuenta caduca en 30 minutos.</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f4f6f9;padding:28px 12px;">
-  <tr><td align="center">
-    <table role="presentation" width="600" align="center" cellpadding="0" cellspacing="0" border="0" style="width:600px;max-width:600px;margin:0 auto;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid #e3e8ef;box-shadow:0 10px 32px rgba(12,74,151,0.22);-fs-box-shadow:0 10px 32px 0 rgba(12,74,151,0.22);">
+<html th:replace="~{emails/_marca :: pagina(${title}, ${preheader}, ${tema['fondo']}, ~{::filas})}" xmlns:th="http://www.thymeleaf.org" lang="es">
+<body>
+<th:block th:fragment="filas">
 
-      <!-- header: wordmark -->
-      <tr><td style="background:#f4f6f9;border-bottom:1px solid #e3e8ef;padding:24px 32px;">
-        <span style="color:#14212e;font-size:19px;font-weight:700;letter-spacing:.3px;"><img src="cid:circle-nodes" width="20" height="20" alt="" style="vertical-align:-3px;margin-right:8px;border:0;display:inline-block;" />NX036</span>
-        <span style="color:#5c6e7c;font-size:14px;font-weight:400;"> &#183; <span th:text="${tagline} ?: 'Moda y complementos'">Moda y complementos</span></span>
-      </td></tr>
+      <th:block th:replace="~{emails/_marca :: cabecera(${tagline} ?: 'Moda y complementos')}"></th:block>
 
       <!-- body -->
       <tr><td style="padding:32px 32px 8px;">
-        <h1 style="margin:0 0 12px;font-size:21px;font-weight:700;color:#14212e;" th:text="${title}">Confirma la eliminación de tu cuenta</h1>
-        <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#5c6e7c;">
+        <h1 th:style="|margin:0 0 12px;font-size:21px;font-weight:700;color:${tema['texto']};|" th:text="${title}">Confirma la eliminación de tu cuenta</h1>
+        <p th:style="|margin:0 0 8px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|">
           <span th:text="${greeting}">Hola,</span>
         </p>
-        <p style="margin:0 0 8px;font-size:14px;line-height:1.6;color:#5c6e7c;" th:text="${intro}">
+        <p th:style="|margin:0 0 8px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${intro}">
           Has solicitado eliminar tu cuenta en NX036. Para confirmarlo,
           introduce el siguiente código de verificación:
         </p>
@@ -38,31 +20,25 @@
       <!-- código destacado -->
       <tr><td align="center" style="padding:8px 32px 4px;">
         <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;">
-          <tr><td align="center" style="border:1px solid #e3e8ef;border-radius:12px;background:#fcfdfe;padding:18px 40px;">
-            <span style="font-size:34px;font-weight:700;letter-spacing:10px;color:#0c4a97;font-family:Arial,Helvetica,sans-serif;" th:text="${code}">000000</span>
+          <tr><td align="center" th:style="|border:1px solid ${tema['borde']};border-radius:12px;background:${tema['caja']};padding:18px 40px;|">
+            <span th:style="|font-size:34px;font-weight:700;letter-spacing:10px;color:${tema['primario']};font-family:Arial,Helvetica,sans-serif;|" th:text="${code}">000000</span>
           </td></tr>
         </table>
       </td></tr>
 
       <tr><td style="padding:16px 32px 8px;">
-        <p style="margin:0 0 8px;font-size:13px;line-height:1.6;color:#5c6e7c;" th:text="${expires}">
+        <p th:style="|margin:0 0 8px;font-size:13px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${expires}">
           Este código caduca en 30 minutos. Una vez confirmada, tu cuenta quedará
           desactivada y no podrás volver a iniciar sesión.
         </p>
-        <p style="margin:0;font-size:13px;line-height:1.6;color:#5c6e7c;" th:text="${ignoreNote}">
+        <p th:style="|margin:0;font-size:13px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${ignoreNote}">
           Si no has solicitado eliminar tu cuenta, ignora este correo: tu cuenta
           permanecerá activa y no se realizará ningún cambio.
         </p>
       </td></tr>
 
-      <!-- footer -->
-      <tr><td style="padding:24px 32px;border-top:1px solid #e3e8ef;background:#f4f6f9;">
-        <p style="margin:0;color:#5c6e7c;font-size:12px;line-height:1.6;">NX036 · &#169; 2026</p>
-        <p style="margin:8px 0 0;color:#9aa4b2;font-size:11px;line-height:1.5;" th:text="${footerNote}">Mensaje automático.</p>
-      </td></tr>
+      <th:block th:replace="~{emails/_marca :: pie('NX036 · © 2026', ${footerNote}, null, null)}"></th:block>
 
-    </table>
-  </td></tr>
-</table>
+</th:block>
 </body>
 </html>

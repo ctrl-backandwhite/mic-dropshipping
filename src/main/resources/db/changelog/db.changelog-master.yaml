@@ -373,3 +373,23 @@ databaseChangeLog:
       file: db/changelog/schema-v181-cerrojo-de-trabajos.sql
   - include:
       file: db/changelog/schema-v182-ein-de-la-sociedad.sql
+  - include:
+      file: db/changelog/schema-v183-transportista-en-tarifa-y-cobertura.sql
+  - include:
+      file: db/changelog/schema-v184-vista-puente-de-cobertura.sql
+  - include:
+      file: db/changelog/schema-v185-limites-de-canal-4px.sql
+  - include:
+      file: db/changelog/schema-v186-reglas-de-canal-y-condiciones-de-destino.sql
+  - include:
+      file: db/changelog/schema-v187-cargo-por-linea-ue-5-eur.sql
+  - include:
+      file: db/changelog/schema-v188-review-images.sql
+  - include:
+      file: db/changelog/schema-v189-fases-del-envio.sql
+  - include:
+      file: db/changelog/schema-v190-servicios-de-almacen.sql
+  - include:
+      file: db/changelog/schema-v191-registro-pedido-almacen-yunfulfillment.sql
+  - include:
+      file: db/changelog/schema-v192-numero-de-casa.sql

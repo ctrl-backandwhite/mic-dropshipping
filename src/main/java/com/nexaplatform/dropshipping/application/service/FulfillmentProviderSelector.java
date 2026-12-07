@@ -15,17 +15,17 @@ import java.util.Optional;
  * la guía a otro no da ningún error visible —los dos responden—, simplemente se cobra un porte y se paga
  * otro, y el paquete sale por quien nadie eligió.
  *
- * <p>Tres casos, y el tercero es el que justifica que esto devuelva un {@link Optional} en vez de un
- * transportista siempre:
+ * <p>Dos casos, y los dos justifican que esto devuelva un {@link Optional} en vez de un transportista
+ * siempre:
  *
  * <ul>
  *   <li><b>El pedido dice quién es y está disponible</b> → ese, sin más.</li>
- *   <li><b>El pedido no lo dice</b> → el primario. Son los pedidos anteriores a que existiera la columna:
- *       todos eran de YunExpress y hay que poder seguir despachándolos.</li>
- *   <li><b>El pedido lo dice pero no está disponible</b> —el transportista apagado, o un valor que ya no
- *       existe— → <b>ninguno</b>. Sustituirlo por otro sería justo el fallo que esta clase evita, así que
- *       se devuelve vacío y quien llama decide qué hacer: al despachar, un fallo permanente que alguien
- *       tiene que mirar; al seguir, no inventar hitos.</li>
+ *   <li><b>El pedido no lo dice, o lo dice pero no está disponible</b> —el transportista apagado, un valor
+ *       que ya no existe, o un pedido anterior a la columna— → <b>ninguno</b>. Antes un pedido sin
+ *       transportista caía en el primario y se emitía con el canal de configuración, sin mirar qué
+ *       llevaba; sustituir a quien cobró el porte es justo el fallo que esta clase evita. Se devuelve
+ *       vacío y quien llama decide qué hacer: al despachar, un fallo permanente con el motivo
+ *       {@code CANAL_NO_ADMISIBLE} que alguien tiene que mirar; al seguir, no inventar hitos.</li>
  * </ul>
  *
  * <p>El nombre se compara sin distinguir mayúsculas y quitando espacios porque viaja en una columna de
@@ -35,20 +35,17 @@ import java.util.Optional;
 public class FulfillmentProviderSelector {
 
     private final List<FulfillmentProvider> transportistas;
-    private final FulfillmentProvider primario;
 
-    public FulfillmentProviderSelector(List<FulfillmentProvider> transportistas, FulfillmentProvider primario) {
+    public FulfillmentProviderSelector(List<FulfillmentProvider> transportistas) {
         this.transportistas = List.copyOf(transportistas);
-        this.primario = primario;
     }
 
-    /** El transportista que lleva este pedido, o vacío si el que lo lleva no está disponible. */
+    /**
+     * El transportista que lleva este pedido, o vacío si el pedido no lo anota o el que lo lleva no está
+     * disponible.
+     */
     public Optional<FulfillmentProvider> para(Order pedido) {
-        String anotado = pedido == null ? null : pedido.getShippingCarrier();
-        if (anotado == null || anotado.isBlank()) {
-            return Optional.ofNullable(primario);
-        }
-        return llamado(anotado);
+        return llamado(pedido == null ? null : pedido.getShippingCarrier());
     }
 
     /**

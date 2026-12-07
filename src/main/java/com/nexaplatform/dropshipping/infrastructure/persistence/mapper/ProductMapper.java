@@ -160,6 +160,11 @@ public class ProductMapper {
         String precioBaseFormatted = admin ? priced.precioBaseFormatted() : null;
         String shippingUserFormatted = admin ? priced.shippingUserFormatted() : null;
         String dutyUserFormatted = admin ? priced.dutyUserFormatted() : null;
+        // Servicios de almacén: el valor propio (nulo = hereda) y el importe aplicado. Solo admin.
+        BigDecimal etiquetadoCny = admin ? p.getEtiquetadoCny() : null;
+        BigDecimal reempaquetadoCny = admin ? p.getReempaquetadoCny() : null;
+        String etiquetadoFormatted = admin ? priced.etiquetadoFormatted() : null;
+        String reempaquetadoFormatted = admin ? priced.reempaquetadoFormatted() : null;
         return new ProductDetailView(p.getId(), p.getSlug(), p.getSource(), p.getExternalId(),
                 p.getSupplier() != null ? supplierMapper.toView(p.getSupplier()) : null,
                 p.getCategory() != null ? p.getCategory().getId() : null, tr != null ? tr.getTitle() : p.getTitleZh(),
@@ -191,7 +196,7 @@ public class ProductMapper {
                 // El porte que pone la tienda SÍ se resuelve aquí, igual que en el listado: no depende del
                 // carrito ni del país, así que puede viajar dentro de la caché. Con la misma regla que
                 // toSummary, para que la ficha no desmienta a la tarjeta que ha traído hasta ella.
-                poneParteDelPorte(p));
+                poneParteDelPorte(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted);
     }
 
     public ProductImageView toImageView(ProductImageEntity img) {
@@ -215,7 +220,9 @@ public class ProductMapper {
                 ? new DesgloseView(priced.baseFormatted(), priced.margenInternoFormatted(),
                         product.getMargenInternoPct(), priced.shippingFormatted(), priced.surchargeFormatted(),
                         product.getSurchargePct(), priced.shippingUserFormatted(), priced.dutyUserFormatted(),
-                        priced.precioBaseFormatted(), priced.margenGananciaFormatted(), priced.gananciaFormatted())
+                        priced.precioBaseFormatted(), priced.margenGananciaFormatted(), priced.gananciaFormatted(),
+                        product.getEtiquetadoCny(), product.getReempaquetadoCny(), priced.etiquetadoFormatted(),
+                        priced.reempaquetadoFormatted())
                 : null;
         // Peso por variante: usa el del paquete (bruto) si existe, si no el neto. Dimensiones tal cual (mm).
         Integer weight = (v.getPackageWeightGrams() != null && v.getPackageWeightGrams() > 0)

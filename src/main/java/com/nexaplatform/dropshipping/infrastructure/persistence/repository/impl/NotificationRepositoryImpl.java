@@ -43,8 +43,9 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         NotificationEntity saved = notificationJpaRepositoryAdapter.save(entity);
         PlatformNotification guardado = notificationEntityMapper.toDomain(saved);
         if (esAlta) {
+            Object pedido = guardado.getPayload() != null ? guardado.getPayload().get("orderId") : null;
             eventos.publishEvent(new AvisoCreado(guardado.getUserId(), guardado.getId(), guardado.getTitle(),
-                    guardado.getBody(), guardado.getEventType()));
+                    guardado.getBody(), guardado.getEventType(), pedido != null ? String.valueOf(pedido) : null));
         }
         return guardado;
     }

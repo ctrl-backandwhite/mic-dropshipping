@@ -53,6 +53,13 @@ public class FulfillmentFailure extends RuntimeException {
         }
     }
 
+    /**
+     * Prefijo del motivo propio de «este canal no puede llevar este pedido». Va al principio del mensaje
+     * porque es lo único que llega al pedido ({@code fulfillment_error}) y al panel: ahí el equipo debe
+     * poder distinguir de un vistazo un canal inadmisible de un fallo de red.
+     */
+    public static final String CANAL_NO_ADMISIBLE = "CANAL_NO_ADMISIBLE";
+
     private final transient Kind kind;
 
     public FulfillmentFailure(Kind kind, String message) {
@@ -66,6 +73,15 @@ public class FulfillmentFailure extends RuntimeException {
 
     public boolean isPermanent() {
         return kind == Kind.PERMANENT;
+    }
+
+    /**
+     * El canal del pedido no puede llevar lo que se va a emitir. PERMANENTE: ni la espera ni los reintentos
+     * cambian lo que el contrato admite, y un reintento automático solo gastaría intentos en silencio.
+     */
+    public static FulfillmentFailure canalNoAdmisible(String numeroDePedido, String detalle) {
+        return new FulfillmentFailure(Kind.PERMANENT, CANAL_NO_ADMISIBLE + ": el pedido " + numeroDePedido
+                + " no se emite. " + detalle + ". Corrige el pedido o el contrato del canal y relanza el envío.");
     }
 
     /** Fallo clasificado a partir del mensaje del transportista. */

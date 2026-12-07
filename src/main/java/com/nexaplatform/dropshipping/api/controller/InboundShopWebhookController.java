@@ -155,7 +155,7 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
         return new AddressInput(text(addr, "fullName", "name"), text(addr, "phone"), text(addr, "email"),
                 text(addr, "line1", "address1"), text(addr, "line2", "address2"), text(addr, "city"),
                 text(addr, "state", "region", "province"), text(addr, "postalCode", "zip"),
-                text(addr, "country", "country_code"));
+                text(addr, "country", "country_code"), text(addr, "houseNumber", "house_number"));
     }
 
     /**

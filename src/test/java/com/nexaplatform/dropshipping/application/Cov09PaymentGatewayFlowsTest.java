@@ -358,6 +358,20 @@ class Cov09PaymentGatewayFlowsTest {
     }
 
     @Test
+    void siStripeDiceQueElCargoYaEstabaDevueltoElPagoQuedaDevuelto() {
+        // Visto en local el 19-nov-2026: la cancelación falló DESPUÉS de que Stripe devolviera el dinero, la
+        // transacción deshizo lo nuestro y el pedido siguió «pagado». Cada reintento chocaba con
+        // «charge_already_refunded» y devolvía 422: el pedido quedaba atascado para siempre con el dinero
+        // ya en la tarjeta del cliente. Que el cargo ya esté devuelto ES el resultado que se pedía.
+        Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "pi_3Abc", true);
+        p.setProviderResponse(Map.of());
+        when(stripe.refund(anyString(), anyLong())).thenReturn(Map.of("status", "error", "error",
+                "Charge ch_3Abc has already been refunded.; code: charge_already_refunded; request-id: req_1"));
+
+        assertThat(subject.refundOrderPayment(orderId, paymentId, 0L).getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+    }
+
+    @Test
     void siStripeNoAceptaLaDevolucionElPagoNoSeMarcaComoDevuelto() {
         Payment p = payment(PaymentMethod.CARD, PaymentStatus.SUCCEEDED, "pi_3Abc", true);
         p.setProviderResponse(Map.of());

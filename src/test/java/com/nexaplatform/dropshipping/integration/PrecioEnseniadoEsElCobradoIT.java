@@ -6,6 +6,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.config.BaseIntegration;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -23,6 +24,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.math.BigDecimal;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -121,8 +123,12 @@ class PrecioEnseniadoEsElCobradoIT extends BaseIntegration {
         direccionId = crearDireccion();
 
         when(fulfillment.isSupported(anyString())).thenReturn(true);
-        when(fulfillment.quote(anyString(), any())).thenReturn(
-                new ShippingQuote(true, DESTINO, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5, 8, "EU"));
+        // El transportista se identifica y cotiza UN canal: sin nombre no hay regla que lo admita, y sin
+        // canal no hay pedido (la cotización de reserva de la tabla de zonas ya no se puede comprar).
+        when(fulfillment.nombre()).thenReturn("YUNEXPRESS");
+        when(fulfillment.quote(anyString(), any()))
+                .thenReturn(new ShippingQuote(true, DESTINO, PORTE_CENTS, "Standard Shipping", "Standard Shipping", 5,
+                        8, "EU", List.of(new ShippingOption("THPHR", "Global line", PORTE_CENTS, 5, 8))));
     }
 
     /* ================================================================================== */

@@ -22,6 +22,7 @@ import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -127,10 +128,11 @@ class OrderUseCaseImplTest {
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         // Por defecto, sin envío en los tests de billing (no altera el total = subtotal).
         lenient().when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
-                .thenReturn(ShippingQuote.unsupported("XX"));
+                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         // Por defecto, sin impuesto ni recargo de despacho: total = subtotal + envío, como en los
         // tests de billing existentes. El envío devuelto es el mismo que entra (sin handling fee).
-        lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any()))
+        lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenAnswer(inv -> noCustomsTotals(inv.getArgument(3)));
     }
 
@@ -189,7 +191,7 @@ class OrderUseCaseImplTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(priced("12.50"));
         CustomsValuationService.CustomsValuation blocked = new CustomsValuationService.CustomsValuation("MX",
                 TaxMode.DDP, 0, true, OverThresholdPolicy.BLOCK, 0, true, "150 EUR", false);
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any()))
+        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
                 .thenReturn(new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked));
 
         var req = new CreateOrderRequest("EXT-002",
@@ -315,7 +317,7 @@ class OrderUseCaseImplTest {
     // ---------------- cancelación por el cliente (cancelMyOrder) ----------------
 
     @Test
-    void cancelMyOrder_toWallet_refundsWalletAndCancels() {
+    void cancelMyOrder_pagadoConBilletera_abonaLaBilleteraYCancela() {
         UUID id = UUID.randomUUID();
         UUID buyer = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-9").totalCents(1500)
@@ -324,7 +326,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        orderUseCase.cancelMyOrder(buyer, id, true); // reembolso a la wallet (inmediato)
+        orderUseCase.cancelMyOrder(buyer, id); // sin pago externo: vuelve a la billetera, al instante
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(1500L),
@@ -332,8 +334,11 @@ class OrderUseCaseImplTest {
                 org.mockito.ArgumentMatchers.anyString());
     }
 
+    // El comprador ya no elige destino: lo pagado con tarjeta vuelve a la tarjeta, como cuando cancela el
+    // administrador. En preproducción (19-nov-2026) una cancelación pagada con tarjeta se abonó en la
+    // billetera porque la pantalla lo preguntaba con «Confirmar/Cancelar», y Stripe seguía con el cobro.
     @Test
-    void cancelMyOrder_toOriginal_refundsCardViaProvider() {
+    void cancelMyOrder_pagadoConTarjeta_reembolsaEnElProveedorYNoTocaLaBilletera() {
         UUID id = UUID.randomUUID();
         UUID buyer = UUID.randomUUID();
         UUID paymentId = UUID.randomUUID();
@@ -347,7 +352,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(card));
 
-        orderUseCase.cancelMyOrder(buyer, id, false); // reembolso al método original (tarjeta → Stripe)
+        orderUseCase.cancelMyOrder(buyer, id);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(paymentUseCase).refundOrderPayment(id, paymentId, 0);
@@ -363,8 +368,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         UUID otroUsuario = UUID.randomUUID();
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(otroUsuario, id, true))
-                .isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(otroUsuario, id)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -375,7 +379,7 @@ class OrderUseCaseImplTest {
         order.setId(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id, true)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -392,7 +396,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(supplierPurchaseService.anyBought(id)).thenReturn(true);
 
-        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id, true)).isInstanceOf(BusinessException.class)
+        assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id)).isInstanceOf(BusinessException.class)
                 // El CÓDIGO es el contrato: es lo que el front traduce al idioma del comprador.
                 .hasFieldOrPropertyWithValue("code", "ORDER_NOT_CANCELLABLE").hasMessageContaining("already purchased");
 
@@ -413,7 +417,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(supplierPurchaseService.anyBought(id)).thenReturn(false);
 
-        orderUseCase.cancelMyOrder(buyer, id, true);
+        orderUseCase.cancelMyOrder(buyer, id);
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
     }
@@ -432,7 +436,7 @@ class OrderUseCaseImplTest {
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(supplierPurchaseService.anyBought(id)).thenReturn(false);
 
-        orderUseCase.cancelMyOrder(buyer, id, true);
+        orderUseCase.cancelMyOrder(buyer, id);
 
         verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.anyString());
@@ -456,6 +460,135 @@ class OrderUseCaseImplTest {
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(3000L),
                 org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("cancel-" + id),
                 org.mockito.ArgumentMatchers.anyString());
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("el correo de reembolso dice la moneda y el método con que se cobró, aunque el pago ya figure reembolsado")
+    void cancelOrder_elCorreoDeReembolsoUsaElPagoYaReembolsado() {
+        // Lo que se rompía (visto en preproducción el 19-nov-2026): un pedido de 19,23 EUR pagado con
+        // tarjeta se devolvió a la tarjeta, y el correo decía «$21.18 · Billetera (inmediato)». El correo
+        // buscaba el pago SUCCEEDED para saber método y moneda, pero para entonces el reembolso ya lo
+        // había pasado a REFUNDED: no lo encontraba y caía a los valores por defecto. El comprador leía
+        // que el dinero estaba en un saldo que no tenía, y en otra moneda.
+        UUID id = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        UUID paymentId = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-19").totalCents(2118)
+                .currency("USD").build();
+        order.setId(id);
+        com.nexaplatform.dropshipping.domain.model.Payment cobrado = com.nexaplatform.dropshipping.domain.model.Payment
+                .builder().id(paymentId).status(com.nexaplatform.dropshipping.domain.enums.PaymentStatus.SUCCEEDED)
+                .provider("stripe").method(com.nexaplatform.dropshipping.domain.enums.PaymentMethod.CARD)
+                .settlementCurrency("EUR").build();
+        com.nexaplatform.dropshipping.domain.model.Payment devuelto = com.nexaplatform.dropshipping.domain.model.Payment
+                .builder().id(paymentId).status(com.nexaplatform.dropshipping.domain.enums.PaymentStatus.REFUNDED)
+                .provider("stripe").method(com.nexaplatform.dropshipping.domain.enums.PaymentMethod.CARD)
+                .settlementCurrency("EUR").build();
+        com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity();
+        comprador.setEmail("comprador@example.com");
+        comprador.setLanguage("es");
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Primero el pago está cobrado; tras el reembolso en el proveedor, ya figura reembolsado.
+        when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of(cobrado)).thenReturn(List.of(devuelto));
+        when(userRepository.findById(buyer)).thenReturn(Optional.of(comprador));
+
+        orderUseCase.cancelOrder(id);
+
+        verify(paymentUseCase).refundOrderPayment(id, paymentId, 0);
+        verify(orderEmailService).refunded(order, "comprador@example.com", "es", false, "EUR", "CARD");
+    }
+
+    // ------- cancelar la compra al proveedor = cancelar el pedido (regla del titular, 5-dic-2026) -------
+
+    /**
+     * Una compra a proveedor es la compra de TODO el pedido: cancelarla es cancelar el pedido. En PRE
+     * (4 y 5-dic-2026) se cancelaron compras desde el tablero y los pedidos siguieron «Pagado», con el
+     * cobro intacto y sin reembolso.
+     */
+    @Test
+    void cancelarLaCompraCancelaElPedidoLoReembolsaYDejaLaCompraConSuMotivo() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-4192").totalCents(1736)
+                .build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        Order cancelado = orderUseCase.cancelOrderFromPurchase(compra, "Prueba");
+
+        assertThat(cancelado.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        verify(walletUseCase, org.mockito.Mockito.times(1)).deposit(org.mockito.ArgumentMatchers.eq(buyer),
+                org.mockito.ArgumentMatchers.eq(1736L), org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.eq("cancel-" + id), org.mockito.ArgumentMatchers.anyString());
+        verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
+                org.mockito.ArgumentMatchers.anyString());
+        // El motivo del admin se queda en ESTA compra, no el genérico del pedido.
+        verify(supplierPurchaseService).cancel(compra, "Prueba");
+    }
+
+    /**
+     * Las compras canceladas antes de esta regla dejaron pedidos cobrados; volver a cancelarlas los cierra.
+     * Pero un pedido ya cancelado no se reembolsa dos veces.
+     */
+    @Test
+    void cancelarLaCompraDeUnPedidoYaCanceladoNoReembolsaOtraVez() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.CANCELLED).userId(UUID.randomUUID()).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        orderUseCase.cancelOrderFromPurchase(compra, "otra vez");
+
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+        verify(paymentUseCase, org.mockito.Mockito.never()).refundOrderPayment(any(), any(),
+                org.mockito.ArgumentMatchers.anyLong());
+        verify(supplierPurchaseService).cancel(compra, "otra vez");
+    }
+
+    /** Un pedido ya reembolsado tampoco: pasarlo por cancelOrder lo volvería CANCELLED y perdería el dato. */
+    @Test
+    void cancelarLaCompraDeUnPedidoReembolsadoNoLoTocaNiReembolsa() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.REFUNDED).userId(UUID.randomUUID()).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+
+        Order resultado = orderUseCase.cancelOrderFromPurchase(compra, "x");
+
+        assertThat(resultado.getStatus()).isEqualTo(OrderStatus.REFUNDED);
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+        verify(orderRepository, org.mockito.Mockito.never()).save(any(Order.class));
+        verify(supplierPurchaseService).cancel(compra, "x");
+    }
+
+    /**
+     * Si el reembolso falla, la compra NO se marca: quedaría cancelada con el pedido cobrado, que es
+     * justo lo que esta regla viene a evitar. La transacción revierte el resto.
+     */
+    @Test
+    void siElReembolsoFallaLaCompraNoSeCancela() {
+        UUID id = UUID.randomUUID();
+        UUID compra = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).totalCents(1736).build();
+        order.setId(id);
+        when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(walletUseCase.deposit(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
+                .thenThrow(new IllegalStateException("Stripe caído"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> orderUseCase.cancelOrderFromPurchase(compra, "Prueba"))
+                .isInstanceOf(IllegalStateException.class);
+
+        verify(supplierPurchaseService, org.mockito.Mockito.never()).cancel(any(), any());
     }
 
     @Test

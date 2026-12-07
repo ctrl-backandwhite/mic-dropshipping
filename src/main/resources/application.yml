@@ -163,6 +163,8 @@ spring:
     multipart:
       max-file-size: 5MB
       max-request-size: 10MB
+      # NO activar resolve-lazily: probado 20-nov-2026, rompe el 413 humanizado (sale 400 al desenvolver la
+      # excepción de tamaño). El límite de reseñas corta igualmente antes de leer/decodificar las fotos.
 
   security:
     oauth2:
@@ -509,9 +511,15 @@ nexadrop:
     api-key: ${COINBASE_API_KEY:}
     webhook-secret: ${COINBASE_WEBHOOK_SECRET:}
 
-  # Sondeo del seguimiento del envío con el transportista activo (YunExpress). La integración con Cainiao
-  # se retiró —su aprobación quedó bloqueada— y su código se eliminó; solo sobrevive la tabla de zonas
-  # `cainiao_shipping_zone`, que YunExpress reutiliza como cobertura de países (base, por-kg y plazo).
+  # Sondeo del seguimiento del envío. Neutro: vale para cualquier transportista.
+  #
+  # Hoy el transportista activo es YunExpress y se está integrando 4PX (递四方, el del canal 联邮通),
+  # que conviven: el router pregunta a los dos y el comprador elige. Ver `fourpx` más abajo.
+  #
+  # OJO con la tabla `cainiao_shipping_zone`: es la cobertura de países (base, por-kg y plazo) y hoy la
+  # usa YunExpress. Lleva ese nombre de un intento de integración con Cainiao que se retiró en su día,
+  # NO del 4PX que se está integrando ahora. Y es GLOBAL —una fila por país, `country_code` UNIQUE—,
+  # así que mientras no se desdoble por transportista los dos comparten cobertura.
   fulfillment:
     sync-enabled: ${FULFILLMENT_SYNC_ENABLED:true}
     sync-interval-ms: ${FULFILLMENT_SYNC_INTERVAL_MS:60000}
@@ -522,6 +530,17 @@ nexadrop:
     # DESPUÉS de ordenar por precio, así que lo que sobrevive son siempre las más baratas. Cero o menos
     # = sin recorte, para depurar una cotización completa sin tocar el código.
     max-shipping-options: ${FULFILLMENT_MAX_SHIPPING_OPTIONS:5}
+    # Refresco de la tarifa guardada, para TODOS los transportistas que sepan medirse.
+    #
+    # Claves neutras: antes esto vivía bajo `yunexpress`, y era mentira desde que hay más de un
+    # transportista —el cron mide a todos—. Las viejas (`nexadrop.yunexpress.rate-sync-*`,
+    # YUNEXPRESS_RATE_SYNC_ENABLED / _CRON) siguen funcionando como respaldo para no romper los
+    # despliegues que ya las tienen puestas.
+    #
+    # El interruptor gobierna el CRON, no la capacidad de medir: el botón del panel mide aunque esté
+    # apagado, porque quien lo pulsa quiere medir ahora.
+    rate-sync-enabled: ${FULFILLMENT_RATE_SYNC_ENABLED:${YUNEXPRESS_RATE_SYNC_ENABLED:false}}
+    rate-sync-cron: ${FULFILLMENT_RATE_SYNC_CRON:${YUNEXPRESS_RATE_SYNC_CRON:0 10 */3 * * *}}
     # Almacén chino de Yunfulfillment donde el proveedor de 1688 entrega la mercancía.
     #
     # CNCHASHAN (Dongguan, Guangdong) es el almacén DEFINITIVO del negocio, decidido el 8-ago-2026.
@@ -546,6 +565,28 @@ nexadrop:
     # `per_article_fee_amount` a cero lo apaga solo — que es lo que hará falta cuando el régimen caduque
     # el 1-jul-2028 (Reglamento (UE) 2026/382).
     group-declaration-lines: ${CUSTOMS_GROUP_DECLARATION_LINES:true}
+  # Registro, por la API SOAP del OMS de Yunfulfillment (el almacén de Dongguan), del pedido de
+  # consolidación/reempaquetado de cada pedido de cliente. Sustituye a subir a mano el .xls de
+  # /api/admin/purchases/pack-sheet, que queda como respaldo. Un bulto sin orden registrada se destruye a los
+  # 30 días sin compensación.
+  #
+  # APAGADO por defecto: sin `enabled` no hay ninguna llamada al almacén. Las credenciales (appToken y
+  # appKey, de 个人中心 del portal) van SOLO por variable de entorno; nunca en el repositorio.
+  yunfulfillment:
+    enabled: ${YUNFULFILLMENT_ENABLED:false}
+    # Producción: https://yfoms01.yunexpress.com (el servicio cuelga de /default/svc/web-service).
+    base-url: ${YUNFULFILLMENT_BASE_URL:}
+    app-token: ${YUNFULFILLMENT_APP_TOKEN:}
+    app-key: ${YUNFULFILLMENT_APP_KEY:}
+    # verify=1 manda la orden a revisión del almacén (y ya no se puede editar); false la deja en BORRADOR.
+    # Para certificar se usa false: crea la orden sin que el almacén la procese.
+    verify: ${YUNFULFILLMENT_VERIFY:true}
+    # Cada cuánto el cron DETECTA pedidos listos (los deja PENDIENTES; nunca envía) y aclara los dudosos (5 min).
+    sync-interval-ms: ${YUNFULFILLMENT_SYNC_INTERVAL_MS:300000}
+    sync-initial-delay-ms: ${YUNFULFILLMENT_SYNC_INITIAL_DELAY_MS:60000}
+    # Aviso diario por correo a los ADMIN (09:00 Madrid) y días pendiente a partir de los que se marca en rojo.
+    alert-cron: ${YUNFULFILLMENT_ALERT_CRON:0 0 9 * * *}
+    pending-alert-days: ${YUNFULFILLMENT_PENDING_ALERT_DAYS:3}
   yunexpress:
     mock-stage-minutes: ${YUNEXPRESS_MOCK_STAGE_MINUTES:2}
     enabled: ${YUNEXPRESS_ENABLED:false}
@@ -606,6 +647,23 @@ nexadrop:
     # VACIARLO lo desactiva: si la cuenta del transportista no tuviera el servicio de alta, mandarlo hace
     # fallar la creación del envío, y eso debe poder apagarse sin desplegar.
     prepaid-vat-service-code: ${YUNEXPRESS_PREPAID_VAT_CODE:V1}
+    # Remitente que se declara en el alta de cada guia: la sociedad que vende (NX036 LLC, Wyoming). Con
+    # `sender` presente la API exige nombre, pais, provincia, ciudad, direccion y codigo postal.
+    sender:
+      first-name: ${YUNEXPRESS_SENDER_FIRST_NAME:NX036 LLC}
+      last-name: ${YUNEXPRESS_SENDER_LAST_NAME:}
+      company: ${YUNEXPRESS_SENDER_COMPANY:NX036 LLC}
+      country-code: ${YUNEXPRESS_SENDER_COUNTRY:US}
+      province: ${YUNEXPRESS_SENDER_PROVINCE:WY}
+      city: ${YUNEXPRESS_SENDER_CITY:Sheridan}
+      address: ${YUNEXPRESS_SENDER_ADDRESS:30 N Gould St, Ste R}
+      postal-code: ${YUNEXPRESS_SENDER_POSTAL_CODE:82801}
+      phone: ${YUNEXPRESS_SENDER_PHONE:}
+      email: ${YUNEXPRESS_SENDER_EMAIL:support@nx036.com}
+    # Plataforma de venta que se declara (platform): la web y el correo de soporte.
+    platform:
+      url: ${YUNEXPRESS_PLATFORM_URL:https://nx036.com}
+      email: ${YUNEXPRESS_PLATFORM_EMAIL:support@nx036.com}
     # Peso VOLUMÉTRICO: el transportista factura el mayor entre peso real y L×W×H(cm)/divisor, y solo
     # aplica el volumétrico a partir de cierto volumen (los bultos pequeños en bolsa van por peso real).
     # El DIVISOR tampoco sale ya de aquí salvo como último recurso: está en `carrier_channel_limit` por
@@ -613,6 +671,64 @@ nexadrop:
     # y las que lo aplican no dividen por lo mismo (la de carga general, entre 8000).
     volumetric-divisor: ${YUNEXPRESS_VOLUMETRIC_DIVISOR:6000}
     volumetric-min-cm3: ${YUNEXPRESS_VOLUMETRIC_MIN_CM3:6000}
+
+  # 4PX (递四方, open.4px.com): SEGUNDO transportista, el del canal 联邮通. Conviven con YunExpress.
+  #
+  # Contrato, firma y trampas medidas: `docs/cainiao/API-4PX.md`. Tres cosas de las que no hay que
+  # fiarse de su documentación y que ya están resueltas en `FourPxClient`:
+  #   · la cadena que se firma NO está documentada (sale de su SDK, confirmada contra su servidor);
+  #   · `secret_key` figura como parámetro común obligatorio y NO se manda: iría en la URL;
+  #   · el código HTTP es siempre 200, incluso con la firma mal. El estado real va en `result`.
+  fourpx:
+    # Apagado por defecto en los CUATRO entornos. Sin esto encendido —y sin credenciales— el
+    # transportista no se ofrece en el checkout, así que el código se puede desplegar antes de activarlo.
+    enabled: ${FOURPX_ENABLED:false}
+    # Entorno de PRUEBAS por defecto. Para producción basta cambiar el host a https://open.4px.com:
+    # la ruta del router es la misma y el contrato es idéntico.
+    #
+    # OJO: tres interfaces de 4PX SOLO funcionan en producción —运费试算 (cotización), 物流轨迹查询
+    # (seguimiento) y 更新预报重—. Contra open-test NO se puede certificar el precio del checkout.
+    base-url: ${FOURPX_BASE_URL:https://open-test.4px.com}
+    # AppKey y App Secret de la aplicación. El secreto solo se usa para firmar: nunca viaja.
+    app-key: ${FOURPX_APP_KEY:}
+    app-secret: ${FOURPX_APP_SECRET:}
+    # Idioma de los mensajes de 4PX: cn o en. Traduce el `msg` de éxito pero NO los errores del
+    # gateway, que llegan en chino de todas formas; por eso los rechazos se explican en
+    # `FourPxErrorCode` y no se reenvía su texto.
+    language: ${FOURPX_LANGUAGE:en}
+    # Canal (logistics_product_code) por el que se emite la guía. Vacío = manda el que eligió el
+    # cliente. NO se adivina: su formato de dos caracteres coincide con los códigos reales, pero el
+    # canal de la oferta no aparece en su catálogo público. Sale de ds.xms.logistics_product.getlist.
+    product-code: ${FOURPX_PRODUCT_CODE:}
+    # Canales contratados, separados por comas. Vacío = sin restricción.
+    allowed-product-codes: ${FOURPX_ALLOWED_PRODUCT_CODES:}
+    # Destinos donde 4PX tiene habilitado duty_type=F (DDP_Platform: recaudan y liquidan ellos el IVA).
+    #
+    # VACÍO A PROPÓSITO. Mientras 4PX no confirme por escrito que ese modo está habilitado para la
+    # cuenta y en qué países, todo sale DDU —el impuesto lo paga el destinatario—, que es lo que de
+    # verdad pasaría. Poner un país aquí sin tenerlo confirmado cobra el IVA en el checkout y deja que
+    # se lo reclamen otra vez al comprador en su puerta.
+    ddp-countries: ${FOURPX_DDP_COUNTRIES:}
+    # Número IOSS propio. Hoy no hay: es justo la negociación que sigue abierta.
+    ioss-number: ${FOURPX_IOSS_NUMBER:}
+    # Espera de la cotización en vivo. Corta a propósito: el checkout no puede quedarse colgado, y
+    # además esta interfaz NO existe en el entorno de pruebas, así que allí siempre agota o falla.
+    quote-timeout-seconds: ${FOURPX_QUOTE_TIMEOUT_SECONDS:6}
+    # Topes del reparto en bultos. El peso lo fija el canal en carrier_channel_limit; estos son el
+    # respaldo y los que el transportista no publica por país. 0 = sin tope.
+    max-parcel-value-cents: ${FOURPX_MAX_PARCEL_VALUE_CENTS:0}
+    max-parcel-units: ${FOURPX_MAX_PARCEL_UNITS:0}
+    max-parcel-weight-grams: ${FOURPX_MAX_PARCEL_WEIGHT_GRAMS:30000}
+    # Freno de ritmo del seguimiento: cada cuánto, como mínimo, se vuelve a preguntar por la MISMA guía.
+    # 4PX responde DS000006 (操作太频繁) si se le llama demasiado seguido y no hay webhook que evite el
+    # sondeo. El planificador recorre los pedidos activos cada minuto; una trayectoria no cambia cada
+    # minuto. 0 desactiva el freno.
+    track-min-interval-minutes: ${FOURPX_TRACK_MIN_INTERVAL_MINUTES:30}
+
+  # Fotos que el comprador adjunta a su reseña. El tope de píxeles se lee de la cabecera ANTES de decodificar
+  # (abrir una foto cuesta ancho x alto x 4 bytes): 40 MP son ~160 MB, lo que da un móvil a máxima resolución.
+  reviews:
+    imagen-max-pixeles: ${REVIEWS_IMAGEN_MAX_PIXELES:40000000}
 
   # Almacenamiento de objetos (MinIO/S3) para el mirror de imágenes de producto. El backend descarga
   # la imagen de origen (1688/alicdn, sin Referer) y la sube al bucket; el `public-url` es la base con

@@ -15,7 +15,16 @@ public class InvoiceVerifyDtoOut {
 
     boolean valid;
     String orderNumber;
+    /** Estado del PEDIDO tal cual (PAID, CANCELLED, REFUNDED...). */
     String status;
+    /**
+     * Estado de la FACTURA: {@code PAID}, {@code PENDING}, {@code CANCELLED} o {@code REFUNDED}. Un pedido
+     * cancelado o reembolsado conserva su factura (mismo número) pero anulada: el QR sigue verificando el
+     * documento y dice que está anulado.
+     */
+    String invoiceStatus;
+    /** Cuándo se anuló (cancelación); nulo si la factura no está anulada o no consta la fecha. */
+    Instant voidedAt;
     Instant issuedAt;
     String issuer;
 }

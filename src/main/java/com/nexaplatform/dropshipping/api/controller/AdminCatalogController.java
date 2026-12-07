@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductImageView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.UpdateProductStatusRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
@@ -23,6 +24,7 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminVariantUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkCategoryDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.DeleteProductImagesDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.ReanunciarAlBusDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.Category1688MappingDtoOut;
@@ -317,6 +319,12 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ResponseEntity<List<AnuncioBusFallidoView>> anunciosAlBusFallidos() {
         return ResponseEntity.ok(catalogUseCase.anunciosAlBusFallidos());
+    }
+
+    @Override
+    public ResponseEntity<ReanuncioView> reanunciarAlBus(ReanunciarAlBusDtoIn req) {
+        return ResponseEntity.ok(
+                catalogUseCase.reanunciarAlBus(req.getExternalIds(), req.isCambiadosDesdeElAnuncio(), req.getLimite()));
     }
 
     @Override

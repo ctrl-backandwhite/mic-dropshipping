@@ -62,7 +62,7 @@ class DesgloseConSubvencionTest {
         lenient().when(currencyService.usdToDisplay(any())).thenAnswer(i -> i.getArgument(0));
         lenient().when(currencyService.formatDisplay(any(), anyString()))
                 .thenAnswer(i -> ((BigDecimal) i.getArgument(0)).setScale(2, RoundingMode.HALF_UP).toPlainString());
-        lenient().when(checkoutPreview.compute(any(), any(), any(), any(), any(), any()))
+        lenient().when(checkoutPreview.compute(any(), any(), any(), any(), any(), any(), any()))
                 .thenReturn(previewConSubvencion());
     }
 
@@ -100,7 +100,7 @@ class DesgloseConSubvencionTest {
     }
 
     private static ShippingQuoteController.QuoteRequest peticion() {
-        return new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, null);
+        return new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, null, null);
     }
 
     private static CheckoutPreviewService.Preview previewConSubvencion() {
@@ -115,6 +115,6 @@ class DesgloseConSubvencionTest {
         return new CheckoutPreviewService.Preview(quote, SUBTOTAL, 0, cobrado, IVA, 2100,
                 BigDecimal.valueOf(SUBTOTAL, 2), BigDecimal.ZERO, BigDecimal.valueOf(cobrado, 2),
                 BigDecimal.valueOf(IVA, 2), BigDecimal.valueOf(SUBTOTAL + cobrado + IVA, 2), totals, null, null, null,
-                List.of(), null);
+                List.of(), null, 0);
     }
 }

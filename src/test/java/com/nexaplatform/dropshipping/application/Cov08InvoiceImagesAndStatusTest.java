@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -64,7 +65,8 @@ class Cov08InvoiceImagesAndStatusTest {
         PaymentJpaRepositoryAdapter payments = mock(PaymentJpaRepositoryAdapter.class);
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
         service = new InvoiceService(templateEngine, currency, mock(EuComplianceService.class),
-                new OrderAmounts(currency), payments, mock(ProductRepository.class), variantRepository, storage);
+                new OrderAmounts(currency), payments, mock(ProductRepository.class), variantRepository, storage,
+                mock(OrderChargeService.class));
     }
 
     private static Order order(OrderStatus status, OrderItem... items) {
@@ -195,7 +197,7 @@ class Cov08InvoiceImagesAndStatusTest {
     void unPedidoEntregadoSeSellaComoPagado() {
         Map<String, Object> m = service.model(order(OrderStatus.DELIVERED), "es", null);
 
-        assertThat(m).containsEntry("statusPaid", true).containsEntry("statusLabel", "Pagada");
+        assertThat(m).containsEntry("statusTone", "paid").containsEntry("statusLabel", "Pagada");
     }
 
     @Test
@@ -203,7 +205,7 @@ class Cov08InvoiceImagesAndStatusTest {
         // El lado seguro: nunca decimos "pagada" sin serlo.
         Map<String, Object> m = service.model(order(OrderStatus.AWAITING_PAYMENT), "es", null);
 
-        assertThat(m).containsEntry("statusPaid", false).containsEntry("statusLabel", "Pendiente");
+        assertThat(m).containsEntry("statusTone", "pending").containsEntry("statusLabel", "Pendiente");
     }
 
     @Test
@@ -211,7 +213,7 @@ class Cov08InvoiceImagesAndStatusTest {
         // Afirmar que no está cobrado cuando no lo sabemos sería peor que no decir nada.
         Map<String, Object> m = service.model(order(null), "es", null);
 
-        assertThat(m).containsEntry("statusPaid", false).containsEntry("statusLabel", "");
+        assertThat(m).containsEntry("statusTone", "pending").containsEntry("statusLabel", "");
     }
 
     // ─────────────────────── pie legal y país ───────────────────────

@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.1</version>
+        <version>4.1.3</version>
         <relativePath/>
     </parent>
 
@@ -81,34 +81,27 @@
         <webp.imageio.version>0.11.0</webp.imageio.version>
         <liquibase.version>4.31.1</liquibase.version>
 
-        <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-oct-2026)
+        <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-nov-2026)
              ============
              Estas propiedades las define el parent de Spring Boot; subirlas aquí actualiza la
              dependencia transitiva sin tocar el árbol. Cada una arregla vulnerabilidades reales del
              escaneo. El 23-oct-2026 el escaneo volvió a dar 54 issues (varias CRÍTICAS en Tomcat,
              Netty y Bouncy Castle): CVEs PUBLICADOS después de julio contra las versiones ya pinchadas,
-             no deuda nueva nuestra. Se re-subieron todas a su último parche. -->
-        <!-- vulnerabilidades repartidas por netty-codec-http/http2/http3/dns/compression. -->
-        <netty.version>4.2.19.Final</netty.version>
-        <!-- CRÍTICAS + altas en tomcat-embed-core/websocket: es el servidor que atiende TODAS las peticiones. -->
-        <tomcat.version>11.0.27</tomcat.version>
+             no deuda nueva nuestra. Se re-subieron todas a su último parche.
+             El 19-nov-2026, al subir a Spring Boot 4.1.2, se RETIRARON las de netty (4.2.19), tomcat
+             (11.0.27), postgresql (42.7.14), spring-kafka (4.1.2) y kafka (4.2.2): el parent ya gestiona
+             exactamente esas, y una propiedad fijada a mano que iguala a la gestionada no protege de
+             nada y congela la siguiente subida. Una de estas solo se mantiene si va POR DELANTE del
+             parent; antes de quitarla o añadirla, `mvn help:evaluate -Dexpression=<prop>` sin ella.
+             El 23-nov-2026, al subir a Spring Boot 4.1.3 (12 avisos de Snyk, 3 críticos, en Spring
+             7.0.10, Security 7.1.2 y spring-kafka 4.1.2), se retiraron por el mismo motivo las de logback
+             (1.5.36; el parent trae 1.5.38), log4j2 (2.25.5, igual), hibernate-validator (9.1.5; trae
+             9.1.6) y httpcore5 (5.4.3; trae 5.4.4): fijadas, dejaban esas cuatro POR DETRÁS. -->
         <!-- Jackson 3 (tools.jackson) es el que serializa toda la API en Spring Boot 4: altas de DoS. -->
         <jackson-bom.version>3.2.4</jackson-bom.version>
         <!-- Jackson 2 sigue en el árbol por dependencias de terceros. Son properties distintas
              en el parent (jackson-bom = 3.x, jackson-2-bom = 2.x); confundirlas rompe la resolución. -->
         <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
-        <!-- 1 alta en logback-core. -->
-        <logback.version>1.5.36</logback.version>
-        <!-- log4j-api viaja como fachada en el jar (log4j-to-slf4j lo desvía a Logback). CVE-2026-49844
-             (MapMessage.asJson) no es alcanzable aquí —el layout vive en log4j-core, solo scope test, y
-             no se usa MapMessage— pero se sube al último parche publicado por higiene. Ver .snyk. -->
-        <log4j2.version>2.25.5</log4j2.version>
-        <!-- altas en el driver de PostgreSQL. -->
-        <postgresql.version>42.7.14</postgresql.version>
-        <!-- Expression Language Injection (media) en hibernate-validator; 9.1.5 la cierra dentro de la línea 9.1.x. -->
-        <hibernate-validator.version>9.1.5.Final</hibernate-validator.version>
-        <!-- 1 alta en httpcore5-h2. -->
-        <httpcore5.version>5.4.3</httpcore5.version>
 
         <!-- Análisis de seguridad (perfil `security`, al final del fichero). -->
         <spotbugs.plugin.version>4.10.3.0</spotbugs.plugin.version>
@@ -430,25 +423,13 @@
             <artifactId>spring-kafka-test</artifactId>
             <scope>test</scope>
         </dependency>
+        <!-- Testcontainers 2.x (la versión la gestiona el parent de Spring Boot): los artefactos llevan
+             el prefijo testcontainers- y la clase vive en org.testcontainers.postgresql. Solo se usa el
+             Postgres de TestContainersConfiguration; los módulos de JUnit, Kafka y Redis estaban
+             declarados sin que ninguna prueba los importase y se retiraron el 23-nov-2026. -->
         <dependency>
             <groupId>org.testcontainers</groupId>
-            <artifactId>junit-jupiter</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>postgresql</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>org.testcontainers</groupId>
-            <artifactId>kafka</artifactId>
-            <scope>test</scope>
-        </dependency>
-        <dependency>
-            <groupId>com.redis</groupId>
-            <artifactId>testcontainers-redis</artifactId>
-            <version>2.2.2</version>
+            <artifactId>testcontainers-postgresql</artifactId>
             <scope>test</scope>
         </dependency>
         <dependency>
@@ -491,13 +472,6 @@
 
     <dependencyManagement>
         <dependencies>
-            <dependency>
-                <groupId>org.testcontainers</groupId>
-                <artifactId>testcontainers-bom</artifactId>
-                <version>1.20.4</version>
-                <type>pom</type>
-                <scope>import</scope>
-            </dependency>
             <!-- Seguridad: openhtmltopdf-pdfbox 1.0.10 arrastra PDFBox 2.0.24 (2021), con CVEs conocidos
                  en 2.0.x antiguas. Solo GENERAMOS PDFs desde nuestras plantillas (no parseamos PDF externo),
                  así que el riesgo es bajo, pero forzamos la última 2.0.x (API compatible) para incorporar
@@ -518,9 +492,17 @@
                 <version>2.0.35</version>
             </dependency>
 
-            <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-oct-2026)
+            <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-nov-2026)
                  ============
                  Transitivas que no cuelgan de ninguna propiedad del parent: se fijan aquí. -->
+            <!-- commons-io no la gestiona el parent y entra por varias transitivas con versiones
+                 distintas: Maven se quedaba con la más cercana, 2.18.0, aunque otra pedía 2.20.0. Se fija
+                 la última publicada para que el árbol no decida por nosotros. -->
+            <dependency>
+                <groupId>commons-io</groupId>
+                <artifactId>commons-io</artifactId>
+                <version>2.22.0</version>
+            </dependency>
             <!-- CRÍTICAS + altas en Bouncy Castle, que es quien cifra los pushes del transportista y los
                  tokens guardados de las tiendas conectadas. -->
             <dependency>

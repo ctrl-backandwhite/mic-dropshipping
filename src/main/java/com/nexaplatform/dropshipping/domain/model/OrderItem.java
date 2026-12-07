@@ -39,6 +39,15 @@ public class OrderItem {
     // touching the entity.
     private String productTitleZh;
     private String variantName;
+
+    /**
+     * La variante con el texto del PROVEEDOR, sin traducir (p. ej. «A56银刚绿面【仿机械】»). Es como aparece la
+     * fila en la ficha de 1688; con la traducción sola había que adivinar cuál comprar.
+     */
+    private String variantNameZh;
+
+    /** Identificador de la variante en 1688 ({@code product_variant.supplier_sku_id}). */
+    private String supplierSkuId;
     private String supplierName;
 
     // Live catalog image (cdnUrl preferred over sourceUrl), resolved by the adapter.

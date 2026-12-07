@@ -20,7 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * transportista lo repercute en destino y sale del margen. Así estuvieron 40 de los 90 destinos hasta la
  * migración {@code schema-v148-iva-destinos-restantes.sql}.
  *
- * <p>Qué vigila. Que la lista de destinos habilitados en {@code cainiao_shipping_zone} y la de tipos en
+ * <p>Qué vigila. Que la lista de destinos habilitados en {@code carrier_shipping_zone} y la de tipos en
  * {@code country_tax_rate} no se separen. El agujero no se abrió por un error de código sino por un
  * desfase entre dos tablas que nadie cruzaba: habilitar un destino nuevo desde el panel, o desde una
  * migración de cobertura como la v144, no obliga a darle tipo. Esta prueba sí.
@@ -49,7 +49,7 @@ class CoberturaFiscalDestinosIT extends PersistenceITBase {
     void todosLosDestinosHabilitadosTienenTipo() {
         // Si esto falla al añadir un destino, no hay que tocar la prueba: hay que darle tipo al destino.
         List<String> huerfanos = jdbcTemplate.queryForList(
-                "SELECT z.country_code FROM cainiao_shipping_zone z" + " WHERE z.enabled"
+                "SELECT z.country_code FROM carrier_shipping_zone z" + " WHERE z.enabled"
                         + " AND NOT EXISTS (SELECT 1 FROM country_tax_rate t"
                         + "                 WHERE t.country_code = z.country_code)" + " ORDER BY z.country_code",
                 String.class);
@@ -62,7 +62,7 @@ class CoberturaFiscalDestinosIT extends PersistenceITBase {
     void elTipoDeUnDestinoHabilitadoEstaActivo() {
         // Una fila con active = false devuelve 0 igual que si no existiera: el filtro de
         // CountryTaxService la descarta antes de leer el rate_bps.
-        List<String> inactivos = jdbcTemplate.queryForList("SELECT z.country_code FROM cainiao_shipping_zone z"
+        List<String> inactivos = jdbcTemplate.queryForList("SELECT z.country_code FROM carrier_shipping_zone z"
                 + " JOIN country_tax_rate t ON t.country_code = z.country_code" + " WHERE z.enabled AND NOT t.active"
                 + " ORDER BY z.country_code", String.class);
 
@@ -72,7 +72,7 @@ class CoberturaFiscalDestinosIT extends PersistenceITBase {
     @Test
     @DisplayName("la migración cubrió los 90 destinos a la venta")
     void laMigracionCubrioLosNoventaDestinos() {
-        Integer habilitados = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM cainiao_shipping_zone WHERE enabled",
+        Integer habilitados = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM carrier_shipping_zone WHERE enabled",
                 Integer.class);
         Integer tipos = jdbcTemplate.queryForObject("SELECT COUNT(*) FROM country_tax_rate", Integer.class);
 
@@ -112,13 +112,13 @@ class CoberturaFiscalDestinosIT extends PersistenceITBase {
     @DisplayName("Puerto Rico necesita fila propia porque no se resuelve por región de EE. UU.")
     void puertoRicoNecesitaFilaPropia() {
         // Las regiones de EE. UU. que sembró la v73 son los 50 estados y el Distrito de Columbia; PR no
-        // está entre ellas y viaja como país en cainiao_shipping_zone, así que rateBpsFor('PR') cae
+        // está entre ellas y viaja como país en carrier_shipping_zone, así que rateBpsFor('PR') cae
         // directo a country_tax_rate. Si algún día se añade PR como región de US, esta prueba avisa de que
         // hay dos sitios donde mirar el mismo impuesto.
         Integer comoRegion = jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM country_region WHERE country_code = 'US' AND region_code = 'PR'", Integer.class);
         Integer comoPais = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM cainiao_shipping_zone WHERE country_code = 'PR' AND enabled", Integer.class);
+                "SELECT COUNT(*) FROM carrier_shipping_zone WHERE country_code = 'PR' AND enabled", Integer.class);
 
         assertThat(comoRegion).isZero();
         assertThat(comoPais).isEqualTo(1);

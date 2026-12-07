@@ -186,10 +186,10 @@ Idempotency-Key: <tu_order_id>
 {
   "externalOrderId": "shop-1234",
   "items": [{"productId":"uuid","quantity":2}],
-  "shippingAddress": {"fullName":"Ada","line1":"…","city":"London","country":"GB"}
+  "shippingAddress": {"fullName":"Ada","line1":"Baker St","houseNumber":"221B","city":"London","country":"GB"}
 }
 
-# o shape Shopify-like:
+# o shape Shopify-like (el número de casa puede venir como `houseNumber` o `house_number`):
 {
   "id": "shop-1234",
   "line_items": [{"sku":"NX-001","quantity":2}],
@@ -227,9 +227,15 @@ Authorization: Bearer <JWT>
 {
   "externalOrderId": "shop-1234",
   "items": [{ "productId": "uuid", "quantity": 2 }],
-  "shippingAddress": { "fullName": "Ada", "line1": "…", "city": "Madrid", "country": "ES" }
+  "shippingAddress": { "fullName": "Ada", "line1": "Gran Vía", "houseNumber": "12B", "city": "Madrid", "country": "ES" }
 }
 ```
+
+**Número de casa (`houseNumber`, v192, 7-dic-2026).** Campo opcional (máx. 50 caracteres) de toda dirección
+—`shippingAddress`, `billingAddress` y las direcciones guardadas—, aparte de `line1`. Va al transportista en
+su campo propio y pegado a la calle en la línea que se imprime en la etiqueta («Gran Vía 12B»). Sin él, `line1`
+se usa tal cual. Los detalles de pedido (`/api/me/orders/{id}`, panel de admin) lo devuelven en
+`shippingAddress.houseNumber` / `billingAddress.houseNumber`.
 
 **Aduana UE (DDP) al crear el pedido.** El total se calcula con el **país de envío** (`shippingAddress.country`),
 no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **por artículo** = producto distinto,
@@ -242,12 +248,258 @@ no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **p
 |---|---|
 | Valor declarado supera el umbral de minimis del país y su política es `BLOCK` | `422 CUSTOMS_THRESHOLD_EXCEEDED` (se rechaza **antes** de cobrar) |
 | Producto/variante sin match | `422` |
+| Ningún canal de transporte admite el pedido para ese destino (mercancía, batería, tope de valor) | `422 SHIPPING_NOT_AVAILABLE` (el pedido **no se crea**, ya no nace con envío 0 y sin canal) |
+| Algún producto no tiene partida arancelaria | `422 SHIPPING_PRODUCT_WITHOUT_CUSTOMS_CODE` |
 | Falta scope `orders.write` | `403` |
 
 > El desglose de aduana es información interna: no viaja en el detalle de producto de un JWT partner
 > (`catalog.read`). Lo que sí recibes es el arancel ya resuelto del pedido.
 
+### 5.4 bis Direcciones guardadas: `/api/me/addresses` (v192, 7-dic-2026)
+
+`GET/POST /api/me/addresses` y `PUT/DELETE /api/me/addresses/{id}` (sesión del comprador). Campos de la dirección:
+
+| Campo | Entrada | Notas |
+|---|---|---|
+| `label` | opcional, ≤60 | «Casa», «Oficina»… |
+| `fullName` | obligatorio, ≤120 | destinatario |
+| `phone` | opcional, ≤40 | |
+| `email` | opcional, email válido, ≤100 | **destinatario**. Si va vacío, el servidor usa el email de la cuenta (al crear y al editar), así que la respuesta siempre lo trae |
+| `line1` | obligatorio, ≤200 | calle, sin el número |
+| `houseNumber` | opcional, ≤50 | número de casa; más de 50 → `400` |
+| `line2` | opcional, ≤200 | piso, puerta… |
+| `city`, `state`, `postalCode`, `country` | como siempre | `country` ISO-2; el código postal se valida por país |
+| `isDefault` (entrada) / `default` (salida) | bool | dirección por defecto |
+
+En el checkout con `shippingAddressId`, el pedido copia `houseNumber` y `email` de la dirección guardada; si la
+dirección no tiene email (anterior a v192), el pedido usa el email de la cuenta del comprador. En los pedidos
+antiguos sin email de destinatario, el alta de la guía lo rellena en memoria con el de la cuenta.
+
+### 5.5 Envío: cotizar y elegir canal (storefront)
+
+`POST /api/shipping/quote` cotiza el carrito y devuelve las formas de envío entre las que se puede elegir.
+**Un pedido solo se crea si hay un canal que admita su mercancía**: se comprueba al cotizar, al crear el pedido y
+otra vez justo antes de emitir cada guía, con la misma función.
+
+Petición (campos nuevos en negrita, ambos opcionales):
+
+| Campo | Qué es |
+|---|---|
+| `shippingOptionCode` | Código del canal elegido (`options[].code`) |
+| **`shippingCarrier`** | Transportista de la opción elegida (`options[].carrier`: `YUNEXPRESS`, `FOURPX`). Con él la opción se casa por (transportista, código); sin él, solo por código, que es lo anterior y puede confundir dos canales que usan el mismo código. El mismo campo se acepta en `POST /api/me/orders/checkout` |
+
+Cada elemento de `options[]`: `code`, `amountUsdCents`, `amountFormatted`, `etaMinDays`, `etaMaxDays`,
+`carrierName` (nombre visible), **`carrier`** (identificador interno) y **`lineType`** (`ROPA`, `GENERAL`,
+`CON_BATERIA`, `DESCONOCIDA`: la clase de línea, derivada de la regla del canal en `carrier_channel_rule`).
+Una opción `CON_BATERIA` solo se ofrece a una cesta SIN batería cuando es la única línea que llega al
+destino (hoy, Chile y Malta para mercancía general); si hay otra, se retira.
+
+Desde el 19-nov-2026 cada opción lleva además **`netAmountUsdCents`** y **`netAmountFormatted`**: lo que el
+comprador PAGA por ella, es decir, su precio menos la bolsa de envío de la cesta, sin bajar de cero. Es el
+precio que enseña el checkout web, tanto en la tarjeta de la opción como en la línea «Envío» del resumen
+(el neto de la opción aplicada coincide con `shippingNetFormatted`). `amountUsdCents`/`amountFormatted`
+siguen siendo el precio íntegro, y los campos `shippingSubsidy*`/`customsSubsidy*` siguen viajando, pero el
+checkout web ya no los pinta: enseña un solo importe por concepto (`shippingNetFormatted`,
+`customsNetFormatted`).
+
+Campos nuevos de la respuesta: **`selectedShippingCarrier`** (transportista de la opción con la que se calculó el
+desglose) y **`shippingBlockedReason`** (`PRODUCTO_SIN_PARTIDA` o `SIN_CANAL_ADMISIBLE` cuando `supported` es
+`false` por culpa de la mercancía y no del destino; `null` en el resto).
+
+Reglas que cierran en falso (lo que no se sabe, no pasa):
+
+- Un canal sin regla activa en `carrier_channel_rule` no se ofrece ni se emite.
+- `battery_type` vacío o nulo se trata como «con batería»: solo `NONE` explícito va por las líneas 普货.
+- Un producto sin partida arancelaria no cotiza por ningún canal.
+- La tarifa de reserva por tabla de zonas (sin canal) ya no se ofrece.
+
+### 5.6 Panel de administración: el canal de cada pedido
+
+Contrato de `GET /api/admin/orders` y `GET /api/admin/orders/{id}` (rol admin). Un pedido no emite su guía si su
+canal no admite su mercancía: al emitir se revalida el pedido y **cada bulto** con la misma función que cotiza, y
+si no pasa se anota un fallo **permanente** en `fulfillmentError` que empieza por `CANAL_NO_ADMISIBLE:`. Tampoco
+se emite un pedido sin transportista o sin canal anotados: ya no cae en el transportista por defecto con el canal
+de configuración.
+
+Listado (`GET /api/admin/orders`):
+
+| Parámetro / campo | Qué es |
+|---|---|
+| `canalProblema` (parámetro, opcional) | `true` = solo pedidos vivos y sin guía cuyo canal falta o no admitiría su mercancía; `false` = solo los que lo tienen en regla; ausente = sin filtrar. Se filtra y pagina en el servidor (no usa el índice de búsqueda) |
+| `shippingCarrier`, `shippingChannelCode` | Transportista y canal por los que se cobró el envío; vacíos en un pedido sin canal |
+| `canalAdmisible`, `canalMotivo` | Si el pedido saldría hoy por su canal, y por qué no (`SIN_TRANSPORTISTA`, `SIN_CANAL`, `TRANSPORTISTA_DISTINTO`, `PRODUCTO_NO_LOCALIZABLE`, `MERCANCIA_NO_ADMITIDA`, `VALOR_FUERA_DEL_TOPE`) |
+
+Ficha (`GET /api/admin/orders/{id}`), además de lo anterior: `shippingCarrierName` (nombre visible),
+`shippingChannelCode` y `shippingChannelName` (código **y** nombre del canal), `shippingLineType` (`ROPA`,
+`GENERAL`, `CON_BATERIA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
+entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
+`trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
+el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAvailable`** (ver 5.8).
+
+
+### 5.7 Panel de administración: anuncio de productos al bus de catálogo
+
+- `GET /api/admin/catalog/bus/anuncios-fallidos`: añade `estado` a cada fila (`FALLIDO` = este entorno no pudo
+  anunciarlo, incluido `error` que empieza por `ADUANA_INCOMPLETA:`; `RECHAZADO_EN_DESTINO` = el destino lo
+  rechazó, motivo en `error`). Antes solo salía `FALLIDO`.
+- `POST /api/admin/catalog/bus/reanunciar` (nuevo, rol admin). Cuerpo: `{"externalIds": ["…"],
+  "cambiadosDesdeElAnuncio": true, "limite": 500}`; máx. 2000 ids y 2000 de límite por llamada. Marca en cola
+  los productos **verificados** (el barrido los publica de 50 en 50). Respuesta: `{"marcados": n,
+  "noMarcados": ["ids inexistentes o sin verificar"], "quedanMas": bool}`; si `quedanMas`, repetir.
+  `cambiadosDesdeElAnuncio` re-anuncia los verificados con `updated_at > bus_anunciado_at`.
+- `POST /api/admin/catalog/bus/anuncios-fallidos/reintentar` también reencola los `RECHAZADO_EN_DESTINO`.
+- Carga masiva (`/products/bulk`, NDJSON): cada variante admite `active` (opcional; ausente = no se toca).
+
 ---
+
+### 5.7 bis Panel de administración: servicios de almacén (etiquetado y reempaquetado, 27-nov-2026)
+
+Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Importes en **CNY por unidad vendida**.
+
+- `GET /api/admin/pricing/warehouse-services` y `PUT` (rol admin). Cuerpo del PUT
+  `{"etiquetadoCny": 0.5, "reempaquetadoCny": 2}`; los dos obligatorios, `>= 0` y con hasta 4 decimales, si no
+  `400`. Responde los dos importes. Es el valor **global**; nace a 0 y no viaja por el bus.
+- `GET /api/admin/catalog/products/{id}`: `ProductDetailView` y cada `variants[].desglose` añaden
+  `etiquetadoCny` / `reempaquetadoCny` (valor PROPIO del producto; **`null` = hereda el global**) y
+  `etiquetadoFormatted` / `reempaquetadoFormatted` (importe aplicado en la moneda de la petición). En el
+  escaparate van a `null`.
+- `PUT /api/admin/catalog/products/{id}` (edición rápida): `etiquetadoCny` / `reempaquetadoCny` fijan el valor
+  propio (`>= 0`); `heredaEtiquetado: true` / `heredaReempaquetado: true` lo borran (vuelve al global). Campo
+  ausente = no cambia.
+- Carga masiva y bus: `BulkProductDtoIn.etiquetadoCny` / `reempaquetadoCny`, opcionales. Por el bus (v4) el
+  mensaje manda y nulo viaja como nulo; en una carga manual, ausente conserva el valor que había.
+
+### 5.7 ter Panel de administración: compras canceladas y cómo reabrirlas (4-dic-2026)
+
+- `GET /api/admin/purchases?status=CANCELLED` lista las compras canceladas. **Sin `status`, no salen**: el
+  tablero por defecto enseña `PENDING`, `PURCHASED`, `IN_TRANSIT`, `AT_WAREHOUSE` y `PACKED`. El motivo va
+  en `notes`.
+- `POST /api/admin/purchases/{id}/reopen` (rol admin, sin cuerpo) → `AdminSupplierPurchaseDtoOut`. Devuelve
+  la compra a `PENDING` y borra `notes` y la marca de exportación, así que vuelve al siguiente .xls y a la
+  detección del almacén. Va a `PENDING` y no al estado previo, que no se guarda.
+- Errores 422: `PURCHASE_NOT_CANCELLED` si la compra no está cancelada, y `PURCHASE_ORDER_CLOSED` si el
+  pedido está `CANCELLED` o `REFUNDED`, porque reabrir haría comprar algo que nadie ha pagado.
+- Para qué sirve hoy: solo para compras canceladas ANTES del 5-dic-2026 cuyo pedido siga cobrado. Desde
+  entonces cancelar una compra cancela el pedido (punto siguiente), y reabrir la de un pedido cancelado se
+  niega con `PURCHASE_ORDER_CLOSED`.
+- **Cancelar una compra CANCELA EL PEDIDO y lo reembolsa** (`POST /api/admin/purchases/{id}/cancel`, regla
+  del titular del 5-dic-2026: la compra es la de todo lo que el cliente pidió). Hace lo mismo que
+  `POST /api/admin/orders/{id}/cancel` —reembolso al método original, correo con la factura cancelada,
+  stock y el resto de compras sin comprar— y deja ESA compra en `CANCELLED` con el motivo del admin. Un
+  pedido ya `CANCELLED` o `REFUNDED` no se reembolsa otra vez; por eso se puede llamar también sobre una
+  compra ya cancelada cuyo pedido siga cobrado (las anteriores a la regla). Si el reembolso falla, la
+  compra no se cancela. `AdminSupplierPurchaseDtoOut` lleva **`orderStatus`** (4-dic-2026): el estado del
+  pedido del cliente (`PAID`, `CANCELLED`, `REFUNDED`…), distinto de `status`, que es el de la compra.
+  Nulo si el pedido no se encuentra.
+- Cada línea (`items[]`) lleva, además de `variantName` (traducida al idioma de la petición),
+  **`variantNameZh`** y **`supplierSkuId`** (5-dic-2026). `variantNameZh` es la variante con el texto del
+  proveedor tal cual —los valores de `options_json` unidos con « / », sin escapado HTML—, que es como aparece la
+  fila en la ficha de 1688; `supplierSkuId` es el identificador de la variante en 1688. Los dos son nulos si la
+  línea no tiene variante.
+- **Las cuentas de la compra** (6-dic-2026), todas formateadas por el backend en CNY:
+  `expectedCostCnyFormatted` (mercancía según el catálogo), **`costCnyFormatted`** (mercancía pagada) y
+  **`shippingCnyFormatted`** (envío nacional pagado), que son nuevos; `realCostCnyFormatted` (total pagado =
+  mercancía + envío); y `costVarianceCnyFormatted` con `overBudget`. La diferencia compara **mercancía con
+  mercancía**: el catálogo no incluye el envío nacional, y restarlo del total pintaba como sobrecoste un envío
+  que nadie había previsto. El margen real (`realMarginFormatted`) sigue usando el total pagado.
+
+### 5.7 quater «Mis pedidos» paginado y filtrado en el servidor (5-dic-2026)
+
+- `GET /api/me/orders` **sin `page`** no cambia: devuelve el array completo de `MeOrderRowDtoOut` (lo usa la
+  app móvil).
+- `GET /api/me/orders?page=N` devuelve una página: `{items, page, size, totalElements, totalPages, years}`.
+  - `size`: por defecto 50, tope 100 (un valor mayor se recorta; `page` negativo cuenta como 0).
+  - Filtros opcionales, combinables: `status` (estado exacto del pedido, sin distinguir mayúsculas), `q`
+    (texto en el número de pedido, la referencia externa o el destinatario), `from`/`to` (`yyyy-MM-dd`,
+    ambos días incluidos), `year`, `month`, `day` (cada componente por separado: `day=3` = los días 3 de
+    cualquier mes).
+  - `tz`: zona IANA de quien mira (p. ej. `America/Bogota`). Las fechas se leen en ella: un pedido de las
+    23:30 del 3 en Bogotá es «del día 3». Ausente o inválida = UTC, como el panel.
+  - Una fecha mal escrita no da 400: no acota.
+  - `years`: años con pedidos del usuario (de todos, no de la página), de más reciente a más antiguo.
+  - Orden: del más reciente al más antiguo. `paymentMethod` y `cancellable` se calculan solo para la página.
+- Los pedidos del usuario se leen por el índice de `user_id` (antes, `findAll()` de la tienda entera).
+
+### 5.8 Factura del pedido: cancelación, estados y verificación pública
+
+**La factura no es una tabla**: se pinta desde el pedido, y un pedido cancelado o reembolsado **conserva su
+factura** (mismo número) pero **anulada**.
+
+- **`invoiceAvailable`** (booleano) en `GET /api/me/orders/{id}` (y en `POST /api/me/orders/{id}/cancel`, que
+  devuelve el mismo detalle) y en `GET /api/admin/orders/{id}`. Cierto si el pedido está cobrado (`PAID`,
+  `FORWARDED`, `SHIPPED`, `DELIVERED`) o si está `CANCELLED`/`REFUNDED` **y se llegó a cobrar**. Un pedido
+  cancelado sin cobro no tiene factura. El front **no debe deducirlo del estado**. «Se cobró» = existe un pago del
+  pedido en `SUCCEEDED`/`REFUNDED` **o** el cargo de la billetera con clave `order-charge-{orderId}` (el checkout
+  con billetera cobra en el acto sin crear fila en `payment`). No está en el listado ni en las filas de admin.
+- `GET /api/me/orders/{id}/invoice.pdf` y `GET /api/admin/orders/{id}/invoice.pdf` no cambian de comportamiento:
+  generan el PDF de cualquier pedido propio (admin: cualquiera), también sin cobrar (sale «Pendiente» o
+  «Cancelada»). La pantalla decide si ofrecer el enlace con `invoiceAvailable`.
+- **Insignia del documento**: `Pagada` (PAID/FORWARDED/SHIPPED/DELIVERED), `Pendiente`, `Cancelada` (CANCELLED) o
+  `Reembolsada` (REFUNDED), en los 8 idiomas. Si el pedido se cobró lleva la línea «Reembolsado el {fecha} ·
+  {importe en la divisa cobrada} · {tarjeta | PayPal | billetera}» (fecha = `cancelledAt`, o la del pago reembolsado).
+- **Verificación pública** `GET /api/v1/invoices/{orderNumber}/verify` (destino del QR): además de `valid`,
+  `orderNumber`, `status` (estado del pedido), `issuedAt` e `issuer`, devuelve **`invoiceStatus`** (`PAID`,
+  `PENDING`, `CANCELLED` o `REFUNDED`) y **`voidedAt`** (fecha de cancelación; nulo si no está anulada o no consta).
+  Un pedido cancelado sigue siendo `valid: true` con `invoiceStatus: CANCELLED`.
+- **Correos**: el de pago confirmado adjunta `factura-{orderNumber}.pdf` (Pagada) y el de reembolso/cancelación
+  adjunta el mismo PDF ya anulado. Si el PDF falla, el correo sale igual sin adjunto y el error queda en el log.
+- **`POST /api/me/orders/{id}/cancel` ya no acepta `refundToWallet`**: el reembolso va SIEMPRE al método original
+  (tarjeta/PayPal por el proveedor; billetera si se pagó con ella). Era un parámetro de consulta: si llega, se ignora.
+- **Un pago reembolsado no vuelve a «cobrado»** (4-dic-2026): si la pasarela confirma —o reenvía la
+  confirmación de— un pago que ya está `REFUNDED`, se ignora con un aviso en el log. Antes un webhook de Stripe
+  reenviado tras el reembolso lo devolvía a `SUCCEEDED`, volvía a abonar una recarga y mandaba otra vez el correo
+  «pago confirmado».
+
+### 5.9 Seguimiento del envío por fases, avisos e incidencias (24-nov-2026)
+
+Contrato único con la web y la app: `docs/cainiao/CONTRATO-SEGUIMIENTO-2026-11-24.md`. Todo campo nuevo es
+**opcional** para el cliente.
+
+**Fase del envío (`ShipmentPhase`)**, por nombre: `EN_ALMACEN`, `EN_TRANSITO`, `EN_ADUANA`, `EN_DESTINO`,
+`EN_REPARTO`, `LISTO_PARA_RECOGER`, `ENTREGADO`, `INCIDENCIA`, `DEVUELTO`; puede venir `null` (pedido anterior a
+las fases o hito sin clasificar). `OrderStatus` no cambia. La fase **solo avanza** (salvo `INCIDENCIA`, que se cierra
+al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (135 códigos) cuenta entero como
+`EN_REPARTO` y no hay `EN_DESTINO` ni `LISTO_PARA_RECOGER`: sin respuestas reales no se distingue por código.
+
+`GET /api/me/orders/{id}/tracking` y `GET /api/admin/orders/{id}/tracking`, campos nuevos:
+
+| Dónde | Campo | Qué es |
+|---|---|---|
+| raíz | `phase` | la del bulto **menos avanzado** (si hay uno devuelto, `DEVUELTO`; si hay una incidencia, `INCIDENCIA`) |
+| raíz | `trackingUrl` | enlace público de seguimiento del transportista del pedido (`null` si no hay) |
+| raíz | `taxesOnDelivery` | `true` si el envío va DDU y el impuesto se paga al recibir (`taxModeFor` del transportista) |
+| `shipments[]` | `phase`, `trackingUrl` | por bulto. **Al comprador `shipments[]` solo le llega con más de un bulto**; al admin, siempre |
+| `shipments[]` (solo admin) | `lastTrackedAt`, `labelUrl`, `openIncidents` | última consulta, etiqueta guardada y nº de incidencias abiertas del bulto; `null` para el comprador |
+| `events[]` | `phase` | fase que declara el hito |
+
+**No se exponen** `proofOfDeliveryUrl` ni `actualFreight` del contrato: `ds.xms.epod.query` y
+`ds.xms.order.getFreight` no se han implementado (sin un envío real no se conoce la forma de su respuesta).
+
+**Avisos.** Un aviso por (bulto, fase), nunca por hito, persistido en `shipment_phase_notice` (clave
+`(shipment_id, phase)`). Correo (texto propio de la fase en los 8 idiomas, nunca el texto del transportista),
+buzón de la app y push con el mismo disparador. `eventType`: `ORDER_SHIPPED`, `ORDER_IN_CUSTOMS`,
+`ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_READY_FOR_PICKUP`, `ORDER_DELIVERED`,
+`ORDER_SHIPMENT_INCIDENT`, `ORDER_RETURNED`. **`orderId` va en `payload.orderId` del aviso del buzón
+(`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push de Expo.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
+salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto. En DDU
+los avisos de aduana, destino, reparto y recogida añaden que el impuesto se paga al recibir. Una incidencia que
+solo es de nuestros datos (marca ajena, partida incompleta) **no** se le cuenta al comprador: la ve el equipo. El
+push lo reparte el emisor de Expo que ya existía (`nexadrop.push.enabled`, apagado por defecto).
+
+**Admin** (rol ADMIN):
+
+- `GET /api/admin/shipments/incidents?page=&size=&carrier=&status=OPEN|RESOLVED` → `PageResponse`
+  (`items`, `page`, `size`, `totalElements`, `totalPages`) de `{id, orderId, orderNumber, shipmentSequenceNo,
+  carrier, trackingNumber, code, cause, ourFault, status, openedAt, resolvedAt, resolvedBy, note}`; pagina y filtra
+  en servidor, más reciente primero. Una incidencia se abre **una sola vez por (bulto, código)**.
+- `POST /api/admin/shipments/incidents/{id}/resolve` `{note}` (cuerpo opcional) → la fila ya cerrada.
+- `GET /api/admin/orders/{id}/shipments/{sequenceNo}/label` → `{url}` (guarda `label_url`); 422 si el transportista
+  del pedido no ofrece etiqueta por API (hoy solo 4PX).
+- `POST /api/admin/orders/{id}/shipments/{sequenceNo}/cancel` → 204; 409 si el transportista no puede anularla
+  (4PX solo antes de que salga de su almacén); 422 si no soporta anular.
+- `POST /api/admin/orders/{id}/sync-tracking` **salta el freno de 30 minutos** del transportista y completa el
+  número de última milla (`estadoDe`) cuando llegó vacío al crear la guía.
+- Una **devolución** (`FPX_R`) deja el bulto en `DEVUELTO` y abre una incidencia; **no reembolsa sola**.
 
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)
 
@@ -318,6 +570,112 @@ defecto es `nx036-dropshipping` y el env `dev`.
 
 ---
 
+## 6 bis. Reseñas de producto (escaparate, con fotos)
+
+Contrato que consume el escaparate web. Las reseñas de **comprador** (`source = CUSTOMER`) las escribe cualquier
+usuario con sesión; las `SUPPLIER` son las importadas del catálogo del proveedor y no llevan fotos.
+
+### Leer
+
+`GET /api/catalog/products/{productId}/reviews?page=0&size=10&minRating=4` (público; solo reseñas aprobadas,
+más nuevas primero). Cada elemento de `items` trae, además de los campos de siempre, **`images`**:
+
+```json
+"images": [
+  { "id": "7b1f…", "url": "https://img.nx036.com/media/ab/ab12….webp", "width": 1200, "height": 1600 }
+]
+```
+
+Lista ordenada por `position` (el orden en que el comprador las subió), **solo las no ocultas** por moderación,
+y `[]` si no hay. Campo aditivo: los clientes que no lo conocen siguen funcionando. Las URLs son absolutas y
+las fotos siempre WebP con el lado mayor de 1600 px como máximo.
+
+### Publicar
+
+`POST /api/catalog/products/{productId}/reviews` (Bearer obligatorio; sin él, `401`). Responde `201` con el
+mismo `ReviewItemDtoOut` del `GET` (con `images`). Acepta dos formatos:
+
+1. **`application/json`**, exactamente como siempre: `{ "rating": 5, "title": "…", "body": "…", "language": "es" }`.
+   Sin fotos.
+2. **`multipart/form-data`** con dos partes:
+   - `review`: el mismo JSON de arriba, con `Content-Type: application/json` en la propia parte.
+   - `images`: parte **repetida**, de 0 a 4 ficheros (`jpg`, `png`, `webp` o `gif`; **5 MB como máximo cada uno**,
+     10 MB la petición entera).
+
+```bash
+curl -X POST "$API/api/catalog/products/$PID/reviews" -H "Authorization: Bearer $TOKEN" \
+  -F 'review={"rating":5,"title":"Genial","body":"Muy bien","language":"es"};type=application/json' \
+  -F 'images=@foto1.jpg' -F 'images=@foto2.png'
+```
+
+**Atómico:** si una foto se rechaza no se crea la reseña ni se guarda ninguna foto. El tipo se decide por los
+*magic bytes*, nunca por el nombre ni por el `Content-Type`. Las fotos **siempre se recodifican a WebP**, y eso
+elimina los metadatos EXIF (las coordenadas GPS del móvil); la orientación EXIF se aplica antes, de modo que la
+foto no sale tumbada. Se rechaza lo que supere 40 megapíxeles. El nombre del autor y el país los pone el
+servidor desde el perfil, no el cuerpo.
+
+**Una reseña por usuario y producto:** si el usuario ya tiene una reseña de comprador de ese producto
+(aprobada u oculta), `409 REVIEW_ALREADY_EXISTS`.
+
+### Errores
+
+Cuerpo uniforme `{ "code", "message", "details", "timestamp" }`; `message` va en el idioma de la petición
+(`X-Lang` o `Accept-Language`, 8 idiomas). El `code` es estable: se programa contra él, no contra el texto.
+
+| HTTP | `code` | Cuándo |
+|---|---|---|
+| 422 | `REVIEW_TOO_MANY_IMAGES` | Más de 4 ficheros en `images` |
+| 422 | `REVIEW_IMAGE_INVALID` | No es jpg/png/webp/gif por magic bytes, está corrupta, tiene más de 40 MP o no se pudo recodificar |
+| 413 | `REVIEW_IMAGE_TOO_LARGE` | Un fichero pasa de 5 MB, o la petición de 10 MB |
+| 503 | `REVIEW_IMAGES_UNAVAILABLE` | El almacén de imágenes no está listo. No se crea ninguna fila; reintentar o publicar sin fotos |
+| 409 | `REVIEW_ALREADY_EXISTS` | El usuario ya reseñó este producto |
+| 429 | `REVIEW_RATE_LIMITED` | Se superó el límite de publicación (abajo); lleva `Retry-After` en segundos |
+| 400 | `VE001` / `VE007` | Cuerpo `review` inválido / multipart mal formado o sin la parte `review` |
+
+Los rechazos por número, tamaño y tipo se hacen **antes de decodificar nada y sin subir nada** al almacén.
+
+### Límite de tasa de la publicación
+
+Solo para el `POST` (leer reseñas sigue en el cupo general del escaparate). Se aplica en un **interceptor de Spring
+MVC** (`ReviewRateLimitInterceptor`), no en el filtro de límites: corre cuando el despachador ya resolvió la ruta
+(también con segmentos percent-encoded, p. ej. `/%72eviews`) y la seguridad ya verificó la identidad, y **antes de
+leer las fotos, medirlas, recodificarlas o subirlas**. El usuario es el sujeto del JWT *verificado* (un token
+falsificado recibe 401 y no gasta el cupo de nadie) y la IP sale del mismo resolvedor que el resto de límites
+(`CF-Connecting-IP` / proxy de confianza). Los contadores son distribuidos (Redis en PRO), no por réplica. Se
+comprueban los tres cubos y solo si los tres admiten se consume en los tres: una petición rechazada no gasta los demás.
+
+Además hay un **freno previo y barato en el filtro** de límites (`review.ip.pre`, solo por IP, 30 POST por hora), porque el
+interceptor corre cuando Spring ya leyó el multipart (hasta 10 MB). Compara la ruta decodificada y normalizada
+(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable cuenta) y responde el mismo
+429 `REVIEW_RATE_LIMITED` con `Retry-After`. Es deliberadamente más holgado que las reglas del interceptor, que
+son las que mandan.
+
+| Política (`X-RateLimit-Policy`) | Clave | Cupo |
+|---|---|---|
+| `review.ip.pre` | IP del cliente (en el **filtro**, antes del cuerpo) | 30 POST por hora |
+| `review.user.hour` | usuario (sujeto del JWT) | 3 por hora |
+| `review.user.day` | usuario | 10 por día |
+| `review.ip` | IP del cliente | 10 por hora |
+
+Al superarlo: `429` con `Retry-After: <segundos>` y
+`{"code":"REVIEW_RATE_LIMITED","message":"…","details":[],"timestamp":"…","policy":"review.user.hour","retryAfterSeconds":1234}`.
+
+### Moderación (solo rol `ADMIN`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `PATCH /api/admin/catalog/reviews/{reviewId}` | `{ "approved": true \| false }` | `200` con el `ReviewItemDtoOut`. Recalcula `reviewCount` y `rating` del producto contando **solo las aprobadas** |
+| `DELETE /api/admin/catalog/reviews/{reviewId}/images/{imageId}` | — | `204`. Marca la foto `hidden = true`: la fila queda y **el objeto NO se borra del almacén** (lo nombra el hash del contenido y puede compartirlo otra fila) |
+
+Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. No hay listado de moderación: la
+ficha pública solo muestra las aprobadas, así que una reseña ocultada solo se puede volver a aprobar conociendo
+su id.
+
+Las fotos de comprador **no viajan por el bus de catálogo** ni por el export masivo: cada entorno tiene su
+almacén. Recibir un producto por el bus no borra las reseñas de comprador ni sus fotos.
+
+---
+
 ## 7. Rate limits por plan
 
 Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):
@@ -349,7 +707,8 @@ Retry-After: 22
 {"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
 ```
 
-Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`.
+Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
+propias políticas (`review.*`), documentadas en la sección 6 bis.
 
 ### Cómo cambia el plan
 

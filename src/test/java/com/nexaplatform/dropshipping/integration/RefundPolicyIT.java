@@ -91,7 +91,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         assertThat(arancelDe(pedidoId)).as("el pedido lleva cobrado el derecho de la Unión").isEqualTo(ARANCEL_CENTS);
         assertThat(totalDe(pedidoId)).isEqualTo(totalConArancelCents());
 
-        assertThat(cancelarComoCliente(compradorId, pedidoId, true)).isEqualTo(200);
+        assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
 
         assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
         assertThat(saldoDe(compradorId) - saldoTrasCobro)

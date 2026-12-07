@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
+import com.nexaplatform.dropshipping.domain.enums.NombreDePais;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -39,15 +40,16 @@ public class AdminCarrierLimitsController {
 
     private final CarrierChannelLimitService carrierChannelLimitService;
 
-    /** Vista de salida del límite de un (canal, país). */
-    public record CarrierLimitDtoOut(String channelCode, String countryCode, int maxWeightGrams, int volumetricDivisor,
-            int minBillableGrams, int maxLengthMm, int maxWidthMm, int maxHeightMm, boolean singleParcelOnly,
-            String notes, boolean active) {
+    /** Vista de salida del límite de un (transportista, canal, país). */
+    public record CarrierLimitDtoOut(String carrier, String channelCode, String countryCode, String countryName,
+            int maxWeightGrams, int volumetricDivisor, int minBillableGrams, int maxLengthMm, int maxWidthMm,
+            int maxHeightMm, boolean singleParcelOnly, String notes, boolean active) {
 
         static CarrierLimitDtoOut from(CarrierChannelLimitEntity e) {
-            return new CarrierLimitDtoOut(e.getChannelCode(), e.getCountryCode(), e.getMaxWeightGrams(),
-                    e.getVolumetricDivisor(), e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(),
-                    e.getMaxHeightMm(), e.isSingleParcelOnly(), e.getNotes(), e.isActive());
+            return new CarrierLimitDtoOut(e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
+                    NombreDePais.de(e.getCountryCode()), e.getMaxWeightGrams(), e.getVolumetricDivisor(),
+                    e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(), e.getMaxHeightMm(),
+                    e.isSingleParcelOnly(), e.getNotes(), e.isActive());
         }
     }
 
@@ -62,18 +64,18 @@ public class AdminCarrierLimitsController {
             boolean singleParcelOnly, @Size(max = 200) String notes, boolean active) {
     }
 
-    @Operation(summary = "Listar los límites de bulto por canal y país")
+    @Operation(summary = "Listar los límites de bulto por transportista, canal y país")
     @GetMapping
     public ResponseEntity<List<CarrierLimitDtoOut>> list() {
         return ResponseEntity.ok(carrierChannelLimitService.listAll().stream().map(CarrierLimitDtoOut::from).toList());
     }
 
-    @Operation(summary = "Crear o actualizar el límite de un canal en un país")
-    @PutMapping("/{channel}/{country}")
-    public ResponseEntity<CarrierLimitDtoOut> upsert(@PathVariable String channel, @PathVariable String country,
-            @Valid @RequestBody UpsertCarrierLimitDtoIn req) {
-        CarrierChannelLimitEntity input = CarrierChannelLimitEntity.builder().channelCode(channel).countryCode(country)
-                .maxWeightGrams(req.maxWeightGrams()).volumetricDivisor(req.volumetricDivisor())
+    @Operation(summary = "Crear o actualizar el límite de un canal de un transportista en un país")
+    @PutMapping("/{carrier}/{channel}/{country}")
+    public ResponseEntity<CarrierLimitDtoOut> upsert(@PathVariable String carrier, @PathVariable String channel,
+            @PathVariable String country, @Valid @RequestBody UpsertCarrierLimitDtoIn req) {
+        CarrierChannelLimitEntity input = CarrierChannelLimitEntity.builder().carrier(carrier).channelCode(channel)
+                .countryCode(country).maxWeightGrams(req.maxWeightGrams()).volumetricDivisor(req.volumetricDivisor())
                 .minBillableGrams(req.minBillableGrams()).maxLengthMm(req.maxLengthMm()).maxWidthMm(req.maxWidthMm())
                 .maxHeightMm(req.maxHeightMm()).singleParcelOnly(req.singleParcelOnly()).notes(req.notes())
                 .active(req.active()).build();
@@ -81,15 +83,16 @@ public class AdminCarrierLimitsController {
     }
 
     /**
-     * Baja del límite de un (canal, país).
+     * Baja del límite de un (transportista, canal, país).
      *
-     * <p>404 cuando no había nada que borrar, en vez de 204 a secas: si el par estaba mal escrito, un
+     * <p>404 cuando no había nada que borrar, en vez de 204 a secas: si la terna estaba mal escrita, un
      * «hecho» dejaría al administrador creyendo que ha retirado una excepción que sigue en pie.
      */
-    @Operation(summary = "Borrar el límite de un canal en un país")
-    @DeleteMapping("/{channel}/{country}")
-    public ResponseEntity<Void> delete(@PathVariable String channel, @PathVariable String country) {
-        return carrierChannelLimitService.delete(channel, country)
+    @Operation(summary = "Borrar el límite de un canal de un transportista en un país")
+    @DeleteMapping("/{carrier}/{channel}/{country}")
+    public ResponseEntity<Void> delete(@PathVariable String carrier, @PathVariable String channel,
+            @PathVariable String country) {
+        return carrierChannelLimitService.delete(carrier, channel, country)
                 ? ResponseEntity.noContent().build()
                 : ResponseEntity.notFound().build();
     }

@@ -135,9 +135,9 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
     /** Cobertura del transportista para el destino: sin fila, el checkout rechaza el país. */
     protected void habilitarEnvio(String pais, int baseCents) {
         jdbcTemplate.update(
-                "INSERT INTO cainiao_shipping_zone (id, country_code, country_name, zone,"
+                "INSERT INTO carrier_shipping_zone (id, carrier, country_code, country_name, zone,"
                         + " base_cents, per_kg_cents, eta_min_days, eta_max_days, enabled, created_at)"
-                        + " VALUES (?, ?, ?, 'EU', ?, 0, 8, 18, true, now())",
+                        + " VALUES (?, 'YUNEXPRESS', ?, ?, 'EU', ?, 0, 8, 18, true, now())",
                 UUID.randomUUID(), pais, "Pais de prueba", baseCents);
     }
 
@@ -359,9 +359,9 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
                 .getStatus().value();
     }
 
-    /** Cancelación por el propio cliente. {@code aMonedero} elige el destino del reembolso. */
-    protected int cancelarComoCliente(UUID userId, UUID pedidoId, boolean aMonedero) {
-        return client.post().uri("/api/me/orders/" + pedidoId + "/cancel?refundToWallet=" + aMonedero)
+    /** Cancelación por el propio cliente; el dinero vuelve por donde vino. */
+    protected int cancelarComoCliente(UUID userId, UUID pedidoId) {
+        return client.post().uri("/api/me/orders/" + pedidoId + "/cancel")
                 .header("Authorization", bearer(tokenDe(userId, "USER"))).exchange().returnResult(Void.class)
                 .getStatus().value();
     }

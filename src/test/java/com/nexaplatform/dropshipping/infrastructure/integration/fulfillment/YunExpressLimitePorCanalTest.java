@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.application.service.CarrierChannelLimitService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
@@ -89,14 +90,15 @@ class YunExpressLimitePorCanalTest {
         e.setMaxHeightMm(350);
         e.setSingleParcelOnly(true);
         e.setActive(true);
-        when(limitRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais))
-                .thenReturn(Optional.of(e));
+        when(limitRepository.findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase("YUNEXPRESS",
+                canal, pais)).thenReturn(Optional.of(e));
     }
 
     /** El servicio con el reparto activo pero SIN topes globales de peso: el peso lo pone la tabla. */
     private YunExpressFulfillmentService service() {
         YunExpressFulfillmentService s = new YunExpressFulfillmentService(null, null, null,
-                new CustomsDutyLinesService(limites), productRepository, null, null, limites, null);
+                new CustomsDutyLinesService(limites), productRepository, null, null, limites, null,
+                new DeclaracionDelPedido(productRepository, new CustomsDutyLinesService(limites)), null);
         ReflectionTestUtils.setField(s, "maxParcelWeightGrams", 0);
         ReflectionTestUtils.setField(s, "maxParcelValueCents", 0);
         ReflectionTestUtils.setField(s, "maxParcelUnits", 0);

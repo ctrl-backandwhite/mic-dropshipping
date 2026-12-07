@@ -56,6 +56,10 @@ public class OrderTrackingEventEntity {
     @Builder.Default
     private String source = "CAINIAO";
 
+    /** Fase del envío que declara el hito ({@code ShipmentPhase}, por nombre); nula si no se clasifica. */
+    @Column(length = 30)
+    private String phase;
+
     @Column(name = "occurred_at", nullable = false)
     private Instant occurredAt;
 

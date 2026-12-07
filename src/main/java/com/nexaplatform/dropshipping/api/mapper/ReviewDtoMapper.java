@@ -1,9 +1,11 @@
 package com.nexaplatform.dropshipping.api.mapper;
 
+import com.nexaplatform.dropshipping.api.dto.out.ReviewImageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.ReviewItemDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.ReviewListDtoOut;
 import com.nexaplatform.dropshipping.domain.model.ProductReview;
 import com.nexaplatform.dropshipping.domain.model.ProductReviewPage;
+import com.nexaplatform.dropshipping.domain.model.ReviewImage;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 
@@ -32,8 +34,13 @@ public interface ReviewDtoMapper {
     @Mapping(target = "helpfulCount", source = "helpfulCount")
     @Mapping(target = "verifiedPurchase", source = "verifiedPurchase")
     @Mapping(target = "source", source = "source")
+    @Mapping(target = "images", source = "images")
     @Mapping(target = "createdAt", source = "createdAt")
     ReviewItemDtoOut toItem(ProductReview model);
+
+    @Mapping(target = "id", source = "id")
+    @Mapping(target = "url", source = "url")
+    ReviewImageDtoOut toImage(ReviewImage model);
 
     List<ReviewItemDtoOut> toItemList(List<ProductReview> models);
 

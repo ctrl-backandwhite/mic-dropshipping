@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.dto.out.InvoiceVerifyDtoOut;
+import com.nexaplatform.dropshipping.domain.enums.InvoiceStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -18,7 +19,7 @@ import java.util.Optional;
 
 /**
  * Verificación PÚBLICA de la autenticidad de una factura: la URL que codifica el código QR del PDF.
- * Devuelve si el pedido existe y sus datos no sensibles (número, estado, fecha). Está bajo
+ * Devuelve si el pedido existe y sus datos no sensibles (número, estado del pedido y de la factura, fecha). Está bajo
  * {@code /api/v1/**}, que es público (permitAll) — no expone datos personales del cliente.
  */
 @Tag(name = "Invoice verification", description = "Verificación pública de facturas (QR)")
@@ -39,8 +40,10 @@ public class PublicInvoiceVerifyController {
                     .body(InvoiceVerifyDtoOut.builder().valid(false).orderNumber(orderNumber).build());
         }
         Order o = found.get();
+        InvoiceStatus invoiceStatus = InvoiceStatus.of(o.getStatus());
         return ResponseEntity.ok(InvoiceVerifyDtoOut.builder().valid(true).orderNumber(o.getOrderNumber())
-                .status(o.getStatus() != null ? o.getStatus().name() : null)
+                .status(o.getStatus() != null ? o.getStatus().name() : null).invoiceStatus(invoiceStatus.name())
+                .voidedAt(invoiceStatus.voided() ? o.getCancelledAt() : null)
                 .issuedAt(o.getPlacedAt() != null ? o.getPlacedAt() : o.getCreatedAt()).issuer("NX036").build());
     }
 }

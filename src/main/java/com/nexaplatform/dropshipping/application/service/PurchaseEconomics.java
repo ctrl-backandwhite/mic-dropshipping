@@ -26,7 +26,10 @@ public record PurchaseEconomics(
         long expectedCostCnyCents,
         /** Mercancía y envío nacional realmente pagados, en céntimos de CNY; null si aún no consta. */
         Long realCostCnyCents,
-        /** Lo pagado de más (positivo) o de menos (negativo) frente al catálogo; null si no consta. */
+        /**
+         * MERCANCÍA pagada menos la del catálogo: positivo si se pagó de más. El envío nacional no entra, porque
+         * el catálogo no lo incluye. Null si no consta la mercancía.
+         */
         Long varianceCnyCents,
         /** Lo cobrado al cliente por las líneas de esta compra, en la divisa del pedido. */
         long revenueCents,
@@ -58,7 +61,9 @@ public record PurchaseEconomics(
         }
 
         Long realCny = totalPaid(paidCnyCents, shippingCnyCents);
-        Long variance = realCny == null ? null : realCny - expectedCny;
+        // Mercancía contra mercancía. Restar el catálogo de mercancía MÁS envío pintaba como sobrecoste un
+        // envío que el catálogo nunca incluyó (PRE, 6-dic-2026: «+¥3,00» en una compra con 2,00 de ahorro).
+        Long variance = paidCnyCents == null ? null : paidCnyCents - expectedCny;
         long expectedMargin = revenue - expectedInCurrency;
 
         return new PurchaseEconomics(expectedCny, realCny, variance, revenue, expectedMargin,
@@ -98,7 +103,7 @@ public record PurchaseEconomics(
                 .divide(BigDecimal.valueOf(revenueCents), 0, RoundingMode.HALF_UP).intValue();
     }
 
-    /** Cierto cuando lo pagado supera lo que decía el catálogo, que es lo que hay que mirar. */
+    /** Cierto cuando la mercancía pagada supera lo que decía el catálogo, que es lo que hay que mirar. */
     public boolean overBudget() {
         return varianceCnyCents != null && varianceCnyCents > 0L;
     }

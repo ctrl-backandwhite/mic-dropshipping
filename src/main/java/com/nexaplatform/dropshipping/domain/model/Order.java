@@ -110,6 +110,7 @@ public class Order {
     private String shippingEmail;
     private String shippingLine1;
     private String shippingLine2;
+    private String shippingHouseNumber;
     private String shippingCity;
     private String shippingState;
     private String shippingPostalCode;
@@ -121,6 +122,7 @@ public class Order {
     private String billingEmail;
     private String billingLine1;
     private String billingLine2;
+    private String billingHouseNumber;
     private String billingCity;
     private String billingState;
     private String billingPostalCode;

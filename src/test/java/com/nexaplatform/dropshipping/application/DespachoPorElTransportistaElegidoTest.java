@@ -7,8 +7,9 @@ import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSele
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
+import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService;
+import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
-import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -72,14 +73,28 @@ class DespachoPorElTransportistaElegidoTest {
     }
 
     @Test
-    void unPedidoSinTransportistaAnotadoSeDespachaPorElPrimario() {
-        // Los pedidos anteriores a que existiera la columna: todos eran de YunExpress.
+    void unPedidoSinTransportistaAnotadoNoSeDespachaPorNingunoYQuedaCanalNoAdmisible() {
+        // Lo que se rompía: los pedidos sin transportista caían en el primario con el product-code de
+        // configuración, sin mirar qué llevaban. Ahora no se emite NADA: fallo permanente con su motivo
+        // propio, a la vista de quien mire la bandeja de incidencias.
         pedido.setShippingCarrier(null);
 
         servicio().createShipment(pedido.getId());
 
-        verify(yunExpress).createShipments(pedido);
+        verify(yunExpress, never()).createShipments(any(Order.class));
         verify(segundo, never()).createShipments(any(Order.class));
+        assertThat(pedido.getFulfillmentError()).startsWith("CANAL_NO_ADMISIBLE");
+        assertThat(pedido.getFulfillmentFailedAt()).as("permanente: no se reintenta solo").isNotNull();
+    }
+
+    @Test
+    void unTransportistaEnBlancoTampocoCaeEnElPrimario() {
+        pedido.setShippingCarrier("   ");
+
+        servicio().createShipment(pedido.getId());
+
+        verify(yunExpress, never()).createShipments(any(Order.class));
+        assertThat(pedido.getFulfillmentError()).startsWith("CANAL_NO_ADMISIBLE");
     }
 
     @Test
@@ -92,7 +107,7 @@ class DespachoPorElTransportistaElegidoTest {
 
         verify(yunExpress, never()).createShipments(any(Order.class));
         verify(segundo, never()).createShipments(any(Order.class));
-        assertThat(pedido.getFulfillmentError()).contains("DHL");
+        assertThat(pedido.getFulfillmentError()).contains("DHL").startsWith("CANAL_NO_ADMISIBLE");
         assertThat(pedido.getFulfillmentFailedAt()).isNotNull();
     }
 
@@ -125,13 +140,13 @@ class DespachoPorElTransportistaElegidoTest {
     }
 
     private FulfillmentService servicio() {
-        FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo),
-                yunExpress);
+        FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
         return new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class), selector,
                 mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
                 new ObjectMapper(), new YunExpressEventCipher(), mock(OpsAlertService.class),
-                mock(NotificationUseCase.class), mock(OrderShipmentRepository.class),
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), comprasListas());
+                mock(OrderShipmentRepository.class), mock(OrderShipmentItemRepository.class),
+                mock(TrackingViewMapper.class), comprasListas(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
     }
 
     private static FulfillmentProvider transportista(String nombre) {

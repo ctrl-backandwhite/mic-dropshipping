@@ -1,11 +1,11 @@
 package com.nexaplatform.dropshipping.application.service;
 
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
-import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.Sondeo;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CainiaoZoneEntity;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.Sondeo;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CainiaoZoneRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
@@ -109,8 +109,18 @@ public class CarrierRateSyncService {
     /** Y cuánto tiene que separarse de la otra para que la elección signifique algo. */
     private static final BigDecimal DESCARTA = new BigDecimal("0.05");
 
-    private final YunExpressFulfillmentService transportista;
-    private final CainiaoZoneRepository zoneRepository;
+    /**
+     * TODOS los transportistas, no «el» transportista.
+     *
+     * <p>Antes esto recibía la clase concreta de YunExpress, porque el método que mide
+     * ({@code sondeaTarifaRmb}) solo existía allí. Eso tenía dos consecuencias: un segundo
+     * transportista no podía tener tarifa guardada —cotizaría en vivo siempre, que es la latencia que
+     * esta tabla vino a quitar—, y doblar el servicio en una prueba con la interfaz dejaba este
+     * refresco sin arrancar. El sondeo está ahora en el puerto, con valor por defecto vacío para quien
+     * no sepa medirse.
+     */
+    private final List<FulfillmentProvider> transportistas;
+    private final CarrierShippingZoneRepository zoneRepository;
     private final CarrierRateRepository rateRepository;
     private final CarrierRateService rateService;
 
@@ -126,17 +136,21 @@ public class CarrierRateSyncService {
      */
     private final TransactionTemplate transaccion;
 
-    public CarrierRateSyncService(YunExpressFulfillmentService transportista, CainiaoZoneRepository zoneRepository,
-            CarrierRateRepository rateRepository, CarrierRateService rateService,
-            PlatformTransactionManager gestorDeTransacciones) {
-        this.transportista = transportista;
+    public CarrierRateSyncService(List<FulfillmentProvider> transportistas,
+            CarrierShippingZoneRepository zoneRepository, CarrierRateRepository rateRepository,
+            CarrierRateService rateService, PlatformTransactionManager gestorDeTransacciones) {
+        this.transportistas = List.copyOf(transportistas);
         this.zoneRepository = zoneRepository;
         this.rateRepository = rateRepository;
         this.rateService = rateService;
         this.transaccion = new TransactionTemplate(gestorDeTransacciones);
     }
 
-    @Value("${nexadrop.yunexpress.rate-sync-enabled:false}")
+    /**
+     * Interruptor del cron. La clave neutra manda, y la vieja de YunExpress queda como respaldo para no
+     * romper los despliegues que ya la tienen puesta ({@code YUNEXPRESS_RATE_SYNC_ENABLED}).
+     */
+    @Value("${nexadrop.fulfillment.rate-sync-enabled:${nexadrop.yunexpress.rate-sync-enabled:false}}")
     private boolean habilitado;
 
     /**
@@ -149,7 +163,7 @@ public class CarrierRateSyncService {
      * <p>Lo que compra esa frecuencia es el desfase máximo: una subida de tarifas se cobra con la
      * anterior como mucho durante tres horas. El contenedor va en UTC, sin {@code TZ}.
      */
-    @Scheduled(cron = "${nexadrop.yunexpress.rate-sync-cron:0 10 */3 * * *}")
+    @Scheduled(cron = "${nexadrop.fulfillment.rate-sync-cron:${nexadrop.yunexpress.rate-sync-cron:0 10 */3 * * *}}")
     /*-
      * Son 36 llamadas por destino y 52 destinos. Multiplicarlo por el número de réplicas es gastar la
      * cuota del transportista otras tantas veces. Y tarda de 30 a 60 s por destino, de ahí la hora de
@@ -158,7 +172,7 @@ public class CarrierRateSyncService {
     @SchedulerLock(name = "refrescar-tarifa-del-transportista", lockAtMostFor = "PT60M", lockAtLeastFor = "PT1M")
     public void refrescaTodo() {
         if (!habilitado) {
-            log.debug("Refresco de tarifas desactivado (nexadrop.yunexpress.rate-sync-enabled)");
+            log.debug("Refresco de tarifas desactivado (nexadrop.fulfillment.rate-sync-enabled)");
             return;
         }
         refrescaTodoAhora();
@@ -172,22 +186,27 @@ public class CarrierRateSyncService {
      * qué sería el peor de los comportamientos.
      */
     public void refrescaTodoAhora() {
-        List<CainiaoZoneEntity> destinos = zoneRepository.findByEnabledTrueOrderByCountryNameAsc();
-        log.info("Refrescando la tarifa del transportista para {} destinos", destinos.size());
         int filas = 0;
         int fallados = 0;
-        for (CainiaoZoneEntity destino : destinos) {
-            try {
-                filas += refrescaDestino(destino.getCountryCode());
-            } catch (RuntimeException e) {
-                // Un destino que falla no puede llevarse el barrido entero: los demás siguen con su
-                // tarifa buena y este se queda con la anterior, que ya es mejor que ninguna.
-                fallados++;
-                log.warn("No se pudo medir la tarifa de {}: {}", destino.getCountryCode(), e.getMessage());
+        for (FulfillmentProvider t : transportistas) {
+            List<CarrierShippingZoneEntity> destinos = zoneRepository
+                    .findByCarrierIgnoreCaseAndEnabledTrueOrderByCountryNameAsc(t.nombre());
+            log.info("Refrescando la tarifa de {} para {} destinos", t.nombre(), destinos.size());
+            for (CarrierShippingZoneEntity destino : destinos) {
+                try {
+                    filas += mide(t, destino.getCountryCode());
+                } catch (RuntimeException e) {
+                    // Un destino que falla no puede llevarse el barrido entero: los demás siguen con su
+                    // tarifa buena y este se queda con la anterior, que ya es mejor que ninguna. Y un
+                    // transportista caído no puede llevarse la tarifa de los otros.
+                    fallados++;
+                    log.warn("No se pudo medir la tarifa de {} a {}: {}", t.nombre(), destino.getCountryCode(),
+                            e.getMessage());
+                }
             }
         }
         rateService.invalida();
-        log.info("Tarifa del transportista refrescada: {} filas, {} destinos fallados", filas, fallados);
+        log.info("Tarifa refrescada: {} filas, {} destinos fallados", filas, fallados);
     }
 
     /**
@@ -205,23 +224,47 @@ public class CarrierRateSyncService {
      * @return cuántas filas se escribieron
      */
     public int refrescaDestino(String pais) {
-        Map<String, Medida> porCanal = sondea(pais);
-        Map<String, Integer> escalones = detectaEscalones(pais, porCanal);
-        Integer escritas = transaccion.execute(estado -> persiste(pais, porCanal, escalones));
+        int filas = 0;
+        for (FulfillmentProvider t : transportistas) {
+            if (!t.isSupported(pais)) {
+                continue;
+            }
+            filas += mide(t, pais);
+        }
+        rateService.invalida();
+        return filas;
+    }
+
+    /**
+     * Mide ese destino con ESE transportista y deja sus filas al día.
+     *
+     * <p>Se mide por transportista y no «por destino» porque un destino lo pueden servir los dos con
+     * canales y precios distintos: medirlo una vez y guardar el resultado sin decir de quién es era
+     * exactamente lo que hacía que las dos tarifas se pisaran.
+     */
+    private int mide(FulfillmentProvider t, String pais) {
+        Map<String, Medida> porCanal = sondea(t, pais);
+        if (porCanal.isEmpty()) {
+            // Un transportista que no sabe medirse —o que no cotiza ese destino— no deja filas. No es un
+            // fallo: cotizará en vivo o por la tarifa de reserva de su cobertura.
+            return 0;
+        }
+        Map<String, Integer> escalones = detectaEscalones(t, pais, porCanal);
+        Integer escritas = transaccion.execute(estado -> persiste(t.nombre(), pais, porCanal, escalones));
         return escritas == null ? 0 : escritas;
     }
 
     /** Vuelca a la base lo ya medido. Dentro de la transacción, y sin hablar con nadie de fuera. */
-    private int persiste(String pais, Map<String, Medida> porCanal, Map<String, Integer> escalones) {
+    private int persiste(String carrier, String pais, Map<String, Medida> porCanal, Map<String, Integer> escalones) {
         int escritas = 0;
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             int escalon = escalones.getOrDefault(e.getKey(), 0);
             List<Tramo> tramos = ajusta(e.getValue().puntos(), escalon);
             for (Tramo tramo : tramos) {
-                guarda(e.getKey(), pais, tramo, e.getValue(), escalon);
+                guarda(carrier, e.getKey(), pais, tramo, e.getValue(), escalon);
                 escritas++;
             }
-            retiraLosQueYaNoSalen(e.getKey(), pais, tramos);
+            retiraLosQueYaNoSalen(carrier, e.getKey(), pais, tramos);
         }
         return escritas;
     }
@@ -239,12 +282,13 @@ public class CarrierRateSyncService {
      * <p>Se borra <b>solo de los canales que esta pasada SÍ ha medido</b>. Un canal que no haya
      * contestado conserva lo suyo: una tarifa de hace tres horas sirve, y ninguna no.
      */
-    private void retiraLosQueYaNoSalen(String canal, String pais, List<Tramo> tramos) {
+    private void retiraLosQueYaNoSalen(String carrier, String canal, String pais, List<Tramo> tramos) {
         Set<Integer> vigentes = tramos.stream().map(Tramo::hastaGramos).collect(Collectors.toSet());
-        List<CarrierRateEntity> sobran = rateRepository.findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(canal, pais)
-                .stream().filter(f -> !vigentes.contains(f.getHastaGramos())).toList();
+        List<CarrierRateEntity> sobran = rateRepository
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(carrier, canal, pais).stream()
+                .filter(f -> !vigentes.contains(f.getHastaGramos())).toList();
         if (!sobran.isEmpty()) {
-            log.info("El canal {} a {} deja {} tramos que ya no mide", canal, pais, sobran.size());
+            log.info("El canal {} de {} a {} deja {} tramos que ya no mide", canal, carrier, pais, sobran.size());
             rateRepository.deleteAll(sobran);
         }
     }
@@ -256,8 +300,8 @@ public class CarrierRateSyncService {
      * Y solo una porque el otro extremo de la comparación —los 200 g— ya está en la rejilla de
      * sondeo; pedirlo de nuevo sería pagar dos veces por el mismo dato.
      */
-    private Map<String, Integer> detectaEscalones(String pais, Map<String, Medida> porCanal) {
-        Map<String, Sondeo> baja = transportista.sondeaTarifaRmb(pais, ESCALON_SOSPECHA_BAJA);
+    private Map<String, Integer> detectaEscalones(FulfillmentProvider t, String pais, Map<String, Medida> porCanal) {
+        Map<String, Sondeo> baja = t.sondeaTarifaRmb(pais, ESCALON_SOSPECHA_BAJA);
         Map<String, Integer> out = new LinkedHashMap<>();
         for (Map.Entry<String, Medida> e : porCanal.entrySet()) {
             Sondeo b = baja.get(e.getKey());
@@ -272,7 +316,7 @@ public class CarrierRateSyncService {
                 }
             }
             if (escalon > 0) {
-                log.info("El canal {} a {} tarifa por escalones de {} g", e.getKey(), pais, escalon);
+                log.info("El canal {} de {} a {} tarifa por escalones de {} g", e.getKey(), t.nombre(), pais, escalon);
             }
             out.put(e.getKey(), escalon);
         }
@@ -307,10 +351,10 @@ public class CarrierRateSyncService {
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */
-    private Map<String, Medida> sondea(String pais) {
+    private Map<String, Medida> sondea(FulfillmentProvider t, String pais) {
         Map<String, Medida> porCanal = new LinkedHashMap<>();
         for (int gramos : SONDEOS) {
-            transportista.sondeaTarifaRmb(pais, gramos)
+            t.sondeaTarifaRmb(pais, gramos)
                     .forEach((canal, s) -> porCanal
                             .computeIfAbsent(canal.toUpperCase(Locale.ROOT),
                                     k -> new Medida(new LinkedHashMap<>(), s.nombre(), s.diasMin(), s.diasMax()))
@@ -374,10 +418,11 @@ public class CarrierRateSyncService {
         return tramos;
     }
 
-    private void guarda(String canal, String pais, Tramo tramo, Medida medida, int escalonGramos) {
+    private void guarda(String carrier, String canal, String pais, Tramo tramo, Medida medida, int escalonGramos) {
         CarrierRateEntity fila = rateRepository
-                .findByChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(canal, pais, tramo.hastaGramos())
-                .orElseGet(() -> CarrierRateEntity.builder().channelCode(canal)
+                .findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCaseAndHastaGramos(carrier, canal,
+                        pais, tramo.hastaGramos())
+                .orElseGet(() -> CarrierRateEntity.builder().carrier(carrier).channelCode(canal)
                         .countryCode(pais.toUpperCase(Locale.ROOT)).hastaGramos(tramo.hastaGramos()).build());
         fila.setRegistroRmb(tramo.registro());
         fila.setPrecioRmbKg(tramo.precioKg());

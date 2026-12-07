@@ -20,6 +20,9 @@ public interface ProductReviewRepository extends BaseRepository<ProductReview, P
     /** Approved reviews for a product filtered by a minimum rating, paginated (newest first). */
     Page<ProductReview> findApprovedByProductAndMinRating(UUID productId, short minRating, Pageable pageable);
 
+    /** ¿Tiene ya este usuario una reseña de COMPRADOR de este producto (aprobada u oculta)? */
+    boolean existsCustomerReview(UUID productId, UUID userId);
+
     /** Rating distribution histogram (stars -> count) over the approved reviews of a product. */
     Map<Integer, Long> ratingDistribution(UUID productId);
 }

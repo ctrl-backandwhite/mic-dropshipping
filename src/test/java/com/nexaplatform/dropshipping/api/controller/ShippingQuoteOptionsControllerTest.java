@@ -6,7 +6,9 @@ import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ShippingQuoteService;
+import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
+import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
@@ -41,8 +43,8 @@ import static org.mockito.Mockito.when;
 class ShippingQuoteOptionsControllerTest {
 
     private static final List<ShippingOption> OPCIONES = List.of(
-            new ShippingOption("FZZXR", "Apparel line", 785, 5, 8, "YUNEXPRESS"),
-            new ShippingOption("THPHR", "Global line", 821, 6, 10, "YUNEXPRESS"));
+            new ShippingOption("FZZXR", "Apparel line", 785, 5, 8, "YUNEXPRESS", TipoDeLinea.ROPA),
+            new ShippingOption("THPHR", "Global line", 821, 6, 10, "YUNEXPRESS", TipoDeLinea.GENERAL));
 
     private final CheckoutPreviewService checkoutPreview = mock(CheckoutPreviewService.class);
     private final ShippingQuoteService shippingQuoteService = mock(ShippingQuoteService.class);
@@ -63,7 +65,7 @@ class ShippingQuoteOptionsControllerTest {
                 customs);
         return new CheckoutPreviewService.Preview(quote, 1000, 0, 785, 375, 2100, new BigDecimal("10.00"),
                 BigDecimal.ZERO, new BigDecimal("7.85"), new BigDecimal("3.75"), new BigDecimal("21.60"), totals, null,
-                null, null, List.of(), elegida);
+                null, null, List.of(), elegida, 0);
     }
 
     @BeforeEach
@@ -72,15 +74,15 @@ class ShippingQuoteOptionsControllerTest {
         lenient().when(currencyService.usdToDisplay(any(BigDecimal.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(currencyService.formatDisplay(any(BigDecimal.class), anyString()))
                 .thenAnswer(i -> i.<BigDecimal>getArgument(0).toPlainString() + " €");
-        lenient()
-                .when(checkoutPreview.compute(anyString(), nullable(String.class), any(),
-                        nullable(java.util.UUID.class), nullable(String.class), nullable(String.class)))
+        lenient().when(checkoutPreview.compute(anyString(), nullable(String.class), any(),
+                nullable(java.util.UUID.class), nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(preview(OPCIONES.getFirst()));
     }
 
     private ShippingQuoteController.QuoteResponse cotizar(String shippingOptionCode) {
         return controller
-                .quote(new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, shippingOptionCode), null)
+                .quote(new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, shippingOptionCode, null),
+                        null)
                 .getBody();
     }
 
@@ -97,6 +99,52 @@ class ShippingQuoteOptionsControllerTest {
     }
 
     @Test
+    @DisplayName("cada opción lleva el identificador del transportista y su tipo de línea")
+    void cadaOpcionPublicaSuTransportistaYSuTipoDeLinea() {
+        // El front casa la opción por (transportista, código) y rotula «Línea de ropa · YunExpress» con
+        // el tipo: ninguno de los dos puede deducirlo de carrierName, que es solo el nombre visible.
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::carrier)
+                .containsExactly("YUNEXPRESS", "YUNEXPRESS");
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::lineType)
+                .containsExactly(TipoDeLinea.ROPA, TipoDeLinea.GENERAL);
+        assertThat(res.selectedShippingCarrier()).isEqualTo("YUNEXPRESS");
+    }
+
+    @Test
+    @DisplayName("el transportista elegido llega a la vista previa junto con el código")
+    void elTransportistaElegidoSePasaAlCalculo() {
+        controller.quote(new ShippingQuoteController.QuoteRequest("ES", null, List.of(), null, "QC", "FOURPX"), null);
+
+        ArgumentCaptor<String> transportista = ArgumentCaptor.forClass(String.class);
+        verify(checkoutPreview).compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
+                nullable(String.class), nullable(String.class), transportista.capture());
+        assertThat(transportista.getValue()).isEqualTo("FOURPX");
+    }
+
+    @Test
+    @DisplayName("sin ningún canal para la mercancía, la respuesta dice por qué")
+    void laRespuestaPublicaElMotivoDelBloqueo() {
+        ShippingQuote sinCanal = ShippingQuote.unsupported("ES", MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        CustomsValuation customs = new CustomsValuation("ES", TaxMode.DDP, 1000, false, null, 0, false, "150 EUR",
+                true);
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 1000,
+                customs);
+        when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
+                nullable(String.class), nullable(String.class), nullable(String.class)))
+                .thenReturn(new CheckoutPreviewService.Preview(sinCanal, 1000, 0, 0, 0, 0, new BigDecimal("10.00"),
+                        BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO, new BigDecimal("10.00"), totals, null, null,
+                        null, List.of(), null, 0));
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.supported()).isFalse();
+        assertThat(res.shippingBlockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        assertThat(res.selectedShippingCarrier()).isNull();
+    }
+
+    @Test
     @DisplayName("un transportista sin nombre conocido no deja la opción sin rótulo")
     void transportistaDesconocido() {
         // Si mañana se añade un tercero y nadie se acuerda de darle nombre, la opción tiene que seguir
@@ -107,16 +155,88 @@ class ShippingQuoteOptionsControllerTest {
                 true);
         CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(785, 0, 785, 375, 2100,
                 customs);
-        lenient()
-                .when(checkoutPreview.compute(anyString(), nullable(String.class), any(),
-                        nullable(java.util.UUID.class), nullable(String.class), nullable(String.class)))
+        lenient().when(checkoutPreview.compute(anyString(), nullable(String.class), any(),
+                nullable(java.util.UUID.class), nullable(String.class), nullable(String.class), nullable(String.class)))
                 .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785, 375, 2100, new BigDecimal("10.00"),
                         BigDecimal.ZERO, new BigDecimal("7.85"), new BigDecimal("3.75"), new BigDecimal("21.60"),
-                        totals, null, null, null, List.of(), null));
+                        totals, null, null, null, List.of(), null, 0));
 
         ShippingQuoteController.QuoteResponse res = cotizar(null);
 
         assertThat(res.options().getFirst().carrierName()).isNotBlank();
+    }
+
+    /** Vista previa con una bolsa de envío de {@code bolsa} céntimos y la primera opción aplicada. */
+    private void conBolsaDeEnvio(int bolsa) {
+        ShippingQuote quote = new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+                OPCIONES);
+        CustomsValuation customs = new CustomsValuation("ES", TaxMode.DDP, 1000, false, null, 0, false, "150 EUR",
+                true);
+        int gastado = Math.min(bolsa, 785);
+        CheckoutTotalsService.CheckoutTotals totals = new CheckoutTotalsService.CheckoutTotals(785, 0, 785 - gastado,
+                375, 2100, customs, gastado, 0);
+        when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
+                nullable(String.class), nullable(String.class), nullable(String.class)))
+                .thenReturn(new CheckoutPreviewService.Preview(quote, 1000, 0, 785 - gastado, 375, 2100,
+                        new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.valueOf(785 - gastado, 2),
+                        new BigDecimal("3.75"), new BigDecimal("21.60"), totals, null, null, null, List.of(),
+                        OPCIONES.getFirst(), bolsa));
+    }
+
+    @Test
+    @DisplayName("cada opción publica lo que el comprador paga por ella, con la bolsa de envío ya descontada")
+    void cadaOpcionPublicaSuPrecioNeto() {
+        // Decisión del titular (19-nov-2026): el checkout enseña UN precio de envío, el que se paga. La
+        // tarjeta de la opción decía «5,61 €» y el resumen «a pagar 2,34 €»: dos cifras para lo mismo. El
+        // neto de cada opción no lo puede deducir el navegador, porque necesita la bolsa entera y no lo
+        // gastado en la opción elegida.
+        conBolsaDeEnvio(327);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(458, 494);
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
+                .containsExactly("4.58 €", "4.94 €");
+        // El bruto sigue viajando: la app móvil y los socios lo leen.
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::amountUsdCents)
+                .containsExactly(785, 821);
+    }
+
+    @Test
+    @DisplayName("el neto de la opción aplicada es el mismo importe que la línea de envío del resumen")
+    void elNetoDeLaOpcionAplicadaCoincideConElResumen() {
+        // Si divergieran, la tarjeta y el resumen volverían a enseñar dos precios para el mismo envío.
+        conBolsaDeEnvio(327);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options().getFirst().netAmountFormatted()).isEqualTo(res.shippingNetFormatted());
+    }
+
+    @Test
+    @DisplayName("una bolsa mayor que el porte deja la opción en cero, nunca en negativo")
+    void laBolsaNoDejaElEnvioEnNegativo() {
+        // La bolsa cubre la opción barata entera y sobra: lo que sobra se descuenta de la cara, pero
+        // ninguna puede bajar de cero —el sobrante es ganancia, no dinero a devolver—.
+        conBolsaDeEnvio(800);
+
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(0, 21);
+        assertThat(res.options().getFirst().netAmountFormatted()).isEqualTo("0.00 €");
+    }
+
+    @Test
+    @DisplayName("sin bolsa de envío el neto de cada opción es su precio íntegro")
+    void sinBolsaElNetoEsElBruto() {
+        ShippingQuoteController.QuoteResponse res = cotizar(null);
+
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountUsdCents)
+                .containsExactly(785, 821);
+        assertThat(res.options()).extracting(ShippingQuoteController.ShippingOptionOut::netAmountFormatted)
+                .containsExactly("7.85 €", "8.21 €");
     }
 
     @Test
@@ -163,7 +283,7 @@ class ShippingQuoteOptionsControllerTest {
 
         ArgumentCaptor<String> canal = ArgumentCaptor.forClass(String.class);
         verify(checkoutPreview).compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
-                nullable(String.class), canal.capture());
+                nullable(String.class), canal.capture(), nullable(String.class));
         assertThat(canal.getValue()).isEqualTo("THPHR");
     }
 
@@ -173,7 +293,8 @@ class ShippingQuoteOptionsControllerTest {
         // El caso que importa: se pide un canal que ya no cotiza y el servidor cobra la más barata. Sin
         // el eco, el checkout dejaría marcada la que el cliente eligió y el precio sería el de otra.
         when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
-                nullable(String.class), nullable(String.class))).thenReturn(preview(OPCIONES.getFirst()));
+                nullable(String.class), nullable(String.class), nullable(String.class)))
+                .thenReturn(preview(OPCIONES.getFirst()));
 
         assertThat(cotizar("CNDWA").selectedShippingOptionCode()).isEqualTo("FZZXR");
     }
@@ -182,7 +303,7 @@ class ShippingQuoteOptionsControllerTest {
     @DisplayName("sin canales cotizados no hay opción aplicada que anunciar")
     void sinOpcionesElEcoVaVacio() {
         when(checkoutPreview.compute(anyString(), nullable(String.class), any(), nullable(java.util.UUID.class),
-                nullable(String.class), nullable(String.class))).thenReturn(preview(null));
+                nullable(String.class), nullable(String.class), nullable(String.class))).thenReturn(preview(null));
 
         assertThat(cotizar(null).selectedShippingOptionCode()).isNull();
     }

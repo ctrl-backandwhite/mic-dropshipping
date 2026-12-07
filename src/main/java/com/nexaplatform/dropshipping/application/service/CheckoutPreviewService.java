@@ -78,7 +78,13 @@ public class CheckoutPreviewService {
              * verdad se está cobrando en vez de dejar señalada una que ya no vale. Nula cuando la
              * tarifa sale de la tabla de zonas: ahí no hay entre qué elegir.
              */
-            ShippingOption shippingOption) {
+            ShippingOption shippingOption,
+            /**
+             * La bolsa de envío ENTERA de la cesta, no lo gastado de ella en la opción aplicada (eso es
+             * {@code totals.shippingSubsidyCents()}). Hace falta entera para decir cuánto se pagaría por
+             * cada una de las OTRAS opciones: una más cara puede gastar más bolsa que la aplicada.
+             */
+            int shippingBagUsdCents) {
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -87,7 +93,7 @@ public class CheckoutPreviewService {
                 CheckoutTotalsService.CheckoutTotals totals) {
             this(quote, subtotalUsdCents, discountUsdCents, shippingUsdCents, taxUsdCents, taxRateBps, subtotalDisplay,
                     discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, null, null, null, List.of(),
-                    null);
+                    null, 0);
         }
     }
 
@@ -125,7 +131,7 @@ public class CheckoutPreviewService {
      * descuento, que es la regla del sistema. Encadenarlos daría un porcentaje que nadie ha decidido.
      */
     public Preview compute(String country, String region, List<Line> items, UUID userId, String couponCode) {
-        return compute(country, region, items, userId, couponCode, null);
+        return compute(country, region, items, userId, couponCode, null, null);
     }
 
     /**
@@ -138,9 +144,10 @@ public class CheckoutPreviewService {
      * en vez de tumbar la compra por algo que cambió mientras el cliente rellenaba la dirección.
      *
      * @param shippingOptionCode canal elegido en el checkout; nulo o desconocido = el más barato
+     * @param shippingCarrier    transportista de la opción elegida; nulo = se casa solo por código
      */
     public Preview compute(String country, String region, List<Line> items, UUID userId, String couponCode,
-            String shippingOptionCode) {
+            String shippingOptionCode, String shippingCarrier) {
         List<Line> lines = items == null ? List.of() : items;
         ShippingQuote quote = shippingQuoteService.quote(country, lines.stream()
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity())).toList());
@@ -277,7 +284,11 @@ public class CheckoutPreviewService {
 
         // La forma de envío que se está cotizando: la elegida si sigue viva, si no la más barata. Su
         // tarifa manda sobre la de la cotización, que es siempre la de la opción más barata.
-        ShippingOption shippingOption = ShippingOptionResolver.resolve(quote, shippingOptionCode);
+        // Antes de elegir se retiran las líneas cuyo transportista no acepta el valor de este pedido: el
+        // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
+                checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, country, subtotalUsdCents));
+        ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
                 : 0;
@@ -286,14 +297,23 @@ public class CheckoutPreviewService {
         // Con el canal que se está cotizando: el peso máximo por bulto lo fija el par (canal, país), así
         // que la vista previa tiene que repartir igual que después el despacho o el derecho por partida
         // mostrado y el liquidado contarían bultos distintos.
+        // Y con SU transportista: dos transportistas pueden tener canales con el mismo código y límites
+        // distintos, así que el canal suelto no identifica el tope de peso.
         List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLinesService.parcelsOf(
-                customsLines(items, country), shippingOption != null ? shippingOption.code() : null, country);
+                customsLines(items, country), shippingOption != null ? shippingOption.carrier() : null,
+                shippingOption != null ? shippingOption.code() : null, country);
         // Impuesto + despacho aduanero por el MISMO servicio que usa el cobro (CheckoutTotalsService), para
         // que el desglose mostrado coincida al céntimo con el pedido.
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDeLasLineas(items));
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(country, region,
                 discountedSubtotalUsdCents, shippingBaseUsdCents, parcels,
-                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()));
+                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+                // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
+                // si acepta este valor declarado.
+                shippingOption == null
+                        ? null
+                        : new CheckoutTotalsService.Envio(shippingOption.carrier(), shippingOption.code(),
+                                subtotalUsdCents));
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
         // es la SUMA de esos componentes redondeados (igual que el detalle del pedido), para que el
@@ -310,7 +330,7 @@ public class CheckoutPreviewService {
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
                 totals.taxRateBps(), subDisp, discDisp, shipDisp, taxDisp, totalDisp, totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
-                List.copyOf(previewLines), shippingOption);
+                List.copyOf(previewLines), shippingOption, Math.max(0, bolsas.shippingCents()));
     }
 
     /**

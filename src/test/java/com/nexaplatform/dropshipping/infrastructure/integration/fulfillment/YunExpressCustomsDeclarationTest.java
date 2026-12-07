@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
 import org.junit.jupiter.api.Test;
 
@@ -19,11 +20,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 class YunExpressCustomsDeclarationTest {
 
     private final YunExpressFulfillmentService service = new YunExpressFulfillmentService(null, null, null,
-            new CustomsDutyLinesService(null), null, null, null, null, null);
+            new CustomsDutyLinesService(null), null, null, null, null, null,
+            new DeclaracionDelPedido(null, new CustomsDutyLinesService(null)), null);
 
     private static ParcelDeclaration linea(String eName, String cName) {
-        return new ParcelDeclaration(eName, cName, "6109100000", 1, 12.5, "USD", 0.3, "Cotton", "Daily wear",
-                "https://example.com/p/1", "SKU-1");
+        return new ParcelDeclaration(eName, cName, "6109100000", "none", "CN", 1, 12.5, "USD", 0.3, "Cotton",
+                "Daily wear", "https://example.com/p/1", "SKU-1", null, null, null);
     }
 
     @Test
@@ -54,10 +56,10 @@ class YunExpressCustomsDeclarationTest {
 
     @Test
     void sigueDetectandoElRestoDeHuecosAduaneros() {
-        ParcelDeclaration sinPartida = new ParcelDeclaration("Watch", "手表", null, 1, 12.5, "USD", 0.3, null, null, null,
-                "SKU-2");
-        ParcelDeclaration sinPesoNiValor = new ParcelDeclaration("Watch", "手表", "9102190000", 1, 0.0, "USD", 0.0, null,
-                null, null, "SKU-3");
+        ParcelDeclaration sinPartida = new ParcelDeclaration("Watch", "手表", null, "none", "CN", 1, 12.5, "USD", 0.3,
+                null, null, null, "SKU-2", null, null, null);
+        ParcelDeclaration sinPesoNiValor = new ParcelDeclaration("Watch", "手表", "9102190000", "none", "CN", 1, 0.0,
+                "USD", 0.0, null, null, null, "SKU-3", null, null, null);
 
         assertThat(service.customsGaps(List.of(sinPartida))).anyMatch(g -> g.startsWith("sin partida arancelaria"));
         assertThat(service.customsGaps(List.of(sinPesoNiValor))).anyMatch(g -> g.startsWith("sin peso unitario"))

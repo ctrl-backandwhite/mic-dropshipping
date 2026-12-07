@@ -27,21 +27,15 @@ import java.util.UUID;
 public class ShippingQuoteService {
 
     private final ProductRepository productRepository;
-    /**
-     * Solo para la lista de países de la portada. Cotizar ya NO pasa por aquí: desde que hay dos
-     * transportistas lo hace {@link FulfillmentRouter}, que pregunta a todos los que puedan llevar el
-     * pedido en vez de a uno fijo.
-     */
-    private final FulfillmentProvider fulfillment;
     private final FulfillmentRouter router;
 
     /** Una línea del carrito a cotizar. {@code variantId} puede ser null (producto sin variantes). */
     public record Line(UUID productId, UUID variantId, int quantity) {
     }
 
-    /** Países cubiertos, para el aviso de cobertura de la portada. */
+    /** Países cubiertos por CUALQUIER transportista, para el aviso de cobertura del escaparate. */
     public List<FulfillmentProvider.SupportedCountry> supportedCountries() {
-        return fulfillment.supportedCountries();
+        return router.paisesCubiertos();
     }
 
     /**

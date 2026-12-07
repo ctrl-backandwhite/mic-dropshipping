@@ -61,8 +61,18 @@ public class FulfillmentSyncScheduler {
      * hace en su propia transacción (el use case re-busca el pedido), evitando colecciones desligadas.
      */
     public void syncOrderById(UUID orderId) {
+        syncOrderById(orderId, false);
+    }
+
+    /**
+     * Lo mismo, y con {@code sinFreno} un administrador salta el freno de ritmo del transportista: el
+     * botón «sincronizar» no puede contestar «sin novedad» por una consulta de hace dos minutos.
+     */
+    public void syncOrderById(UUID orderId, boolean sinFreno) {
         fulfillmentService.createShipment(orderId); // no-op si ya tiene envío o no está despachado
-        FulfillmentService.TrackingProgress p = fulfillmentService.pollEvents(orderId);
+        FulfillmentService.TrackingProgress p = sinFreno
+                ? fulfillmentService.pollEvents(orderId, true)
+                : fulfillmentService.pollEvents(orderId);
         OrderStatus cur = p.current();
         OrderStatus target = p.target();
         if (cur == OrderStatus.FORWARDED && (target == OrderStatus.SHIPPED || target == OrderStatus.DELIVERED)) {
