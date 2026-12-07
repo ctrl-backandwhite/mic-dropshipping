@@ -1,11 +1,9 @@
 package com.nexaplatform.dropshipping.api.dto.out;
 
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import lombok.Builder;
 import lombok.Value;
 
 import java.math.BigDecimal;
-import java.math.RoundingMode;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -68,27 +66,10 @@ public class MeOrderDetailDtoOut {
     Instant deliveredAt;
     Instant cancelledAt;
     List<MeOrderItemDetailDtoOut> items;
-
-    public static MeOrderDetailDtoOut from(CustomerOrderEntity o) {
-        return from(o, "es");
-    }
-
-    public static MeOrderDetailDtoOut from(CustomerOrderEntity o, String lang) {
-        return MeOrderDetailDtoOut.builder().id(o.getId()).orderNumber(o.getOrderNumber())
-                .externalOrderId(o.getExternalOrderId()).status(o.getStatus().name())
-                // `shipping_cents` lleva el arancel dentro; se resta para poder enseñarlos separados sin
-                // mover el total, igual que hace el desglose de OrderAmounts.
-                .subtotal(cents(o.getSubtotalCents())).shipping(cents(o.getShippingCents() - o.getCustomsDutyCents()))
-                .customsDuty(cents(o.getCustomsDutyCents())).tax(cents(o.getTaxCents())).total(cents(o.getTotalCents()))
-                .discount(cents(o.getDiscountCents())).currency(o.getCurrency())
-                .shippingAddress(MeOrderAddressDtoOut.from(o.getShippingAddress()))
-                .billingAddress(MeOrderAddressDtoOut.from(o.getBillingAddress())).notes(o.getNotes())
-                .trackingCarrier(null).trackingNumber(null).placedAt(o.getPlacedAt()).shippedAt(o.getShippedAt())
-                .deliveredAt(o.getDeliveredAt()).cancelledAt(o.getCancelledAt())
-                .items(o.getItems().stream().map(i -> MeOrderItemDetailDtoOut.from(i, lang)).toList()).build();
-    }
-
-    private static BigDecimal cents(int v) {
-        return BigDecimal.valueOf(v).divide(BigDecimal.valueOf(100), 4, RoundingMode.HALF_UP);
-    }
+    /**
+     * Etapa del tramo proveedor -> almacén, o {@code null} si el pedido no tiene compras vivas (todas
+     * canceladas o pedido anterior a las compras). Valores: {@code PENDING}, {@code PURCHASED},
+     * {@code TO_WAREHOUSE}, {@code AT_WAREHOUSE}. Es la compra MÁS atrasada del pedido.
+     */
+    String sourcingStage;
 }

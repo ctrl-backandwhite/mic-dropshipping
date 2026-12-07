@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.usecase.impl.NotificationUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
@@ -161,6 +162,43 @@ class NotificationUseCaseImplTest {
         useCase.orderShipmentPhase(UUID.randomUUID(), null, "NX-9", ShipmentPhase.EN_ADUANA, "es", false);
         useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", ShipmentPhase.EN_ALMACEN, "es", false);
         useCase.orderShipmentPhase(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es", false);
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void orderSourcingStage_dejaElAvisoConElTipoDeEventoYElPedidoEnElPayload() {
+        UUID userId = UUID.randomUUID();
+        UUID orderId = UUID.randomUUID();
+
+        useCase.orderSourcingStage(userId, orderId, "NX-9", SourcingStage.TO_WAREHOUSE, "en");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("ORDER_TO_WAREHOUSE");
+        assertThat(aviso.getTitle()).isEqualTo("Your order is on its way to our warehouse");
+        assertThat(aviso.getBody()).contains("NX-9");
+        assertThat(aviso.getPayload()).containsEntry("orderId", orderId.toString());
+    }
+
+    @Test
+    void orderSourcingStage_alLlegarAlAlmacenUsaSuPropioTipoDeEventoYNormalizaElIdioma() {
+        // «pt-BR» tiene que caer en portugués y no en el respaldo español.
+        useCase.orderSourcingStage(UUID.randomUUID(), UUID.randomUUID(), "NX-9", SourcingStage.AT_WAREHOUSE, "pt-BR");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getEventType()).isEqualTo("ORDER_AT_WAREHOUSE");
+        assertThat(captor.getValue().getTitle()).isEqualTo("O seu pedido chegou ao nosso armazém");
+    }
+
+    @Test
+    void orderSourcingStage_sinDestinatarioPedidoOEtapaConAvisoNoGuardaNada() {
+        useCase.orderSourcingStage(null, UUID.randomUUID(), "NX-9", SourcingStage.TO_WAREHOUSE, "es");
+        useCase.orderSourcingStage(UUID.randomUUID(), null, "NX-9", SourcingStage.TO_WAREHOUSE, "es");
+        useCase.orderSourcingStage(UUID.randomUUID(), UUID.randomUUID(), "NX-9", SourcingStage.PURCHASED, "es");
+        useCase.orderSourcingStage(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es");
 
         verify(notificationRepository, never()).save(any());
     }

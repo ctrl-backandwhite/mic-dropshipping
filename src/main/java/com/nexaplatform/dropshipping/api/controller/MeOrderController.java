@@ -13,6 +13,7 @@ import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -156,7 +157,9 @@ public class MeOrderController implements MeOrderApi {
         OrderStatus status = dto.getStatus() == null ? null : OrderStatus.valueOf(dto.getStatus());
         boolean invoiceAvailable = orderChargeService.invoiceAvailable(orderId, status);
         return dto.toBuilder().paymentMethod(resolvePaymentMethod(orderId)).cancellable(cancelable)
-                .invoiceAvailable(invoiceAvailable).build();
+                .invoiceAvailable(invoiceAvailable)
+                .sourcingStage(supplierPurchaseService.sourcingStageOf(orderId).map(SourcingStage::name).orElse(null))
+                .build();
     }
 
     /**

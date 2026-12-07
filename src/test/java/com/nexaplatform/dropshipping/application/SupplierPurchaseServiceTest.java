@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -530,5 +531,51 @@ class SupplierPurchaseServiceTest {
         when(purchaseRepository.findById(otra)).thenReturn(Optional.empty());
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.orderIdOf(otra))
                 .isInstanceOf(com.nexaplatform.dropshipping.api.exception.NotFoundException.class);
+    }
+
+    /* ---------------- etapa del camino al almacén ---------------- */
+
+    private void conCompras(SupplierPurchaseStatus... estados) {
+        List<SupplierPurchaseEntity> compras = java.util.Arrays.stream(estados)
+                .map(e -> SupplierPurchaseEntity.builder().orderId(ORDER_ID).status(e).build()).toList();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(compras);
+    }
+
+    @Test
+    void laEtapaDelPedidoEsLaDeSuCompraMasAtrasada() {
+        // Con dos proveedores, uno ya enviado y otro solo comprado: avisar «va camino» sería mentir.
+        conCompras(SupplierPurchaseStatus.PURCHASED, SupplierPurchaseStatus.IN_TRANSIT);
+
+        assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.PURCHASED);
+    }
+
+    @Test
+    void unaCompraCanceladaNoFrenaLaEtapa() {
+        conCompras(SupplierPurchaseStatus.IN_TRANSIT, SupplierPurchaseStatus.CANCELLED);
+
+        assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.TO_WAREHOUSE);
+    }
+
+    @Test
+    void reempaquetadoCuentaComoEnElAlmacen() {
+        conCompras(SupplierPurchaseStatus.PACKED);
+
+        assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.AT_WAREHOUSE);
+    }
+
+    @Test
+    void unaRecibidaYOtraEnCaminoDejanElPedidoEnCamino() {
+        conCompras(SupplierPurchaseStatus.AT_WAREHOUSE, SupplierPurchaseStatus.IN_TRANSIT);
+
+        assertThat(service.sourcingStageOf(ORDER_ID)).contains(SourcingStage.TO_WAREHOUSE);
+    }
+
+    @Test
+    void sinComprasOConTodasCanceladasNoHayEtapa() {
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of());
+        assertThat(service.sourcingStageOf(ORDER_ID)).isEmpty();
+
+        conCompras(SupplierPurchaseStatus.CANCELLED, SupplierPurchaseStatus.CANCELLED);
+        assertThat(service.sourcingStageOf(ORDER_ID)).isEmpty();
     }
 }

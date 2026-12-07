@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import org.junit.jupiter.api.Test;
@@ -299,6 +300,41 @@ class OrderEmailServiceTest {
 
         assertThatCode(
                 () -> service.shipmentPhase(o, "buyer@x.com", "es", ShipmentPhase.EN_ADUANA, "TRK-9", null, true))
+                .doesNotThrowAnyException();
+    }
+
+    /* ---------------- sourcingStage ---------------- */
+
+    @Test
+    void sourcingStage_mandaElTextoPropioDeLaEtapaConElPedidoYSinNombrarAlProveedor() {
+        Order o = order("NX-500", null, null, "USD");
+
+        service.sourcingStage(o, "buyer@x.com", "en", SourcingStage.AT_WAREHOUSE);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueue).enqueue(eq("buyer@x.com"), eq("Your order has arrived at our warehouse"),
+                eq("emails/notification"), varsCap.capture());
+        assertThat((String) varsCap.getValue().get("bodyHtml")).contains("NX-500").doesNotContain("{order}");
+        assertThat((String) varsCap.getValue().get("ctaUrl")).endsWith(o.getId().toString());
+    }
+
+    @Test
+    void sourcingStage_unaEtapaSinAvisoOSinCorreoNoMandaNada() {
+        Order o = order("NX-500", null, null, "USD");
+
+        service.sourcingStage(o, "buyer@x.com", "es", SourcingStage.PURCHASED);
+        service.sourcingStage(o, " ", "es", SourcingStage.TO_WAREHOUSE);
+
+        verifyNoInteractions(emailQueue);
+    }
+
+    @Test
+    void sourcingStage_unFalloDeLaColaNoRompeElFlujo() {
+        Order o = order("NX-500", null, null, "USD");
+        doThrow(new RuntimeException("queue down")).when(emailQueue).enqueue(any(), any(), any(), anyMap());
+
+        assertThatCode(() -> service.sourcingStage(o, "buyer@x.com", "es", SourcingStage.TO_WAREHOUSE))
                 .doesNotThrowAnyException();
     }
 }

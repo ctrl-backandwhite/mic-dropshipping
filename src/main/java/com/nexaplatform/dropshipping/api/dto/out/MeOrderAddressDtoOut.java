@@ -1,6 +1,5 @@
 package com.nexaplatform.dropshipping.api.dto.out;
 
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AddressEntity;
 import lombok.Builder;
 import lombok.Value;
 
@@ -22,12 +21,4 @@ public class MeOrderAddressDtoOut {
     String state;
     String postalCode;
     String country;
-
-    public static MeOrderAddressDtoOut from(AddressEntity a) {
-        if (a == null)
-            return null;
-        return MeOrderAddressDtoOut.builder().fullName(a.getFullName()).phone(a.getPhone()).email(a.getEmail())
-                .line1(a.getLine1()).houseNumber(a.getHouseNumber()).line2(a.getLine2()).city(a.getCity())
-                .state(a.getState()).postalCode(a.getPostalCode()).country(a.getCountry()).build();
-    }
 }
