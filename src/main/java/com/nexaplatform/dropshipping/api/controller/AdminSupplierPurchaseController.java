@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderPlan;
 import com.nexaplatform.dropshipping.application.service.PurchaseEconomics;
+import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
@@ -64,6 +65,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private static final String CNY = "CNY";
 
     private final SupplierPurchaseService purchaseService;
+    private final SourcingStageNotifier sourcingStageNotifier;
     private final PackOrderExportService packOrderExportService;
     private final CurrencyRateService currencyRateService;
     private final OrderUseCase orderUseCase;
@@ -151,6 +153,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         // registraron antes de que esto existiera— se pone al día en el siguiente avance en lugar de
         // quedarse colgado para siempre.
         forwardIfFullyPurchased(purchase.getOrderId());
+        sourcingStageNotifier.avisaSiAvanza(purchase.getOrderId());
         return ResponseEntity.ok(reload(purchase));
     }
 
@@ -158,6 +161,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     public ResponseEntity<AdminSupplierPurchaseDtoOut> received(UUID id) {
         SupplierPurchaseEntity purchase = purchaseService.markReceived(id);
         forwardIfFullyPurchased(purchase.getOrderId());
+        sourcingStageNotifier.avisaSiAvanza(purchase.getOrderId());
         return ResponseEntity.ok(reload(purchase));
     }
 

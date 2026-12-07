@@ -393,3 +393,5 @@ databaseChangeLog:
       file: db/changelog/schema-v191-registro-pedido-almacen-yunfulfillment.sql
   - include:
       file: db/changelog/schema-v192-numero-de-casa.sql
+  - include:
+      file: db/changelog/schema-v193-aviso-etapa-de-compra.sql

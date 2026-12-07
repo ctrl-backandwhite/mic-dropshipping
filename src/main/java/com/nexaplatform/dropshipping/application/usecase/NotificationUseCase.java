@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.usecase;
 
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 
@@ -48,6 +49,13 @@ public interface NotificationUseCase {
      */
     void orderShipmentPhase(UUID userId, UUID orderId, String orderNumber, ShipmentPhase phase, String lang,
             boolean taxesOnDelivery);
+
+    /**
+     * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido va camino del
+     * almacén o ha llegado a él: {@code ORDER_TO_WAREHOUSE} u {@code ORDER_AT_WAREHOUSE}. El pedido va en
+     * {@code payload.orderId}. Una etapa que no se avisa no deja nada. Se llama best-effort.
+     */
+    void orderSourcingStage(UUID userId, UUID orderId, String orderNumber, SourcingStage stage, String lang);
 
     /** Lists the user's notifications in a folder, newest first. */
     List<PlatformNotification> myNotifications(UUID userId, Folder folder);

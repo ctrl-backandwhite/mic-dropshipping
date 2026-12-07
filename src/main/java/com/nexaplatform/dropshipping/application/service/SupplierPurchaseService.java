@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.service;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -28,6 +29,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -509,6 +511,18 @@ public class SupplierPurchaseService {
         }
         return purchaseRepository.findByOrderIdInAndStatusIn(orderIds, YA_COMPRADAS).stream()
                 .map(SupplierPurchaseEntity::getOrderId).collect(Collectors.toSet());
+    }
+
+    /**
+     * Etapa del tramo proveedor -> almacén que ve el comprador: la de la compra MÁS atrasada del pedido
+     * (comparada por {@code progress()}), sin contar las canceladas. Vacío si el pedido no tiene compras o
+     * todas están canceladas.
+     */
+    @Transactional(readOnly = true)
+    public Optional<SourcingStage> sourcingStageOf(UUID orderId) {
+        return purchaseRepository.findByOrderId(orderId).stream().map(SupplierPurchaseEntity::getStatus)
+                .filter(s -> s != SupplierPurchaseStatus.CANCELLED)
+                .min(Comparator.comparingInt(SupplierPurchaseStatus::progress)).map(SourcingStage::from);
     }
 
     @Transactional(readOnly = true)

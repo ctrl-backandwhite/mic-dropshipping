@@ -3,9 +3,12 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
+import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStageMessage;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import com.nexaplatform.dropshipping.domain.model.User;
@@ -261,6 +264,20 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         }
         notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(lang)).body(body)
                 .eventType(phase.eventType()).channel("IN_APP")
+                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
+                .build());
+    }
+
+    @Override
+    @Transactional
+    public void orderSourcingStage(UUID userId, UUID orderId, String orderNumber, SourcingStage stage, String lang) {
+        SourcingStageMessage message = SourcingStageMessage.of(stage);
+        if (userId == null || orderId == null || message == null) {
+            return;
+        }
+        String shortLang = InvoiceLabel.lang(lang);
+        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(shortLang))
+                .body(message.body(shortLang, orderNumber)).eventType(stage.eventType()).channel("IN_APP")
                 .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
                 .build());
     }

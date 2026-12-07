@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
+import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -31,6 +32,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -240,6 +242,23 @@ class Cov04MeOrderControllerTest {
         ResponseEntity<MeOrderDetailDtoOut> resp = controller.detail(auth, orderId, "es");
 
         assertThat(resp.getBody().getPaymentMethod()).isEqualTo("PAYPAL");
+    }
+
+    @Test
+    void elDetalleDicePorQueEtapaDelCaminoAlAlmacenVaElPedido() {
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.of(SourcingStage.TO_WAREHOUSE));
+
+        assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isEqualTo("TO_WAREHOUSE");
+    }
+
+    @Test
+    void sinComprasVivasLaEtapaDelDetalleEsNula() {
+        // El front distingue «sin etapa» de «pendiente»: un null pintado como PENDING mentiría.
+        when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(pedido);
+        when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.empty());
+
+        assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isNull();
     }
 
     @Test
