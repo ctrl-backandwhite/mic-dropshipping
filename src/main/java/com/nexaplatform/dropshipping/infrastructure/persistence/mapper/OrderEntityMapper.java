@@ -173,24 +173,9 @@ public interface OrderEntityMapper {
         //
         // Y se TRADUCEN: `options_json` guarda siempre el texto del proveedor, así que sin esto un pedido
         // ya pagado enseñaba «黑色 / M（推荐112-128斤» al comprador, al panel y a la compra al proveedor.
-        Map<String, String> opts = VariantOptionTranslator.translate(v.getOptions(), product, LocaleHolder.get());
-        if (opts != null && !opts.isEmpty()) {
-            StringBuilder sb = new StringBuilder();
-            for (String val : opts.values()) {
-                if (val != null && !val.isBlank()) {
-                    if (!sb.isEmpty()) {
-                        sb.append(" / ");
-                    }
-                    sb.append(val);
-                }
-            }
-            if (!sb.isEmpty()) {
-                return sb.toString();
-            }
-        }
-        // Sin opciones no hay variante real que mostrar. NO usamos v.getTitle() porque en estos productos
-        // es el título del producto y duplicaría la descripción.
-        return null;
+        // Sin opciones no hay variante real que mostrar (null). NO usamos v.getTitle() porque en estos
+        // productos es el título del producto y duplicaría la descripción.
+        return VariantOptionTranslator.label(v.getOptions(), product, LocaleHolder.get());
     }
 
     /**

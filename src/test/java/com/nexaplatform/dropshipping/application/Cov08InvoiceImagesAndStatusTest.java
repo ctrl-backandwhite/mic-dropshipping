@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
@@ -66,7 +67,7 @@ class Cov08InvoiceImagesAndStatusTest {
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
         service = new InvoiceService(templateEngine, currency, mock(EuComplianceService.class),
                 new OrderAmounts(currency), payments, mock(ProductRepository.class), variantRepository, storage,
-                mock(OrderChargeService.class));
+                mock(OrderChargeService.class), mock(EtiquetaDeVariante.class));
     }
 
     private static Order order(OrderStatus status, OrderItem... items) {
