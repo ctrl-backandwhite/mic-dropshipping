@@ -22,6 +22,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVa
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
+import com.openhtmltopdf.outputdevice.helper.BaseRendererBuilder;
 import com.openhtmltopdf.pdfboxout.PdfRendererBuilder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,7 @@ import org.springframework.stereotype.Service;
 import org.thymeleaf.TemplateEngine;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
@@ -428,6 +430,35 @@ public class InvoiceService {
         return "image/jpeg";
     }
 
+    /** Nombre con el que la plantilla pide la fuente CJK, detrás de Arial en {@code font-family}. */
+    static final String FUENTE_CJK = "Droid Sans Fallback";
+
+    private static final String FUENTE_CJK_RECURSO = "/fonts/DroidSansFallbackFull.ttf";
+
+    /**
+     * Convierte el HTML de la factura en PDF.
+     *
+     * <p>Registra una fuente con caracteres chinos: openhtmltopdf solo trae fuentes latinas y, sin ella,
+     * cada carácter chino salía como «#». Pasaba con la variante del proveedor («黑色加绒 / 38» salía
+     * «#### / 38») y dejaba ilegible entera cualquier factura en chino. Se registra para los dos pesos que
+     * usa la plantilla; la negrita china sale con el trazo normal porque no hay versión negrita, y es legible.
+     * Del fichero solo se incrustan los caracteres que se usan.
+     */
+    static byte[] htmlAPdf(String html) throws IOException {
+        try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
+            PdfRendererBuilder builder = new PdfRendererBuilder();
+            builder.useFastMode();
+            for (int peso : new int[]{400, 700}) {
+                builder.useFont(() -> InvoiceService.class.getResourceAsStream(FUENTE_CJK_RECURSO), FUENTE_CJK, peso,
+                        BaseRendererBuilder.FontStyle.NORMAL, true);
+            }
+            builder.withHtmlContent(html, null);
+            builder.toStream(os);
+            builder.run();
+            return os.toByteArray();
+        }
+    }
+
     public byte[] renderPdf(Order o, String locale) {
         return renderPdf(o, locale, o.getCurrency() != null ? o.getCurrency() : "USD");
     }
@@ -441,13 +472,8 @@ public class InvoiceService {
         // El nombre del producto se muestra COMPLETO (la celda hace wrap); antes se truncaba a 40
         // caracteres pero la factura debe llevar la descripción íntegra del artículo.
         String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
-        try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
-            PdfRendererBuilder builder = new PdfRendererBuilder();
-            builder.useFastMode();
-            builder.withHtmlContent(html, null);
-            builder.toStream(os);
-            builder.run();
-            return os.toByteArray();
+        try {
+            return htmlAPdf(html);
         } catch (Exception e) {
             log.error("No se pudo generar el PDF de la factura del pedido {}", o.getOrderNumber(), e);
             throw new IllegalStateException("Invoice PDF generation failed: " + e.getMessage(), e);
@@ -468,13 +494,8 @@ public class InvoiceService {
     public byte[] renderPlanInvoicePdf(PlanInvoiceData d, String locale) {
         Map<String, Object> m = planModel(d, locale);
         String html = PlantillaDeCorreo.renderizar(templateEngine, EMAILS_INVOICE, m);
-        try (ByteArrayOutputStream os = new ByteArrayOutputStream()) {
-            PdfRendererBuilder builder = new PdfRendererBuilder();
-            builder.useFastMode();
-            builder.withHtmlContent(html, null);
-            builder.toStream(os);
-            builder.run();
-            return os.toByteArray();
+        try {
+            return htmlAPdf(html);
         } catch (Exception e) {
             log.error("No se pudo generar el PDF de la factura del plan {}", d.number(), e);
             throw new IllegalStateException("Plan invoice PDF generation failed: " + e.getMessage(), e);
