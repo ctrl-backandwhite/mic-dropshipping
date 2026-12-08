@@ -14,6 +14,7 @@ import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.model.StreetAddress;
+import com.nexaplatform.dropshipping.infrastructure.email.EmailImageThumbnailer;
 import com.nexaplatform.dropshipping.infrastructure.email.PlantillaDeCorreo;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ObjectStorageService;
@@ -340,8 +341,8 @@ public class InvoiceService {
      *
      * <p>Según el destino:
      * <ul>
-     *   <li><b>PDF</b> ({@code embed=true}): data-URI base64 — openhtmltopdf corre en el servidor y no
-     *       puede descargar la URL del storage.</li>
+     *   <li><b>PDF</b> ({@code embed=true}): data-URI base64 en JPEG (ver {@link #pdfImage}) —
+     *       openhtmltopdf corre en el servidor, no puede descargar la URL del storage y no pinta WebP.</li>
      *   <li><b>Email</b> ({@code embed=false}): referencia {@code cid:} y la URL se anota en
      *       {@code inlineImages} para que el dispatcher la adjunte dentro del mensaje. Con la URL pública
      *       las fotos NO se veían: en local apunta a {@code localhost} (inalcanzable para los servidores
@@ -362,9 +363,33 @@ public class InvoiceService {
         }
         byte[] bytes = storage.bytesFromPublicUrl(url);
         if (bytes == null || bytes.length == 0) {
-            return url; // no se pudo incrustar (URL externa o no encontrada): mejor la URL que nada
+            return url; // no está en el storage (URL externa): openhtmltopdf intentará descargarla
         }
-        return "data:" + guessMime(bytes) + ";base64," + Base64.getEncoder().encodeToString(bytes);
+        return pdfImage(bytes);
+    }
+
+    /**
+     * La foto de una línea, lista para incrustarse en el PDF, o {@code ""} si no hay forma de pintarla.
+     *
+     * <p><b>openhtmltopdf no pinta WebP</b>, y la mayoría del catálogo está en WebP: incrustada tal cual,
+     * la factura salía con el recuadro de la foto VACÍO (botas NX-1796650459-5867, 8-dic-2026). Por eso
+     * pasa por el mismo miniaturizador que el correo, que la decodifica con ImageIO y la devuelve en JPEG
+     * cuadrado: así siempre llega en un formato que el PDF sabe pintar, y además pesa una fracción del
+     * original.
+     *
+     * <p>Si aun así no queda en un formato pintable —ImageIO no la pudo leer—, se devuelve {@code ""} y la
+     * plantilla omite la celda: un recuadro vacío con borde parece un fallo.
+     */
+    static String pdfImage(byte[] original) {
+        if (original == null || original.length == 0) {
+            return "";
+        }
+        byte[] bytes = EmailImageThumbnailer.thumbnail(original);
+        String mime = guessMime(bytes);
+        if ("image/webp".equals(mime)) {
+            return "";
+        }
+        return "data:" + mime + ";base64," + Base64.getEncoder().encodeToString(bytes);
     }
 
     /** URL de la imagen del producto/variante comprado para la factura. La imagen de VARIANTE se resuelve
