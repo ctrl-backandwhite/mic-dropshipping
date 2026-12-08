@@ -39,6 +39,27 @@ public final class VariantOptionTranslator {
         return translated;
     }
 
+    /**
+     * La variante para mostrar («Negro / 38»): los valores de opción traducidos al idioma y unidos con « / ».
+     * {@code null} si no hay opciones, porque sin opciones no hay variante real que enseñar.
+     */
+    public static String label(Map<String, String> rawOptions, ProductEntity product, String language) {
+        Map<String, String> opts = translate(rawOptions, product, language);
+        if (opts == null || opts.isEmpty()) {
+            return null;
+        }
+        StringBuilder sb = new StringBuilder();
+        for (String val : opts.values()) {
+            if (val != null && !val.isBlank()) {
+                if (!sb.isEmpty()) {
+                    sb.append(" / ");
+                }
+                sb.append(val);
+            }
+        }
+        return sb.isEmpty() ? null : sb.toString();
+    }
+
     /** Del texto original del proveedor al texto en el idioma pedido. */
     private static Map<String, String> index(ProductEntity product, String language) {
         Map<String, String> index = new LinkedHashMap<>();

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
@@ -23,6 +24,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -47,6 +49,7 @@ class InvoiceAmountsTest {
 
     private InvoiceService service;
     private PaymentJpaRepositoryAdapter payments;
+    private EtiquetaDeVariante etiquetas;
 
     private final UUID orderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
@@ -68,13 +71,14 @@ class InvoiceAmountsTest {
                 .thenAnswer(i -> i.getArgument(0, BigDecimal.class).toPlainString());
 
         payments = mock(PaymentJpaRepositoryAdapter.class);
+        etiquetas = mock(EtiquetaDeVariante.class);
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
 
         // OrderAmounts real (no un doble): la factura tiene que hacer la MISMA cuenta que el cobro, y con
         // un doble el test dejaría de medir precisamente eso.
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 payments, mock(ProductRepository.class), mock(ProductVariantRepository.class),
-                mock(ObjectStorageService.class), mock(OrderChargeService.class));
+                mock(ObjectStorageService.class), mock(OrderChargeService.class), etiquetas);
     }
 
     /** Pedido de 2 × 40,00 + 10,00 de envío + 5,40 de impuesto, sin descuento. */
@@ -156,6 +160,62 @@ class InvoiceAmountsTest {
         BigDecimal total = new BigDecimal(m.get("total").toString());
 
         assertThat(subtotal.add(shipping).add(tax)).isEqualByComparingTo(total);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<Map<String, Object>> lineas(Map<String, Object> m) {
+        return (List<Map<String, Object>>) m.get("items");
+    }
+
+    @Test
+    void enUnPedidoCobradoLasLineasSumanElSubtotalImpreso() {
+        // La factura reembolsada de las botas (NX-1796650459-5867, 8-dic-2026) decía 7,32 € en la línea y
+        // 7,35 € en el subtotal: el subtotal se ajustaba a lo cobrado y la línea salía con el cambio del día.
+        // Un documento fiscal cuyas líneas no suman su subtotal no vale.
+        settledAt("90.00", "EUR");
+
+        Map<String, Object> m = modelOf(order(0), "EUR");
+
+        BigDecimal sumaDeLineas = lineas(m).stream().map(l -> new BigDecimal(l.get("lineTotal").toString()))
+                .reduce(BigDecimal.ZERO, BigDecimal::add);
+        assertThat(sumaDeLineas).isEqualByComparingTo(new BigDecimal(m.get("subtotal").toString()));
+    }
+
+    @Test
+    void enUnPedidoCobradoElUnitarioSeAjustaConLaMismaProporcion() {
+        // 2 × 40,00 con el total cobrado a 90,00 sobre 95,40 calculado: la línea pasa a 75,47 y el unitario
+        // a 37,74. Si el unitario se quedara en 40,00, la línea diría 2 × 40,00 = 75,47.
+        settledAt("90.00", "EUR");
+
+        Map<String, Object> linea = lineas(modelOf(order(0), "EUR")).get(0);
+
+        assertThat(linea.get("lineTotal")).hasToString("75.47");
+        assertThat(linea.get("unit")).hasToString("37.74");
+    }
+
+    @Test
+    void laVarianteVaEnElIdiomaDeLaFacturaAunqueElPedidoSeCargaraEnOtro() {
+        // El webhook del pago carga el pedido en español y la factura del correo de un comprador inglés
+        // salía con «Negro con forro polar / 38». La factura traduce la variante a SU idioma.
+        UUID variante = UUID.randomUUID();
+        Order o = order(0);
+        o.getItems().get(0).setVariantId(variante);
+        o.getItems().get(0).setVariantName("Negro con forro polar / 38");
+        when(etiquetas.enIdioma(variante, "en")).thenReturn(Optional.of("Black fleece lined / 38"));
+
+        Map<String, Object> m = service.model(o, "en", null, "EUR");
+
+        assertThat(lineas(m).get(0)).containsEntry("variant", "Black fleece lined / 38");
+    }
+
+    @Test
+    void siNoSePuedeTraducirLaVarianteSeQuedaLaDelPedido() {
+        Order o = order(0);
+        o.getItems().get(0).setVariantName("Negro / 38");
+
+        Map<String, Object> m = service.model(o, "en", null, "EUR");
+
+        assertThat(lineas(m).get(0)).containsEntry("variant", "Negro / 38");
     }
 
     @Test

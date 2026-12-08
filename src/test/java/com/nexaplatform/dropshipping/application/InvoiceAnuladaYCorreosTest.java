@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
@@ -90,7 +91,8 @@ class InvoiceAnuladaYCorreosTest {
         charges = mock(OrderChargeService.class);
         invoices = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
-                mock(ProductVariantRepository.class), mock(ObjectStorageService.class), charges);
+                mock(ProductVariantRepository.class), mock(ObjectStorageService.class), charges,
+                mock(EtiquetaDeVariante.class));
     }
 
     private static Order pedido(OrderStatus estado) {

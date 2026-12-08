@@ -75,6 +75,8 @@ public class InvoiceService {
     private final ObjectStorageService storage;
     /** Para la línea de reembolso de la factura anulada: a dónde volvió el dinero y cuándo. */
     private final OrderChargeService orderChargeService;
+    /** La variante en el idioma de la factura, no en el de la petición que cargó el pedido. */
+    private final EtiquetaDeVariante etiquetaDeVariante;
 
     /** Importe realmente cobrado (settlement) del pago satisfactorio si coincide con la moneda de la factura. */
     private BigDecimal settlementTotal(UUID orderId, String ccy) {
@@ -163,7 +165,7 @@ public class InvoiceService {
         List<Map<String, Object>> items = new ArrayList<>();
         // Imágenes que el EMAIL adjunta como inline (cid → url del storage). Ver INLINE_IMAGES_KEY.
         Map<String, String> inlineImages = new LinkedHashMap<>();
-        InvoiceAmounts amounts = computeAmounts(o, cur, items, inlineImages, embedImages);
+        InvoiceAmounts amounts = computeAmounts(o, cur, locale, items, inlineImages, embedImages);
         BigDecimal subtotalDisp = amounts.subtotal();
         BigDecimal shippingDisp = amounts.shipping();
         BigDecimal taxDisp = amounts.tax();
@@ -262,26 +264,21 @@ public class InvoiceService {
      * proporción para que siga sumando el total, y el impuesto se deja como el resto, de forma que
      * base + impuesto = total sin céntimos sueltos.
      */
-    private InvoiceAmounts computeAmounts(Order o, String cur, List<Map<String, Object>> items,
+    private InvoiceAmounts computeAmounts(Order o, String cur, String locale, List<Map<String, Object>> items,
             Map<String, String> inlineImages, boolean embedImages) {
         BigDecimal subtotal = BigDecimal.ZERO;
-        if (o.getItems() != null) {
-            int idx = 0;
-            for (OrderItem it : o.getItems()) {
-                BigDecimal unit = conv(it.getUnitPriceCents(), cur);
-                // El importe de la línea lo calcula OrderAmounts —multiplica en dólares y convierte al
-                // final—, que es la misma cuenta con la que se cobró. Multiplicar aquí el unitario ya
-                // convertido daba una factura por encima del cargo real (hasta un 1,45 %), y una factura
-                // que no dice lo que se cobró no vale como documento.
-                BigDecimal lineTotal = orderAmounts.lineSubtotal(it.getUnitPriceCents(), it.getQuantity(), cur);
-                subtotal = subtotal.add(lineTotal);
-                items.add(Map.of(TITLE, it.getTitleSnapshot() != null ? it.getTitleSnapshot() : "—", "sku",
-                        it.getSkuSnapshot() != null ? it.getSkuSnapshot() : "", "variant",
-                        it.getVariantName() != null ? it.getVariantName() : "", "qty", it.getQuantity(), "unit",
-                        fmt(unit, cur), "lineTotal", fmt(lineTotal, cur), "image",
-                        lineImage(it, embedImages, idx, inlineImages)));
-                idx++;
-            }
+        List<OrderItem> lineas = o.getItems() != null ? o.getItems() : List.of();
+        List<BigDecimal> unitarios = new ArrayList<>();
+        List<BigDecimal> importes = new ArrayList<>();
+        for (OrderItem it : lineas) {
+            // El importe de la línea lo calcula OrderAmounts —multiplica en dólares y convierte al
+            // final—, que es la misma cuenta con la que se cobró. Multiplicar aquí el unitario ya
+            // convertido daba una factura por encima del cargo real (hasta un 1,45 %), y una factura
+            // que no dice lo que se cobró no vale como documento.
+            BigDecimal lineTotal = orderAmounts.lineSubtotal(it.getUnitPriceCents(), it.getQuantity(), cur);
+            unitarios.add(conv(it.getUnitPriceCents(), cur));
+            importes.add(lineTotal);
+            subtotal = subtotal.add(lineTotal);
         }
         BigDecimal shipping = conv(o.getShippingCents(), cur);
         // El arancel va DENTRO de `shipping`: se convierte aquí para poder enseñarlo desglosado, no para
@@ -296,7 +293,16 @@ public class InvoiceService {
         BigDecimal settled = settlementTotal(o.getId(), cur);
         if (settled != null && total.signum() > 0) {
             BigDecimal factor = settled.divide(total, 10, RoundingMode.HALF_UP);
-            subtotal = subtotal.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+            // Las LÍNEAS llevan el mismo factor que el subtotal, y el subtotal pasa a ser la suma de las
+            // líneas ya ajustadas. Antes solo se ajustaba el subtotal: la factura reembolsada de las botas
+            // (8-dic-2026) decía 7,32 € en la línea —con el cambio del día— y 7,35 € en el subtotal. El
+            // céntimo que pueda bailar al redondear línea a línea lo absorbe el impuesto, que es el resto.
+            subtotal = BigDecimal.ZERO;
+            for (int i = 0; i < importes.size(); i++) {
+                importes.set(i, importes.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
+                unitarios.set(i, unitarios.get(i).multiply(factor).setScale(2, RoundingMode.HALF_UP));
+                subtotal = subtotal.add(importes.get(i));
+            }
             shipping = shipping.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             discount = discount.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             // El arancel lleva el MISMO factor que el envío del que forma parte: sin esto, una factura
@@ -323,7 +329,27 @@ public class InvoiceService {
         // que dar el total—, pero enseñar los dos importes con el arancel contado dos veces hacía que las
         // filas sumaran el total MÁS el arancel. Es la misma resta que hace OrderAmounts, que es lo que ve
         // el comprador en su pedido: antes el «Envío» de la factura y el del pedido no coincidían.
+        for (int i = 0; i < lineas.size(); i++) {
+            OrderItem it = lineas.get(i);
+            items.add(Map.of(TITLE, it.getTitleSnapshot() != null ? it.getTitleSnapshot() : "—", "sku",
+                    it.getSkuSnapshot() != null ? it.getSkuSnapshot() : "", "variant", variante(it, locale), "qty",
+                    it.getQuantity(), "unit", fmt(unitarios.get(i), cur), "lineTotal", fmt(importes.get(i), cur),
+                    "image", lineImage(it, embedImages, i, inlineImages)));
+        }
         return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty);
+    }
+
+    /**
+     * La variante de la línea en el idioma de la FACTURA. La que trae el pedido está traducida al idioma de
+     * la petición que lo cargó —un webhook carga en español—, y la factura del correo de un comprador inglés
+     * salía con «Negro / 38». Si no se puede traducir, se queda la que trae el pedido.
+     */
+    private String variante(OrderItem it, String locale) {
+        String traducida = etiquetaDeVariante.enIdioma(it.getVariantId(), InvoiceLabel.lang(locale)).orElse(null);
+        if (traducida != null) {
+            return traducida;
+        }
+        return it.getVariantName() != null ? it.getVariantName() : "";
     }
 
     /** Renderiza la factura como HTML (cuerpo del email) en la moneda del pedido. */

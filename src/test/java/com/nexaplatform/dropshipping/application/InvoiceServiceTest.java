@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
@@ -55,7 +56,7 @@ class InvoiceServiceTest {
         service = new InvoiceService(templateEngine, currencyRateService, mock(EuComplianceService.class),
                 new OrderAmounts(currencyRateService), mock(PaymentJpaRepositoryAdapter.class),
                 mock(ProductRepository.class), mock(ProductVariantRepository.class), mock(ObjectStorageService.class),
-                mock(OrderChargeService.class));
+                mock(OrderChargeService.class), mock(EtiquetaDeVariante.class));
     }
 
     private static Order order(String currency, OrderItem... items) {
