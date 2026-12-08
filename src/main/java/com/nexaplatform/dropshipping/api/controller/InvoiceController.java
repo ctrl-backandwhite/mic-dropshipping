@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.stripe.exception.StripeException;
 import io.swagger.v3.oas.annotations.Operation;
@@ -24,6 +25,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Supplier;
 
 /**
  * Descarga de la FACTURA de un pedido en PDF. El cliente descarga la suya (valida propiedad vía el use
@@ -50,7 +52,7 @@ public class InvoiceController {
         // Si no llega lang, usamos el idioma del usuario para que los títulos (que se re-traducen) y la
         // plantilla salgan en UN único idioma coherente (evita la mezcla español/inglés en la factura).
         String resolved = resolveLang(lang, userId);
-        return pdf(orderUseCase.getMyOrderDetail(userId, id, resolved), resolved);
+        return enIdioma(resolved, () -> pdf(orderUseCase.getMyOrderDetail(userId, id, resolved), resolved));
     }
 
     @Operation(summary = "Descargar la factura (PDF) de cualquier pedido (admin)")
@@ -59,7 +61,26 @@ public class InvoiceController {
         Order order = orderUseCase.getAdminOrderDetail(id, lang);
         String resolved = resolveLang(lang, order.getUserId());
         // Re-resolvemos el detalle con el idioma definitivo para que los títulos coincidan con la plantilla.
-        return pdf(orderUseCase.getAdminOrderDetail(id, resolved), resolved);
+        return enIdioma(resolved, () -> pdf(orderUseCase.getAdminOrderDetail(id, resolved), resolved));
+    }
+
+    /**
+     * Ejecuta la factura con el idioma de la petición fijado al de la FACTURA.
+     *
+     * <p>La variante («Negro / 38») la traduce el mapeo del pedido con el idioma de la petición
+     * ({@link LocaleHolder}, que sale de {@code X-Lang} o {@code Accept-Language}), no con el que recibe la
+     * factura. Con el navegador en chino y la factura en español salían los títulos en español y la variante
+     * en chino («黑色加绒 / 38»), y lo mismo al descargar el admin la factura de un comprador de otro idioma.
+     * Se restaura el idioma anterior al terminar.
+     */
+    private static <T> T enIdioma(String lang, Supplier<T> factura) {
+        String anterior = LocaleHolder.get();
+        LocaleHolder.set(lang);
+        try {
+            return factura.get();
+        } finally {
+            LocaleHolder.set(anterior);
+        }
     }
 
     @Operation(summary = "Descargar la factura (PDF) de un plan del usuario autenticado (mismo diseño que pedidos)")

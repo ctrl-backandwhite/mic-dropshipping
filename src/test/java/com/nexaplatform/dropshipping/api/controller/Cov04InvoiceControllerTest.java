@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.stripe.exception.StripeException;
@@ -27,6 +28,7 @@ import org.springframework.security.core.Authentication;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -84,6 +86,47 @@ class Cov04InvoiceControllerTest {
         User u = User.builder().id(userId).email("a@test").language(idioma).build();
         when(userRepository.getById(userId)).thenReturn(u);
         return u;
+    }
+
+    @Test
+    void laVarianteSeTraduceAlIdiomaDeLaFacturaYNoAlDelNavegador() {
+        // La variante («Negro / 38») la traduce el mapeo del pedido con el idioma de la PETICIÓN. Con el
+        // navegador en chino y la factura en español, salía «黑色加绒 / 38» en una factura española.
+        LocaleHolder.set("zh");
+        try {
+            AtomicReference<String> idiomaAlLeerElPedido = new AtomicReference<>();
+            when(orderUseCase.getMyOrderDetail(eq(userId), eq(orderId), anyString())).thenAnswer(i -> {
+                idiomaAlLeerElPedido.set(LocaleHolder.get());
+                return pedido;
+            });
+
+            controller.myInvoice(auth, orderId, "es");
+
+            assertThat(idiomaAlLeerElPedido.get()).isEqualTo("es");
+            assertThat(LocaleHolder.get()).as("se restaura el idioma de la petición").isEqualTo("zh");
+        } finally {
+            LocaleHolder.clear();
+        }
+    }
+
+    @Test
+    void elAdminDescargaLaFacturaConLaVarianteEnElIdiomaDelComprador() {
+        usuarioConIdioma("en");
+        LocaleHolder.set("es");
+        try {
+            AtomicReference<String> idiomaAlPintar = new AtomicReference<>();
+            when(invoiceService.renderPdf(any(Order.class), anyString(), anyString())).thenAnswer(i -> {
+                idiomaAlPintar.set(LocaleHolder.get());
+                return "%PDF".getBytes();
+            });
+
+            controller.adminInvoice(orderId, null);
+
+            assertThat(idiomaAlPintar.get()).isEqualTo("en");
+            assertThat(LocaleHolder.get()).isEqualTo("es");
+        } finally {
+            LocaleHolder.clear();
+        }
     }
 
     @Test
