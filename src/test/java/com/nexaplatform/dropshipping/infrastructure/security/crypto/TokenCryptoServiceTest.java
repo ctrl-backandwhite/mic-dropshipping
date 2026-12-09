@@ -9,6 +9,7 @@ import java.util.Base64;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 class TokenCryptoServiceTest {
 
@@ -20,7 +21,7 @@ class TokenCryptoServiceTest {
 
     /** Builds a service with the given comma-separated KEK list and runs @PostConstruct. */
     private static TokenCryptoService service(String keks) {
-        TokenCryptoService svc = new TokenCryptoService(keks);
+        TokenCryptoService svc = new TokenCryptoService(keks, false);
         ReflectionTestUtils.invokeMethod(svc, "init");
         return svc;
     }
@@ -68,12 +69,57 @@ class TokenCryptoServiceTest {
         TokenCryptoService before = service(oldKek);
         String encrypted = before.encrypt("rotated-token");
 
-        // After rotation, the active key is newKek but oldKek is still present at index... 1.
-        // The active KEK is always index 0 on encrypt; decrypt reads keyId from the record (0).
-        // So we must keep oldKek FIRST for its records to decrypt.
+        // Old key still first (not rotated yet): its records keep decrypting.
         TokenCryptoService after = service(oldKek + "," + newKek);
 
         assertThat(after.decrypt(encrypted)).isEqualTo("rotated-token");
+    }
+
+    /*-
+     * Rotar la clave maestra es poner la NUEVA delante (la que cifra) y dejar la vieja detrás (solo
+     * descifra). Todo registro lleva keyId 0 —la posición de la activa al cifrar—, así que tras la
+     * rotación su 0 apunta a la clave nueva. Sin probar las demás, ningún secreto guardado antes de
+     * rotar se podía leer: claves de firma JWK, secretos 2FA, tokens de tiendas e IBAN de afiliados.
+     */
+    @Test
+    void tras_rotar_poniendo_la_clave_nueva_delante_lo_cifrado_con_la_vieja_se_sigue_leyendo() {
+        String vieja = kek();
+        String nueva = kek();
+        String cifradoAntes = service(vieja).encrypt("ES9121000418450200051332");
+
+        TokenCryptoService rotado = service(nueva + "," + vieja);
+
+        assertThat(rotado.decrypt(cifradoAntes)).isEqualTo("ES9121000418450200051332");
+        assertThat(service(nueva).decrypt(rotado.encrypt("nuevo"))).isEqualTo("nuevo");
+    }
+
+    @Test
+    void sin_ninguna_clave_que_lo_abra_el_descifrado_falla_y_no_devuelve_basura() {
+        String cifrado = service(kek()).encrypt("secreto");
+
+        TokenCryptoService otra = service(kek() + "," + kek());
+
+        assertThatExceptionOfType(TokenCryptoService.CryptoException.class).isThrownBy(() -> otra.decrypt(cifrado));
+    }
+
+    /*-
+     * En PRE y PRO la clave maestra es obligatoria. Con la efímera el servicio arrancaba y cifraba
+     * normal, y en el siguiente reinicio todo lo guardado (IBAN, 2FA, claves de firma) quedaba ilegible.
+     */
+    @Test
+    void con_la_clave_obligatoria_y_sin_configurar_no_arranca() {
+        TokenCryptoService svc = new TokenCryptoService("", true);
+
+        assertThatIllegalStateException().isThrownBy(() -> ReflectionTestUtils.invokeMethod(svc, "init"))
+                .withMessageContaining("NX_TOKEN_KEKS");
+    }
+
+    @Test
+    void con_la_clave_obligatoria_y_configurada_arranca_normal() {
+        TokenCryptoService svc = new TokenCryptoService(kek(), true);
+        ReflectionTestUtils.invokeMethod(svc, "init");
+
+        assertThat(svc.decrypt(svc.encrypt("x"))).isEqualTo("x");
     }
 
     @Test

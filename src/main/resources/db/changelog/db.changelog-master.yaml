@@ -395,3 +395,5 @@ databaseChangeLog:
       file: db/changelog/schema-v192-numero-de-casa.sql
   - include:
       file: db/changelog/schema-v193-aviso-etapa-de-compra.sql
+  - include:
+      file: db/changelog/schema-v194-datos-bancarios-cifrados.sql

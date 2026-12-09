@@ -58,6 +58,9 @@ server:
         same-site: lax       # el SPA usa el dominio del frontend (mismo origen vía proxy) → lax es correcto
 
 nexadrop:
+  crypto:
+    # Obligatoria: con una clave efímera los datos cifrados se pierden en cada reinicio.
+    require-keks: true
   # ── Bus de integración ──────────────────────────────────────────────────────
   # Kafka SEPARADO del interno de la tienda. Por aquí viaja el catálogo certificado
   # hacia los demás entornos y, más adelante, hacia los clientes con plan de pago.

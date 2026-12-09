@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.config;
 
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
 import org.springframework.context.annotation.Import;
@@ -14,6 +15,11 @@ import org.springframework.test.context.ActiveProfiles;
 @DataJpaTest
 @AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
 @ActiveProfiles("test")
-@Import({TestContainersConfiguration.class, AuditingConfig.class})
+/*-
+ * TokenCryptoService entra a mano porque @DataJpaTest no carga servicios, y Hibernate lo necesita para
+ * construir CifradoEnReposoConverter (datos de cobro de afiliados cifrados). Sin él no arranca NINGUNA
+ * prueba de repositorio: falla la creación del entityManagerFactory.
+ */
+@Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class})
 public abstract class PersistenceITBase {
 }

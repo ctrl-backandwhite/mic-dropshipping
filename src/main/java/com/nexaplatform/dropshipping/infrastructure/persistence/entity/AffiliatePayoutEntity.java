@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.CifradoEnReposoConverter;
 import jakarta.persistence.*;
 import lombok.*;
 
@@ -51,13 +52,16 @@ public class AffiliatePayoutEntity extends BaseEntity {
     @Column(name = "processed_at")
     private Instant processedAt;
 
-    @Column(name = "dest_holder", length = 160)
+    @Convert(converter = CifradoEnReposoConverter.class)
+    @Column(name = "dest_holder", columnDefinition = "TEXT")
     private String destHolder;
-    @Column(name = "dest_iban", length = 40)
+    @Convert(converter = CifradoEnReposoConverter.class)
+    @Column(name = "dest_iban", columnDefinition = "TEXT")
     private String destIban;
     @Column(name = "dest_bic", length = 16)
     private String destBic;
-    @Column(name = "dest_paypal_email", length = 200)
+    @Convert(converter = CifradoEnReposoConverter.class)
+    @Column(name = "dest_paypal_email", columnDefinition = "TEXT")
     private String destPaypalEmail;
     @Column(name = "paid_reference", length = 200)
     private String paidReference;

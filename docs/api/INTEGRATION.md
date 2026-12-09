@@ -739,19 +739,30 @@ El plan se resuelve en cada emisión de JWT (a través del token customizer):
 
 ## 8. Cifrado de secretos at-rest (AES-256-GCM)
 
-Los `accessToken` de las shops conectadas se cifran con AES-256-GCM antes de tocar la BD. Formato del valor guardado:
+Se cifran con AES-256-GCM antes de tocar la BD: los `accessToken` de las shops conectadas, el secreto 2FA,
+el email de PayPal guardado, la clave privada de los JWK y, desde la v194 (9-dic-2026), los datos de cobro de
+los afiliados (`bank_holder`, `bank_iban`, `paypal_email` y sus copias `dest_*` en `affiliate_payout`, vía
+`CifradoEnReposoConverter`). La API no cambia: el afiliado sigue viendo el IBAN enmascarado y el admin lo
+recibe legible en `/api/admin/affiliates/payouts/pending`. AES-256 es resistente a un ordenador cuántico
+(ADR 0001). Formato del valor guardado:
 
 ```
 gcm:<base64( version(1) | keyId(1) | iv(12) | ciphertext | tag(16) )>
 ```
 
-Rotación de KEK soportada: la lista en `nexadrop.crypto.token-keks` permite múltiples keys; el índice se guarda por registro. Generar key:
+Rotación de KEK: la lista en `nexadrop.crypto.token-keks` (`NX_TOKEN_KEKS`) admite varias claves. **Para rotar,
+se pone la nueva DELANTE** (cifra lo nuevo) y la vieja detrás (sigue abriendo lo antiguo); al descifrar se
+prueba la posición guardada y después las demás (GCM rechaza la clave equivocada, nunca devuelve basura).
+Hasta el 9-dic-2026 eso no funcionaba: todo registro lleva keyId 0, y tras poner la nueva delante lo
+anterior dejaba de leerse. Generar key:
 
 ```bash
 openssl rand -base64 32
 ```
 
-Si está vacía en dev, se genera una efímera al inicio y se loguea un WARN (no usar en producción).
+Si está vacía, en local y DES se genera una efímera al inicio con un WARN. **En PRE y PRO es obligatoria**
+(`nexadrop.crypto.require-keks: true`): sin ella el backend no arranca, porque con una efímera todo lo
+cifrado quedaría ilegible en el siguiente reinicio.
 
 ---
 
