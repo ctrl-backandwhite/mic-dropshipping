@@ -38,8 +38,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * despachar se devuelve íntegro en los dos casos.
  *
  * <p><b>Los importes de referencia</b>, todos calculados a mano (2 unidades):
- * producto 2 × 25,00 $ = 50,00 $; porte plano 5,00 $; IVA del 21% sobre 55,00 $ = 11,55 $; arancel
- * 3,00 $ (una sola partida arancelaria). Total <b>69,55 $</b>, de los cuales <b>3,00 $</b> son el arancel
+ * producto 2 × 25,00 $ = 50,00 $; porte plano 5,00 $; arancel 3,00 $ (una sola partida arancelaria); IVA
+ * del 21% sobre 58,00 $ = 12,18 $, porque el arancel cobrado al comprador también es base imponible (anexo
+ * de la Comisión, 6-oct-2026). Total <b>70,18 $</b>, de los cuales <b>3,00 $</b> son el arancel
  * que la política puede llegar a retener. Si el abono difiere en un céntimo, es un fallo de dinero.
  */
 class RefundPolicyIT extends OrderLifecycleSupport {
@@ -70,9 +71,15 @@ class RefundPolicyIT extends OrderLifecycleSupport {
     @Autowired
     private PlatformTransactionManager transacciones;
 
-    /** Total del pedido con arancel: el de siempre más el derecho, que viaja dentro del envío. */
+    /** El IVA del propio arancel: 21 % de 3,00 $. Desde el 9-dic-2026 el arancel cobrado grava. */
+    private static final int IVA_DEL_ARANCEL_CENTS = 63;
+
+    /**
+     * Total del pedido con arancel: el de siempre más el derecho, que viaja dentro del envío, más el IVA
+     * de ese derecho.
+     */
     private static int totalConArancelCents() {
-        return totalEsperadoCents(UNIDADES) + ARANCEL_CENTS;
+        return totalEsperadoCents(UNIDADES) + ARANCEL_CENTS + IVA_DEL_ARANCEL_CENTS;
     }
 
     /* ==================================================================================

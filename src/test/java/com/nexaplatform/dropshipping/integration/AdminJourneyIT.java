@@ -83,8 +83,11 @@ class AdminJourneyIT extends BaseIntegration {
     private static final int DESPACHO_ES_CENTIMOS = 250;
     private static final int IVA_ES_BPS = 2100;
     private static final long SALDO_INICIAL = 20000L;
-    /** 6.500 (producto) + 849 (porte) + 250 (despacho) + 1.543 (IVA sobre 7.349) = 9.142. */
-    private static final long TOTAL_PEDIDO = 9142L;
+    /**
+     * 6.500 (producto) + 849 (porte) + 250 (despacho) + 1.596 (IVA sobre 7.599) = 9.195. El despacho cobrado
+     * al comprador también es base imponible (anexo de la Comisión a las notas explicativas del IVA, 6-oct-2026).
+     */
+    private static final long TOTAL_PEDIDO = 9195L;
     /** Comisión del operador al entregar: (8.000 × 2 / 1,13) × 10 % = 1.415,9292 → 1.416 fen. */
     private static final long COMISION_CNY_CENTIMOS = 1416L;
 
@@ -948,7 +951,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 7. El pedido del cliente: estados, envío, entrega y reembolso ──────────────────────────── */
 
     private List<DynamicTest> bloquePedidoDelCliente() {
-        return List.of(paso("Un cliente compra dos unidades y paga 91,42 $ con su monedero", () -> {
+        return List.of(paso("Un cliente compra dos unidades y paga 91,95 $ con su monedero", () -> {
             Respuesta direccion = llamar(HttpMethod.POST, "/api/me/addresses", tokenCliente,
                     Map.of("fullName", "Cliente Cert", "line1", "Calle Mayor 1", "city", "Madrid", "postalCode",
                             "28001", "country", "ES"));
@@ -961,7 +964,7 @@ class AdminJourneyIT extends BaseIntegration {
             Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/checkout", tokenCliente, compra);
             assertThat(r.status()).isEqualTo(201);
             idPedido = UUID.fromString(r.cuerpo().get("id").asText());
-            importeExacto("total pagado por el cliente", r.cuerpo().get("total"), "91.42");
+            importeExacto("total pagado por el cliente", r.cuerpo().get("total"), "91.95");
             assertThat(saldoCliente()).isEqualTo(SALDO_INICIAL - TOTAL_PEDIDO);
         }),
 
@@ -976,7 +979,7 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(fila.get("subtotalCents").asLong()).isEqualTo(UNIDAD_CENTIMOS * 2L);
                     assertThat(fila.get("shippingCents").asLong()).isEqualTo(ENVIO_ES_CENTIMOS + DESPACHO_ES_CENTIMOS);
                     assertThat(fila.get("source").asText()).isEqualTo("PLATFORM");
-                    assertThat(fila.get("totalFormatted").asText()).isEqualTo("$91.42");
+                    assertThat(fila.get("totalFormatted").asText()).isEqualTo("$91.95");
                 }),
 
                 paso("Filtrar la bandeja por un estado que nadie tiene la deja vacía", () -> {
@@ -1132,7 +1135,7 @@ class AdminJourneyIT extends BaseIntegration {
                             .isEqualTo(1);
                 }),
 
-                paso("Reembolsa el pedido entregado y el cliente recupera 91,42 $ EXACTOS", () -> {
+                paso("Reembolsa el pedido entregado y el cliente recupera 91,95 $ EXACTOS", () -> {
                     long antes = saldoCliente();
                     Respuesta r = llamar(HttpMethod.POST, "/api/admin/orders/" + idPedido + "/refund", tokenAdmin,
                             null);
@@ -1500,7 +1503,7 @@ class AdminJourneyIT extends BaseIntegration {
     /* ── 12. Panel de métricas ──────────────────────────────────────────────────────────────────── */
 
     private List<DynamicTest> bloqueMetricas() {
-        return List.of(paso("El panel cuadra: seis productos, un pedido y 91,42 $ de volumen", () -> {
+        return List.of(paso("El panel cuadra: seis productos, un pedido y 91,95 $ de volumen", () -> {
             Respuesta r = llamar(HttpMethod.GET, "/api/admin/dashboard/metrics", tokenAdmin, null);
             assertThat(r.status()).isEqualTo(200);
             assertThat(r.cuerpo().get("totalProducts").asLong()).isEqualTo(6);
@@ -1508,7 +1511,7 @@ class AdminJourneyIT extends BaseIntegration {
             assertThat(r.cuerpo().get("draftProducts").asLong()).isZero();
             assertThat(r.cuerpo().get("totalOrders").asLong()).isEqualTo(1);
             // El volumen es la suma de los totales de los pedidos: un único pedido de 80,53.
-            importeExacto("volumen bruto en dólares", r.cuerpo().get("gmvUsd"), "91.42");
+            importeExacto("volumen bruto en dólares", r.cuerpo().get("gmvUsd"), "91.95");
             assertThat(r.cuerpo().get("displayCurrency").asText()).isEqualTo("USD");
             // Sin planes contratados no hay ingreso recurrente que enseñar.
             importeExacto("ingreso recurrente mensual", r.cuerpo().get("mrrUsd"), "0.00");

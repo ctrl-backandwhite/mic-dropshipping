@@ -83,7 +83,7 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void el_recargo_de_despacho_se_suma_al_envio_no_a_la_base_imponible() {
+    void el_recargo_de_despacho_se_suma_al_envio_y_tambien_a_la_base_imponible() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
 
@@ -92,8 +92,89 @@ class CheckoutTotalsServiceTest {
         assertThat(t.shippingBaseCents()).isEqualTo(20_00);
         assertThat(t.customsHandlingCents()).isEqualTo(3_00);
         assertThat(t.shippingCents()).isEqualTo(23_00);
-        // El impuesto sigue siendo el de la base sin recargo
-        assertThat(t.taxCents()).isEqualTo(25_20);
+        // El arancel y la tasa que se le cobran al comprador forman parte de la contraprestación: el
+        // impuesto final se calcula sobre 100,00 + 20,00 + 3,00 (ver la prueba del envío del reloj).
+        verify(taxService).taxCentsFor("ES", null, 123_00);
+    }
+
+    /** El IVA real de España: 21 % con redondeo HALF_UP, como {@code CountryTaxService}. */
+    private void givenIvaEspaniol() {
+        when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
+        when(taxService.rateBpsFor(any(), any())).thenReturn(2100);
+        when(taxService.taxCentsFor(any(), any(), anyInt())).thenAnswer(inv -> java.math.BigDecimal
+                .valueOf(inv.getArgument(2, Integer.class)).multiply(java.math.BigDecimal.valueOf(21))
+                .divide(java.math.BigDecimal.valueOf(100), 0, java.math.RoundingMode.HALF_UP).intValue());
+    }
+
+    /**
+     * El primer envío real (pedido PRE NX-1796511884-7570, 9-dic-2026): mercancía 4,64 $, porte 4,75 $
+     * y 5,42 $ de arancel (3 €) más tasa de gestión de la UE (2 €), todo cobrado a la compradora.
+     *
+     * <p>Anexo de la Comisión a las notas explicativas del IVA (revisión del 6-oct-2026): si el arancel y
+     * la tasa se le cobran al consumidor en el momento de la venta, forman parte de la base imponible.
+     * Antes se cobraban 1,97 $ (21 % de 9,39); lo correcto son 3,11 $ (21 % de 14,81). Ver
+     * {@code docs/aduana/BASE-IVA-UE-2026-12-09.md}.
+     */
+    @Test
+    void elArancelYLaTasaQueSeCobranAlCompradorGravanIva() {
+        givenIvaEspaniol();
+        givenCustoms(5_42, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)));
+
+        assertThat(t.taxCents()).isEqualTo(3_11);
+        assertThat(t.shippingCents()).as("el envío sigue llevando dentro el arancel").isEqualTo(10_17);
+        assertThat(t.totalCents(4_64)).isEqualTo(4_64 + 10_17 + 3_11);
+    }
+
+    /** Lo que cubre la bolsa del arancel no lo paga el comprador: no es contraprestación y no grava. */
+    @Test
+    void laParteDelArancelQueCubreLaBolsaNoGravaIva() {
+        givenIvaEspaniol();
+        givenCustoms(5_42, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)),
+                new CheckoutTotalsService.Subsidy(0, 2_00));
+
+        // 21 % de (4,64 + 4,75 + 3,42) = 2,69
+        assertThat(t.taxCents()).isEqualTo(2_69);
+        assertThat(t.customsHandlingCents()).as("lo declarado no baja").isEqualTo(5_42);
+    }
+
+    /** Con el arancel regalado entero, la base vuelve a ser mercancía más porte. */
+    @Test
+    void conElArancelCubiertoEnteroLaBaseEsMercanciaMasPorte() {
+        givenIvaEspaniol();
+        givenCustoms(5_42, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)),
+                new CheckoutTotalsService.Subsidy(0, 5_42));
+
+        assertThat(t.taxCents()).isEqualTo(1_97);
+    }
+
+    /** Sin arancel (destinos fuera de la UE) el impuesto es el de siempre. */
+    @Test
+    void sinArancelElImpuestoNoCambia() {
+        givenIvaEspaniol();
+        givenCustoms(0, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 4_64, 4_75, List.of(new DutyParcel(4_64, 1)));
+
+        assertThat(t.taxCents()).isEqualTo(1_97);
+    }
+
+    /** Arancel, porte y bolsa a la vez: cada concepto aporta a la base solo lo que de verdad se cobra. */
+    @Test
+    void conPorteYArancelSubvencionadosLaBaseEsSoloLoCobrado() {
+        givenIvaEspaniol();
+        givenCustoms(10_84, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 20_00, 10_00, List.of(new DutyParcel(20_00, 2)),
+                new CheckoutTotalsService.Subsidy(4_00, 84));
+
+        // 21 % de (20,00 + 6,00 + 10,00) = 7,56
+        assertThat(t.taxCents()).isEqualTo(7_56);
     }
 
     @Test
@@ -191,17 +272,18 @@ class CheckoutTotalsServiceTest {
     }
 
     @Test
-    void elIMPUESTONoBajaConLaSubvencion() {
-        givenTax(2100, 25_20);
+    void elPorteRegaladoNoGravaIva() {
+        givenIvaEspaniol();
         givenCustoms(3_00, false, false);
-        // El IVA lo fija la base imponible real —mercancía más porte—, no lo que acabemos regalando.
-        // Calcularlo sobre el importe subvencionado sería liquidar de menos.
+        // La base es lo que el comprador paga. Con el porte regalado entero solo gravan la mercancía y el
+        // arancel cobrado: cobrar el IVA de un porte que nadie paga sería repercutir un impuesto sin base.
         CheckoutTotals conBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 new CheckoutTotalsService.Subsidy(20_00, 0));
         CheckoutTotals sinBolsa = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE);
 
-        assertThat(conBolsa.taxCents()).isEqualTo(sinBolsa.taxCents());
+        assertThat(conBolsa.taxCents()).isEqualTo(21_63); // 21 % de 103,00
+        assertThat(sinBolsa.taxCents()).isEqualTo(25_83); // 21 % de 123,00
     }
 
     @Test

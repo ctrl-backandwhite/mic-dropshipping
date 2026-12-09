@@ -102,12 +102,15 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
     /** Derecho de aduana por partida arancelaria. El pedido lleva una sola partida → se cobra una vez. */
     private static final int ARANCEL_CENTS = 300;
     private static final int IVA_BPS = 2100;
-    /** El arancel NO entra en la base del impuesto: 21% de (4.000 + 900) = 1.029. */
-    private static final int IVA_CENTS = 1029;
+    /**
+     * El arancel cobrado al comprador SÍ entra en la base del impuesto (anexo de la Comisión a las notas
+     * explicativas del IVA, 6-oct-2026): 21% de (4.000 + 900 + 300) = 1.092.
+     */
+    private static final int IVA_CENTS = 1092;
     /** Lo que se cobra por envío = tarifa del canal elegido + arancel: 900 + 300. */
     private static final int ENVIO_COBRADO_CENTS = 1200;
-    /** 4.000 + 1.200 + 1.029. */
-    private static final int TOTAL_CENTS = 6229;
+    /** 4.000 + 1.200 + 1.092. */
+    private static final int TOTAL_CENTS = 6292;
 
     private static final long SALDO_INICIAL_CENTS = 100_000L;
 

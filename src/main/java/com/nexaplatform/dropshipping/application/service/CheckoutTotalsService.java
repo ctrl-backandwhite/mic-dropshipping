@@ -20,11 +20,13 @@ import java.util.List;
  *
  * <p><b>Orden del cálculo</b> (importa, y es el que refleja cómo liquida el transportista):
  * <ol>
- *   <li>Impuesto sobre la base imponible = (subtotal − descuento) + envío base.</li>
- *   <li>Valoración aduanera del destino: valor declarado, umbral de minimis y recargo del despacho DDP.</li>
- *   <li>El recargo se suma al ENVÍO, después del impuesto: el transportista liquida el impuesto sobre el
- *       valor declarado de los bienes, no sobre su propia comisión de gestión. Además evita la
- *       circularidad de un recargo que dependa del impuesto que dependería del recargo.</li>
+ *   <li>Impuesto provisional sobre (subtotal − descuento) + envío base. Solo lo usa la valoración
+ *       aduanera, para el recargo porcentual del despacho; así no hay circularidad entre un recargo que
+ *       depende del impuesto y un impuesto que depende del recargo.</li>
+ *   <li>Valoración aduanera del destino: valor declarado, umbral de minimis y recargo del despacho DDP
+ *       (arancel de 3 EUR + tasa de gestión de 2 EUR por partida en la UE). El recargo se suma al ENVÍO.</li>
+ *   <li>Impuesto final sobre lo que el comprador paga de verdad: (subtotal − descuento) + porte cobrado +
+ *       arancel cobrado. Lo que cubren las bolsas de subvención no es contraprestación y no grava.</li>
  * </ol>
  */
 @Slf4j
@@ -194,10 +196,10 @@ public class CheckoutTotalsService {
      * los dos importes los asigna el admin producto a producto: trasvasar el sobrante de uno al otro
      * haría que lo que ve el cliente dejara de deducirse de lo que se teclea.
      *
-     * <p>Dos cosas NO cambian con la subvención, y son las dos que se liquidan con terceros: el
-     * <b>derecho de aduana</b>, que se declara y se remite íntegro, y el <b>impuesto</b>, que lo fija la
-     * base imponible real —mercancía más porte— y no lo que acabemos regalando. Bajar cualquiera de los
-     * dos sería liquidar de menos.
+     * <p>El <b>derecho de aduana</b> NO cambia con la subvención: se declara y se remite íntegro, y
+     * declarar menos sería liquidar de menos. El <b>impuesto</b> sí la tiene en cuenta: su base es lo que
+     * el comprador paga de verdad —mercancía, porte cobrado y arancel cobrado—, y lo que regalamos no es
+     * contraprestación.
      *
      * @param subsidy las dos bolsas (ver {@link ProductSubsidyService}); lo que sobre tras cubrir su
      *                concepto se queda como ganancia, no se devuelve ni se traspasa a la otra
@@ -268,13 +270,25 @@ public class CheckoutTotalsService {
         int subvencionArancel = Math.min(Math.max(0, bolsas.dutyCents()), handling);
         int porteCobrado = base - subvencionPorte;
 
-        // El IVA se recalcula sobre lo que de VERDAD se cobra de porte. Un descuento concedido en el
-        // momento de la operación no forma parte de la base imponible: si el envío sale gratis no hay
-        // envío que gravar, y seguir cobrando su IVA sería repercutirle al cliente el impuesto de un
-        // importe que no ha pagado. El arancel nunca estuvo en esta base y sigue sin estarlo.
-        int taxCentsFinal = porteCobrado == base || !seCobraAqui
+        // La base imponible es lo que el comprador PAGA de verdad por la venta (art. 73 y 78 de la Directiva
+        // del IVA): mercancía, porte cobrado y el arancel con la tasa de gestión de la UE que se le cobran.
+        //
+        // - Porte: un descuento concedido en el momento de la operación no forma parte de la base. Si el
+        // envío sale gratis no hay envío que gravar; cobrar su IVA sería repercutir el impuesto de un
+        // importe que el cliente no paga.
+        // - Arancel (3 EUR) y tasa de gestión (2 EUR) por partida: el anexo de la Comisión a las notas
+        // explicativas del IVA (revisión del 6-oct-2026) dice que, cuando se le cobran al consumidor en el
+        // momento de la venta, forman parte de la contraprestación y por tanto de la base. Hasta el
+        // 9-dic-2026 se dejaban fuera: el primer envío real cobró 1,97 $ de IVA donde tocaban 3,11 $. Lo
+        // que cubre la bolsa del arancel no lo paga el comprador y, como el porte regalado, no grava.
+        //
+        // Lo DECLARADO no cambia: el valor intrínseco (umbral de 150 EUR) sigue siendo solo la mercancía.
+        // Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
+        int arancelCobrado = handling - subvencionArancel;
+        int baseCobrada = Math.addExact(Math.addExact(intrinsic, porteCobrado), arancelCobrado);
+        int taxCentsFinal = baseCobrada == taxableBase || !seCobraAqui
                 ? taxCents
-                : taxService.taxCentsFor(country, region, Math.addExact(intrinsic, porteCobrado));
+                : taxService.taxCentsFor(country, region, baseCobrada);
 
         return new CheckoutTotals(base, handling, porteCobrado + (handling - subvencionArancel), taxCentsFinal,
                 taxRateBps, customs, subvencionPorte, subvencionArancel);

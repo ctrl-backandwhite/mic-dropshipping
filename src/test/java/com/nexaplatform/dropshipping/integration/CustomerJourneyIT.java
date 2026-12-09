@@ -884,10 +884,11 @@ class CustomerJourneyIT extends BaseIntegration {
             assertThat(r.cuerpo().get("live").asBoolean()).isTrue();
         }),
 
-                paso("Con el cupón puesto, el carrito descuenta 6,50 $ EXACTOS y el total baja a 83,56 $", () -> {
+                paso("Con el cupón puesto, el carrito descuenta 6,50 $ EXACTOS y el total baja a 84,08 $", () -> {
                     // 10 % de 6.500 = 650 (truncado a la baja, a favor de la tienda).
-                    // Base imponible = (6.500 − 650) + 849 = 6.699 → IVA 21 % = 1.406,79 → 1.407.
-                    // Total = 5.040 + (849 + 250) + 1.237 = 7.376.
+                    // Base imponible = (6.500 − 650) + 849 de porte + 250 de despacho = 6.949 → IVA 21 % =
+                    // 1.459,29 → 1.459. El despacho cobrado también grava (anexo de la Comisión, 6-oct-2026).
+                    // Total = 5.850 + (849 + 250) + 1.459 = 8.408.
                     Respuesta r = llamar(HttpMethod.POST, "/api/shipping/quote", tokenCliente, Map.of("country", "ES",
                             "couponCode", "CERT10", "items", List.of(linea(idProducto, idVariante, 2))));
                     assertThat(r.status()).isEqualTo(200);
@@ -895,9 +896,9 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.cuerpo().get("couponError").isNull()).isTrue();
                     assertThat(r.cuerpo().get("discountCents").asInt()).isEqualTo(650);
                     assertThat(r.cuerpo().get("discountFormatted").asText()).isEqualTo("$6.50");
-                    assertThat(r.cuerpo().get("taxFormatted").asText()).isEqualTo("$14.07");
-                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$83.56");
-                    totalConCuponCentimos = 8356L;
+                    assertThat(r.cuerpo().get("taxFormatted").asText()).isEqualTo("$14.59");
+                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$84.08");
+                    totalConCuponCentimos = 8408L;
                 }),
 
                 paso("El porcentaje se trunca a la BAJA: 3,33 % de 65,00 $ son 2,16 $ y no 2,17 $", () -> {
@@ -928,9 +929,10 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.cuerpo().get("discountCents").asInt())
                             .as("el cupón se come la ganancia entera y ni un céntimo más").isEqualTo(3900);
                     // El producto ya NO sale gratis: quedan los 26,00 $ que se pagan al proveedor.
-                    // 65,00 − 39,00 = 26,00 de subtotal, más 10,99 de porte, más el IVA del 21 % sobre
-                    // la parte gravada (26,00 + 8,49 = 34,49 → 7,24). Total 26,00 + 10,99 + 7,24 = 44,23.
-                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$44.23");
+                    // 65,00 − 39,00 = 26,00 de subtotal, más 10,99 de porte y despacho, más el IVA del 21 %
+                    // sobre todo lo cobrado (26,00 + 8,49 + 2,50 = 36,99 → 7,77). Total 26,00 + 10,99 + 7,77 =
+                    // 44,76.
+                    assertThat(r.cuerpo().get("totalFormatted").asText()).isEqualTo("$44.76");
                 }),
 
                 paso("Un cupón que no existe no descuenta y lo dice sin romper el carrito", () -> {
@@ -941,7 +943,7 @@ class CustomerJourneyIT extends BaseIntegration {
                     assertThat(r.cuerpo().get("couponError").asText()).isEqualTo("Ese código no existe");
                     assertThat(r.cuerpo().get("discountCents").asInt()).isZero();
                     assertThat(r.cuerpo().get("totalFormatted").asText()).as("el total es el de siempre")
-                            .isEqualTo("$91.42");
+                            .isEqualTo("$91.95");
                 }),
 
                 paso("Un cupón CADUCADO se rechaza con su motivo", () -> {
@@ -1055,24 +1057,26 @@ class CustomerJourneyIT extends BaseIntegration {
                                 Map.of("fullName", "Ada", "line1", "Calle Mayor 1", "country", "ES")).status())
                                 .isEqualTo(400)),
 
-                paso("La vista previa del checkout cuadra al céntimo: 65,00 + 10,99 + 15,43 = 91,42 $", () -> {
+                paso("La vista previa del checkout cuadra al céntimo: 65,00 + 10,99 + 15,96 = 91,95 $", () -> {
                     Respuesta r = llamar(HttpMethod.POST, "/api/shipping/quote", tokenCliente,
                             Map.of("country", "ES", "items", List.of(linea(idProducto, idVariante, 2))));
                     assertThat(r.status()).isEqualTo(200);
-                    // Base imponible = (6.500 − 0) + 849 de porte SIN el despacho = 7.349.
-                    // Impuesto = 7.349 × 2.100 / 10.000 = 1.543,29 → 1.543 al céntimo más cercano.
-                    int baseImponible = UNIDAD_CENTIMOS * 2 + ENVIO_BASE_CENTIMOS + ENVIO_POR_KG_CENTIMOS;
-                    assertThat(baseImponible).isEqualTo(7349);
+                    // Base imponible = 6.500 + 849 de porte + 250 de despacho = 7.599: el despacho cobrado al
+                    // comprador es contraprestación y grava (anexo de la Comisión, 6-oct-2026).
+                    // Impuesto = 7.599 × 2.100 / 10.000 = 1.595,79 → 1.596 al céntimo más cercano.
+                    int baseImponible = UNIDAD_CENTIMOS * 2 + ENVIO_BASE_CENTIMOS + ENVIO_POR_KG_CENTIMOS
+                            + DESPACHO_ES_CENTIMOS;
+                    assertThat(baseImponible).isEqualTo(7599);
                     int impuesto = Math.round(baseImponible * IVA_ES_BPS / 10000.0f);
-                    assertThat(impuesto).isEqualTo(1543);
+                    assertThat(impuesto).isEqualTo(1596);
                     totalPedidoCentimos = (long) UNIDAD_CENTIMOS * 2 + ENVIO_BASE_CENTIMOS + ENVIO_POR_KG_CENTIMOS
                             + DESPACHO_ES_CENTIMOS + impuesto;
-                    assertThat(totalPedidoCentimos).isEqualTo(9142L);
+                    assertThat(totalPedidoCentimos).isEqualTo(9195L);
 
-                    assertThat(r.cuerpo().get("taxFormatted").asText()).isEqualTo("$15.43");
+                    assertThat(r.cuerpo().get("taxFormatted").asText()).isEqualTo("$15.96");
                     assertThat(r.cuerpo().get("shippingFormatted").asText()).isEqualTo("$10.99");
                     assertThat(r.cuerpo().get("totalFormatted").asText()).as("lo que se enseña antes de pagar")
-                            .isEqualTo("$91.42");
+                            .isEqualTo("$91.95");
                 }),
 
                 paso("Sin monedero, pagar con saldo se rechaza y NO deja ningún pedido", () -> {
@@ -1140,7 +1144,7 @@ class CustomerJourneyIT extends BaseIntegration {
                             .isEqualTo(404);
                 }),
 
-                paso("Paga el pedido bueno CON el cupón: 83,56 $ EXACTOS", () -> {
+                paso("Paga el pedido bueno CON el cupón: 84,08 $ EXACTOS", () -> {
                     jdbcTemplate.update("UPDATE wallet SET balance_usd_cents = ? WHERE user_id = ?", SALDO_INICIAL,
                             idCliente);
                     Respuesta r = llamar(HttpMethod.POST, "/api/me/orders/checkout", tokenCliente,
@@ -1154,14 +1158,14 @@ class CustomerJourneyIT extends BaseIntegration {
                     // despacho. Un tributo que se recauda para la aduana no puede figurar como transporte.
                     importeExacto("envío del pedido", r.cuerpo().get("shipping"), "8.49");
                     importeExacto("arancel del pedido", r.cuerpo().get("customsDuty"), "2.50");
-                    importeExacto("impuesto del pedido", r.cuerpo().get("tax"), "14.07");
-                    importeExacto("TOTAL del pedido", r.cuerpo().get("total"), "83.56");
+                    importeExacto("impuesto del pedido", r.cuerpo().get("tax"), "14.59");
+                    importeExacto("TOTAL del pedido", r.cuerpo().get("total"), "84.08");
                     assertThat(r.cuerpo().get("totalFormatted").asText())
-                            .as("lo cobrado es EXACTAMENTE lo que enseñó la vista previa").isEqualTo("$83.56");
+                            .as("lo cobrado es EXACTAMENTE lo que enseñó la vista previa").isEqualTo("$84.08");
                 }),
 
-                paso("El monedero queda en 116,44 $: ni un céntimo de más ni de menos", () ->
-                // 20.000 − 8.356 = 11.644. Comprobado contra el saldo REAL, no contra la respuesta.
+                paso("El monedero queda en 115,92 $: ni un céntimo de más ni de menos", () ->
+                // 20.000 − 8.408 = 11.592. Comprobado contra el saldo REAL, no contra la respuesta.
                 assertThat(saldo()).isEqualTo(SALDO_INICIAL - totalConCuponCentimos)),
 
                 paso("El cupón queda CANJEADO: un uso contado y su apunte de canje", () -> {
@@ -1225,7 +1229,7 @@ class CustomerJourneyIT extends BaseIntegration {
             JsonNode fila = pagados.get(0);
             assertThat(fila.get("id").asText()).isEqualTo(idPedido.toString());
             assertThat(fila.get("totalCents").asLong()).isEqualTo(totalConCuponCentimos);
-            assertThat(fila.get("totalFormatted").asText()).isEqualTo("$83.56");
+            assertThat(fila.get("totalFormatted").asText()).isEqualTo("$84.08");
         }),
 
                 paso("El detalle del pedido conserva la dirección y la línea comprada", () -> {
@@ -1323,7 +1327,7 @@ class CustomerJourneyIT extends BaseIntegration {
                     Respuesta r = llamar(HttpMethod.GET, "/api/me/orders/" + idPedido + "?lang=es", tokenCliente, null);
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.cuerpo().get("status").asText()).isEqualTo("CANCELLED");
-                    importeExacto("el importe cancelado no se reescribe", r.cuerpo().get("total"), "83.56");
+                    importeExacto("el importe cancelado no se reescribe", r.cuerpo().get("total"), "84.08");
                 }));
     }
 
