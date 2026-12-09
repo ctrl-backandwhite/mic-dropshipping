@@ -545,25 +545,25 @@ class CustomsDutyIT extends BaseIntegration {
     }
 
     @Test
-    @DisplayName("El recargo aduanero se suma al ENVÍO, no a la base imponible del IVA")
-    void elRecargoAduaneroNoEntraEnLaBaseDelImpuesto() {
+    @DisplayName("El arancel y la tasa de la UE se suman al ENVÍO y también a la base imponible del IVA")
+    void elArancelCobradoAlCompradorEntraEnLaBaseDelImpuesto() {
         dameTasaDeImpuesto("ES", 2100);
 
-        // Subtotal descontado 100,00 $ + envío base 5,00 $ → base imponible 105,00 $ → IVA 21% = 22,05 $.
-        // Aduana: un bulto con DOS partidas → 2 × 5,43 = 10,86 $, que se suma al envío DESPUÉS del IVA.
+        // Subtotal descontado 100,00 $ + envío base 5,00 $. Aduana: un bulto con DOS partidas →
+        // 2 × 5,43 = 10,86 $ (3 EUR de arancel + 2 EUR de tasa de gestión por partida), sumados al envío.
         List<DutyParcel> bultos = List.of(new DutyParcel(10_000, 2));
         CheckoutTotals t = totalesCheckout.compute("ES", null, 10_000, 500, bultos);
 
         assertThat(t.taxRateBps()).isEqualTo(2100);
-        assertThat(t.taxCents()).isEqualTo(2205);
         assertThat(t.customsHandlingCents()).isEqualTo(1086);
         assertThat(t.shippingBaseCents()).isEqualTo(500);
         assertThat(t.shippingCents()).isEqualTo(1586);
-        assertThat(t.totalCents(10_000)).isEqualTo(13_791);
-
-        // Si el recargo entrase en la base, el IVA sería (10.500 + 1.086) × 21% = 2.433 y el total 14.019:
-        // 2,28 $ de más por pedido cobrados sobre la comisión del transportista.
-        assertThat(t.taxCents()).isNotEqualTo(2433);
+        // Anexo de la Comisión a las notas explicativas del IVA (6-oct-2026): el arancel y la tasa que se
+        // le cobran al consumidor en la venta son contraprestación y forman parte de la base. IVA =
+        // (10.000 + 500 + 1.086) × 21 % = 2.433. Hasta el 9-dic-2026 se cobraban 22,05 $: 2,28 $ de IVA
+        // de menos en este pedido. Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
+        assertThat(t.taxCents()).isEqualTo(2433);
+        assertThat(t.totalCents(10_000)).isEqualTo(14_019);
     }
 
     @Test
@@ -594,10 +594,10 @@ class CustomsDutyIT extends BaseIntegration {
         CheckoutTotals cobro = totalesCheckout.compute("ES", null, 7_777, 349, bultos);
 
         assertThat(cobro).isEqualTo(previa);
-        assertThat(previa.taxCents()).isEqualTo(1706); // (7.777 + 349) × 21% = 1.706,46 → 1.706
+        assertThat(previa.taxCents()).isEqualTo(2049); // (7.777 + 349 + 1.629) × 21% = 2.048,55 → 2.049
         assertThat(previa.customsHandlingCents()).isEqualTo(1629); // 3 partidas × 5,43 $
         assertThat(previa.shippingCents()).isEqualTo(1978); // 349 + 1.629
-        assertThat(previa.totalCents(7_777)).isEqualTo(11_461); // 7.777 + 1.1629 + 1.706
+        assertThat(previa.totalCents(7_777)).isEqualTo(11_804); // 7.777 + 1.978 + 2.049
     }
 
     @Test

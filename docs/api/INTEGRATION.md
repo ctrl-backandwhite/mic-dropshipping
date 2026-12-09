@@ -11,7 +11,8 @@ NexaDrop expone una API B2B (server-to-server) para que tu plataforma de e‑com
 
 > **Precios y aduana (importante para la UE):** el precio del catálogo depende del país de mercado
 > (canal INTEGRATION, con reglas de margen por país) y los pedidos con destino UE llevan el recargo de
-> aduana DDP (arancel por artículo + prepago de IVA) plegado en el importe de envío. Ver §4 y §5.4.
+> aduana DDP (5 EUR por partida arancelaria y bulto) plegado en el importe de envío, y ese recargo también
+> forma parte de la base del IVA. Ver §4 y §5.4.
 
 Todo el contrato vive en `/swagger-ui.html` (protegido por sesión admin/operator) y `/v3/api-docs/{partner|storefront|admin}`.
 
@@ -156,7 +157,7 @@ si existe una regla de margen con `country_code` para ese país, gana sobre la r
   margen depende del país.
 - Sin país resuelto, se aplican las reglas de margen sin país (comportamiento base del canal INTEGRATION).
 
-> El recargo de **aduana UE** (arancel por artículo + prepago de IVA) NO se aplica en el catálogo: se calcula
+> El recargo de **aduana UE** (5 EUR por partida arancelaria y bulto) NO se aplica en el catálogo: se calcula
 > al crear el pedido, según el **país de envío** del pedido (no `X-Country`). Ver §5.4.
 
 ---
@@ -238,9 +239,16 @@ se usa tal cual. Los detalles de pedido (`/api/me/orders/{id}`, panel de admin) 
 `shippingAddress.houseNumber` / `billingAddress.houseNumber`.
 
 **Aduana UE (DDP) al crear el pedido.** El total se calcula con el **país de envío** (`shippingAddress.country`),
-no con `X-Country`. Para destinos UE se añade el recargo de aduana (arancel **por artículo** = producto distinto,
-+ prepago de IVA + handling DDP) que se **pliega dentro del importe de envío** del pedido. El DTO de pedido
-(`subtotal / shipping / tax / total`) **no** desglosa la aduana como línea aparte: la verás como mayor `shipping`/`total`.
+no con `X-Country`. Para destinos UE se añade el recargo de aduana: **5 EUR por partida arancelaria y por bulto**
+(3 de arancel de la Unión + 2 de tasa de gestión), que se **pliega dentro del importe de envío** del pedido. El DTO
+de pedido (`subtotal / shipping / tax / total`) **no** desglosa la aduana como línea aparte: la verás como mayor
+`shipping`/`total`.
+
+**Base del impuesto (`tax`), en destinos DDP:** `(subtotal − descuento) + porte cobrado + arancel cobrado`. Desde el
+9-dic-2026 el arancel y la tasa **sí** entran en la base: cuando se le cobran al comprador en la venta son
+contraprestación (anexo de la Comisión a las notas explicativas del IVA, 6-oct-2026). Lo que cubren las bolsas de
+subvención no lo paga el comprador y no grava. En DDU `tax` es 0. Detalle y fuentes:
+`docs/aduana/BASE-IVA-UE-2026-12-09.md` en el repositorio principal.
 
 **Errores relevantes:**
 
@@ -853,7 +861,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 | Precio por país de mercado (`X-Country`, canal INTEGRATION) | ✅ |
 | Stock visible en listado y por variante | ✅ |
 | API directa de pedidos (`POST/GET /api/v1/partner/orders`) | ✅ |
-| Aduana UE en pedidos (arancel/artículo + IVA prepago, DDP, plegado en envío) | ✅ |
+| Aduana UE en pedidos (5 EUR/partida y bulto, DDP, plegado en envío y dentro de la base del IVA) | ✅ |
 | Bloqueo por umbral de aduana (`CUSTOMS_THRESHOLD_EXCEEDED`) | ✅ |
 | AES-256-GCM en accessToken de shops | ✅ |
 | Inbound webhook HMAC (sync inverso) | ✅ |
