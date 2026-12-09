@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -13,6 +14,8 @@ import org.xml.sax.SAXException;
 
 import java.io.IOException;
 import java.io.StringReader;
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -22,8 +25,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -163,6 +168,78 @@ public class YunFulfillmentClient {
         return out;
     }
 
+    /**
+     * Lo que el almacén dice hoy de una orden ({@code getConsolidationOrderByCode}), solo lectura. Yunfulfillment
+     * no tiene webhook: hay que preguntar. Cualquier cosa que impida leer el estado (SOAP Fault, HTTP 5xx, corte,
+     * tiempo agotado o un {@code Failure}) sale como {@link AlmacenNoResponde}, que el seguimiento tolera.
+     */
+    public EstadoDeOrdenDelAlmacen consultarOrden(String orderCode) {
+        Map<String, Object> params = new LinkedHashMap<>();
+        params.put("order_code", orderCode);
+        JsonNode response;
+        try {
+            response = call("getConsolidationOrderByCode", params);
+        } catch (YunFulfillmentException e) {
+            throw new AlmacenNoResponde(e.getMessage(), e);
+        }
+        Outcome outcome = parseOutcome(response);
+        if (!outcome.success()) {
+            throw new AlmacenNoResponde("getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
+        }
+        return parseEstado(response.path("data"));
+    }
+
+    /** Interpreta el {@code data} de getConsolidationOrderByCode. */
+    static EstadoDeOrdenDelAlmacen parseEstado(JsonNode data) {
+        String code = data.path("order_status").asText(null);
+        Map<String, Instant> llegadas = new LinkedHashMap<>();
+        for (JsonNode a : data.path("arrival_details")) {
+            String domestic = a.path("domestic_number").asText("").trim();
+            if (!domestic.isEmpty()) {
+                llegadas.put(domestic, parseOmsDate(a.path("arrival_time").asText(null)));
+            }
+        }
+        List<String> incidencias = new ArrayList<>();
+        for (JsonNode x : data.path("exceptions")) {
+            String type = x.path("exception_type").asText("").trim();
+            String info = x.path("exception_info").asText("").trim();
+            String text = type.isEmpty() ? info : info.isEmpty() ? type : type + ": " + info;
+            if (!text.isEmpty()) {
+                incidencias.add(text);
+            }
+        }
+        long cents = 0;
+        for (JsonNode f : data.path("fee_details")) {
+            String currency = f.path("currency_code").asText("");
+            // La documentación del OMS escribe «RMB» en sus ejemplos; el yuan es el mismo.
+            if (("CNY".equalsIgnoreCase(currency) || "RMB".equalsIgnoreCase(currency))
+                    && !f.path("fee").asText("").isBlank()) {
+                try {
+                    cents += new BigDecimal(f.path("fee").asText().trim()).movePointRight(2)
+                            .setScale(0, RoundingMode.HALF_UP).longValue();
+                } catch (NumberFormatException e) {
+                    log.warn("Yunfulfillment: tarifa ilegible en el estado de la orden: {}", f.path("fee").asText());
+                }
+            }
+        }
+        return new EstadoDeOrdenDelAlmacen(EstadoDelAlmacen.deCodigo(code).orElse(null), code, llegadas,
+                parseOmsDate(data.path("date_packed").asText(null)),
+                parseOmsDate(data.path("date_outbound").asText(null)), incidencias, cents);
+    }
+
+    /** Fecha del OMS (hora de China); vacía, nula o «0000-00-00 00:00:00» = todavía no ha pasado. */
+    private static Instant parseOmsDate(String text) {
+        if (text == null || text.isBlank() || text.startsWith("0000")) {
+            return null;
+        }
+        try {
+            return LocalDateTime.parse(text.trim(), OMS_DATE).atZone(OMS_ZONE).toInstant();
+        } catch (DateTimeParseException e) {
+            log.warn("Yunfulfillment: fecha ilegible del almacén: {}", text);
+            return null;
+        }
+    }
+
     /** Interpreta el JSON de {@code <response>}: {@code ask}, {@code order_code}, {@code Error}. */
     static Outcome parseOutcome(JsonNode response) {
         boolean success = "Success".equalsIgnoreCase(response.path("ask").asText(""));
@@ -203,6 +280,23 @@ public class YunFulfillmentClient {
         }
     }
 
+    /** El {@code faultstring} de un SOAP Fault, o null si el cuerpo no es uno (o no se puede leer). */
+    static String extractFault(String xml) {
+        if (xml == null || xml.isBlank()) {
+            return null;
+        }
+        try {
+            DocumentBuilderFactory factory = DocumentBuilderFactory.newInstance();
+            factory.setFeature(XMLConstants.FEATURE_SECURE_PROCESSING, true);
+            factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true);
+            Document doc = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
+            NodeList nodes = doc.getElementsByTagName("faultstring");
+            return nodes.getLength() == 0 ? null : nodes.item(0).getTextContent().trim();
+        } catch (ParserConfigurationException | SAXException | IOException e) {
+            return null;
+        }
+    }
+
     private JsonNode call(String service, Map<String, Object> params) {
         if (!hasCredentials()) {
             throw new YunFulfillmentException("Yunfulfillment sin configurar (URL, appToken o appKey vacíos)", false,
@@ -233,8 +327,9 @@ public class YunFulfillmentClient {
                     true, e);
         }
         if (response.statusCode() / 100 != 2) {
-            throw new YunFulfillmentException(
-                    "Yunfulfillment respondió HTTP " + response.statusCode() + " (" + service + ")", true, null);
+            String fault = extractFault(response.body());
+            throw new YunFulfillmentException("Yunfulfillment respondió HTTP " + response.statusCode() + " (" + service
+                    + ")" + (fault == null ? "" : ": " + fault), true, null);
         }
         return extractResponse(response.body());
     }

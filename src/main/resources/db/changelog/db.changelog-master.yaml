@@ -397,3 +397,5 @@ databaseChangeLog:
       file: db/changelog/schema-v193-aviso-etapa-de-compra.sql
   - include:
       file: db/changelog/schema-v194-datos-bancarios-cifrados.sql
+  - include:
+      file: db/changelog/schema-v195-estado-del-almacen.sql

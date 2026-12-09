@@ -298,7 +298,12 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
                 .attempts(r.getAttempts()).error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt())
                 .pendingSince(r.getPendingSince()).daysPending(packOrderRegistrationService.daysPending(r))
                 .cancelReason(r.getCancelReason()).registeredAt(r.getRegisteredAt()).updatedAt(r.getUpdatedAt())
-                .needsAttention(packOrderRegistrationService.needsAttention(r)).build();
+                .needsAttention(packOrderRegistrationService.needsAttention(r))
+                .warehouseStatus(r.getWarehouseStatus() == null ? null : r.getWarehouseStatus().name())
+                .arrivedCount(r.getArrivedCount()).expectedCount(r.getExpectedCount()).packedAt(r.getPackedAt())
+                .outboundAt(r.getOutboundAt()).exceptionInfo(r.getExceptionInfo())
+                .warehouseFeeCnyCents(r.getWarehouseFeeCnyCents()).checkedAt(r.getCheckedAt())
+                .checkFailingSince(r.getCheckFailingSince()).checkError(r.getCheckError()).build();
     }
 
     /** Proyección tras una acción suelta: recarga la vista para devolver la fila completa, no un trozo. */

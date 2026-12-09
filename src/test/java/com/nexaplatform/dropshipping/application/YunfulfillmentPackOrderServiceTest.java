@@ -2,11 +2,13 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.BaseException;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
+import com.nexaplatform.dropshipping.application.service.AvisoDelAlmacenAlPersonal;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderIssue;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderRow;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.Readiness;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.ReadyOrder;
+import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService.RunSummary;
@@ -15,6 +17,7 @@ import com.nexaplatform.dropshipping.domain.enums.PackServiceType;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
@@ -69,12 +72,19 @@ class YunfulfillmentPackOrderServiceTest {
     @Mock
     OrderRepository orderRepository;
 
+    @Mock
+    SourcingStageNotifier stageNotifier;
+    @Mock
+    FulfillmentSyncScheduler fulfillmentSync;
+    @Mock
+    AvisoDelAlmacenAlPersonal staffNotice;
+
     YunfulfillmentPackOrderService service;
 
     @BeforeEach
     void setUp() {
         service = new YunfulfillmentPackOrderService(client, exportService, purchaseService, repository,
-                orderRepository);
+                orderRepository, stageNotifier, fulfillmentSync, staffNotice);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "verify", true);
         ReflectionTestUtils.setField(service, "pendingAlertDays", 3);

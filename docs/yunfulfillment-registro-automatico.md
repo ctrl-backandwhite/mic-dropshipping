@@ -78,12 +78,46 @@ Servicio al enviar: un bulto → `更换包装` (2 CNY); varios → `多个快�
   vencidos, los FAILED y `SupplierPurchaseService.atRiskOfDestruction()` (20 días en el almacén sin orden).
   Nada si no hay nada. Plantilla `emails/notification` (`_marca.html`, `ColorDeCorreo`).
 
+## Seguimiento automático del estado en el almacén (v195, 9-dic-2026)
+
+Yunfulfillment **no tiene webhook**: hay que consultar. `SeguimientoDelAlmacenScheduler` (cron
+`nexadrop.yunfulfillment.track-cron`, por defecto cada 20 min; ShedLock `seguir-ordenes-del-almacen`; solo con
+`nexadrop.yunfulfillment.enabled=true`) recorre las órdenes `REGISTERED` con `outbound_at` nulo y llama a
+`getConsolidationOrderByCode` (`YunFulfillmentClient.consultarOrden`) vía
+`YunfulfillmentPackOrderService.seguirOrden`. Es de solo lectura y **solo avanza**, de forma idempotente:
+
+- **Llegada** (`arrival_details[].arrival_time` no nulo): la compra del pedido con ese `domestic_tracking`, si
+  está `PURCHASED`/`IN_TRANSIT`, pasa a `AT_WAREHOUSE` (`markReceived`) y se llama a
+  `SourcingStageNotifier.avisaSiAvanza` (un aviso por pedido y etapa). Con varios bultos solo el llegado.
+- **Reempaquetado** (`date_packed`, o salida): las compras vigentes no `PACKED` pasan a `PACKED`
+  (`markPacked`); si alguna aún no constaba como llegada pasa antes por `AT_WAREHOUSE`. Se guarda `packed_at`.
+- **Salida** (`date_outbound` o estado `ENVIADA`): se guarda `outbound_at`, la orden deja de consultarse y se
+  fuerza `FulfillmentSyncScheduler.syncOrderById(pedido, true)` para leer ya la guía YT de ese pedido.
+- **Incidencia** (`INCIDENCIA` o `exceptions` no vacío): se guarda `exception_info` y se avisa por correo a los
+  ADMIN **una vez por texto de incidencia** (si cambia, vuelve a avisar; si se resuelve, se limpia).
+- **Anulada** (`ANULADA`): aviso al personal una vez; **no cancela nada**.
+- Se guardan siempre `warehouse_status` (nombre del enum `EstadoDelAlmacen`: `EN_REVISION`(0),
+  `PENDIENTE_DE_ENVIO`(1), `ENVIO_PARCIAL`(5), `ENVIADA`(2), `INCIDENCIA`(3), `ANULADA`(4)),
+  `arrived_count`/`expected_count`, `warehouse_fee_cny_cents` (suma de tarifas `CNY`/`RMB`; otras monedas se
+  ignoran) y `checked_at`. Un código de estado desconocido deja `warehouse_status` a nulo sin romper.
+- Las fechas del OMS son hora de China (`Asia/Shanghai`); `0000-00-00 00:00:00` o vacío = no ocurrido.
+- **El almacén no responde** (SOAP Fault, HTTP 5xx, corte, `Failure`): `AlmacenNoResponde`. No cambia ningún
+  estado; se anota `check_error` y `check_failing_since` (solo la primera vez, mide cuánto lleva mudo). Se
+  limpian en la primera consulta buena. Medido el 9-dic-2026: tanto `getConsolidationOrderByCode` como
+  `getConsolidationOrderList` devuelven HTTP 500 «Allowed memory size of 134217728 bytes exhausted» (fallo de
+  su servidor).
+- Los botones manuales (recibido/reempaquetado) siguen funcionando; si el admin se adelanta, el cron no repite
+  ni retrocede. Un fallo en una orden no corta las demás.
+- El aviso diario añade las órdenes con incidencia y las que llevan más de 6 h sin respuesta.
+
 ## Contrato admin (rol ADMIN, `/api/admin/purchases`)
 
 - **DTO `PackOrderRegistrationDtoOut`**: `orderId`, `orderNumber` (null en el nested de compras salvo
   que se conozca), `status`, `orderCode`, `serviceType` (`REPACKAGING`|`CONSOLIDATE`), `ytNumber`,
   `domesticNumbers` (coma), `draft`, `attempts`, `error`, `nextAttemptAt`, `pendingSince`, `daysPending`
-  (solo PENDING), `cancelReason`, `registeredAt`, `updatedAt`, `needsAttention`.
+  (solo PENDING), `cancelReason`, `registeredAt`, `updatedAt`, `needsAttention`, y los del seguimiento: `warehouseStatus`,
+  `arrivedCount`, `expectedCount`, `packedAt`, `outboundAt`, `exceptionInfo`, `warehouseFeeCnyCents`,
+  `checkedAt`, `checkFailingSince`, `checkError` (todos anulables; ver `docs/api/INTEGRATION.md` §5.7 quater).
 - Cada compra de `GET /api/admin/purchases`, `/order/{orderId}` y `/at-risk` trae `yunfulfillment` (ese
   DTO, o null).
 - `GET /pack-orders?status=PENDING,FAILED&page=0&size=20` → `PageResponse` (`items`, `page`, `size`,
@@ -104,7 +138,7 @@ Servicio al enviar: un bulto → `更换包装` (2 CNY); varios → `多个快�
 escapado XML), `appToken`, `appKey`, `service`. Respuesta: `<response>` con JSON; `ask` =
 `Success`/`Failure`; en fallo `Error.errCode` (numérico) y `Error.errMessage`. Cliente:
 `YunFulfillmentClient`. Documentación: `docs/yunexpress/yunfulfillment-2026-12-03/api-consolidacion.txt`.
-Un servicio inexistente **no responde** (timeout de lectura): el cliente corta a los 30 s.
+`getConsolidationOrderByCode` devuelve el estado de una orden (§7 del PDF). Un servicio inexistente **no responde** (timeout de lectura): el cliente corta a los 30 s.
 
 ## Certificar en PRE
 

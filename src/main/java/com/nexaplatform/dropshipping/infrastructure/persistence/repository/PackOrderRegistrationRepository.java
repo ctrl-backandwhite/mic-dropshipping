@@ -27,6 +27,9 @@ public interface PackOrderRegistrationRepository extends JpaRepository<PackOrder
 
     List<PackOrderRegistrationEntity> findByStatusIn(Collection<PackOrderRegistrationStatus> statuses);
 
+    /** Las órdenes vivas en el almacén que aún no han salido: las que el seguimiento sigue consultando. */
+    List<PackOrderRegistrationEntity> findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus status);
+
     /**
      * Reserva atómica para la llamada: pasa a {@code SUBMITTING} solo si la fila sigue en uno de los
      * estados de partida. Devuelve 1 a quien la gana y 0 al resto; con dos réplicas (o el cron y el botón

@@ -59,6 +59,8 @@ class PackOrderAlertServiceTest {
         service = new PackOrderAlertService(registrations, purchases, orderRepository, userRepository, emailQueue);
         lenient().when(registrations.overduePending()).thenReturn(List.of());
         lenient().when(registrations.failed()).thenReturn(List.of());
+        lenient().when(registrations.conIncidenciaEnElAlmacen()).thenReturn(List.of());
+        lenient().when(registrations.sinRespuestaDelAlmacen()).thenReturn(List.of());
         lenient().when(purchases.atRiskOfDestruction()).thenReturn(List.of());
         lenient().when(registrations.pendingAlertDays()).thenReturn(3);
         lenient().when(orderRepository.findById(ORDER_ID))
@@ -124,7 +126,8 @@ class PackOrderAlertServiceTest {
         // El texto del usuario/almacén no puede inyectar HTML en el correo.
         assertThat(body).doesNotContain("<script>").contains("&lt;script&gt;").contains("NX-&lt;1&gt;");
         assertThat(vars.getValue().get("details")).isEqualTo(List.of(List.of("Pendientes de enviar", "1"),
-                List.of("Envíos fallidos", "1"), List.of("Bultos en riesgo de destrucción", "1")));
+                List.of("Envíos fallidos", "1"), List.of("Bultos en riesgo de destrucción", "1"),
+                List.of("Incidencias en el almacén", "0"), List.of("Sin respuesta del almacén", "0")));
     }
 
     @Test
@@ -150,5 +153,29 @@ class PackOrderAlertServiceTest {
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.USER, "c@x.com")));
 
         assertThat(service.sendDailySummary()).isZero();
+    }
+
+    @Test
+    void unaIncidenciaDelAlmacenYUnaOrdenSinRespuestaSeAvisanAunqueNoHayaNadaMas() {
+        // Qué se rompería: una incidencia abierta o un almacén mudo desde ayer pasarían inadvertidos hasta que
+        // el bulto cumpliera los 30 días y se destruyera sin compensación.
+        PackOrderRegistrationEntity incidencia = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.REGISTERED).ytNumber("YT3").exceptionInfo("Bulto <roto>").build();
+        PackOrderRegistrationEntity muda = PackOrderRegistrationEntity.builder().orderId(ORDER_ID)
+                .status(PackOrderRegistrationStatus.REGISTERED).ytNumber("YT4")
+                .checkFailingSince(Instant.now().minus(Duration.ofHours(9))).build();
+        when(registrations.conIncidenciaEnElAlmacen()).thenReturn(List.of(incidencia));
+        when(registrations.sinRespuestaDelAlmacen()).thenReturn(List.of(muda));
+        when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
+
+        assertThat(service.sendDailySummary()).isEqualTo(1);
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueue).enqueue(eq("a@x.com"), eq("Almacén de Yunfulfillment: 2 aviso(s) por revisar"),
+                eq("emails/notification"), vars.capture());
+        String body = (String) vars.getValue().get("bodyHtml");
+        assertThat(body).contains("Incidencias en el almacén").contains("Bulto &lt;roto&gt;")
+                .contains("El almacén no responde").contains("9 h sin respuesta");
     }
 }

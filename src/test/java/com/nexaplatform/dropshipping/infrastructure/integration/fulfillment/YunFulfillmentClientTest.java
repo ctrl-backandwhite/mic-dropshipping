@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.RemoteOrder;
@@ -307,5 +308,123 @@ class YunFulfillmentClientTest {
         return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/"
                 + "soap/envelope/\" xmlns:ns1=\"http://www.example.org/Ec/\"><SOAP-ENV:Body><ns1:callServiceResponse>"
                 + "<response>" + json + "</response></ns1:callServiceResponse></SOAP-ENV:Body></SOAP-ENV:Envelope>";
+    }
+
+    // ---------------------------------------------------------------- consultarOrden (getConsolidationOrderByCode)
+
+    /** El sobre del PDF (§7) con la orden recién creada: nada ha llegado, todo en yuanes ("RMB" en la doc). */
+    private static String envelopeDeData(String dataJson) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope"
+                + " xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/soap/envelope/\" xmlns:ns1=\"http://www.example.org/Ec/\">"
+                + "<SOAP-ENV:Body><ns1:callServiceResponse><response>{\"ask\":\"Success\",\"message\":\"\",\"data\":"
+                + dataJson.replace("&", "&amp;")
+                + "}</response></ns1:callServiceResponse></SOAP-ENV:Body></SOAP-ENV:Envelope>";
+    }
+
+    private static final String ORDEN_DEL_PDF = "{\"order_code\":\"000094251202000004\",\"order_status\":\"0\","
+            + "\"exceptions\":[],\"domestic_number\":\"nafmefafefe685752,ngoanfegnao57421\","
+            + "\"date_create\":\"2025-12-02 17:12:21\",\"date_check\":null,\"date_offshelf\":null,"
+            + "\"date_packed\":null,\"date_outbound\":null,\"arrival_details\":["
+            + "{\"domestic_number\":\"nafmefafefe685752\",\"arrival_time\":null},"
+            + "{\"domestic_number\":\"ngoanfegnao57421\",\"arrival_time\":null}],\"fee_details\":["
+            + "{\"fee_type\":\"1\",\"fee_name\":\"a\",\"fee\":\"2.00\",\"currency_code\":\"RMB\"},"
+            + "{\"fee_type\":\"1\",\"fee_name\":\"b\",\"fee\":\"3.00\",\"currency_code\":\"RMB\"},"
+            + "{\"fee_type\":\"2\",\"fee_name\":\"c\",\"fee\":\"12.50\",\"currency_code\":\"CNY\"},"
+            + "{\"fee_type\":\"3\",\"fee_name\":\"d\",\"fee\":\"99.00\",\"currency_code\":\"USD\"}]}";
+
+    @Test
+    void consultarUnaOrdenSinNovedadDevuelveRevisionConNadaLlegadoYLaSumaDeTarifasEnYuanes() {
+        reply = envelopeDeData(ORDEN_DEL_PDF);
+
+        EstadoDeOrdenDelAlmacen e = client.consultarOrden("000094251202000004");
+
+        assertThat(lastBody.get()).contains("getConsolidationOrderByCode").contains("000094251202000004");
+        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.EN_REVISION);
+        assertThat(e.llegadas()).containsOnlyKeys("nafmefafefe685752", "ngoanfegnao57421");
+        assertThat(e.llegadas().values()).containsOnlyNulls();
+        assertThat(e.reempaquetadoEl()).isNull();
+        assertThat(e.salidaEl()).isNull();
+        assertThat(e.incidencias()).isEmpty();
+        // Qué se rompe: sumar la tarifa en dólares como si fueran yuanes inflaría el coste del almacén.
+        assertThat(e.costeCnyCents()).isEqualTo(1750L);
+    }
+
+    @Test
+    void lasFechasDelAlmacenSeLeenEnHoraDeChinaYNoEnUtc() {
+        reply = envelopeDeData("{\"order_status\":\"2\",\"exceptions\":[],\"arrival_details\":["
+                + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"2026-12-07 08:30:00\"},"
+                + "{\"domestic_number\":\"SF2\",\"arrival_time\":null}],"
+                + "\"date_packed\":\"2026-12-08 10:00:00\",\"date_outbound\":\"2026-12-09 00:30:00\",\"fee_details\":[]}");
+
+        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+
+        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.ENVIADA);
+        // Qué se rompe: leerlas como UTC adelantaría ocho horas la llegada y la salida que ve el admin.
+        assertThat(e.llegadas().get("SF1")).isEqualTo(Instant.parse("2026-12-07T00:30:00Z"));
+        assertThat(e.llegadas().get("SF2")).isNull();
+        assertThat(e.reempaquetadoEl()).isEqualTo(Instant.parse("2026-12-08T02:00:00Z"));
+        assertThat(e.salidaEl()).isEqualTo(Instant.parse("2026-12-08T16:30:00Z"));
+    }
+
+    @Test
+    void unaFechaCeroOEnBlancoCuentaComoNoLlegada() {
+        reply = envelopeDeData("{\"order_status\":\"1\",\"exceptions\":[],\"arrival_details\":["
+                + "{\"domestic_number\":\"SF1\",\"arrival_time\":\"0000-00-00 00:00:00\"},"
+                + "{\"domestic_number\":\"SF2\",\"arrival_time\":\"\"}],\"date_packed\":\"\",\"fee_details\":[]}");
+
+        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+
+        assertThat(e.llegadas().values()).containsOnlyNulls();
+        assertThat(e.reempaquetadoEl()).isNull();
+    }
+
+    @Test
+    void lasIncidenciasSeDevuelvenComoTextoLegible() {
+        reply = envelopeDeData("{\"order_status\":\"3\",\"exceptions\":[{\"exception_type\":\"Sin pedido\","
+                + "\"exception_info\":\"No coincide el nacional\"},{\"exception_type\":\"\",\"exception_info\":\"Bulto roto\"}],"
+                + "\"arrival_details\":[],\"fee_details\":[]}");
+
+        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+
+        assertThat(e.estado()).isEqualTo(EstadoDelAlmacen.INCIDENCIA);
+        assertThat(e.incidencias()).containsExactly("Sin pedido: No coincide el nacional", "Bulto roto");
+    }
+
+    @Test
+    void unCodigoDeEstadoQueNoConocemosNoRompeYDejaElEstadoVacio() {
+        reply = envelopeDeData("{\"order_status\":\"9\",\"exceptions\":[],\"arrival_details\":[],\"fee_details\":[]}");
+
+        EstadoDeOrdenDelAlmacen e = client.consultarOrden("X");
+
+        // Qué se rompe: el almacén estrena un estado y el seguimiento de TODAS las órdenes se cae.
+        assertThat(e.estado()).isNull();
+        assertThat(e.codigoEstado()).isEqualTo("9");
+    }
+
+    @Test
+    void elSoapFaultDeMemoriaDelAlmacenEsAlmacenNoRespondeConSuMotivo() {
+        // Medido el 9-dic-2026 contra producción: HTTP 500 con este Fault en getConsolidationOrderByCode.
+        status = 500;
+        reply = "<?xml version=\"1.0\" encoding=\"UTF-8\"?><SOAP-ENV:Envelope"
+                + " xmlns:SOAP-ENV=\"http://schemas.xmlsoap.org/soap/envelope/\"><SOAP-ENV:Body><SOAP-ENV:Fault>"
+                + "<faultcode>SOAP-ENV:Server</faultcode><faultstring>Allowed memory size of 134217728 bytes exhausted"
+                + " (tried to allocate 4096 bytes)</faultstring></SOAP-ENV:Fault></SOAP-ENV:Body></SOAP-ENV:Envelope>";
+
+        assertThatThrownBy(() -> client.consultarOrden("YF08949261207000001")).isInstanceOf(AlmacenNoResponde.class)
+                .hasMessageContaining("Allowed memory size of 134217728 bytes exhausted");
+    }
+
+    @Test
+    void unFailureDeNegocioAlConsultarTambienEsAlmacenNoResponde() {
+        reply = FAILURE;
+
+        assertThatThrownBy(() -> client.consultarOrden("X")).isInstanceOf(AlmacenNoResponde.class);
+    }
+
+    @Test
+    void unCorteDeConexionAlConsultarEsAlmacenNoResponde() {
+        server.stop(0);
+
+        assertThatThrownBy(() -> client.consultarOrden("X")).isInstanceOf(AlmacenNoResponde.class);
     }
 }
