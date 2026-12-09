@@ -6,8 +6,10 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
+import java.security.GeneralSecurityException;
 import java.security.SecureRandom;
 import java.util.Base64;
+import java.util.stream.IntStream;
 
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
@@ -51,15 +53,22 @@ public class TokenCryptoService {
 
     private final SecureRandom random = new SecureRandom();
     private final String configuredKeys;
+    private final boolean keksRequired;
     private SecretKey[] keks;
 
-    public TokenCryptoService(@Value("${nexadrop.crypto.token-keks:}") String configuredKeys) {
+    public TokenCryptoService(@Value("${nexadrop.crypto.token-keks:}") String configuredKeys,
+            @Value("${nexadrop.crypto.require-keks:false}") boolean keksRequired) {
         this.configuredKeys = configuredKeys;
+        this.keksRequired = keksRequired;
     }
 
     @PostConstruct
     void init() {
         if (configuredKeys == null || configuredKeys.isBlank()) {
+            if (keksRequired) {
+                throw new IllegalStateException("nexadrop.crypto.token-keks (NX_TOKEN_KEKS) is required in this "
+                        + "environment: an ephemeral KEK would make every stored secret unreadable after a restart.");
+            }
             log.warn("nexadrop.crypto.token-keks is empty — generating an ephemeral KEK. "
                     + "Set the property (Base64 of 32 random bytes) before deploying to production.");
             byte[] raw = new byte[KEK_LEN];
@@ -126,26 +135,44 @@ public class TokenCryptoService {
             int keyId = raw[1] & 0xFF;
             if (version != VERSION)
                 throw new CryptoException("Unsupported crypto version: " + version, null);
-            if (keyId >= keks.length)
-                throw new CryptoException(
-                        "Unknown keyId " + keyId
-                                + " — was the record encrypted with a key no longer in nexadrop.crypto.token-keks?",
-                        null);
 
             byte[] iv = new byte[IV_LEN];
             System.arraycopy(raw, 2, iv, 0, IV_LEN);
             byte[] ct = new byte[raw.length - 2 - IV_LEN];
             System.arraycopy(raw, 2 + IV_LEN, ct, 0, ct.length);
-
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, keks[keyId], new GCMParameterSpec(TAG_BITS, iv));
-            byte[] pt = cipher.doFinal(ct);
-            return new String(pt, StandardCharsets.UTF_8);
+            return new String(openWithAnyKek(keyId, iv, ct), StandardCharsets.UTF_8);
         } catch (CryptoException e) {
             throw e;
         } catch (Exception e) {
             throw new CryptoException("Failed to decrypt token", e);
         }
+    }
+
+    /*-
+     * Every record carries keyId 0: the position of the ACTIVE key when it was encrypted. Rotating means
+     * putting the new key first, so after a rotation that 0 points at the new key and the record's real
+     * key sits further down the list. GCM authenticates, so trying the recorded position first and then
+     * the rest is safe: a wrong key fails its tag check, it never returns garbage.
+     */
+    private byte[] openWithAnyKek(int keyId, byte[] iv, byte[] ct) {
+        GeneralSecurityException last = null;
+        for (int index : decryptionOrder(keyId)) {
+            try {
+                Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+                cipher.init(Cipher.DECRYPT_MODE, keks[index], new GCMParameterSpec(TAG_BITS, iv));
+                return cipher.doFinal(ct);
+            } catch (GeneralSecurityException e) {
+                last = e;
+            }
+        }
+        throw new CryptoException("Failed to decrypt token: no configured key in nexadrop.crypto.token-keks opens it",
+                last);
+    }
+
+    /** The recorded position first (if it still exists), then every other key in list order. */
+    private int[] decryptionOrder(int keyId) {
+        return IntStream.concat(keyId < keks.length ? IntStream.of(keyId) : IntStream.empty(),
+                IntStream.range(0, keks.length).filter(i -> i != keyId)).toArray();
     }
 
     /** True if the stored value uses the current (modern) format. */

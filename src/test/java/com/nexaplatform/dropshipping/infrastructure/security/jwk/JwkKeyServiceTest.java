@@ -51,7 +51,7 @@ class JwkKeyServiceTest {
     }
 
     private static TokenCryptoService newCryptoService() {
-        TokenCryptoService svc = new TokenCryptoService("");
+        TokenCryptoService svc = new TokenCryptoService("", false);
         // @PostConstruct init() no lo invoca Spring en un test unitario; lo forzamos por reflexión.
         try {
             java.lang.reflect.Method init = TokenCryptoService.class.getDeclaredMethod("init");

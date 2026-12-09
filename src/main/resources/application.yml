@@ -411,6 +411,10 @@ nexadrop:
   # If empty in dev, an ephemeral key is generated at startup (NOT for production).
   crypto:
     token-keks: ${NX_TOKEN_KEKS:}
+    # Sin clave maestra el servicio arranca con una efímera: vale en local, pero en un entorno con datos
+    # todo lo cifrado (IBAN, 2FA, claves de firma) quedaría ilegible en el siguiente reinicio. PRE y PRO
+    # lo ponen a true y entonces el arranque falla si falta NX_TOKEN_KEKS.
+    require-keks: false
 
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:3003}

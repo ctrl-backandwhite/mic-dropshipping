@@ -585,6 +585,38 @@ class AffiliateFlowIT extends BaseIntegration {
                 .doesNotContain(IBAN_VALIDO);
     }
 
+    /*-
+     * Los datos de cobro van CIFRADOS en la base (AES-256-GCM): quien lea una copia o un volcado no ve
+     * cuentas bancarias. Y aun así el administrador, que es quien hace la transferencia, los recibe
+     * legibles en su bandeja; si el cifrado no se deshiciera al leer, pagaría a una cadena «gcm:...».
+     */
+    @Test
+    @DisplayName("los datos de cobro se guardan cifrados y el administrador los lee en claro")
+    void losDatosDeCobroSeGuardanCifradosYElAdminLosLee() {
+        generarComisionAprobada();
+        configurarDatosDeCobro();
+        solicitarPago("BANK");
+
+        Map<String, Object> afiliado = jdbcTemplate.queryForMap(
+                "SELECT bank_holder, bank_iban, paypal_email FROM affiliate WHERE user_id = ?", afiliadoId);
+        // Un cobro por banco copia al pago solo los datos bancarios; el email de PayPal no viaja.
+        Map<String, Object> pago = jdbcTemplate.queryForMap(
+                "SELECT dest_holder, dest_iban FROM affiliate_payout WHERE affiliate_id = ?", idDeAfiliado(afiliadoId));
+        for (Map<String, Object> fila : List.of(afiliado, pago)) {
+            assertThat(fila.values()).as("cada dato de cobro guardado va cifrado")
+                    .allSatisfy(valor -> assertThat(String.valueOf(valor)).startsWith("gcm:").doesNotContain("1332")
+                            .doesNotContain("example.com"));
+        }
+
+        List<Map<String, Object>> pendientes = client.get().uri(ADMIN_PAGOS_PENDIENTES)
+                .header(HttpHeaders.AUTHORIZATION, bearer(adminToken)).exchange().expectStatus().isOk()
+                .expectBody(LISTA_JSON).returnResult().getResponseBody();
+        assertThat(pendientes).singleElement().satisfies(p -> {
+            assertThat(p.get("destIban")).isEqualTo(IBAN_VALIDO);
+            assertThat(p.get("destHolder")).isEqualTo("Afiliado Certificación");
+        });
+    }
+
     /** Cambiar los datos de cobro exige la contraseña: sin ella, un token robado desviaría el dinero. */
     @Test
     @DisplayName("cambiar los datos de cobro sin la contraseña correcta se rechaza")
