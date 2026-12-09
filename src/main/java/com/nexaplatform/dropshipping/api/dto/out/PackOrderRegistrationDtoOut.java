@@ -56,4 +56,32 @@ public class PackOrderRegistrationDtoOut {
 
     /** ¿Hace falta que un admin mire esto? PENDING con más días que el umbral, FAILED y UNCERTAIN. */
     boolean needsAttention;
+
+    /** Estado de la orden en el almacén (EN_REVISION, PENDIENTE_DE_ENVIO, ENVIO_PARCIAL, ENVIADA, INCIDENCIA, ANULADA); null si aún no se consultó. */
+    String warehouseStatus;
+
+    /** Bultos que el almacén ya recibió y cuántos espera; null si aún no se consultó. */
+    Integer arrivedCount;
+    Integer expectedCount;
+
+    /** Cuándo reempaquetó el almacén; null si aún no. */
+    Instant packedAt;
+
+    /** Cuándo salió del almacén; null si aún no. */
+    Instant outboundAt;
+
+    /** Incidencia vigente que da el almacén; null si no hay. */
+    String exceptionInfo;
+
+    /** Lo que cobra el almacén por la orden, en céntimos de yuan; null si no lo ha informado. */
+    Long warehouseFeeCnyCents;
+
+    /** Última consulta al almacén que obtuvo respuesta. */
+    Instant checkedAt;
+
+    /** Desde cuándo el almacén no responde a la consulta; null si la última fue bien. */
+    Instant checkFailingSince;
+
+    /** Último motivo por el que no se pudo consultar; null si la última fue bien. */
+    String checkError;
 }

@@ -591,6 +591,8 @@ nexadrop:
     # Aviso diario por correo a los ADMIN (09:00 Madrid) y días pendiente a partir de los que se marca en rojo.
     alert-cron: ${YUNFULFILLMENT_ALERT_CRON:0 0 9 * * *}
     pending-alert-days: ${YUNFULFILLMENT_PENDING_ALERT_DAYS:3}
+    # Seguimiento automático: cada 20 min pregunta al almacén (no hay webhook) por las órdenes registradas que no han salido.
+    track-cron: ${YUNFULFILLMENT_TRACK_CRON:0 */20 * * * *}
   yunexpress:
     mock-stage-minutes: ${YUNEXPRESS_MOCK_STAGE_MINUTES:2}
     enabled: ${YUNEXPRESS_ENABLED:false}

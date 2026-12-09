@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 
+import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -85,6 +86,45 @@ public class PackOrderRegistrationEntity {
 
     @Column(name = "registered_at")
     private Instant registeredAt;
+
+    /** Estado de la orden en el almacén en la última consulta con éxito; null = nunca consultada o código desconocido. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "warehouse_status", length = 30)
+    private EstadoDelAlmacen warehouseStatus;
+
+    /** Bultos (seguimientos nacionales) que el almacén ya recibió, y cuántos esperaba. */
+    @Column(name = "arrived_count")
+    private Integer arrivedCount;
+
+    @Column(name = "expected_count")
+    private Integer expectedCount;
+
+    /** Cuándo el almacén reempaquetó (date_packed). */
+    @Column(name = "packed_at")
+    private Instant packedAt;
+
+    /** Cuándo salió del almacén (date_outbound). Con esto la orden deja de consultarse. */
+    @Column(name = "outbound_at")
+    private Instant outboundAt;
+
+    /** La incidencia vigente que da el almacén; null si no hay. Sirve de huella para avisar una sola vez. */
+    @Column(name = "exception_info", columnDefinition = "text")
+    private String exceptionInfo;
+
+    /** Lo que cobra el almacén por la orden, en céntimos de yuan (solo tarifas en CNY). */
+    @Column(name = "warehouse_fee_cny_cents")
+    private Long warehouseFeeCnyCents;
+
+    /** Última consulta que obtuvo respuesta. */
+    @Column(name = "checked_at")
+    private Instant checkedAt;
+
+    @Column(name = "check_error", columnDefinition = "text")
+    private String checkError;
+
+    /** Desde cuándo falla la consulta sin interrupción; null si la última fue bien. */
+    @Column(name = "check_failing_since")
+    private Instant checkFailingSince;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;

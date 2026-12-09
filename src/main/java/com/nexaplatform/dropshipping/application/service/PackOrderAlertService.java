@@ -25,7 +25,9 @@ import java.util.UUID;
 /**
  * El correo diario a los administradores con lo que, en el tramo del almacén, está a punto de perderse:
  * pedidos PENDIENTES de enviar desde hace más del umbral, envíos FALLIDOS y bultos que llevan 20 días en
- * el almacén sin orden. Un bulto sin orden registrada se destruye a los 30 días sin compensación.
+ * el almacén sin orden, más las órdenes con incidencia abierta en el almacén y las que llevan más de 6 h sin
+ * que el almacén conteste a la consulta de estado. Un bulto sin orden registrada se destruye a los 30 días
+ * sin compensación.
  *
  * <p>Va UN solo correo por administrador, y ninguno si no hay nada. Usa la plantilla común
  * {@code emails/notification}, que ya viste con la marca y los colores del tema: aquí no se escribe
@@ -54,7 +56,10 @@ public class PackOrderAlertService {
         List<PackOrderRegistrationEntity> pending = registrationService.overduePending();
         List<PackOrderRegistrationEntity> failed = registrationService.failed();
         List<SupplierPurchaseEntity> atRisk = purchaseService.atRiskOfDestruction();
-        if (pending.isEmpty() && failed.isEmpty() && atRisk.isEmpty()) {
+        List<PackOrderRegistrationEntity> incidencias = registrationService.conIncidenciaEnElAlmacen();
+        List<PackOrderRegistrationEntity> sinRespuesta = registrationService.sinRespuestaDelAlmacen();
+        if (pending.isEmpty() && failed.isEmpty() && atRisk.isEmpty() && incidencias.isEmpty()
+                && sinRespuesta.isEmpty()) {
             return 0;
         }
         List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
@@ -72,8 +77,15 @@ public class PackOrderAlertService {
                         .map(p -> line(numbers, p.getOrderId(), p.getDomesticTracking(),
                                 Duration.between(p.getReceivedAt(), Instant.now()).toDays() + " días en el almacén"))
                         .toList());
+        appendSection(body, "Incidencias en el almacén", incidencias.stream()
+                .map(r -> line(numbers, r.getOrderId(), r.getYtNumber(), r.getExceptionInfo())).toList());
+        appendSection(body, "El almacén no responde a la consulta de estado (más de 6 h)",
+                sinRespuesta.stream().map(r -> line(numbers, r.getOrderId(), r.getYtNumber(),
+                        Duration.between(r.getCheckFailingSince(), Instant.now()).toHours() + " h sin respuesta"))
+                        .toList());
 
-        String title = "Almacén de Yunfulfillment: " + (pending.size() + failed.size() + atRisk.size())
+        String title = "Almacén de Yunfulfillment: "
+                + (pending.size() + failed.size() + atRisk.size() + incidencias.size() + sinRespuesta.size())
                 + " aviso(s) por revisar";
         int sent = 0;
         for (User admin : admins) {
@@ -87,15 +99,18 @@ public class PackOrderAlertService {
             vars.put("details",
                     List.of(List.of("Pendientes de enviar", String.valueOf(pending.size())),
                             List.of("Envíos fallidos", String.valueOf(failed.size())),
-                            List.of("Bultos en riesgo de destrucción", String.valueOf(atRisk.size()))));
+                            List.of("Bultos en riesgo de destrucción", String.valueOf(atRisk.size())),
+                            List.of("Incidencias en el almacén", String.valueOf(incidencias.size())),
+                            List.of("Sin respuesta del almacén", String.valueOf(sinRespuesta.size()))));
             vars.put("footer", "NX036 · Panel de administración");
             vars.put("footerNote", "Resumen diario. Entra en Logística → Compras para enviar o cancelar.");
             vars.put("tagline", BrandTagline.of(LocaleHolder.get()));
             emailQueue.enqueue(admin.getEmail(), title, "emails/notification", vars);
             sent++;
         }
-        log.info("::> [YUNFULFILLMENT] Aviso diario: {} pendiente(s), {} fallido(s), {} en riesgo → {} correo(s)",
-                pending.size(), failed.size(), atRisk.size(), sent);
+        log.info(
+                "::> [YUNFULFILLMENT] Aviso diario: {} pendiente(s), {} fallido(s), {} en riesgo, {} incidencia(s), {} sin respuesta → {} correo(s)",
+                pending.size(), failed.size(), atRisk.size(), incidencias.size(), sinRespuesta.size(), sent);
         return sent;
     }
 

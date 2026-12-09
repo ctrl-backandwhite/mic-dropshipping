@@ -5,11 +5,15 @@ import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderRow;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.ReadyOrder;
+import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
 import com.nexaplatform.dropshipping.domain.enums.PackOrderRegistrationStatus;
 import com.nexaplatform.dropshipping.domain.enums.PackWarehouse;
 import com.nexaplatform.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.AlmacenNoResponde;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.EstadoDeOrdenDelAlmacen;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
@@ -70,6 +74,7 @@ public class YunfulfillmentPackOrderService {
     /** Margen hacia atrás al buscar la orden dudosa, por si los relojes no coinciden. */
     private static final Duration RECONCILE_MARGIN = Duration.ofHours(1);
     private static final int MAX_ERROR_LENGTH = 1000;
+    private static final long SIN_RESPUESTA_HORAS = 6;
     public static final int REASON_MIN = 3;
     public static final int REASON_MAX = 200;
 
@@ -82,6 +87,9 @@ public class YunfulfillmentPackOrderService {
     private final SupplierPurchaseService purchaseService;
     private final PackOrderRegistrationRepository repository;
     private final OrderRepository orderRepository;
+    private final SourcingStageNotifier stageNotifier;
+    private final FulfillmentSyncScheduler fulfillmentSync;
+    private final AvisoDelAlmacenAlPersonal staffNotice;
 
     @Value("${nexadrop.yunfulfillment.enabled:false}")
     private boolean enabled;
@@ -100,6 +108,185 @@ public class YunfulfillmentPackOrderService {
 
     public int pendingAlertDays() {
         return pendingAlertDays;
+    }
+
+    /**
+     * Una pasada del seguimiento: consulta al almacén cada orden REGISTERED que aún no ha salido. Yunfulfillment
+     * no tiene webhook, así que se pregunta. Un fallo con una orden no corta las demás.
+     *
+     * @return cuántas órdenes se consultaron (con o sin éxito)
+     */
+    public int seguirOrdenes() {
+        if (!enabled) {
+            return 0;
+        }
+        int consultadas = 0;
+        for (PackOrderRegistrationEntity r : repository
+                .findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED)) {
+            if (r.getOrderCode() == null || r.getOrderCode().isBlank()) {
+                continue;
+            }
+            try {
+                seguirOrden(r);
+                consultadas++;
+            } catch (RuntimeException e) {
+                log.error("Yunfulfillment: error siguiendo la orden {} del pedido {}", r.getOrderCode(), r.getOrderId(),
+                        e);
+            }
+        }
+        return consultadas;
+    }
+
+    /**
+     * Lee el estado de UNA orden y hace avanzar lo nuestro. Idempotente y solo avanza: una compra que el admin
+     * ya marcó no se repite ni retrocede, y un aviso al comprador sale una vez (lo garantiza
+     * {@link SourcingStageNotifier}). Si el almacén no responde no cambia ningún estado: solo anota desde cuándo.
+     *
+     * <p>No es transaccional a propósito: hay una llamada de red en medio y cada paso (marcar una compra,
+     * guardar la orden) ya es su propia transacción.
+     */
+    public void seguirOrden(PackOrderRegistrationEntity reg) {
+        Instant now = Instant.now();
+        EstadoDeOrdenDelAlmacen estado;
+        try {
+            estado = client.consultarOrden(reg.getOrderCode());
+        } catch (AlmacenNoResponde e) {
+            reg.setCheckError(truncate(e.getMessage()));
+            if (reg.getCheckFailingSince() == null) {
+                reg.setCheckFailingSince(now);
+            }
+            reg.setUpdatedAt(now);
+            repository.save(reg);
+            log.warn("Yunfulfillment: el almacén no responde sobre la orden {} (desde {}): {}", reg.getOrderCode(),
+                    reg.getCheckFailingSince(), e.getMessage());
+            return;
+        }
+        EstadoDelAlmacen anterior = reg.getWarehouseStatus();
+        boolean salio = estado.salidaEl() != null || estado.estado() == EstadoDelAlmacen.ENVIADA;
+        boolean reempaquetada = estado.reempaquetadoEl() != null || salio;
+
+        boolean avanzo = marcaLlegadas(reg.getOrderId(), estado.llegadas());
+        if (reempaquetada) {
+            avanzo |= marcaReempaquetado(reg, estado);
+        }
+        if (avanzo) {
+            stageNotifier.avisaSiAvanza(reg.getOrderId());
+        }
+
+        reg.setWarehouseStatus(estado.estado());
+        reg.setArrivedCount((int) estado.llegadas().values().stream().filter(t -> t != null).count());
+        reg.setExpectedCount(estado.llegadas().size());
+        reg.setWarehouseFeeCnyCents(estado.costeCnyCents());
+        if (estado.reempaquetadoEl() != null) {
+            reg.setPackedAt(estado.reempaquetadoEl());
+        } else if (reempaquetada && reg.getPackedAt() == null) {
+            reg.setPackedAt(estado.salidaEl() != null ? estado.salidaEl() : now);
+        }
+        reg.setCheckedAt(now);
+        reg.setCheckError(null);
+        reg.setCheckFailingSince(null);
+        reg.setUpdatedAt(now);
+        avisaDeIncidenciaOAnulacion(reg, estado, anterior);
+        if (salio) {
+            reg.setOutboundAt(estado.salidaEl() != null ? estado.salidaEl() : now);
+        }
+        repository.save(reg);
+        if (salio) {
+            forzarGuiaDelPedido(reg.getOrderId());
+        }
+    }
+
+    /** Las compras del pedido cuyo seguimiento nacional el almacén ya recibió pasan a «en el almacén». */
+    private boolean marcaLlegadas(UUID orderId, Map<String, Instant> llegadas) {
+        boolean avanzo = false;
+        for (SupplierPurchaseEntity p : purchaseService.forOrder(orderId)) {
+            String domestic = p.getDomesticTracking() == null ? null : p.getDomesticTracking().trim();
+            if (domestic != null && llegadas.get(domestic) != null && enCamino(p)) {
+                purchaseService.markReceived(p.getId());
+                avanzo = true;
+            }
+        }
+        return avanzo;
+    }
+
+    /**
+     * El almacén reempaquetó: todas las compras vigentes pasan a PACKED. Una que aún no constaba como llegada
+     * pasa antes por «en el almacén» (si lo reempaquetó, llegó).
+     */
+    private boolean marcaReempaquetado(PackOrderRegistrationEntity reg, EstadoDeOrdenDelAlmacen estado) {
+        boolean avanzo = false;
+        for (SupplierPurchaseEntity p : purchaseService.forOrder(reg.getOrderId())) {
+            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED || p.getStatus() == SupplierPurchaseStatus.PACKED) {
+                continue;
+            }
+            try {
+                if (enCamino(p)) {
+                    purchaseService.markReceived(p.getId());
+                }
+                purchaseService.markPacked(p.getId(), reg.getOrderCode(), reg.getServiceType());
+                avanzo = true;
+            } catch (RuntimeException e) {
+                // Una compra que no se deja marcar (p. ej. sin volcado previo) no impide anotar el resto.
+                log.warn("Yunfulfillment: no se pudo marcar reempaquetada la compra {}: {}", p.getId(), e.getMessage());
+            }
+        }
+        return avanzo;
+    }
+
+    private static boolean enCamino(SupplierPurchaseEntity p) {
+        return p.getStatus() == SupplierPurchaseStatus.PURCHASED || p.getStatus() == SupplierPurchaseStatus.IN_TRANSIT;
+    }
+
+    /**
+     * Avisa al personal una vez por incidencia nueva (la huella es el propio texto) y una vez por anulación.
+     * No cancela nada: un descarte del almacén puede ser un error y lo decide una persona.
+     */
+    private void avisaDeIncidenciaOAnulacion(PackOrderRegistrationEntity reg, EstadoDeOrdenDelAlmacen estado,
+            EstadoDelAlmacen anterior) {
+        String incidencia = null;
+        if (estado.estado() == EstadoDelAlmacen.INCIDENCIA || !estado.incidencias().isEmpty()) {
+            incidencia = estado.incidencias().isEmpty()
+                    ? "El almacén marcó la orden como incidencia sin detalle"
+                    : String.join("; ", estado.incidencias());
+        }
+        if (incidencia != null && !incidencia.equals(reg.getExceptionInfo())) {
+            staffNotice.avisa("Almacén: incidencia en la orden " + reg.getOrderCode(),
+                    "Pedido " + numeroDePedido(reg) + " (YT " + reg.getYtNumber() + "): " + incidencia);
+        }
+        reg.setExceptionInfo(incidencia);
+        if (estado.estado() == EstadoDelAlmacen.ANULADA && anterior != EstadoDelAlmacen.ANULADA) {
+            staffNotice.avisa("Almacén: orden " + reg.getOrderCode() + " anulada",
+                    "El almacén ha descartado la orden del pedido " + numeroDePedido(reg) + " (YT " + reg.getYtNumber()
+                            + "). No se ha cancelado nada por nuestra parte: revísalo.");
+        }
+    }
+
+    private String numeroDePedido(PackOrderRegistrationEntity reg) {
+        return orderRepository.findById(reg.getOrderId()).map(Order::getOrderNumber)
+                .orElse(String.valueOf(reg.getOrderId()));
+    }
+
+    /** Fuerza ya la lectura de la guía del transportista de ESE pedido, sin esperar al ciclo de 60 s. */
+    private void forzarGuiaDelPedido(UUID orderId) {
+        try {
+            fulfillmentSync.syncOrderById(orderId, true);
+        } catch (RuntimeException e) {
+            log.warn("Yunfulfillment: no se pudo forzar el seguimiento de la guía del pedido {}: {}", orderId,
+                    e.getMessage());
+        }
+    }
+
+    /** Órdenes que llevan más de {@value #SIN_RESPUESTA_HORAS} h sin que el almacén conteste a la consulta. */
+    public List<PackOrderRegistrationEntity> sinRespuestaDelAlmacen() {
+        Instant limite = Instant.now().minus(Duration.ofHours(SIN_RESPUESTA_HORAS));
+        return repository.findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED).stream()
+                .filter(r -> r.getCheckFailingSince() != null && r.getCheckFailingSince().isBefore(limite)).toList();
+    }
+
+    /** Órdenes con una incidencia abierta en el almacén. */
+    public List<PackOrderRegistrationEntity> conIncidenciaEnElAlmacen() {
+        return repository.findByStatusAndOutboundAtIsNull(PackOrderRegistrationStatus.REGISTERED).stream()
+                .filter(r -> r.getExceptionInfo() != null && !r.getExceptionInfo().isBlank()).toList();
     }
 
     /** Resumen de una pasada, para el log y las pruebas. */

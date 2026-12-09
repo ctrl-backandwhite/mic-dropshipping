@@ -403,6 +403,35 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
   mercancía**: el catálogo no incluye el envío nacional, y restarlo del total pintaba como sobrecoste un envío
   que nadie había previsto. El margen real (`realMarginFormatted`) sigue usando el total pagado.
 
+
+### 5.7 quater Panel de administración: registro en el almacén y su estado automático (9-dic-2026)
+
+`PackOrderRegistrationDtoOut` (la orden de consolidación del pedido en Yunfulfillment; sale en
+`GET /api/admin/purchases/pack-orders`, `GET /order/{orderId}/pack-order`, en los `POST .../send` y
+`.../cancel` y como `yunfulfillment` dentro de cada compra). Detalle completo del flujo en
+`backend/docs/yunfulfillment-registro-automatico.md`.
+
+Desde la v195 un cron (cada 20 min, `nexadrop.yunfulfillment.track-cron`) consulta al almacén por las
+órdenes `REGISTERED` que aún no han salido; Yunfulfillment no tiene webhook. Campos nuevos, todos anulables
+(`null` = aún no consultado o aún no ha ocurrido):
+
+| Campo | Tipo | Significado |
+|---|---|---|
+| `warehouseStatus` | string | `EN_REVISION`, `PENDIENTE_DE_ENVIO`, `ENVIO_PARCIAL`, `ENVIADA`, `INCIDENCIA` o `ANULADA`; `null` si no se consultó o el código es desconocido |
+| `arrivedCount` / `expectedCount` | int | bultos (seguimientos nacionales) que el almacén ya recibió / que espera |
+| `packedAt` | instant | cuándo reempaquetó el almacén |
+| `outboundAt` | instant | cuándo salió del almacén; con él la orden deja de consultarse |
+| `exceptionInfo` | string | incidencia vigente que da el almacén |
+| `warehouseFeeCnyCents` | long | lo que cobra el almacén, en céntimos de yuan (solo tarifas en CNY/RMB) |
+| `checkedAt` | instant | última consulta que obtuvo respuesta |
+| `checkFailingSince` | instant | desde cuándo el almacén no responde; `null` si la última consulta fue bien |
+| `checkError` | string | último motivo del fallo de consulta (p. ej. el SOAP Fault del almacén) |
+
+El seguimiento solo avanza: marca `AT_WAREHOUSE` las compras cuyo seguimiento nacional llegó, `PACKED` al
+reempaquetar y, al salir, fuerza la lectura de la guía YT de ese pedido. Una incidencia o una anulación
+avisan al personal una vez; **no se cancela nada** por una anulación del almacén. El aviso diario por correo
+incluye las incidencias y las órdenes con más de 6 h sin respuesta (`checkFailingSince`).
+
 ### 5.7 quater «Mis pedidos» paginado y filtrado en el servidor (5-dic-2026)
 
 - `GET /api/me/orders` **sin `page`** no cambia: devuelve el array completo de `MeOrderRowDtoOut` (lo usa la
