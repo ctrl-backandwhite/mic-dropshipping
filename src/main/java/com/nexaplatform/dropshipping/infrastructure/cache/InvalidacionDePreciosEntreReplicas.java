@@ -125,6 +125,15 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         }
     }
 
+    /**
+     * Vacía las fichas y listados de ESTE proceso y avisa a los demás. Para quien cambia algo que va dentro de la
+     * ficha sin ser un precio —la dirección de una imagen— y no tiene un {@code @CacheEvict} que limpie lo suyo.
+     */
+    public void invalidarEnTodas() {
+        vaciaLasDeAqui();
+        publicar();
+    }
+
     void publicar() {
         StringRedisTemplate plantilla = redis.getIfAvailable();
         if (plantilla == null) {
@@ -147,16 +156,20 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         if (instancia.equals(origen)) {
             return;
         }
+        vaciaLasDeAqui();
+        WarehouseServiceSettingService servicio = servicioDeAlmacen.getIfAvailable();
+        if (servicio != null) {
+            servicio.olvidarLoLeido();
+        }
+        log.info("::> [PRICING] Cambio de precio o de imágenes recibido de otra réplica: cachés vaciadas");
+    }
+
+    private void vaciaLasDeAqui() {
         for (String nombre : CACHES_CON_PRECIO) {
             Cache cache = cacheManager.getCache(nombre);
             if (cache != null) {
                 cache.clear();
             }
         }
-        WarehouseServiceSettingService servicio = servicioDeAlmacen.getIfAvailable();
-        if (servicio != null) {
-            servicio.olvidarLoLeido();
-        }
-        log.info("::> [PRICING] Cambio de precio recibido de otra réplica: cachés de precio vaciadas");
     }
 }

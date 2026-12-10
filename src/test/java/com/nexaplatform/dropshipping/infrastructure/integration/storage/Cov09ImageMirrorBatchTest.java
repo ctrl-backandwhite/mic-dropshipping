@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.storage;
 
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ImagenOrigenEspejadaEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
@@ -23,6 +24,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import java.lang.reflect.Field;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.Callable;
@@ -71,6 +73,8 @@ class Cov09ImageMirrorBatchTest {
      */
     @org.mockito.Spy
     LimitadorDeDescargasPorOrigen limitador = new LimitadorDeDescargasPorOrigen(6, 120);
+    @Mock
+    private EspejadoPorEncargo encargos;
     @InjectMocks
     ImageMirrorService service;
 
@@ -269,6 +273,47 @@ class Cov09ImageMirrorBatchTest {
         // este contador se queda en cero porque nunca se le pide nada.
         verify(espia, times(2)).submit(any(Callable.class));
         espia.shutdownNow();
+    }
+
+    /** Con el espejado en su propio despliegue, la tienda no descarga: se lo pide al trabajador. */
+    @Test
+    void conElEspejadoApagadoSeEncargaYNoSeDescarga() throws Exception {
+        setField("mirrorEnabled", false);
+        List<UUID> ids = List.of(UUID.randomUUID());
+
+        service.mirrorProductsAsync(ids);
+
+        verify(encargos).encarga(ids);
+        verifyNoInteractions(imageRepository, variantRepository, variantValueRepository);
+    }
+
+    @Test
+    void unLoteQueNoCambiaNadaNoAvisa() {
+        when(storage.isReady()).thenReturn(true);
+        when(storage.publicUrl()).thenReturn("https://cdn.example.com");
+        when(variantRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
+        when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
+
+        service.mirrorVariantImagesBatch(10);
+
+        assertThat(service.recogeCambios()).isFalse();
+    }
+
+    @Test
+    void unLoteQueCopiaAlgoAvisaUnaSolaVez() {
+        when(storage.isReady()).thenReturn(true);
+        when(storage.publicUrl()).thenReturn("https://cdn.example.com");
+        VariantValueEntity vv = VariantValueEntity.builder().imageSourceUrl(ORIGEN_INALCANZABLE).build();
+        vv.setId(UUID.randomUUID());
+        when(variantRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of());
+        when(variantValueRepository.findNeedingImageMirror(any(), any())).thenReturn(List.of(vv));
+        when(origenesEspejados.findById(any())).thenReturn(Optional.of(
+                ImagenOrigenEspejadaEntity.builder().urlHash("h").cdnUrl("https://cdn.example.com/a.webp").build()));
+
+        service.mirrorVariantImagesBatch(10);
+
+        assertThat(service.recogeCambios()).isTrue();
+        assertThat(service.recogeCambios()).isFalse();
     }
 
     // ---------------------------------------------------------- gating y saneo del job programado

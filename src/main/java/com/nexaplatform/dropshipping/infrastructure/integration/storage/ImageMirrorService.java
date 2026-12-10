@@ -15,11 +15,9 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Varia
 import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.scheduling.annotation.Async;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -40,6 +38,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.Executor;
 import java.util.concurrent.ExecutorService;
@@ -73,6 +72,10 @@ public class ImageMirrorService {
     private final ProductIndexer productIndexer;
     private final ImagenOrigenEspejadaRepository origenesEspejados;
     private final LimitadorDeDescargasPorOrigen limitador;
+    private final EspejadoPorEncargo encargos;
+
+    /** Alguna imagen cambió de dirección y la tienda aún no se ha enterado (ver {@link EspejadoProgramado}). */
+    private final AtomicBoolean direccionesCambiadas = new AtomicBoolean(false);
 
     @Value("${nexadrop.storage.mirror-enabled:true}")
     private boolean mirrorEnabled;
@@ -202,12 +205,6 @@ public class ImageMirrorService {
     private volatile boolean healedStaleUrls = false;
 
     /** Job: espeja un lote de imágenes PENDING. Drena importación + backfill con el tiempo. */
-    @Scheduled(fixedDelayString = "${nexadrop.storage.mirror-interval-ms:8000}")
-    /*-
-     * Su AtomicBoolean es por JVM. Espejar la misma imagen desde seis pods gasta seis veces el ancho
-     * de banda hacia 1688 y hacia MinIO.
-     */
-    @SchedulerLock(name = "espejar-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT2S")
     public void mirrorPendingScheduled() {
         if (!mirrorEnabled || !storage.isReady()) {
             return;
@@ -226,8 +223,12 @@ public class ImageMirrorService {
                     healStaleCdnUrls();
                     healedStaleUrls = true; // oportunista: se marca aunque falle, no puede bloquear el job
                 }
+                // A la vez y no una detrás de otra: las muestras de color esperaban a que acabara toda la
+                // galería, y mientras tanto la ficha enseñaba el hueco donde se elige el color.
+                CompletableFuture<Void> variantes = CompletableFuture
+                        .runAsync(() -> mirrorVariantImagesBatch(mirrorBatch));
                 mirrorPendingBatch(mirrorBatch);
-                mirrorVariantImagesBatch(mirrorBatch);
+                variantes.join();
             } catch (Exception e) {
                 log.warn("Mirror: el lote terminó mal: {}", e.toString());
             } finally {
@@ -244,11 +245,6 @@ public class ImageMirrorService {
      * reintentaban todas a la vez, que es justo lo que las había tumbado—. Ahora se hace a ritmo lento y
      * cada imagen espera más que la anterior vez.
      */
-    @Scheduled(fixedDelayString = "${nexadrop.storage.mirror-retry-interval-ms:300000}")
-    /*-
-     * Mismo caso.
-     */
-    @SchedulerLock(name = "reencolar-imagenes-fallidas", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void requeueFailedScheduled() {
         requeueFailedForRetry(Instant.now());
     }
@@ -446,6 +442,7 @@ public class ImageMirrorService {
         ok += espejaEnParalelo(variantValueRepository.findNeedingImageMirror(prefix, top), VariantValueEntity::getId,
                 VariantValueEntity::getImageSourceUrl, variantValueRepository::markImageCdn,
                 variantValueRepository::markImageFailed, "valor");
+        anotaCambios(ok);
         if (ok > 0) {
             log.info("Mirror imágenes de variante/valor: {} subidas a storage", ok);
         }
@@ -541,6 +538,7 @@ public class ImageMirrorService {
         // Reindexar en OpenSearch los productos cuyas imágenes acaban de espejarse: su flag hasImage pasa a
         // true y así aparecen en el escaparate SIN esperar a un reindexado manual (convención: cada cambio
         // reindexa). Un producto por id afectado (se deduplican en la query).
+        anotaCambios(mirroredImageIds.size());
         reindexAffectedProducts(mirroredImageIds);
         log.info("Mirror imágenes: {}/{} subidas a storage (~{} PENDING restantes)", ok, pending.size(),
                 imageRepository.countByMirrorStatus(MirrorStatus.PENDING));
@@ -553,7 +551,12 @@ public class ImageMirrorService {
      */
     @Async
     public void mirrorProductsAsync(List<UUID> productIds) {
-        if (!mirrorEnabled || productIds == null || productIds.isEmpty()) {
+        if (productIds == null || productIds.isEmpty()) {
+            return;
+        }
+        if (!mirrorEnabled) {
+            // Este proceso es la tienda: lo hace el trabajador, y hay que decírselo.
+            encargos.encarga(productIds);
             return;
         }
         mirrorProductImagesOf(productIds);
@@ -592,6 +595,7 @@ public class ImageMirrorService {
                 // el estado FAILED de la imagen ya se marca dentro de mirrorOne
             }
         }
+        anotaCambios(mirroredImageIds.size());
         reindexAffectedProducts(mirroredImageIds);
         log.info("Mirror import: {}/{} imágenes de {} producto(s) espejadas al importar", mirroredImageIds.size(),
                 imgs.size(), productIds.size());
@@ -628,6 +632,7 @@ public class ImageMirrorService {
         ok += espejaEnParalelo(variantValueRepository.findNeedingImageMirrorByProducts(prefix, productIds),
                 VariantValueEntity::getId, VariantValueEntity::getImageSourceUrl, variantValueRepository::markImageCdn,
                 variantValueRepository::markImageFailed, "valor");
+        anotaCambios(ok);
         if (ok > 0) {
             log.info("Mirror import: {} imágenes de variante y muestra de color de {} producto(s) espejadas "
                     + "al importar", ok, productIds.size());
@@ -691,6 +696,17 @@ public class ImageMirrorService {
 
     /** Lo que queda por comprimir y lo que el espejador tiene ahora mismo entre manos. */
     public record EstadoDeCompresion(long pendientes, long enCola) {
+    }
+
+    private void anotaCambios(int cuantas) {
+        if (cuantas > 0) {
+            direccionesCambiadas.set(true);
+        }
+    }
+
+    /** ¿Cambió la dirección de alguna imagen desde la última vez que se preguntó? Al preguntar se olvida. */
+    public boolean recogeCambios() {
+        return direccionesCambiadas.getAndSet(false);
     }
 
     /** Reindexa los productos afectados por un lote de imágenes recién espejadas (hasImage → true). */
@@ -785,12 +801,6 @@ public class ImageMirrorService {
      * de preproducción cayendo en bucle—. Que eso ocurra sobre una imagen que YA se está sirviendo, y
      * no sobre una que todavía no existe, cambia por completo lo que se pierde.
      */
-    @Scheduled(fixedDelayString = "${nexadrop.storage.compresion-interval-ms:30000}")
-    /*-
-     * Mismo caso, y comprimir es caro en CPU: seis réplicas comprimiendo lo mismo es la forma más
-     * rápida de saturar el nodo.
-     */
-    @SchedulerLock(name = "comprimir-imagenes", lockAtMostFor = "PT10M", lockAtLeastFor = "PT5S")
     public void comprimirPendientesScheduled() {
         if (!mirrorEnabled || !storage.isReady() || !compresionEnMarcha.compareAndSet(false, true)) {
             return;
@@ -882,6 +892,7 @@ public class ImageMirrorService {
                 imageRepository.marcaSinComprimir(img.getId(), Instant.now());
             }
         }
+        anotaCambios(aligeradas);
         if (aligeradas > 0) {
             log.info("Compresión diferida: {} de {} aligeradas, {} kB -> {} kB (quedan {} por comprimir)", aligeradas,
                     pendientes.size(), bytesAntes / 1024, bytesDespues / 1024,

@@ -31,6 +31,14 @@ De ahí salen dos trampas que no son evidentes:
   nombrarlas por el hash. Buscar duplicados por URL no encuentra nada.
 - **Reordenar imágenes reasigna el ROL por posición.** Reutilizar ese endpoint para otra galería
   convierte una foto de detalle en principal sin que nadie lo pida.
+- **Quien cambie la dirección de una imagen tiene que avisar a la tienda**, o la ficha se queda en caché con
+  la del proveedor (403) o con un objeto ya borrado (404): `anotaCambios` en `ImageMirrorService`, y
+  `EspejadoProgramado` vacía las cachés, como mucho cada 15 s.
+- **La tienda no espeja** (`mirror-enabled=false`): al importar se lo encarga a `backend-espejado` por Redis
+  (`EspejadoPorEncargo`). Un barrido nuevo va en `EspejadoProgramado`, que solo existe en quien espeja: en
+  `ImageMirrorService` las réplicas de la tienda le quitarían el cerrojo para no hacer nada.
+- **`backend-espejado` no consume el bus** (`BUS_CONSUMIR=false`): con otro grupo importaba cada producto por
+  segunda vez y borraba las fotos de color ya copiadas (PRO, 28-ago a 10-dic-2026).
 - Lo mismo con los vídeos: **el mismo vídeo en decenas de fichas lo reparte la carga**, porque 1688
   lo sirve por proveedor. Limpiarlo no sostiene nada; se rechaza al dar de alta.
 

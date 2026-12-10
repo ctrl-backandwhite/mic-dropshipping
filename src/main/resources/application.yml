@@ -747,6 +747,9 @@ nexadrop:
   storage:
     # Espejado: cadencia del barrido y política de reintento de las fallidas.
     mirror-interval-ms: ${STORAGE_MIRROR_INTERVAL_MS:8000}
+    # Cada cuánto se mira si alguna imagen cambió de dirección, para que la tienda tire las fichas que tenga
+    # en caché. Como mucho se avisa cada 15 s.
+    aviso-cambios-interval-ms: ${STORAGE_AVISO_CAMBIOS_INTERVAL_MS:5000}
     mirror-retry-interval-ms: ${STORAGE_MIRROR_RETRY_INTERVAL_MS:300000}
     mirror-retry-base-minutes: ${STORAGE_MIRROR_RETRY_BASE_MINUTES:5}
     mirror-retry-max-attempts: ${STORAGE_MIRROR_RETRY_MAX_ATTEMPTS:6}

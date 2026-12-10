@@ -535,6 +535,17 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     /** Ejes de variación (Color, Talla) con sus valores y la foto de cada uno. */
     private void replaceVariantOptions(ProductEntity product, IngestProductRequest req, String mainImageUrl) {
+        // La muestra de color ya copiada se conserva, como la foto de la galería (ver replaceImages): la misma
+        // dirección de origen ES la misma imagen. Sin esto, cada reimportación las dejaba otra vez apuntando al
+        // proveedor, que responde 403, hasta que el espejado volvía a pasar (PRO, 10-dic-2026).
+        Map<String, String> yaCopiadas = new HashMap<>();
+        for (VariantOptionEntity vieja : product.getVariantOptions()) {
+            for (VariantValueEntity valor : vieja.getValues()) {
+                if (valor.getImageSourceUrl() != null && valor.getImageCdnUrl() != null) {
+                    yaCopiadas.put(valor.getImageSourceUrl(), valor.getImageCdnUrl());
+                }
+            }
+        }
         product.getVariantOptions().clear();
         if (req.options() == null) {
             return;
@@ -552,10 +563,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     if (TallaCanonica.esLoteDePares(v.valueZh())) {
                         continue;
                     }
-                    opt.getValues()
-                            .add(VariantValueEntity.builder().option(opt).valueZh(v.valueZh()).position(v.position())
-                                    .imageSourceUrl(v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl)
-                                    .build());
+                    String origen = v.imageSourceUrl() != null ? v.imageSourceUrl() : mainImageUrl;
+                    opt.getValues().add(VariantValueEntity.builder().option(opt).valueZh(v.valueZh())
+                            .position(v.position()).imageSourceUrl(origen).imageCdnUrl(yaCopiadas.get(origen)).build());
                 }
             }
             product.getVariantOptions().add(opt);

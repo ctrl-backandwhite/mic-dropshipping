@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestImage;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
@@ -20,6 +21,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.ProductMapper;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Category1688MappingRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryAttributeSchemaRepository;
@@ -517,6 +520,38 @@ class CatalogUseCaseImplTest {
                 .findFirst().orElseThrow();
         assertThat(nueva.getMirrorStatus()).isEqualTo(MirrorStatus.PENDING);
         assertThat(nueva.getCdnUrl()).isNull();
+    }
+
+    /**
+     * Lo mismo con la foto de cada COLOR (PRO, 10-dic-2026): cada reimportación recreaba los valores sin su
+     * copia y la ficha volvía a enlazar al proveedor, que responde 403.
+     */
+    @Test
+    void reimportar_conserva_la_foto_de_color_que_no_cambia() {
+        ProductEntity p = ProductEntity.builder().source("1688").externalId("OFFER-COLOR").status(ProductStatus.DRAFT)
+                .slug("offer-color").moq(1).build();
+        p.setId(UUID.randomUUID());
+        VariantOptionEntity color = VariantOptionEntity.builder().product(p).nameZh("颜色").position(0).build();
+        color.getValues()
+                .add(VariantValueEntity.builder().option(color).valueZh("黑色").position(0)
+                        .imageSourceUrl("https://cbu01.alicdn.com/img/ibank/negro.jpg")
+                        .imageCdnUrl("https://cdn/media/ab/n.webp").build());
+        p.getVariantOptions().add(color);
+        when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-COLOR")).thenReturn(Optional.of(p));
+        when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        ProductEntity guardado = useCase.upsertProduct(new IngestProductRequest("1688", "OFFER-COLOR", "标题", null, null,
+                null, 1, new BigDecimal("10.00"), "CNY", 100, 0, null, null, 0,
+                "https://detail.1688.com/offer/OFFER-COLOR.html", null, null, null,
+                List.of(new CatalogDtos.IngestVariantOption("颜色", 0, List.of(
+                        new CatalogDtos.IngestVariantValue("黑色", 0, "https://cbu01.alicdn.com/img/ibank/negro.jpg"),
+                        new CatalogDtos.IngestVariantValue("棕色", 1, "https://cbu01.alicdn.com/img/ibank/marron.jpg")))),
+                null, null));
+
+        List<VariantValueEntity> valores = guardado.getVariantOptions().get(0).getValues();
+        assertThat(valores.get(0).getImageCdnUrl()).isEqualTo("https://cdn/media/ab/n.webp");
+        // La nueva no hereda la de otro color: esa no se ha copiado nunca.
+        assertThat(valores.get(1).getImageCdnUrl()).isNull();
     }
 
     /**

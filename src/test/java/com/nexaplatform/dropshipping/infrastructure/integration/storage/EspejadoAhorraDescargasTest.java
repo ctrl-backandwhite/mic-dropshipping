@@ -56,6 +56,8 @@ class EspejadoAhorraDescargasTest {
     ImagenOrigenEspejadaRepository origenesEspejados;
     @Spy
     LimitadorDeDescargasPorOrigen limitador = new LimitadorDeDescargasPorOrigen(2, 5);
+    @Mock
+    private EspejadoPorEncargo encargos;
     @InjectMocks
     ImageMirrorService service;
 
