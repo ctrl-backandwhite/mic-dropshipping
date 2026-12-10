@@ -3,11 +3,12 @@ package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
-import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
@@ -22,18 +23,35 @@ import java.util.UUID;
  *       disparen los emails «en camino»/«entregado» y los webhooks).</li>
  * </ol>
  * El admin puede forzar la sincronización de un pedido o cambiar el estado a mano en cualquier momento.
+ *
+ * <p><b>Son dos interruptores, no uno</b> (10-dic-2026). {@code FULFILLMENT_SYNC_ENABLED} decide si se
+ * CREAN guías solas —lo caro: cada guía es real y se cobra— y {@code FULFILLMENT_TRACK_ENABLED} si se
+ * SIGUEN las que ya existen —lo inofensivo: solo se lee del transportista—. Antes eran el mismo: PRE lo
+ * tenía apagado desde agosto para no emitir guías reales, y con eso dejó de seguir también la del primer
+ * envío real, que iba en tránsito con cuatro eventos mientras la ficha seguía en «Envío registrado».
  */
 @Slf4j
 @Component
 @RequiredArgsConstructor
 public class FulfillmentSyncScheduler {
 
-    private final OrderRepository orderRepository;
     private final FulfillmentService fulfillmentService;
     private final OrderUseCase orderUseCase;
 
+    /** Crear solas las guías de los pedidos despachados. Cada guía es real y se cobra. */
     @Value("${nexadrop.fulfillment.sync-enabled:true}")
-    private boolean enabled;
+    private boolean crearGuias;
+
+    /** Seguir las guías que ya existen: solo lee del transportista y avanza el pedido. */
+    @Value("${nexadrop.fulfillment.track-enabled:true}")
+    private boolean seguirGuias;
+
+    /** Una línea al arrancar con lo que está encendido: apagado no deja otro rastro. */
+    @EventListener(ApplicationReadyEvent.class)
+    public void anunciaLoQueEstaEncendido() {
+        log.info("Envíos: crear guías solas: {} · seguir guías: {}", crearGuias ? "sí" : "no",
+                seguirGuias ? "sí" : "no");
+    }
 
     @Scheduled(fixedDelayString = "${nexadrop.fulfillment.sync-interval-ms:60000}")
     /*-
@@ -43,12 +61,17 @@ public class FulfillmentSyncScheduler {
      */
     @SchedulerLock(name = "sincronizar-envios", lockAtMostFor = "PT5M", lockAtLeastFor = "PT5S")
     public void run() {
-        if (!enabled) {
+        if (!crearGuias && !seguirGuias) {
             return;
         }
         for (UUID id : fulfillmentService.activeOrderIds()) {
             try {
-                syncOrderById(id);
+                if (crearGuias) {
+                    fulfillmentService.createShipment(id); // no-op si ya tiene envío o no está despachado
+                }
+                if (seguirGuias) {
+                    avanzaSegunElTransportista(id, false);
+                }
             } catch (RuntimeException e) {
                 log.warn("Fulfillment sync falló para pedido {}: {}", id, e.getMessage());
             }
@@ -70,6 +93,14 @@ public class FulfillmentSyncScheduler {
      */
     public void syncOrderById(UUID orderId, boolean sinFreno) {
         fulfillmentService.createShipment(orderId); // no-op si ya tiene envío o no está despachado
+        avanzaSegunElTransportista(orderId, sinFreno);
+    }
+
+    /**
+     * Sondea la guía que ya existe y avanza el pedido por las transiciones del use case. No crea nada:
+     * un pedido sin guía devuelve su estado tal cual y no se mueve.
+     */
+    private void avanzaSegunElTransportista(UUID orderId, boolean sinFreno) {
         FulfillmentService.TrackingProgress p = sinFreno
                 ? fulfillmentService.pollEvents(orderId, true)
                 : fulfillmentService.pollEvents(orderId);

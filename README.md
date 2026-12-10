@@ -94,6 +94,12 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   tienen seguimiento nacional y el pedido tiene su YT; el .xls de `pack-sheet` queda de respaldo. Apagado por
   defecto (`YUNFULFILLMENT_ENABLED`), `YUNFULFILLMENT_VERIFY=false` lo deja en borrador. Estados, idempotencia
   y endpoints admin: `docs/yunfulfillment-registro-automatico.md`.
+- **Crear guías y seguirlas son dos interruptores** (10-dic-2026, `FulfillmentSyncScheduler`, cada minuto):
+  `FULFILLMENT_SYNC_ENABLED` decide si se **crean solas** las guías de los pedidos despachados (cada una es
+  real y se cobra) y `FULFILLMENT_TRACK_ENABLED` (por defecto `true`) si se **siguen** las que ya existen,
+  avanzando el pedido a «En camino»/«Entregado» con sus avisos. PRE tiene el primero apagado para no emitir
+  guías reales solas; hasta este cambio eso apagaba también el seguimiento, sin ningún aviso. Al arrancar,
+  el registro dice cuál está encendido («Envíos: crear guías solas: … · seguir guías: …»).
 - **Servicios de almacén: etiquetado y reempaquetado** (27-nov-2026, v190). Lo que cobra el almacén de
   YunExpress, en **CNY por unidad vendida**. Hay un **importe global** de cada uno (nace a 0; tabla
   `warehouse_service_setting`, `GET/PUT /api/admin/pricing/warehouse-services`, solo ADMIN) y cada

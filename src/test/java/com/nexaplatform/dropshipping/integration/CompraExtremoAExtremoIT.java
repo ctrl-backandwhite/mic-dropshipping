@@ -70,7 +70,8 @@ import static org.mockito.Mockito.when;
 // El sondeo periódico del transportista se apaga: corre cada 60 s sobre TODOS los pedidos despachados y
 // crearía la guía —o avanzaría el estado— por su cuenta en mitad de la prueba, con lo que el resultado
 // dependería del reloj. Aquí cada sincronización la provoca el administrador, que es como se quiere medir.
-@TestPropertySource(properties = "nexadrop.fulfillment.sync-enabled=false")
+@TestPropertySource(properties = {"nexadrop.fulfillment.sync-enabled=false",
+        "nexadrop.fulfillment.track-enabled=false"})
 class CompraExtremoAExtremoIT extends BaseIntegration {
 
     /* ---------- Endpoints del recorrido ---------- */
