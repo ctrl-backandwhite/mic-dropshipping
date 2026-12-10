@@ -44,6 +44,7 @@ import com.nexaplatform.dropshipping.application.service.FichaRechazadaException
 import com.nexaplatform.dropshipping.application.service.FirmaDeVariante;
 import com.nexaplatform.dropshipping.application.service.OrigenDeFicha;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
+import com.nexaplatform.dropshipping.application.service.SlugDeProducto;
 import com.nexaplatform.dropshipping.application.service.SupplierSourceUrl;
 import com.nexaplatform.dropshipping.application.service.TallaCanonica;
 import com.nexaplatform.dropshipping.application.service.TextoDelProveedor;
@@ -461,7 +462,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         product.setLastSyncedAt(Instant.now());
 
         if (product.getSlug() == null) {
-            product.setSlug(buildSlug(req.titleZh(), req.externalId()));
+            product.setSlug(SlugDeProducto.de(req.titleZh()));
         }
 
         if (req.supplierId() != null) {
@@ -529,6 +530,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     .height(antes != null ? antes.getHeight() : null).bytes(antes != null ? antes.getBytes() : null)
                     .hash(antes != null ? antes.getHash() : null)
                     .mirroredAt(antes != null ? antes.getMirroredAt() : null)
+                    // Y que ya está comprimida: sin esto, cada reenvío volvía a comprimir la comprimida —con
+                    // pérdida, así que se degradaba un poco más cada vez— y le cambiaba la dirección.
+                    .comprimidaEn(antes != null ? antes.getComprimidaEn() : null)
                     .mirrorStatus(antes != null ? MirrorStatus.MIRRORED : MirrorStatus.PENDING).build());
         }
     }
@@ -1543,7 +1547,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 .titleZh(src.getTitleZh() + " (copy)").shortDescriptionZh(src.getShortDescriptionZh())
                 .descriptionZh(src.getDescriptionZh()).brand(src.getBrand()).moq(src.getMoq())
                 .basePrice(src.getBasePrice()).currency(src.getCurrency()).supplier(src.getSupplier())
-                .category(src.getCategory()).status(ProductStatus.DRAFT).slug(buildSlug(src.getTitleZh(), newExt))
+                .category(src.getCategory()).status(ProductStatus.DRAFT).slug(SlugDeProducto.de(src.getTitleZh()))
                 .build();
         ProductEntity saved = productJpaRepository.save(copy);
         for (ProductTranslationEntity tr : src.getTranslations()) {
@@ -1583,25 +1587,6 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         } catch (IllegalArgumentException ignored) {
             return null;
         }
-    }
-
-    private String buildSlug(String title, String externalId) {
-        String base = title == null ? "product" : title;
-        String slug = SLUG.slugify(base);
-        // Slugify descarta lo que no sea ASCII: con un título íntegramente en chino (o
-        // en cualquier otra
-        // escritura no latina) devuelve "" y el slug quedaba en "-<externalId>". Se usa
-        // un prefijo neutro
-        // para que nunca empiece por guion; quien tenga el título en escritura latina
-        // (el importador
-        // masivo, ver CatalogFillWriter) lo reescribe después con algo legible.
-        if (slug.isBlank())
-            slug = "product";
-        if (slug.length() > 100)
-            slug = slug.substring(0, 100);
-        String full = slug + "-" + externalId.toLowerCase();
-        // slug es varchar(220): se capa por seguridad ante títulos + externalId largos.
-        return full.length() > 220 ? full.substring(0, 220) : full;
     }
 
     /* ============ Reindex (admin) ============ */

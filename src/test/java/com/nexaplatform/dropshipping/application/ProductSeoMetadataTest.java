@@ -36,12 +36,13 @@ class ProductSeoMetadataTest {
     // ---------------------------------------------------------------- título
 
     @Test
-    void elTituloSeoSaleDelTituloTraducidoYLlevaLaMarcaAlFinal() {
-        ProductEntity p = product("Casio", translation("es", "Reloj de pulsera", "Un reloj"));
+    /** La «marca» del producto es el nombre de la fábrica: en buscadores era regalar el proveedor. */
+    void elTituloSeoSaleDelTituloTraducidoYNoNombraALaFabrica() {
+        ProductEntity p = product("Wenzhou Senjiang Footwear", translation("es", "Reloj de pulsera", "Un reloj"));
 
         ProductSeoMetadata.generate(p);
 
-        assertThat(p.getTranslations().get(0).getMetaTitle()).isEqualTo("Reloj de pulsera | Casio");
+        assertThat(p.getTranslations().get(0).getMetaTitle()).isEqualTo("Reloj de pulsera");
     }
 
     @Test

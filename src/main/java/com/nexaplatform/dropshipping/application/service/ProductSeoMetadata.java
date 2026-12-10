@@ -19,7 +19,6 @@ import java.util.regex.Pattern;
 public final class ProductSeoMetadata {
 
     /** Longitud a partir de la cual Google recorta el título en el resultado de búsqueda. */
-    public static final int TITLE_SOFT_LIMIT = 65;
 
     /** Lo que admite la columna del título. */
     public static final int TITLE_MAX = 200;
@@ -74,7 +73,7 @@ public final class ProductSeoMetadata {
                 continue; // sin título traducido no hay nada de lo que derivar el SEO
             }
             if (needsRegenerating(tr.getMetaTitle(), zh)) {
-                tr.setMetaTitle(metaTitleOf(title, p.getBrand()));
+                tr.setMetaTitle(metaTitleOf(title));
             }
             if (needsRegenerating(tr.getMetaDescription(), zh)) {
                 tr.setMetaDescription(metaDescriptionOf(tr, title, zh));
@@ -88,16 +87,11 @@ public final class ProductSeoMetadata {
     }
 
     /**
-     * Título con la marca al final, si cabe. Añadirla ayuda al posicionamiento, pero pasarse del límite
-     * hace que Google recorte justo por ahí y el resultado se lea peor que sin marca.
+     * El título, recortado donde Google recorta. Sin «marca» al final: la que trae el producto es el nombre de
+     * la fábrica, y publicarla en buscadores era regalar el proveedor.
      */
-    private static String metaTitleOf(String title, String brand) {
-        String metaTitle = title;
-        if (has(brand) && !title.toLowerCase().contains(brand.toLowerCase())
-                && (metaTitle.length() + brand.length() + 3) <= TITLE_SOFT_LIMIT) {
-            metaTitle = metaTitle + " | " + brand.trim();
-        }
-        return metaTitle.length() > TITLE_MAX ? metaTitle.substring(0, TITLE_MAX) : metaTitle;
+    private static String metaTitleOf(String title) {
+        return title.length() > TITLE_MAX ? title.substring(0, TITLE_MAX) : title;
     }
 
     /** Descripción corta, o la larga, o el propio título; recortada donde Google recorta. */

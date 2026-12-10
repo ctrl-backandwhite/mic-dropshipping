@@ -399,3 +399,5 @@ databaseChangeLog:
       file: db/changelog/schema-v194-datos-bancarios-cifrados.sql
   - include:
       file: db/changelog/schema-v195-estado-del-almacen.sql
+  - include:
+      file: db/changelog/schema-v196-sin-pistas-del-proveedor.sql

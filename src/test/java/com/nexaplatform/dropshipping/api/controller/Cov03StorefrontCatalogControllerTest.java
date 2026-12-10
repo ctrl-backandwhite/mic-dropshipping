@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api.controller;
 
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
@@ -20,6 +21,8 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.ShippingRateView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.ShippingZoneView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SuggestionView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
+import com.nexaplatform.dropshipping.api.dto.out.CatalogImageDtoOut;
+import com.nexaplatform.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
 import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
@@ -28,6 +31,7 @@ import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.EuComplianceService.ProductComplianceView;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.PricingService;
@@ -999,6 +1003,149 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraCualquiera.shippingCovered()).isTrue();
         assertThat(paraCualquiera.shippingUserCny()).isNull();
         assertThat(paraCualquiera.shippingUserFormatted()).isNull();
+    }
+
+    /* ---------- la dirección de las fotos también delata la oferta (10-dic-2026) ---------- */
+
+    private static final String DE_1688 = "https://cbu01.alicdn.com/img/ibank/negro.jpg";
+    private static final String NUESTRA = "https://img.nx036.com/product-images/media/ab/negro.webp";
+
+    private static ProductDetailView fichaConFotos(UUID id) {
+        ProductDetailView f = fichaConDatosDeProveedor(id);
+        return new ProductDetailView(f.id(), f.slug(), f.source(), f.externalId(), f.supplier(), f.categoryId(),
+                f.title(), f.shortDescription(), f.description(), f.titleZh(), f.shortDescriptionZh(),
+                f.descriptionZh(), f.brand(), f.moq(), f.basePrice(), f.currency(), f.rating(), f.reviewCount(),
+                f.monthlySales(), f.repurchaseRate(), f.trendScore(), f.status(), f.sourceUrl(), f.ingestedAt(),
+                f.lastSyncedAt(),
+                List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", DE_1688, NUESTRA),
+                        new CatalogDtos.ProductImageView(UUID.randomUUID(), 1, "GALLERY", DE_1688, null)),
+                List.of(new CatalogDtos.VariantOptionView(UUID.randomUUID(), "颜色", "Color", 0,
+                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", NUESTRA,
+                                DE_1688, 0, Map.of()),
+                                new CatalogDtos.VariantValueView(UUID.randomUUID(), "白", null, "Blanco", DE_1688,
+                                        DE_1688, 1, Map.of())))),
+                List.of(new CatalogDtos.VariantView(UUID.randomUUID(), "S1", "Negro", BigDecimal.ONE, "1 €", 5, DE_1688,
+                        Map.of(), true, null, null, null, null)),
+                f.priceTiers(), f.costUsd(), f.retailUsd(), f.displayPrice(), f.displayCurrency(), f.displaySymbol(),
+                f.displayFormatted(), f.appliedMarginPercent(), f.baseFormatted(), f.margenInternoFormatted(),
+                f.shippingFormatted(), f.margenInternoPct(), f.surchargePct(), f.surchargeFormatted(),
+                f.gananciaFormatted(), f.margenGananciaFormatted(), f.precioBaseFormatted(), f.shippingUserCny(),
+                f.dutyUserCny(), f.shippingUserFormatted(), f.dutyUserFormatted(), f.metaTitle(), f.metaDescription(),
+                f.verified(), f.videoUrl(), f.hasVideo(), f.originalFormatted(), f.discountPercent(), f.promotionName(),
+                f.compliance(), f.extraDutyCents(), f.extraDutyFormatted(), f.dutyGroupId(), f.dutyCovered(),
+                f.shippingCovered(), f.etiquetadoCny(), f.reempaquetadoCny(), f.etiquetadoFormatted(),
+                f.reempaquetadoFormatted());
+    }
+
+    @Test
+    void lasFotosDeLaFichaPublicaNoApuntanAlProveedor() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConFotos(id));
+
+        ProductDetailView publica = controller.detailBySlug("vestido", "es", List.of());
+
+        assertThat(publica.toString()).doesNotContain("alicdn");
+        // La que aún no está copiada no se publica: no se vería, el proveedor responde 403.
+        assertThat(publica.images()).hasSize(1);
+        // Y no va a nulo: la app móvil exige el campo.
+        assertThat(publica.images().getFirst().sourceUrl()).isEqualTo(NUESTRA);
+        assertThat(publica.variantOptions().getFirst().values().getFirst().imageUrl()).isEqualTo(NUESTRA);
+        assertThat(publica.variantOptions().getFirst().values().get(1).imageUrl()).isNull();
+    }
+
+    @Test
+    void elAdministradorSigueViendoElOrigenDeLasFotos() {
+        autenticaComoAdmin();
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConFotos(id));
+
+        ProductDetailView deAdmin = controller.detailBySlug("vestido", "es", List.of());
+
+        assertThat(deAdmin.images()).hasSize(2);
+        assertThat(deAdmin.images().getFirst().sourceUrl()).isEqualTo(DE_1688);
+    }
+
+    @Test
+    void elListadoDeFotosNoDelataAlProveedor() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.listProductImages(id)).thenReturn(List.of(
+                CatalogImageDtoOut.builder().id(id).position(0).role("MAIN").sourceUrl(DE_1688).cdnUrl(NUESTRA).build(),
+                CatalogImageDtoOut.builder().id(id).position(1).role("GALLERY").sourceUrl(DE_1688).build()));
+
+        assertThat(controller.images(id)).hasSize(1).allSatisfy(f -> assertThat(f.getSourceUrl()).isEqualTo(NUESTRA));
+
+        autenticaComoAdmin();
+        assertThat(controller.images(id)).hasSize(2);
+    }
+
+    /** Lo guardado en el tramo es el COSTE en yuanes; se entregaba a cualquiera, sin sesión. */
+    @Test
+    void losTramosPublicosDicenLoQueSeCobraYNoLoQueCuesta() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.listProductPriceTiers(id)).thenReturn(List.of(
+                CatalogPriceTierDtoOut.builder().minQty(1).unitPrice(new BigDecimal("85.00")).currency("CNY").build()));
+        ProductDetailView ficha = mock(ProductDetailView.class);
+        when(ficha.priceTiers()).thenReturn(
+                List.of(new CatalogDtos.PriceTierView(1, 24, new BigDecimal("53.50"), "USD", "$53.50", null)));
+        when(catalogUseCase.getProductById(id, "en")).thenReturn(ficha);
+
+        assertThat(controller.priceTiers(id)).singleElement().satisfies(t -> {
+            assertThat(t.getCurrency()).isEqualTo("USD");
+            assertThat(t.getUnitPrice()).isEqualByComparingTo("53.50");
+        });
+
+        autenticaComoAdmin();
+        assertThat(controller.priceTiers(id).getFirst().getUnitPrice()).isEqualByComparingTo("85.00");
+    }
+
+    @Test
+    void lasVariantesPublicasNoLlevanElIdentificadorDe1688() {
+        UUID id = UUID.randomUUID();
+        when(storefrontRead.variantsForProduct(id)).thenReturn(List.of(new VariantView(UUID.randomUUID(), "S1",
+                "5834043874266", "Roja", BigDecimal.ONE, 5, DE_1688, Map.of(), true)));
+
+        assertThat(controller.variantsForProduct(id)).singleElement().satisfies(v -> {
+            assertThat(v.externalId()).isNull();
+            assertThat(v.imageUrl()).isNull();
+        });
+    }
+
+    /** El título chino pegado en 1688 encuentra la oferta, y la «marca» es la fábrica. */
+    @Test
+    void laFichaPublicaNoLlevaConQueBuscarLaOferta() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+
+        ProductDetailView publica = controller.detailBySlug("vestido", "es", List.of());
+
+        assertThat(publica.brand()).isNull();
+        assertThat(publica.titleZh()).isNull();
+        assertThat(publica.shortDescriptionZh()).isNull();
+        assertThat(publica.descriptionZh()).isNull();
+    }
+
+    /** Art. 19 del Reglamento 2023/988: al fabricante hay que nombrarlo en la oferta. */
+    @Test
+    void elFabricanteSigueEnElBloqueLegal() {
+        ProductComplianceView sinFabricante = new ProductComplianceView(null, null, null, false, List.of(), null);
+
+        assertThat(sinFabricante.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Wenzhou Senjiang");
+        ProductComplianceView conElSuyo = new ProductComplianceView("Otro", null, null, false, List.of(), null);
+        assertThat(conElSuyo.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Otro");
+    }
+
+    @Test
+    void conQuienSeTrabajaSoloLoSabeElAdministrador() {
+        UUID id = UUID.randomUUID();
+        assertThat(controller.suppliers()).isEmpty();
+        assertThatThrownBy(() -> controller.supplierDetail(id)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> controller.productsBySupplier(id, 0, 20, "es", null))
+                .isInstanceOf(NotFoundException.class);
+        verify(storefrontRead, never()).suppliers();
+
+        autenticaComoAdmin();
+        controller.suppliers();
+        verify(storefrontRead).suppliers();
     }
 
     /** Y tampoco los importes internos, que el propio record ya declaraba «SOLO ADMIN». */

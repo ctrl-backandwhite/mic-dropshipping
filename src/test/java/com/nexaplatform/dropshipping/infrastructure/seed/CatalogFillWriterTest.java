@@ -78,7 +78,7 @@ class CatalogFillWriterTest {
                 "Retro platform sneakers", "Ténis retrô", "厚底女鞋增高休闲板鞋", "desc es", "desc en", "desc pt", "desc zh",
                 null);
 
-        assertThat(p.getSlug()).isEqualTo("zapatillas-retro-de-mujer-con-plataforma-954159512484");
+        assertThat(p.getSlug()).matches("zapatillas-retro-de-mujer-con-plataforma-[0-9a-f]{8}");
     }
 
     @Test

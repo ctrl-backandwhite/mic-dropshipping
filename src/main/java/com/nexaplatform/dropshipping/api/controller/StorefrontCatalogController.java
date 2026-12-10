@@ -171,16 +171,19 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public List<SupplierView> suppliers() {
-        return storefrontRead.suppliers();
+        // Con quién se trabaja no es público. Vacía y no un error: el filtro por proveedor se esconde solo.
+        return SecurityUtils.isAdmin() ? storefrontRead.suppliers() : List.of();
     }
 
     @Override
     public SupplierView supplierDetail(UUID id) {
+        exigeAdmin();
         return storefrontRead.supplierDetail(id);
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsBySupplier(UUID id, int page, int size, String lang, String sort) {
+        exigeAdmin();
         return storefrontRead.productsBySupplier(id, page, size, lang, sort);
     }
 
@@ -306,6 +309,22 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         return ficha.sinDatosInternos();
     }
 
+    private VariantView paraQuienPregunta(VariantView variante) {
+        return variante == null || veElOrigen() ? variante : variante.sinOrigen();
+    }
+
+    /** No existe para quien no administra: un 403 confirmaría que el proveedor está. */
+    private static void exigeAdmin() {
+        if (!SecurityUtils.isAdmin()) {
+            throw new NotFoundException("Supplier");
+        }
+    }
+
+    /** El origen lo ven quien administra y quien revisa las fotos, que las coteja con la oferta. */
+    private static boolean veElOrigen() {
+        return SecurityUtils.isAdmin() || SecurityUtils.isReviewer();
+    }
+
     /**
      * La ficha promete lo mismo que el listado porque lo calcula el mismo servicio: si la tarjeta dijera
      * «sin arancel adicional» y la ficha otra cosa, una de las dos estaría mintiendo.
@@ -376,12 +395,28 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public List<CatalogImageDtoOut> images(UUID id) {
-        return catalogUseCase.listProductImages(id);
+        List<CatalogImageDtoOut> fotos = catalogUseCase.listProductImages(id);
+        if (veElOrigen()) {
+            return fotos;
+        }
+        return fotos.stream().filter(f -> f.getCdnUrl() != null && !f.getCdnUrl().isBlank())
+                .map(f -> CatalogImageDtoOut.builder().id(f.getId()).position(f.getPosition()).role(f.getRole())
+                        .cdnUrl(f.getCdnUrl()).sourceUrl(f.getCdnUrl()).build())
+                .toList();
     }
 
     @Override
     public List<CatalogPriceTierDtoOut> priceTiers(UUID id) {
-        return catalogUseCase.listProductPriceTiers(id);
+        if (SecurityUtils.isAdmin()) {
+            return catalogUseCase.listProductPriceTiers(id);
+        }
+        // Lo guardado en el tramo es el COSTE del proveedor en yuanes. Hasta el 10-dic-2026 se le entregaba a
+        // cualquiera sin sesión; lo que se publica es lo que se cobra.
+        ProductDetailView ficha = catalogUseCase.getProductById(id, "en");
+        return ficha.priceTiers() == null
+                ? List.of()
+                : ficha.priceTiers().stream().map(t -> CatalogPriceTierDtoOut.builder().minQty(t.minQty())
+                        .maxQty(t.maxQty()).unitPrice(t.unitPrice()).currency(t.currency()).build()).toList();
     }
 
     @Override
@@ -400,25 +435,27 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public List<VariantView> variantsForProduct(UUID id) {
-        return storefrontRead.variantsForProduct(id);
+        return storefrontRead.variantsForProduct(id).stream().map(this::paraQuienPregunta).toList();
     }
 
     @Override
     public VariantView variantById(UUID id) {
-        return storefrontRead.variantById(id);
+        return paraQuienPregunta(storefrontRead.variantById(id));
     }
 
     @Override
     public VariantView variantBySku(UUID productId, String sku) {
-        return storefrontRead.variantBySku(productId, sku);
+        return paraQuienPregunta(storefrontRead.variantBySku(productId, sku));
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<VariantView> variantMatch(UUID productId, Map<String, String> options) {
         // Storefront-only: option-tuple match — delegated row-by-row to the shared variant view.
-        return storefrontRead.variantsForProduct(productId).stream().filter(v -> options.entrySet().stream()
-                .allMatch(e -> e.getValue().equalsIgnoreCase(v.options().get(e.getKey())))).toList();
+        return storefrontRead.variantsForProduct(productId).stream()
+                .filter(v -> options.entrySet().stream()
+                        .allMatch(e -> e.getValue().equalsIgnoreCase(v.options().get(e.getKey()))))
+                .map(this::paraQuienPregunta).toList();
     }
 
     /* =========================== ATTRIBUTES (taxonomy) =========================== */

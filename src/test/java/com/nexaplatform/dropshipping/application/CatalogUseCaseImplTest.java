@@ -45,6 +45,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.kafka.core.KafkaTemplate;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -225,7 +226,7 @@ class CatalogUseCaseImplTest {
         ProductEntity saved = useCase.upsertProduct(req);
 
         assertThat(saved.getSlug()).doesNotStartWith("-");
-        assertThat(saved.getSlug()).isEqualTo("product-offer-cjk");
+        assertThat(saved.getSlug()).matches("product-[0-9a-f]{8}");
     }
 
     @Test
@@ -239,7 +240,7 @@ class CatalogUseCaseImplTest {
 
         ProductEntity saved = useCase.upsertProduct(req);
 
-        assertThat(saved.getSlug()).isEqualTo("bailarinas-planas-de-mujer-offer-es");
+        assertThat(saved.getSlug()).matches("bailarinas-planas-de-mujer-[0-9a-f]{8}");
     }
 
     @Test
@@ -495,7 +496,7 @@ class CatalogUseCaseImplTest {
         p.setId(UUID.randomUUID());
         ProductImageEntity yaEspejada = ProductImageEntity.builder().product(p).position(0).role("MAIN")
                 .sourceUrl("https://cbu01.alicdn.com/img/ibank/O1CN01a.jpg").cdnUrl("https://cdn/media/ab/abc.webp")
-                .mirrorStatus(MirrorStatus.MIRRORED).build();
+                .mirrorStatus(MirrorStatus.MIRRORED).comprimidaEn(Instant.parse("2026-12-10T00:00:00Z")).build();
         yaEspejada.setId(UUID.randomUUID());
         p.getImages().add(yaEspejada);
         when(productJpaRepository.findBySourceAndExternalId("1688", "OFFER-IMG")).thenReturn(Optional.of(p));
@@ -514,6 +515,8 @@ class CatalogUseCaseImplTest {
                 .findFirst().orElseThrow();
         assertThat(misma.getCdnUrl()).isEqualTo("https://cdn/media/ab/abc.webp");
         assertThat(misma.getMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
+        // Volver a comprimirla la degradaría un poco más en cada reenvío y le cambiaría la dirección.
+        assertThat(misma.getComprimidaEn()).isEqualTo(Instant.parse("2026-12-10T00:00:00Z"));
 
         // La nueva sí entra pendiente: esa no se ha espejado nunca.
         ProductImageEntity nueva = guardado.getImages().stream().filter(i -> i.getSourceUrl().endsWith("O1CN01b.jpg"))

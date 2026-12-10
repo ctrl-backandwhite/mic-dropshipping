@@ -79,6 +79,17 @@ public class EuComplianceService {
     /** Bloque de cumplimiento que viaja con la ficha de producto. */
     public record ProductComplianceView(String manufacturerName, String manufacturerAddress, String manufacturerEmail,
             boolean manufacturerComplete, List<String> safetyWarnings, ResponsiblePersonView responsiblePerson) {
+
+        /**
+         * El mismo bloque con el fabricante puesto si faltaba. El art. 19 del Reglamento 2023/988 obliga a nombrarlo
+         * en la oferta: es lo único que se publica de la fábrica, y por eso no puede perderse con la marca.
+         */
+        public ProductComplianceView conFabricante(String nombre) {
+            return EuComplianceLookup.relleno(manufacturerName)
+                    ? this
+                    : new ProductComplianceView(nombre, manufacturerAddress, manufacturerEmail, manufacturerComplete,
+                            safetyWarnings, responsiblePerson);
+        }
     }
 
     /** Operador económico configurado, esté o no publicable. Lo usa el panel de admin. */
