@@ -525,7 +525,12 @@ nexadrop:
   # NO del 4PX que se está integrando ahora. Y es GLOBAL —una fila por país, `country_code` UNIQUE—,
   # así que mientras no se desdoble por transportista los dos comparten cobertura.
   fulfillment:
+    # Dos interruptores, no uno (10-dic-2026). `sync-enabled` decide si el programador CREA solo las guías de
+    # los pedidos despachados (cada guía es real y se cobra); `track-enabled` si SIGUE las que ya existen
+    # (solo lee del transportista y avanza el pedido). PRE tiene el primero apagado para no emitir guías
+    # reales solas, y hasta este cambio eso apagaba también el seguimiento sin decir nada.
     sync-enabled: ${FULFILLMENT_SYNC_ENABLED:true}
+    track-enabled: ${FULFILLMENT_TRACK_ENABLED:true}
     sync-interval-ms: ${FULFILLMENT_SYNC_INTERVAL_MS:60000}
     # Cuántas formas de envío se le ofrecen al cliente, de la más barata a la más cara.
     #

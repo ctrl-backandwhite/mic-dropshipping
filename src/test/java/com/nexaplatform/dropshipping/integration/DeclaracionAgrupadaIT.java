@@ -54,7 +54,7 @@ import static org.mockito.Mockito.when;
  * y la guía emite dos líneas. Sin él, esta clase pasaría igual el día que la agrupación dejara de
  * aplicarse: estaría midiendo que el cálculo devuelve un número, no que devuelve ESTE.
  */
-@TestPropertySource(properties = {"nexadrop.fulfillment.sync-enabled=false",
+@TestPropertySource(properties = {"nexadrop.fulfillment.sync-enabled=false", "nexadrop.fulfillment.track-enabled=false",
         // Sin límite de bulto: los dos artículos viajan juntos. El reparto en bultos —que también decide
         // cuántas veces se cobra el derecho— ya lo certifica CustomsDutyIT; aquí se mide la AGRUPACIÓN.
         "nexadrop.yunexpress.max-parcel-weight-grams=0", "nexadrop.yunexpress.max-parcel-value-cents=0",
