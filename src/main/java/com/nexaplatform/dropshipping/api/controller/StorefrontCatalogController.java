@@ -171,16 +171,19 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public List<SupplierView> suppliers() {
-        return storefrontRead.suppliers();
+        // Con quién se trabaja no es público. Vacía y no un error: el filtro por proveedor se esconde solo.
+        return SecurityUtils.isAdmin() ? storefrontRead.suppliers() : List.of();
     }
 
     @Override
     public SupplierView supplierDetail(UUID id) {
+        exigeAdmin();
         return storefrontRead.supplierDetail(id);
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsBySupplier(UUID id, int page, int size, String lang, String sort) {
+        exigeAdmin();
         return storefrontRead.productsBySupplier(id, page, size, lang, sort);
     }
 
@@ -308,6 +311,13 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     private VariantView paraQuienPregunta(VariantView variante) {
         return variante == null || veElOrigen() ? variante : variante.sinOrigen();
+    }
+
+    /** No existe para quien no administra: un 403 confirmaría que el proveedor está. */
+    private static void exigeAdmin() {
+        if (!SecurityUtils.isAdmin()) {
+            throw new NotFoundException("Supplier");
+        }
     }
 
     /** El origen lo ven quien administra y quien revisa las fotos, que las coteja con la oferta. */

@@ -226,7 +226,7 @@ class CatalogUseCaseImplTest {
         ProductEntity saved = useCase.upsertProduct(req);
 
         assertThat(saved.getSlug()).doesNotStartWith("-");
-        assertThat(saved.getSlug()).isEqualTo("product-offer-cjk");
+        assertThat(saved.getSlug()).matches("product-[0-9a-f]{8}");
     }
 
     @Test
@@ -240,7 +240,7 @@ class CatalogUseCaseImplTest {
 
         ProductEntity saved = useCase.upsertProduct(req);
 
-        assertThat(saved.getSlug()).isEqualTo("bailarinas-planas-de-mujer-offer-es");
+        assertThat(saved.getSlug()).matches("bailarinas-planas-de-mujer-[0-9a-f]{8}");
     }
 
     @Test

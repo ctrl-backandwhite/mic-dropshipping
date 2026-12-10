@@ -43,6 +43,9 @@ De ahí salen dos trampas que no son evidentes:
   ni su identificador, ni el precio del tramo, que guardado es el COSTE en yuanes (`/price-tiers` lo entregaba
   sin sesión hasta el 10-dic-2026). Un acceso nuevo de `StorefrontCatalogController` pasa por `paraQuienPregunta`.
   En las fotos `sourceUrl` lleva la nuestra y no un nulo: la app móvil exige el campo.
+- **La dirección de un producto no lleva su identificador de 1688** (`SlugDeProducto`: título + sufijo al azar,
+  v196): `/catalog/product-857520402373` era `detail.1688.com/offer/857520402373`. La «marca» es la fábrica y
+  tampoco se publica, SALVO como fabricante en el bloque legal, que lo exige el art. 19 del Reglamento 2023/988.
 - Lo mismo con los vídeos: **el mismo vídeo en decenas de fichas lo reparte la carga**, porque 1688
   lo sirve por proveedor. Limpiarlo no sostiene nada; se rechaza al dar de alta.
 

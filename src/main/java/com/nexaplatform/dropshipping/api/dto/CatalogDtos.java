@@ -446,6 +446,9 @@ public final class CatalogDtos {
          *   <li>las marcas de tiempo de ingesta, que delatan cuándo se cargó y cuándo se sincronizó.
          * </ul>
          *
+         * <p>Y lo que sirve para buscar la oferta: los textos originales en chino, que pegados en 1688 la encuentran,
+         * y la «marca», que es el nombre de la fábrica (10-dic-2026).
+         *
          * <p>Las IMÁGENES también (10-dic-2026): su dirección de origen apunta a la oferta del proveedor. Se
          * daba por necesaria para servirlas y no lo es —el proveedor responde 403—, así que la que aún no está
          * copiada no se publica.
@@ -456,16 +459,15 @@ public final class CatalogDtos {
          */
         public ProductDetailView sinDatosInternos() {
             return new ProductDetailView(id, slug, null, null, null, categoryId, title, shortDescription, description,
-                    titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating, reviewCount,
-                    monthlySales, null, trendScore, status, null, null, null, imagenesSinOrigen(), ejesSinOrigen(),
-                    variantesSinOrigen(), tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol,
-                    displayFormatted,
+                    null, null, null, null, moq, null, null, rating, reviewCount, monthlySales, null, trendScore,
+                    status, null, null, null, imagenesSinOrigen(), ejesSinOrigen(), variantesSinOrigen(),
+                    tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol, displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
-                    compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
-                    null, null, null);
+                    cumplimientoConFabricante(), extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
+                    shippingCovered, null, null, null, null);
         }
 
         /**
@@ -505,6 +507,11 @@ public final class CatalogDtos {
          */
         private List<VariantView> variantesSinDesglose() {
             return variants == null ? null : variants.stream().map(VariantView::sinDesglose).toList();
+        }
+
+        /** La marca no se publica —es la fábrica—, pero la ley obliga a nombrar al fabricante en la oferta. */
+        private ProductComplianceView cumplimientoConFabricante() {
+            return compliance == null ? null : compliance.conFabricante(brand);
         }
 
         private List<ProductImageView> imagenesSinOrigen() {

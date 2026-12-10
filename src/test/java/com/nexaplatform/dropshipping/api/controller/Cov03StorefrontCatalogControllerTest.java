@@ -31,6 +31,7 @@ import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.EuComplianceService.ProductComplianceView;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.PricingService;
@@ -1107,6 +1108,44 @@ class Cov03StorefrontCatalogControllerTest {
             assertThat(v.externalId()).isNull();
             assertThat(v.imageUrl()).isNull();
         });
+    }
+
+    /** El título chino pegado en 1688 encuentra la oferta, y la «marca» es la fábrica. */
+    @Test
+    void laFichaPublicaNoLlevaConQueBuscarLaOferta() {
+        UUID id = UUID.randomUUID();
+        when(catalogUseCase.getProductBySlug("vestido", "es")).thenReturn(fichaConDatosDeProveedor(id));
+
+        ProductDetailView publica = controller.detailBySlug("vestido", "es", List.of());
+
+        assertThat(publica.brand()).isNull();
+        assertThat(publica.titleZh()).isNull();
+        assertThat(publica.shortDescriptionZh()).isNull();
+        assertThat(publica.descriptionZh()).isNull();
+    }
+
+    /** Art. 19 del Reglamento 2023/988: al fabricante hay que nombrarlo en la oferta. */
+    @Test
+    void elFabricanteSigueEnElBloqueLegal() {
+        ProductComplianceView sinFabricante = new ProductComplianceView(null, null, null, false, List.of(), null);
+
+        assertThat(sinFabricante.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Wenzhou Senjiang");
+        ProductComplianceView conElSuyo = new ProductComplianceView("Otro", null, null, false, List.of(), null);
+        assertThat(conElSuyo.conFabricante("Wenzhou Senjiang").manufacturerName()).isEqualTo("Otro");
+    }
+
+    @Test
+    void conQuienSeTrabajaSoloLoSabeElAdministrador() {
+        UUID id = UUID.randomUUID();
+        assertThat(controller.suppliers()).isEmpty();
+        assertThatThrownBy(() -> controller.supplierDetail(id)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> controller.productsBySupplier(id, 0, 20, "es", null))
+                .isInstanceOf(NotFoundException.class);
+        verify(storefrontRead, never()).suppliers();
+
+        autenticaComoAdmin();
+        controller.suppliers();
+        verify(storefrontRead).suppliers();
     }
 
     /** Y tampoco los importes internos, que el propio record ya declaraba «SOLO ADMIN». */
