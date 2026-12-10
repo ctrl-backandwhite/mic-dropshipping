@@ -39,6 +39,10 @@ De ahí salen dos trampas que no son evidentes:
   `ImageMirrorService` las réplicas de la tienda le quitarían el cerrojo para no hacer nada.
 - **`backend-espejado` no consume el bus** (`BUS_CONSUMIR=false`): con otro grupo importaba cada producto por
   segunda vez y borraba las fotos de color ya copiadas (PRO, 28-ago a 10-dic-2026).
+- **Al público no se le da NADA del proveedor**: ni la dirección de alicdn de una foto (`ImagenDelProveedor`),
+  ni su identificador, ni el precio del tramo, que guardado es el COSTE en yuanes (`/price-tiers` lo entregaba
+  sin sesión hasta el 10-dic-2026). Un acceso nuevo de `StorefrontCatalogController` pasa por `paraQuienPregunta`.
+  En las fotos `sourceUrl` lleva la nuestra y no un nulo: la app móvil exige el campo.
 - Lo mismo con los vídeos: **el mismo vídeo en decenas de fichas lo reparte la carga**, porque 1688
   lo sirve por proveedor. Limpiarlo no sostiene nada; se rechaza al dar de alta.
 

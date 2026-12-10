@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.dto;
 
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.application.service.ImagenDelProveedor;
 import jakarta.validation.constraints.NotBlank;
 
 import java.math.BigDecimal;
@@ -37,6 +38,12 @@ public final class StorefrontViews {
 
     public record VariantView(UUID id, String sku, String externalId, String title, BigDecimal price, int stock,
             String imageUrl, Map<String, String> options, boolean active) {
+
+        /** La misma variante sin el identificador ni la foto del proveedor. */
+        public VariantView sinOrigen() {
+            return new VariantView(id, sku, null, title, price, stock, ImagenDelProveedor.soloSiEsNuestra(imageUrl),
+                    options, active);
+        }
     }
 
     public record SpecificationView(String key, String value, int position) {

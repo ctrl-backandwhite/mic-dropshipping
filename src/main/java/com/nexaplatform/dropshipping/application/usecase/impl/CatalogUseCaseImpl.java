@@ -529,6 +529,9 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     .height(antes != null ? antes.getHeight() : null).bytes(antes != null ? antes.getBytes() : null)
                     .hash(antes != null ? antes.getHash() : null)
                     .mirroredAt(antes != null ? antes.getMirroredAt() : null)
+                    // Y que ya está comprimida: sin esto, cada reenvío volvía a comprimir la comprimida —con
+                    // pérdida, así que se degradaba un poco más cada vez— y le cambiaba la dirección.
+                    .comprimidaEn(antes != null ? antes.getComprimidaEn() : null)
                     .mirrorStatus(antes != null ? MirrorStatus.MIRRORED : MirrorStatus.PENDING).build());
         }
     }

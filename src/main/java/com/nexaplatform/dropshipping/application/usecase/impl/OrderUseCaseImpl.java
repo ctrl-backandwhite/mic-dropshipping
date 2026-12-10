@@ -53,6 +53,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSear
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -455,7 +456,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 return variant.getImageSourceUrl();
             }
         }
-        return product.getImages().isEmpty() ? null : product.getImages().get(0).getSourceUrl();
+        if (product.getImages().isEmpty()) {
+            return null;
+        }
+        // La nuestra antes que la de origen: la del proveedor no carga desde otra web y delata la oferta.
+        ProductImageEntity foto = product.getImages().get(0);
+        return foto.getCdnUrl() != null && !foto.getCdnUrl().isBlank() ? foto.getCdnUrl() : foto.getSourceUrl();
     }
 
     /**

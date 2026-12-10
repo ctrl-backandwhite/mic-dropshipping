@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.dto;
 
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ProductComplianceView;
+import com.nexaplatform.dropshipping.application.service.ImagenDelProveedor;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -97,6 +98,14 @@ public final class CatalogDtos {
     }
 
     public record ProductImageView(UUID id, int position, String role, String sourceUrl, String cdnUrl) {
+
+        /**
+         * La misma foto sin delatar de dónde salió. {@code sourceUrl} lleva la nuestra y no un nulo porque la app
+         * móvil lo exige: con un nulo no abre la ficha.
+         */
+        public ProductImageView sinOrigen() {
+            return new ProductImageView(id, position, role, cdnUrl, cdnUrl);
+        }
     }
 
     /**
@@ -107,9 +116,20 @@ public final class CatalogDtos {
      */
     public record VariantValueView(UUID id, String valueZh, String value, String valueLocalized, String imageUrl,
             String imageSourceUrl, int position, Map<String, String> translations) {
+
+        /** La misma muestra sin la dirección del proveedor. */
+        public VariantValueView sinOrigen() {
+            return new VariantValueView(id, valueZh, value, valueLocalized,
+                    ImagenDelProveedor.soloSiEsNuestra(imageUrl), null, position, translations);
+        }
     }
 
     public record VariantOptionView(UUID id, String nameZh, String name, int position, List<VariantValueView> values) {
+
+        public VariantOptionView sinOrigen() {
+            return new VariantOptionView(id, nameZh, name, position,
+                    values == null ? null : values.stream().map(VariantValueView::sinOrigen).toList());
+        }
     }
 
     /**
@@ -168,6 +188,13 @@ public final class CatalogDtos {
         public VariantView sinDesglose() {
             return new VariantView(id, sku, title, price, priceFormatted, stock, imageUrl, options, active, weightGrams,
                     lengthMm, widthMm, heightMm, originalFormatted, discountPercent, shippingCny);
+        }
+
+        /** La misma variante sin una foto que siga en casa del proveedor. */
+        public VariantView sinOrigen() {
+            return new VariantView(id, sku, title, price, priceFormatted, stock,
+                    ImagenDelProveedor.soloSiEsNuestra(imageUrl), options, active, weightGrams, lengthMm, widthMm,
+                    heightMm, originalFormatted, discountPercent, shippingCny, desglose);
         }
 
         /** Sin desglose: atajo para el escaparate y para quien no administra. */
@@ -419,8 +446,9 @@ public final class CatalogDtos {
          *   <li>las marcas de tiempo de ingesta, que delatan cuándo se cargó y cuándo se sincronizó.
          * </ul>
          *
-         * <p>NO se toca el sourceUrl de las IMÁGENES, que es otra cosa: la dirección de origen de cada
-         * foto, necesaria para servirlas. Solo se limpia el del producto.
+         * <p>Las IMÁGENES también (10-dic-2026): su dirección de origen apunta a la oferta del proveedor. Se
+         * daba por necesaria para servirlas y no lo es —el proveedor responde 403—, así que la que aún no está
+         * copiada no se publica.
          *
          * <p>Va como copia del record y no como filtro de serialización a propósito: el día que alguien
          * añada un campo, el compilador le obliga a pasar por aquí y a decidir si es público. Un filtro
@@ -429,9 +457,9 @@ public final class CatalogDtos {
         public ProductDetailView sinDatosInternos() {
             return new ProductDetailView(id, slug, null, null, null, categoryId, title, shortDescription, description,
                     titleZh, shortDescriptionZh, descriptionZh, brand, moq, null, null, rating, reviewCount,
-                    monthlySales, null, trendScore, status, null, null, null, images, variantOptions,
-                    variantesSinDesglose(), tramosSinRecargo(), null, null, displayPrice, displayCurrency,
-                    displaySymbol, displayFormatted,
+                    monthlySales, null, trendScore, status, null, null, null, imagenesSinOrigen(), ejesSinOrigen(),
+                    variantesSinOrigen(), tramosSinRecargo(), null, null, displayPrice, displayCurrency, displaySymbol,
+                    displayFormatted,
                     // margen aplicado, base, margen interno y envio formateados, los crudos, el recargo
                     // y la GANANCIA: nada de esto sale del panel.
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
@@ -477,6 +505,21 @@ public final class CatalogDtos {
          */
         private List<VariantView> variantesSinDesglose() {
             return variants == null ? null : variants.stream().map(VariantView::sinDesglose).toList();
+        }
+
+        private List<ProductImageView> imagenesSinOrigen() {
+            return images == null
+                    ? null
+                    : images.stream().filter(i -> i.cdnUrl() != null && !i.cdnUrl().isBlank())
+                            .map(ProductImageView::sinOrigen).toList();
+        }
+
+        private List<VariantOptionView> ejesSinOrigen() {
+            return variantOptions == null ? null : variantOptions.stream().map(VariantOptionView::sinOrigen).toList();
+        }
+
+        private List<VariantView> variantesSinOrigen() {
+            return variants == null ? null : variantesSinDesglose().stream().map(VariantView::sinOrigen).toList();
         }
 
         /** Los tramos con el recargo fuera: es un importe interno, igual que el resto del desglose. */
