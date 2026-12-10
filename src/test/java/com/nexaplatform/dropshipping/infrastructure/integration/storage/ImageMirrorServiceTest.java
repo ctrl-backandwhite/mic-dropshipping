@@ -54,6 +54,8 @@ class ImageMirrorServiceTest {
      */
     @org.mockito.Spy
     LimitadorDeDescargasPorOrigen limitador = new LimitadorDeDescargasPorOrigen(6, 120);
+    @Mock
+    private EspejadoPorEncargo encargos;
     @InjectMocks
     ImageMirrorService service;
 

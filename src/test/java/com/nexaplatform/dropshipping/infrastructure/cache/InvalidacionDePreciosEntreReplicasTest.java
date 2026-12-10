@@ -130,4 +130,16 @@ class InvalidacionDePreciosEntreReplicasTest {
 
         verify(servicio).olvidarLoLeido();
     }
+
+    @Test
+    @DisplayName("invalidarEnTodas limpia también lo de este proceso, que ignora su propio aviso")
+    void invalidarEnTodasLimpiaLoPropio() {
+        Cache ficha = mock(Cache.class);
+        when(cacheManager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).thenReturn(ficha);
+
+        invalidacion.invalidarEnTodas();
+
+        verify(ficha).clear();
+        verify(redis).convertAndSend(org.mockito.ArgumentMatchers.eq("nexadrop:precio:invalidado"), anyString());
+    }
 }
