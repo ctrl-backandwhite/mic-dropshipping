@@ -451,9 +451,6 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     /** Vídeos de un conjunto de productos en un estado — para espejar YA lo que se acaba de guardar. */
     List<ProductEntity> findByIdInAndVideoMirrorStatus(List<UUID> ids, MirrorStatus status);
 
-    /** Marca el vídeo como espejado: fija la dirección en nuestro almacenamiento y sus metadatos. */
-    @Modifying
-    @Transactional
     /**
      * ¿Hay OTRA ficha con ese mismo vídeo?
      *
@@ -465,6 +462,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             + "AND (p.videoUrl = :url OR p.videoCdnUrl = :url)")
     long contarOtrasFichasConEseVideo(@Param("url") String url, @Param("id") UUID id);
 
+    /** Marca el vídeo como espejado: fija la dirección en nuestro almacenamiento y sus metadatos. */
+    @Modifying
+    @Transactional
     @Query("UPDATE ProductEntity p SET p.videoCdnUrl = :cdnUrl, p.videoBytes = :bytes, p.videoHash = :hash, "
             + "p.videoMirrorStatus = :status, p.videoMirroredAt = :at, p.videoMirrorAttempts = 0 " + "WHERE p.id = :id")
     void markVideoMirrored(@Param("id") UUID id, @Param("cdnUrl") String cdnUrl, @Param("bytes") Long bytes,
