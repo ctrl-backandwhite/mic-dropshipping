@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.fulfillment;
 
+import java.util.List;
+
 /**
  * Fallo al crear el envío en el transportista, clasificado por si tiene sentido reintentarlo.
  *
@@ -60,6 +62,9 @@ public class FulfillmentFailure extends RuntimeException {
      */
     public static final String CANAL_NO_ADMISIBLE = "CANAL_NO_ADMISIBLE";
 
+    /** Prefijo del motivo «a la guía le falta un dato obligatorio del remitente»: es configuración, no el pedido. */
+    public static final String REMITENTE_INCOMPLETO = "REMITENTE_INCOMPLETO";
+
     private final transient Kind kind;
 
     public FulfillmentFailure(Kind kind, String message) {
@@ -82,6 +87,16 @@ public class FulfillmentFailure extends RuntimeException {
     public static FulfillmentFailure canalNoAdmisible(String numeroDePedido, String detalle) {
         return new FulfillmentFailure(Kind.PERMANENT, CANAL_NO_ADMISIBLE + ": el pedido " + numeroDePedido
                 + " no se emite. " + detalle + ". Corrige el pedido o el contrato del canal y relanza el envío.");
+    }
+
+    /**
+     * Falta un dato obligatorio del remitente. PERMANENTE: lo arregla quien configura el servidor, y hasta
+     * entonces TODAS las guías se rechazarían igual.
+     */
+    public static FulfillmentFailure remitenteIncompleto(String numeroDePedido, List<String> faltan) {
+        return new FulfillmentFailure(Kind.PERMANENT,
+                REMITENTE_INCOMPLETO + ": el pedido " + numeroDePedido + " no se emite porque falta "
+                        + String.join(", ", faltan) + ". Configúralo en el servidor y relanza el envío.");
     }
 
     /** Fallo clasificado a partir del mensaje del transportista. */

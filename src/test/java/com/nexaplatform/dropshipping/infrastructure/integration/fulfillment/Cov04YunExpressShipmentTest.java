@@ -31,6 +31,8 @@ import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -93,6 +95,8 @@ class Cov04YunExpressShipmentTest {
     CanalDelEnvio canalDelEnvio;
 
     private final ObjectMapper mapper = new ObjectMapper();
+    private static final String TELEFONO_DEL_REMITENTE = "+34600000000";
+
     private YunExpressFulfillmentService service;
 
     @BeforeEach
@@ -115,6 +119,7 @@ class Cov04YunExpressShipmentTest {
         ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 0);
         ReflectionTestUtils.setField(service, "maxParcelValueCents", 0);
         ReflectionTestUtils.setField(service, "maxParcelUnits", 0);
+        ReflectionTestUtils.setField(service, "senderPhone", TELEFONO_DEL_REMITENTE);
 
         when(client.hasCredentials()).thenReturn(true);
         when(zoneRepository.findByCarrierIgnoreCaseAndCountryCodeIgnoreCase(eq(NOMBRE_YUN), anyString()))
@@ -637,10 +642,37 @@ class Cov04YunExpressShipmentTest {
         assertThat(payload.sender().addressLines()).containsExactly("30 N Gould St, Ste R");
         assertThat(payload.sender().postalCode()).isEqualTo("82801");
         assertThat(payload.sender().email()).isEqualTo("support@nx036.com");
+        assertThat(payload.sender().phoneNumber()).isEqualTo(TELEFONO_DEL_REMITENTE);
         assertThat(payload.platform().platformName()).isEqualTo("NX036");
         assertThat(payload.platform().salePlatformUrl()).isEqualTo("https://nx036.com");
         assertThat(payload.platform().email()).isEqualTo("support@nx036.com");
         assertThat(payload.platform().goodsType()).isEqualTo("W");
+    }
+
+    /**
+     * Lo que paso el 11-dic-2026: la guia viajaba sin el telefono del remitente, YunExpress la rechazaba con
+     * «sender.phone_number required» y el pedido cobrado se quedaba sin guia. Ahora no se llega a llamar.
+     */
+    @ParameterizedTest
+    @CsvSource({"senderPhone,YUNEXPRESS_SENDER_PHONE", "senderFirstName,YUNEXPRESS_SENDER_FIRST_NAME",
+            "senderCountryCode,YUNEXPRESS_SENDER_COUNTRY", "senderProvince,YUNEXPRESS_SENDER_PROVINCE",
+            "senderCity,YUNEXPRESS_SENDER_CITY", "senderAddress,YUNEXPRESS_SENDER_ADDRESS",
+            "senderPostalCode,YUNEXPRESS_SENDER_POSTAL_CODE"})
+    void sinUnDatoObligatorioDelRemitenteNoSeLlamaAlTransportista(String campo, String variable) {
+        ReflectionTestUtils.setField(service, campo, "  ");
+        Order order = pedido(linea(1, 1000));
+
+        assertThatThrownBy(() -> service.createShipments(order)).isInstanceOfSatisfying(FulfillmentFailure.class, f -> {
+            // Permanente: cae en la bandeja con aviso, en vez de gastar intentos en silencio.
+            assertThat(f.kind()).isEqualTo(FulfillmentFailure.Kind.PERMANENT);
+            assertThat(f.getMessage()).startsWith(FulfillmentFailure.REMITENTE_INCOMPLETO).contains(variable);
+        });
+        verify(client, never()).post(eq(PATH_CREATE), any(Object.class));
+    }
+
+    @Test
+    void elRemitenteCompletoNoLeFaltaNada() {
+        assertThat(service.senderGaps()).isEmpty();
     }
 
     @Test

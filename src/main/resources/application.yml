@@ -659,7 +659,9 @@ nexadrop:
     # fallar la creación del envío, y eso debe poder apagarse sin desplegar.
     prepaid-vat-service-code: ${YUNEXPRESS_PREPAID_VAT_CODE:V1}
     # Remitente que se declara en el alta de cada guia: la sociedad que vende (NX036 LLC, Wyoming). Con
-    # `sender` presente la API exige nombre, pais, provincia, ciudad, direccion y codigo postal.
+    # `sender` presente la API exige nombre, pais, provincia, ciudad, direccion, codigo postal y TELEFONO.
+    # El telefono no lleva valor por defecto (es un dato personal): va en el secreto de cada entorno, y sin
+    # el no se emite ninguna guia.
     sender:
       first-name: ${YUNEXPRESS_SENDER_FIRST_NAME:NX036 LLC}
       last-name: ${YUNEXPRESS_SENDER_LAST_NAME:}
