@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.config.PersistenceITBase;
+import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
@@ -581,5 +582,33 @@ class ProductRepositoryIT extends PersistenceITBase {
     private void imagenEspejada(ProductEntity p) {
         em.persist(ProductImageEntity.builder().product(p).sourceUrl("https://origen/" + p.getSlug() + ".jpg")
                 .cdnUrl("https://cdn/" + p.getSlug() + ".jpg").position(0).build());
+    }
+
+    /**
+     * Las dos consultas del vídeo, contra la base de verdad: del 9-oct al 11-dic-2026 las anotaciones de una cayeron
+     * en la otra, y en cuanto llegaba un producto CON vídeo reventaban las dos. Producción rechazaba esos productos.
+     */
+    @Test
+    void cuenta_las_otras_fichas_que_llevan_el_mismo_video() {
+        String video = "https://cloud.video.taobao.com/play/u/1/p/1/e/6/t/1/1.mp4";
+        ProductEntity una = adminRepo.saveAndFlush(baseProduct("con-video-1", "V-1").videoUrl(video).build());
+        ProductEntity otra = adminRepo.saveAndFlush(baseProduct("con-video-2", "V-2").videoUrl(video).build());
+
+        assertThat(adminRepo.contarOtrasFichasConEseVideo(video, una.getId())).isEqualTo(1);
+        assertThat(adminRepo.contarOtrasFichasConEseVideo("https://otro.mp4", otra.getId())).isZero();
+    }
+
+    @Test
+    void marca_el_video_como_copiado() {
+        ProductEntity p = adminRepo.saveAndFlush(
+                baseProduct("con-video-3", "V-3").videoUrl("https://cloud.video.taobao.com/x.mp4").build());
+
+        adminRepo.markVideoMirrored(p.getId(), "https://img.nx036.com/v.mp4", 10L, "abc", MirrorStatus.MIRRORED,
+                Instant.now());
+        em.clear();
+
+        ProductEntity leido = adminRepo.findById(p.getId()).orElseThrow();
+        assertThat(leido.getVideoCdnUrl()).isEqualTo("https://img.nx036.com/v.mp4");
+        assertThat(leido.getVideoMirrorStatus()).isEqualTo(MirrorStatus.MIRRORED);
     }
 }
