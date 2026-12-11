@@ -64,6 +64,10 @@ server:
   port: 0
 
 nexadrop:
+  yunexpress:
+    sender:
+      # Sin teléfono del remitente no se emite ninguna guía. Este es de mentira: las pruebas no llaman a nadie.
+      phone: "+34600000000"
   search:
     # Sin reindexado automático al arrancar: en los tests el índice se puebla explícitamente cuando hace
     # falta, y un barrido de fondo sobre el catálogo entero solo añadiría ruido y lentitud.

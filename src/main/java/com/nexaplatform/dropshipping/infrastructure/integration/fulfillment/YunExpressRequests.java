@@ -45,7 +45,7 @@ public final class YunExpressRequests {
 
     /**
      * Remitente: la sociedad que vende (NX036 LLC). Con {@code sender} presente la API exige nombre, pais,
-     * provincia, ciudad, direccion y codigo postal; lo vacio no se manda.
+     * provincia, ciudad, direccion, codigo postal y telefono; lo vacio no se manda.
      */
     @JsonInclude(JsonInclude.Include.NON_EMPTY)
     public record Sender(@JsonProperty("first_name") String firstName, @JsonProperty("last_name") String lastName,

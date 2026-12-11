@@ -35,7 +35,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.event.EventListener;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Service;
@@ -179,7 +181,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     @Value("${nexadrop.yunexpress.enabled:false}")
     private boolean enabled;
-    /** Remitente (NX036 LLC) que se declara en el alta; la API exige nombre, pais, provincia, ciudad, direccion y CP. */
+    /**
+     * Remitente (NX036 LLC) que se declara en el alta. La API exige nombre, pais, provincia, ciudad, direccion, CP y
+     * telefono: ver {@link #senderGaps()}.
+     */
     @Value("${nexadrop.yunexpress.sender.first-name:NX036 LLC}")
     private String senderFirstName = "NX036 LLC";
     @Value("${nexadrop.yunexpress.sender.last-name:}")
@@ -799,6 +804,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // nada que revalidar ni por dónde emitir, y caer en el canal de configuración o en «el más
         // barato de ahora» es emitir sin mirar qué lleva el pedido.
         canalDelEnvio.exigeCanal(order, NOMBRE);
+        exigeRemitente(order);
         // Antes de repartir bultos y antes de llamar a nadie: una declaración incompleta no sale. Antes
         // solo se dejaba un aviso en el registro y la guía se transmitía igual.
         requireCompleteCustoms(order);
@@ -828,6 +834,40 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             }
         }
         return results;
+    }
+
+    /** Corta la emisión si falta un dato del remitente: YunExpress rechazaría la guía con el pedido ya cobrado. */
+    private void exigeRemitente(Order order) {
+        if (!isActive()) {
+            return; // el envío simulado no llama a nadie
+        }
+        List<String> faltan = senderGaps();
+        if (!faltan.isEmpty()) {
+            throw FulfillmentFailure.remitenteIncompleto(order.getOrderNumber(), faltan);
+        }
+    }
+
+    /** Los datos del remitente que la API exige y no están configurados, con la variable que los pone. */
+    List<String> senderGaps() {
+        Map<String, String> exigidos = new LinkedHashMap<>();
+        exigidos.put("el nombre del remitente (YUNEXPRESS_SENDER_FIRST_NAME)", senderFirstName);
+        exigidos.put("el país del remitente (YUNEXPRESS_SENDER_COUNTRY)", senderCountryCode);
+        exigidos.put("la provincia del remitente (YUNEXPRESS_SENDER_PROVINCE)", senderProvince);
+        exigidos.put("la ciudad del remitente (YUNEXPRESS_SENDER_CITY)", senderCity);
+        exigidos.put("la dirección del remitente (YUNEXPRESS_SENDER_ADDRESS)", senderAddress);
+        exigidos.put("el código postal del remitente (YUNEXPRESS_SENDER_POSTAL_CODE)", senderPostalCode);
+        exigidos.put("el teléfono del remitente (YUNEXPRESS_SENDER_PHONE)", senderPhone);
+        return exigidos.entrySet().stream().filter(e -> e.getValue() == null || e.getValue().isBlank())
+                .map(Map.Entry::getKey).toList();
+    }
+
+    /** Al arrancar se dice ya, en vez de descubrirlo con el primer pedido cobrado. No impide arrancar: la tienda vende. */
+    @EventListener(ApplicationReadyEvent.class)
+    void avisaSiElRemitenteEstaIncompleto() {
+        List<String> faltan = isActive() ? senderGaps() : List.of();
+        if (!faltan.isEmpty()) {
+            log.error("YunExpress: NO se podrá emitir ninguna guía porque falta {}", String.join(", ", faltan));
+        }
     }
 
     /** Reparte el pedido en bultos según los límites configurados del canal. */
