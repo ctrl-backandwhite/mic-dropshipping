@@ -6,6 +6,8 @@
     python3 backend/scripts/subsidio_de_envio.py pre --aplicar      # lo guarda, con copia de lo anterior
     python3 backend/scripts/subsidio_de_envio.py pre --pais FR      # con otro destino (por defecto ES)
     python3 backend/scripts/subsidio_de_envio.py pre --con-volumen  # incluye los que se cobran por volumen
+    python3 backend/scripts/subsidio_de_envio.py pre --capitulo 42 --solo-peso --solo-vacios
+                                     # bolsos sin subsidio, por su peso real aunque se cobren por volumen
 
 No hace falta entrar en la web de YunExpress: los precios salen de `carrier_rate`, que el cron rellena
 cada tres horas preguntándoselos a su API con nuestra cuenta. Son los mismos que da su calculadora.
@@ -61,7 +63,7 @@ canal as (
    where r.carrier = 'YUNEXPRESS' and r.active),
 opcion as (
   select u.id, c.channel_code, greatest(u.gramos, c.minimo,
-           case when u.cm3 >= {cm3} and c.divisor > 0 then round(u.cm3 / c.divisor * 1000)::int else 0 end) facturable
+           case when not {solo_peso} and u.cm3 >= {cm3} and c.divisor > 0 then round(u.cm3 / c.divisor * 1000)::int else 0 end) facturable
     from unidad u join canal c
       on (c.admite_bateria or not u.con_bateria)
      and (c.capitulos is null or left(u.hs, 2) = any (c.capitulos))
@@ -80,7 +82,9 @@ select u.id, u.external_id, u.verified, u.antes, u.hs, u.gramos, m.channel_code 
        ceil(m.rmb) calculado, coalesce(m.facturable > u.gramos, false) por_volumen
   from unidad u left join mejor m on m.id = u.id;
 alter table calculo add column nuevo numeric;
-update calculo set nuevo = calculado where {con_volumen} or not por_volumen;
+update calculo set nuevo = calculado
+ where ({con_volumen} or not por_volumen) and ({capitulo} = '' or left(hs, 2) = {capitulo})
+   and (not {solo_vacios} or coalesce(antes, 0) = 0);
 """
 
 RESUMEN = """
@@ -134,6 +138,10 @@ def main():
     a.add_argument('entorno', choices=['des', 'pre', 'pro'])
     a.add_argument('--pais', default='ES', help='país de destino, dos letras (ES por defecto)')
     a.add_argument('--con-volumen', action='store_true', help='incluye los que YunExpress cobraría por volumen')
+    a.add_argument('--solo-peso', action='store_true',
+                   help='calcula por el peso real aunque la línea cobre por volumen (p. ej. bolsos plegables)')
+    a.add_argument('--capitulo', default='', help='solo los de ese capítulo arancelario, dos cifras (42 = bolsos)')
+    a.add_argument('--solo-vacios', action='store_true', help='solo los que aún no tienen subsidio')
     a.add_argument('--aplicar', action='store_true', help='guarda el resultado; sin esto solo simula')
     a.add_argument('--confirmo-produccion', action='store_true', help='obligatorio para guardar en pro')
     o = a.parse_args()
@@ -143,7 +151,12 @@ def main():
     if o.entorno == 'pro' and o.aplicar and not o.confirmo_produccion:
         a.error('en producción hace falta --confirmo-produccion')
 
-    calculo = CALCULO.format(pais=pais, cm3=VOLUMEN_MINIMO_CM3, con_volumen=str(o.con_volumen).lower())
+    capitulo = o.capitulo.strip()
+    if capitulo and not (len(capitulo) == 2 and capitulo.isdigit()):
+        a.error('--capitulo son dos cifras, por ejemplo 42')
+    calculo = CALCULO.format(pais=pais, cm3=VOLUMEN_MINIMO_CM3, con_volumen=str(o.con_volumen).lower(),
+                             solo_peso=str(o.solo_peso).lower(), capitulo=f"'{capitulo}'",
+                             solo_vacios=str(o.solo_vacios).lower())
     if not o.aplicar:
         print(psql(o.entorno, '\\set ON_ERROR_STOP on\n' + calculo + RESUMEN))
         print('SIMULACIÓN: no se ha cambiado nada. Para guardarlo, añade --aplicar.')
