@@ -138,7 +138,7 @@ public class AdminCatalogController implements AdminCatalogApi {
     public ResponseEntity<Map<String, Object>> bulkUpdateSubsidy(AdminSubsidyBulkDtoIn req) {
         // Bolsas de subvención (1-sep-2026): por producto, por categoría o para todo el catálogo.
         int actualizados = catalogUseCase.bulkUpdateSubsidy(req.getProductIds(), req.getCategoryId(),
-                req.getShippingUserCny(), req.getDutyUserCny());
+                req.getShippingUserCny(), req.getDutyUserEur());
         return ResponseEntity.ok(Map.of("updated", actualizados));
     }
 

@@ -567,7 +567,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Las bolsas van por el MISMO servicio que la vista previa: si el checkout enseñara un descuento
         // y el cobro otro, el cliente pagaría distinto de lo que aceptó. Cada una cubre su concepto —una
         // el porte y la otra el arancel—, sin mezclarse.
-        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDelPedido(order));
+        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDelPedido(order));
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(order.getShippingCountry(),
                 order.getShippingState(), discountedSubtotal, shippingCents, customsParcelsOf(order),
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
@@ -1743,18 +1743,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /**
      * Los productos del pedido, para que la bolsa los cuente UNA VEZ CADA UNO.
      *
-     * <p>La cantidad ya no interviene: la subvención la asigna el admin por producto y el proveedor
-     * manda un solo bulto tenga el cliente una unidad o cinco.
+     * <p>Con su cantidad: el subsidio va en el precio de cada unidad y la bolsa cuenta el de cada una
+     * (13-dic-2026).
      */
-    private List<ProductEntity> productosDelPedido(Order order) {
-        List<ProductEntity> out = new ArrayList<>();
+    private List<ProductSubsidyService.Unidades> unidadesDelPedido(Order order) {
+        List<ProductSubsidyService.Unidades> out = new ArrayList<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null) {
                 continue;
             }
             ProductEntity p = productRepository.findById(item.getProductId()).orElse(null);
             if (p != null) {
-                out.add(p);
+                out.add(new ProductSubsidyService.Unidades(p, item.getQuantity()));
             }
         }
         return out;

@@ -166,7 +166,7 @@ class CatalogDutyBadgeTest {
     void laBolsaQueCubreElDerechoSeAnuncia() {
         ProductEntity p = producto(MISMO_GRUPO, "620443", "Dress");
         p.setCurrency("CNY");
-        p.setDutyUserCny(new BigDecimal("3.00"));
+        p.setDutyUserEur(new BigDecimal("3.00"));
         catalogoCon(p);
 
         assertThat(service.badgesFor(List.of(), List.of(p.getId()), "ES").get(p.getId()).dutyCovered()).isTrue();
@@ -176,7 +176,7 @@ class CatalogDutyBadgeTest {
     void laBolsaCortaNoSeAnuncia() {
         ProductEntity p = producto(MISMO_GRUPO, "620443", "Dress");
         p.setCurrency("CNY");
-        p.setDutyUserCny(new BigDecimal("1.00"));
+        p.setDutyUserEur(new BigDecimal("1.00"));
         catalogoCon(p);
 
         assertThat(service.badgesFor(List.of(), List.of(p.getId()), "ES").get(p.getId()).dutyCovered()).isFalse();
@@ -198,7 +198,7 @@ class CatalogDutyBadgeTest {
     void fueraDeLaUnionNoSePrometeNada() {
         ProductEntity p = producto(MISMO_GRUPO, "620443", "Dress");
         p.setCurrency("CNY");
-        p.setDutyUserCny(new BigDecimal("50.00"));
+        p.setDutyUserEur(new BigDecimal("50.00"));
         catalogoCon(p);
         when(customsValuation.perArticleFeeUsdCents("US")).thenReturn(0);
 

@@ -20,9 +20,10 @@ import static org.mockito.Mockito.when;
 /**
  * Cómo se compone la bolsa de subvención a partir de los importes que el admin asigna al producto.
  *
- * <p>Lo que fijan estas pruebas, y que es justo lo que distingue esta bolsa de la que se calculaba
- * antes desde el margen: se cuenta UNA VEZ POR PRODUCTO, no por unidad. El proveedor manda un solo
- * bulto tenga el cliente una unidad o cinco.
+ * <p>Lo que fijan estas pruebas: la bolsa cuenta el subsidio de CADA UNIDAD (13-dic-2026). Es lo que el
+ * comprador ha pagado, porque el subsidio va dentro del precio de cada unidad. Hasta esa fecha se contaba
+ * una vez por producto, y con cinco unidades iguales el comprador pagaba cinco subsidios dentro del precio
+ * y, encima, el envío del bulto menos uno solo: 36,64 EUR por un envío de 14,43 EUR, medido en PRE.
  */
 class ProductSubsidyServiceTest {
 
@@ -32,9 +33,12 @@ class ProductSubsidyServiceTest {
     @BeforeEach
     void setUp() {
         currencyService = mock(CurrencyRateService.class);
-        // 1 CNY = 0,50 USD, para que las cuentas se lean de un vistazo.
+        // 1 CNY = 0,50 USD y 1 EUR = 1,10 USD, para que las cuentas se lean de un vistazo. Tipos distintos
+        // a propósito: si una bolsa se convirtiera con la moneda de la otra, la cuenta no saldría.
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("0.5")));
+        when(currencyService.toUsd(any(BigDecimal.class), eq("EUR")))
+                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("1.10")));
         service = new ProductSubsidyService(currencyService);
     }
 
@@ -55,13 +59,35 @@ class ProductSubsidyServiceTest {
     }
 
     @Test
-    void el_mismo_producto_repetido_aporta_una_sola_vez() {
+    void cada_unidad_aporta_su_subsidio() {
+        // Lo que se rompía en producción: tres unidades pagan tres subsidios dentro del precio, y la bolsa
+        // contaba uno. El comprador pagaba el envío dos veces.
         ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
 
-        ProductSubsidyService.Bags bags = service.bagsFor(List.of(p, p, p));
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(p, 3)));
 
-        assertThat(bags.shippingCents()).isEqualTo(200);
-        assertThat(bags.dutyCents()).isEqualTo(100);
+        assertThat(bags.shippingCents()).isEqualTo(600);
+        assertThat(bags.dutyCents()).isEqualTo(660);
+    }
+
+    @Test
+    void dos_lineas_del_mismo_producto_suman_sus_unidades() {
+        // Dos tallas del mismo producto son dos líneas: cada unidad ha pagado su subsidio igual.
+        ProductEntity p = producto(new BigDecimal("4.00"), BigDecimal.ZERO);
+
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(p, 1), unidades(p, 2)));
+
+        assertThat(bags.shippingCents()).isEqualTo(600);
+    }
+
+    @Test
+    void una_cantidad_de_cero_o_negativa_no_aporta() {
+        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
+
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(p, 0), unidades(p, -2)));
+
+        assertThat(bags.shippingCents()).isZero();
+        assertThat(bags.dutyCents()).isZero();
     }
 
     @Test
@@ -69,15 +95,15 @@ class ProductSubsidyServiceTest {
         ProductEntity a = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
         ProductEntity b = producto(new BigDecimal("6.00"), new BigDecimal("0.00"));
 
-        ProductSubsidyService.Bags bags = service.bagsFor(List.of(a, b));
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(a, 1), unidades(b, 1)));
 
         assertThat(bags.shippingCents()).isEqualTo(500);
-        assertThat(bags.dutyCents()).isEqualTo(100);
+        assertThat(bags.dutyCents()).isEqualTo(220);
     }
 
     @Test
     void producto_sin_valores_aporta_cero() {
-        ProductSubsidyService.Bags bags = service.bagsFor(List.of(producto(null, null)));
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(producto(null, null), 1)));
 
         assertThat(bags.shippingCents()).isZero();
         assertThat(bags.dutyCents()).isZero();
@@ -88,30 +114,47 @@ class ProductSubsidyServiceTest {
         // Un negativo no es una subvención al revés —que cobraría MÁS envío del cotizado—, es un dato
         // mal metido; se ignora en vez de encarecerle el pedido al cliente.
         ProductSubsidyService.Bags bags = service
-                .bagsFor(List.of(producto(new BigDecimal("-5.00"), new BigDecimal("2.00"))));
+                .bagsFor(List.of(unidades(producto(new BigDecimal("-5.00"), new BigDecimal("2.00")), 1)));
 
         assertThat(bags.shippingCents()).isZero();
-        assertThat(bags.dutyCents()).isEqualTo(100);
+        assertThat(bags.dutyCents()).isEqualTo(220);
     }
 
     @Test
     void un_nulo_en_la_lista_no_rompe() {
         ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
 
-        ProductSubsidyService.Bags bags = service.bagsFor(Arrays.asList(p, null));
+        ProductSubsidyService.Bags bags = service.bagsFor(Arrays.asList(unidades(p, 1), null));
 
         assertThat(bags.shippingCents()).isEqualTo(200);
     }
 
     @Test
-    void un_producto_sin_id_no_se_cuenta() {
-        // Sin id no se puede deduplicar, y contarlo abriría la puerta a sumar dos veces el mismo bulto.
-        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("2.00"));
-        p.setId(null);
-
-        ProductSubsidyService.Bags bags = service.bagsFor(List.of(p));
+    void una_linea_sin_producto_no_rompe() {
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(null, 2)));
 
         assertThat(bags.shippingCents()).isZero();
+    }
+
+    @Test
+    void el_subsidio_de_arancel_cubre_los_mismos_euros_aunque_cambie_el_yuan() {
+        // Lo que se rompía en producción: el subsidio se guardaba en yuanes y cubría el cargo de 5 EUR por
+        // partida de la UE según el tipo del día. Ahora es un importe en euros: el yuan del producto no
+        // interviene, y 5,00 EUR son 5,00 EUR (550 céntimos de dólar al tipo de esta prueba) se mueva
+        // lo que se mueva el yuan.
+        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("5.00"));
+        int conElYuanAUnTipo = service.bagsFor(List.of(unidades(p, 1))).dutyCents();
+        when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
+                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("0.13")));
+
+        ProductSubsidyService.Bags conElYuanAOtro = service.bagsFor(List.of(unidades(p, 1)));
+
+        assertThat(conElYuanAUnTipo).isEqualTo(550);
+        assertThat(conElYuanAOtro.dutyCents()).isEqualTo(550);
+    }
+
+    private static ProductSubsidyService.Unidades unidades(ProductEntity p, int cantidad) {
+        return new ProductSubsidyService.Unidades(p, cantidad);
     }
 
     private ProductEntity producto(BigDecimal envio, BigDecimal arancel) {
@@ -119,7 +162,7 @@ class ProductSubsidyServiceTest {
         p.setId(UUID.randomUUID());
         p.setCurrency("CNY");
         p.setShippingUserCny(envio);
-        p.setDutyUserCny(arancel);
+        p.setDutyUserEur(arancel);
         return p;
     }
 }

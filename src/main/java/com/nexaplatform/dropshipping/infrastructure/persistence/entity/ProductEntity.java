@@ -158,15 +158,18 @@ public class ProductEntity extends BaseEntity {
     private BigDecimal shippingUserCny = BigDecimal.ZERO;
 
     /**
-     * Bolsa de subvención del ARANCEL, en CNY. Espejo exacto de {@link #shippingUserCny}: se descuenta
-     * del derecho de aduana calculado.
+     * Bolsa de subvención del ARANCEL, en EUROS FIJOS (v198, 13-dic-2026). Se descuenta del derecho de
+     * aduana calculado.
+     *
+     * <p>En euros y no en la moneda del producto porque lo que cubre es fijo y en euros: 5 EUR por partida
+     * y bulto en la UE. En yuanes, lo que cubría cambiaba con el tipo de cambio.
      *
      * <p>Abarata lo que el cliente PAGA; el derecho declarado y remitido sigue siendo el íntegro.
      * Bajar el declarado sería infradeclarar, y de eso responde el declarante.
      */
-    @Column(name = "duty_user_cny", precision = 12, scale = 4)
+    @Column(name = "duty_user_eur", precision = 12, scale = 2)
     @Builder.Default
-    private BigDecimal dutyUserCny = BigDecimal.ZERO;
+    private BigDecimal dutyUserEur = BigDecimal.ZERO;
 
     /**
      * Etiquetado (servicio de almacén de YunExpress), en CNY por unidad vendida. Valor PROPIO del

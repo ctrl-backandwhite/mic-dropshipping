@@ -353,10 +353,13 @@ public class PricingService {
         //
         // Se consulta por producto, de ahí que la lectura esté cacheada: sin eso, un listado de veinticuatro
         // fichas serían veinticuatro consultas.
+        //
+        // El importe está en EUROS, no en la moneda del producto (v198, 13-dic-2026): cubre un cargo fijo
+        // en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio.
         boolean elDestinoCobraArancel = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
-        BigDecimal dutyUserUsd = elDestinoCobraArancel && product.getDutyUserCny() != null
-                && product.getDutyUserCny().signum() > 0
-                        ? currencyService.toUsd(product.getDutyUserCny(), sourceCurrency)
+        BigDecimal dutyUserUsd = elDestinoCobraArancel && product.getDutyUserEur() != null
+                && product.getDutyUserEur().signum() > 0
+                        ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.MONEDA_DEL_ARANCEL)
                         : BigDecimal.ZERO;
         // SERVICIOS DE ALMACÉN (27-nov-2026): etiquetado y reempaquetado de YunExpress. Importe fijo en CNY
         // por unidad vendida: el del PRODUCTO manda si lo tiene (nulo = hereda el global; cero es un cero

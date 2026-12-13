@@ -298,7 +298,7 @@ public interface CatalogUseCase {
      * sin pisar la otra. Devuelve cuántos productos se actualizaron.
      */
     int bulkUpdateSubsidy(java.util.List<java.util.UUID> productIds, java.util.UUID categoryId,
-            BigDecimal shippingUserCny, BigDecimal dutyUserCny);
+            BigDecimal shippingUserCny, BigDecimal dutyUserEur);
 
     /** Corrige el enlace a la ficha del proveedor (1688/Alibaba); rechaza cualquier otro dominio o esquema. */
     ProductDetailView updateSourceUrl(UUID id, String sourceUrl, String lang);

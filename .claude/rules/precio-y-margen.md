@@ -31,9 +31,12 @@ El porcentaje del tramo se escribe en `surcharge_pct`, que es el que manda.
 
 ## Las dos bolsas de subvención
 
-`shipping_user_cny` descuenta del **porte** y `duty_user_cny` del **arancel**. Son **estancas**: lo
-que sobre de una NO cubre la otra; el sobrante queda como ganancia. Se cuentan **una vez por
-producto, no por unidad** — el proveedor manda un solo bulto tenga el cliente una unidad o cinco.
+`shipping_user_cny` (CNY) descuenta del **porte** y `duty_user_eur` del **arancel**. Esta va en **EUROS
+fijos** desde la v198 (13-dic-2026), porque cubre el cargo fijo de 5 EUR por partida. Son **estancas**: lo
+que sobre de una NO cubre la otra; el sobrante queda como ganancia. Se cuentan **POR UNIDAD**
+(13-dic-2026): el subsidio va dentro del precio de cada unidad, así que la bolsa suma el de cada una.
+Hasta entonces se contaba una vez por producto, y cinco unidades iguales pagaban 36,64 EUR de envío
+por un bulto de 14,43 EUR. El porte, en cambio, se calcula UNA vez sobre el peso total del carrito.
 
 ## Servicios de almacén (27-nov-2026)
 
@@ -70,13 +73,18 @@ réplica sirve el precio viejo hasta 20 minutos sin ningún error.
 
 **No todas las líneas admiten de todo, y la que sobra cuesta dinero.** `FZZXR` —la línea de ropa— es
 la más barata donde llega, y se decide por la **partida arancelaria**, no por la categoría del
-catálogo: capítulos **61** (punto), **62** (excepto punto), **64** (calzado) y **65** (sombrerería).
+catálogo: capítulos **61** (punto), **62** (excepto punto) y **65** (sombrerería), más el calzado de tela o
+sintético (**6401, 6402, 6404, 640520**).
 
 - **El pedido manda sobre el producto**: basta una línea fuera de esos capítulos para que la bolsa
   entera tenga que irse por otro canal.
 - **El calzado entró el 16-oct-2026** y faltaba desde el principio: unas zapatillas se cobraban por
   `THPHR` a 96,14 RMB cuando `FZZXR` cotizaba 82,58 para el mismo bulto. 1,81 EUR de más por par,
   sobre 3.497 referencias.
+- **Pero la piel auténtica NO** (v197, 13-dic-2026). El 16-oct entró el capítulo 64 entero, y el almacén
+  interceptó unas botas 640391: las condiciones de FZZXR solo admiten calzado de tela o sintético. La
+  cotización lo aceptaba; quien manda es el almacén, que mira la mercancía. 6403, 640510, 640590 y 6406
+  van por mercancía general.
 - **El divisor volumétrico sale de la pareja `(canal, país)`** en `carrier_channel_limit`, y un canal
   sin fila cae al global de 6000, que no es el de ninguno. Hoy: `FZZXR` ninguno, `THPHR` y `THZXR`
   8000, `ZBZXRPH` 12000, `DHZXRPH` 18000. Añadir un canal a

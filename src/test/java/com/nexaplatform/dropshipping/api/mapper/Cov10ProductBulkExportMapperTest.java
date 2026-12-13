@@ -82,12 +82,12 @@ class Cov10ProductBulkExportMapperTest {
         // que hubo que corregir con un arreglo aparte.
         ProductEntity p = ProductEntity.builder().externalId("1688-1").build();
         p.setShippingUserCny(new java.math.BigDecimal("4.00"));
-        p.setDutyUserCny(new java.math.BigDecimal("2.00"));
+        p.setDutyUserEur(new java.math.BigDecimal("2.00"));
 
         BulkProductDtoIn d = mapper.toBulk(p, null, null, null, null);
 
         assertThat(d.getShippingUserCny()).isEqualByComparingTo("4.00");
-        assertThat(d.getDutyUserCny()).isEqualByComparingTo("2.00");
+        assertThat(d.getDutyUserEur()).isEqualByComparingTo("2.00");
     }
 
     @Test

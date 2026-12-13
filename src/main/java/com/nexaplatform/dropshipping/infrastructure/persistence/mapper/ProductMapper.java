@@ -150,7 +150,7 @@ public class ProductMapper {
         // Las bolsas de subvención son SOLO admin: el cliente ve su efecto en el desglose del checkout,
         // nunca el importe que se les ha asignado.
         BigDecimal shippingUserCny = admin ? p.getShippingUserCny() : null;
-        BigDecimal dutyUserCny = admin ? p.getDutyUserCny() : null;
+        BigDecimal dutyUserEur = admin ? p.getDutyUserEur() : null;
         String surchargeFormatted = admin ? priced.surchargeFormatted() : null;
         // La ganancia es dato interno: no sale nunca del panel.
         String gananciaFormatted = admin ? priced.gananciaFormatted() : null;
@@ -180,7 +180,7 @@ public class ProductMapper {
                 costUsd, retailUsd, priced.displayAmount(), priced.displayCurrency(), priced.displaySymbol(),
                 priced.displayFormatted(), appliedMarginPercent, baseFormatted, margenInternoFormatted,
                 shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
+                margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
                 dutyUserFormatted, tr != null ? tr.getMetaTitle() : null, tr != null ? tr.getMetaDescription() : null,
                 Boolean.TRUE.equals(p.getVerified()), videoUrlOf(p), Boolean.TRUE.equals(p.getHasVideo()),
                 priced.originalFormatted(), priced.discountPercent(), priced.promotionName(),

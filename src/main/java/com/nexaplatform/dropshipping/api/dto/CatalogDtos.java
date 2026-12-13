@@ -373,12 +373,13 @@ public final class CatalogDtos {
              * enseñando un total que no es el que se cobra.
              */
             String margenGananciaFormatted, String precioBaseFormatted,
-            // Bolsas de subvención por producto (1-sep-2026), en CNY y tal como las teclea el admin.
-            // Cada una subvenciona una sola cosa: shippingUserCny el porte del pedido, dutyUserCny el
+            // Bolsas de subvención por producto (1-sep-2026), tal como las teclea el admin: la del porte en
+            // CNY y la del arancel en EUROS fijos (v198, 13-dic-2026), porque cubre un cargo fijo en euros.
+            // Cada una subvenciona una sola cosa: shippingUserCny el porte del pedido, dutyUserEur el
             // arancel. SOLO ADMIN: el cliente ve su efecto en el desglose del checkout, no el importe.
-            // Valor CRUDO en CNY (lo que teclea el admin al editar) y el mismo importe ya convertido a la
+            // Valor CRUDO (lo que teclea el admin al editar) y el mismo importe ya convertido a la
             // moneda de la petición, que es como se enseña. Mismo par que el recargo.
-            BigDecimal shippingUserCny, BigDecimal dutyUserCny, String shippingUserFormatted, String dutyUserFormatted,
+            BigDecimal shippingUserCny, BigDecimal dutyUserEur, String shippingUserFormatted, String dutyUserFormatted,
             // DROP-679: SEO por idioma (generado al publicar a partir del contenido real)
             String metaTitle, String metaDescription,
             // verificación manual del admin (false = pendiente/con error, true = revisado OK)
@@ -419,7 +420,7 @@ public final class CatalogDtos {
                     images, variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
                     displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
                     shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
-                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserCny, shippingUserFormatted,
+                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
                     dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,

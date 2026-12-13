@@ -377,6 +377,18 @@ Contrato completo: `docs/precio/CONTRATO-SERVICIOS-DE-ALMACEN-2026-11-27.md`. Im
 - Carga masiva y bus: `BulkProductDtoIn.etiquetadoCny` / `reempaquetadoCny`, opcionales. Por el bus (v4) el
   mensaje manda y nulo viaja como nulo; en una carga manual, ausente conserva el valor que había.
 
+### 5.7 bis.1 Panel de administración: el subsidio de arancel, en euros fijos (v198, 13-dic-2026)
+
+El campo **`dutyUserCny` pasa a llamarse `dutyUserEur`** y su importe es en **EUROS**, no en la moneda del
+producto: cubre el cargo de 5 EUR por partida de la UE, que es fijo y en euros. `shippingUserCny` no cambia.
+
+- `GET /api/admin/catalog/products/{id}` y cada `variants[].desglose`: `dutyUserEur` (valor tecleado, en EUR)
+  y `dutyUserFormatted` (el mismo importe en la moneda de la petición). En el escaparate van a `null`.
+- `PUT /api/admin/catalog/products/{id}` (edición rápida) y `PUT /api/admin/catalog/products/subsidy` (en lote):
+  `dutyUserEur`. Ausente = no cambia.
+- Carga masiva y bus: `BulkProductDtoIn.dutyUserEur`. **Ausente conserva el valor que había**; el viejo
+  `dutyUserCny` se ignora, así que un JSON anterior no borra el subsidio.
+
 ### 5.7 ter Panel de administración: compras canceladas y cómo reabrirlas (4-dic-2026)
 
 - `GET /api/admin/purchases?status=CANCELLED` lista las compras canceladas. **Sin `status`, no salen**: el

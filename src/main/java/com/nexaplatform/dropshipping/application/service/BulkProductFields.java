@@ -301,6 +301,20 @@ public final class BulkProductFields {
     }
 
     /**
+     * El subsidio de arancel en euros (v198), con la regla del recargo: <b>nulo NO es cero</b>.
+     *
+     * <p>Una fila sin {@code dutyUserEur} deja el que hubiera; a un producto nuevo le pone cero y no nulo,
+     * porque la columna es NOT NULL y un nulo explícito tumbaría el alta con un 23502.
+     */
+    public static void applyDutySubsidy(ProductEntity p, BulkProductDtoIn r) {
+        if (r.getDutyUserEur() != null) {
+            p.setDutyUserEur(r.getDutyUserEur());
+        } else if (p.getDutyUserEur() == null) {
+            p.setDutyUserEur(BigDecimal.ZERO);
+        }
+    }
+
+    /**
      * El recargo de la fila en porcentaje, convirtiendo el importe viejo si es lo único que trae.
      *
      * <p>Los JSON de carga anteriores al 25-sep-2026 llevan {@code surchargeCny}, un importe absoluto en

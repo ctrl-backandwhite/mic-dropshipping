@@ -1247,16 +1247,16 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public int bulkUpdateSubsidy(List<UUID> productIds, UUID categoryId, BigDecimal shippingUserCny,
-            BigDecimal dutyUserCny) {
+            BigDecimal dutyUserEur) {
         List<String> asignaciones = new ArrayList<>();
         List<Object> valores = new ArrayList<>();
         if (shippingUserCny != null) {
             asignaciones.add("shipping_user_cny = ?");
             valores.add(shippingUserCny);
         }
-        if (dutyUserCny != null) {
-            asignaciones.add("duty_user_cny = ?");
-            valores.add(dutyUserCny);
+        if (dutyUserEur != null) {
+            asignaciones.add("duty_user_eur = ?");
+            valores.add(dutyUserEur);
         }
         if (asignaciones.isEmpty()) {
             return 0;
@@ -1431,8 +1431,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (req.getShippingUserCny() != null) {
             p.setShippingUserCny(req.getShippingUserCny());
         }
-        if (req.getDutyUserCny() != null) {
-            p.setDutyUserCny(req.getDutyUserCny());
+        if (req.getDutyUserEur() != null) {
+            p.setDutyUserEur(req.getDutyUserEur());
         }
         // Servicios de almacén: un valor lo fija; el indicador «hereda» lo borra (nulo = global); si no
         // llega ninguno de los dos, no se toca. El indicador gana si llegan los dos.
@@ -2869,7 +2869,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // Las bolsas de subvención llegan por el bulk y por el bus; ausentes valen 0, nunca null, que la
         // columna es NOT NULL y el cálculo del checkout las suma sin preguntar.
         p.setShippingUserCny(r.getShippingUserCny() != null ? r.getShippingUserCny() : BigDecimal.ZERO);
-        p.setDutyUserCny(r.getDutyUserCny() != null ? r.getDutyUserCny() : BigDecimal.ZERO);
+        // La de ARANCEL, en euros desde la v198: una fila que no la trae NO la borra. Los JSON y los
+        // mensajes del bus anteriores llevan el viejo dutyUserCny, que ya no se lee; ponerla a cero por
+        // eso le quitaría al producto el subsidio que el titular fijó en el panel.
+        BulkProductFields.applyDutySubsidy(p, r);
         // Servicios de almacén (etiquetado y reempaquetado): ausente = nulo = hereda el global.
         BulkProductFields.applyWarehouseServices(p, r, origen);
         // La categoría que 1688 declara, guardada tal cual y sin intervenir en dónde se archiva —de eso

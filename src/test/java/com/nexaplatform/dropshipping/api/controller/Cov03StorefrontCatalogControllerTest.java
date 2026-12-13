@@ -1030,7 +1030,7 @@ class Cov03StorefrontCatalogControllerTest {
                 f.displayFormatted(), f.appliedMarginPercent(), f.baseFormatted(), f.margenInternoFormatted(),
                 f.shippingFormatted(), f.margenInternoPct(), f.surchargePct(), f.surchargeFormatted(),
                 f.gananciaFormatted(), f.margenGananciaFormatted(), f.precioBaseFormatted(), f.shippingUserCny(),
-                f.dutyUserCny(), f.shippingUserFormatted(), f.dutyUserFormatted(), f.metaTitle(), f.metaDescription(),
+                f.dutyUserEur(), f.shippingUserFormatted(), f.dutyUserFormatted(), f.metaTitle(), f.metaDescription(),
                 f.verified(), f.videoUrl(), f.hasVideo(), f.originalFormatted(), f.discountPercent(), f.promotionName(),
                 f.compliance(), f.extraDutyCents(), f.extraDutyFormatted(), f.dutyGroupId(), f.dutyCovered(),
                 f.shippingCovered(), f.etiquetadoCny(), f.reempaquetadoCny(), f.etiquetadoFormatted(),
@@ -1160,7 +1160,7 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraCualquiera.appliedMarginPercent()).isNull();
         assertThat(paraCualquiera.surchargePct()).isNull();
         assertThat(paraCualquiera.shippingUserCny()).isNull();
-        assertThat(paraCualquiera.dutyUserCny()).isNull();
+        assertThat(paraCualquiera.dutyUserEur()).isNull();
         assertThat(paraCualquiera.baseFormatted()).isNull();
         // basePrice es el COSTE del proveedor en CNY, y currency su etiqueta: también son «SOLO ADMIN».
         // El record ya lo declaraba, pero sinDatosInternos los dejaba pasar: nulaba costUsd y no
@@ -1253,7 +1253,7 @@ class Cov03StorefrontCatalogControllerTest {
         assertThat(paraElRevisor.surchargePct()).isNull();
         assertThat(paraElRevisor.baseFormatted()).isNull();
         assertThat(paraElRevisor.shippingUserCny()).isNull();
-        assertThat(paraElRevisor.dutyUserCny()).isNull();
+        assertThat(paraElRevisor.dutyUserEur()).isNull();
         // El coste en CNY es dinero: el revisor tampoco lo ve, aunque sí vea el origen.
         assertThat(paraElRevisor.basePrice()).isNull();
         assertThat(paraElRevisor.currency()).isNull();

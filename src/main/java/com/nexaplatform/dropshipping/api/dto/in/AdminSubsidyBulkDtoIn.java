@@ -33,8 +33,8 @@ public class AdminSubsidyBulkDtoIn {
     @Schema(description = "Bolsa de subvención del porte en CNY (0 = sin subvención; ausente = no tocar)")
     private BigDecimal shippingUserCny;
 
-    @Schema(description = "Bolsa de subvención del arancel en CNY (0 = sin subvención; ausente = no tocar)")
-    private BigDecimal dutyUserCny;
+    @Schema(description = "Bolsa de subvención del arancel en EUROS fijos (0 = sin subvención; ausente = no tocar)")
+    private BigDecimal dutyUserEur;
 
     @Schema(description = "Productos concretos a actualizar (opcional; si viene, manda sobre categoryId)")
     private List<UUID> productIds;
