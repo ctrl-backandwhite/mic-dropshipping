@@ -5,7 +5,9 @@ import lombok.extern.slf4j.Slf4j;
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Reparte las líneas de un pedido en los bultos necesarios para que cada uno quepa en el canal del
@@ -32,9 +34,23 @@ public final class ParcelSplitter {
     private ParcelSplitter() {
     }
 
-    /** Una unidad suelta a colocar: de qué línea viene, cuánto pesa y cuánto declara. */
+    /**
+     * Una unidad suelta a colocar: de qué línea viene, cuánto pesa y cuánto declara.
+     *
+     * @param grupo el PAQUETE DE ENTRADA al almacén al que pertenece (hoy, el proveedor). El almacén sabe
+     *              dividir un paquete en varias guías o juntar varios paquetes enteros en una, pero no
+     *              mezclar un trozo de un paquete con otro: el reparto lo respeta. Nulo = sin grupo.
+     * @param clave la línea de declaración (partida + descripción + origen): cada clave distinta dentro de
+     *              un bulto paga su derecho en la UE, así que el reparto procura juntar las iguales.
+     */
     public record Unit(int lineIndex, int weightGrams, int valueCents, int lengthMm, int widthMm, int heightMm,
-            boolean withBattery) {
+            boolean withBattery, String grupo, String clave) {
+
+        /** Unidad sin grupo ni clave: la de los llamantes que solo reparten por peso, valor y unidades. */
+        public Unit(int lineIndex, int weightGrams, int valueCents, int lengthMm, int widthMm, int heightMm,
+                boolean withBattery) {
+            this(lineIndex, weightGrams, valueCents, lengthMm, widthMm, heightMm, withBattery, null, null);
+        }
     }
 
     /** Un bulto ya formado: sus unidades y el {@link ParcelSpec} con el que se cotiza y se despacha. */
@@ -50,7 +66,12 @@ public final class ParcelSplitter {
      * Límites del canal. Un valor {@code <= 0} significa "sin límite", que es el comportamiento cuando no
      * se ha configurado nada: entonces todo viaja en un solo bulto, como antes.
      */
-    public record Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel) {
+    public record Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel, boolean respetaGrupo) {
+
+        /** Con la restricción del almacén: no se mezcla un trozo de un paquete de entrada con otro. */
+        public Limits(int maxWeightGrams, int maxValueCents, int maxUnitsPerParcel) {
+            this(maxWeightGrams, maxValueCents, maxUnitsPerParcel, true);
+        }
 
         public boolean unlimited() {
             return maxWeightGrams <= 0 && maxValueCents <= 0 && maxUnitsPerParcel <= 0;
@@ -60,6 +81,13 @@ public final class ParcelSplitter {
     /**
      * Reparte las unidades en bultos que respeten los límites. Devuelve siempre al menos un bulto (aunque
      * el pedido esté vacío) para que el flujo de creación de envío no tenga que tratar el caso especial.
+     *
+     * <p>Con {@link Limits#respetaGrupo()} (lo normal), cada grupo —el paquete de entrada al almacén— que no
+     * cabe en un bulto se divide en bultos SOLO suyos, y los grupos que caben se juntan ENTEROS. Es lo que el
+     * almacén de YunExpress sabe hacer hoy: un paquete → varias guías, o varios paquetes → una guía.
+     *
+     * <p>Entre dos repartos válidos gana el de menos bultos (cada uno paga su registro) y, a igualdad, el de
+     * menos líneas de declaración (cada partida distinta dentro de un bulto paga su derecho en la UE).
      */
     public static List<Bin> split(List<Unit> units, Limits limits) {
         if (units.isEmpty()) {
@@ -68,17 +96,56 @@ public final class ParcelSplitter {
         if (limits.unlimited()) {
             return List.of(toBin(new ArrayList<>(units)));
         }
-        // De más pesada a menos: first-fit sobre elementos grandes deja menos huecos y menos bultos.
-        List<Unit> ordered = new ArrayList<>(units);
-        ordered.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
+        Map<String, List<Unit>> grupos = new LinkedHashMap<>();
+        for (Unit u : units) {
+            grupos.computeIfAbsent(u.grupo() == null ? "" : u.grupo(), k -> new ArrayList<>()).add(u);
+        }
+        List<List<Unit>> bins = new ArrayList<>();
+        if (!limits.respetaGrupo() || grupos.size() == 1) {
+            bins.addAll(mejorReparto(units, limits));
+        } else {
+            List<List<Unit>> enteros = new ArrayList<>();
+            for (List<Unit> grupo : grupos.values()) {
+                if (cabeEntero(List.of(), grupo, limits)) {
+                    enteros.add(grupo);
+                } else {
+                    bins.addAll(mejorReparto(grupo, limits));
+                }
+            }
+            bins.addAll(juntaGrupos(enteros, limits));
+        }
+        return bins.stream().map(ParcelSplitter::toBin).toList();
+    }
 
+    /** El mejor de dos repartos por peso: el de siempre y el que junta las partidas iguales. */
+    private static List<List<Unit>> mejorReparto(List<Unit> units, Limits limits) {
+        List<List<Unit>> porPeso = primeroQueCabe(units, limits, false);
+        List<List<Unit>> porPartida = primeroQueCabe(units, limits, true);
+        if (porPartida.size() != porPeso.size()) {
+            return porPartida.size() < porPeso.size() ? porPartida : porPeso;
+        }
+        return lineas(porPartida) < lineas(porPeso) ? porPartida : porPeso;
+    }
+
+    /**
+     * First-fit decreciente por peso. Con {@code afinidad}, entre los bultos donde cabe se prefiere uno que
+     * ya lleve la misma partida; sin ella, el primero donde quepa.
+     */
+    private static List<List<Unit>> primeroQueCabe(List<Unit> units, Limits limits, boolean afinidad) {
+        List<Unit> ordered = afinidad ? porBloquesDePartida(units) : new ArrayList<>(units);
+        if (!afinidad) {
+            ordered.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
+        }
         List<List<Unit>> bins = new ArrayList<>();
         for (Unit unit : ordered) {
             List<Unit> target = null;
             for (List<Unit> bin : bins) {
-                if (fits(bin, unit, limits)) {
+                if (fits(bin, unit, limits) && (target == null
+                        || afinidad && !compartePartida(target, unit) && compartePartida(bin, unit))) {
                     target = bin;
-                    break;
+                    if (!afinidad || compartePartida(bin, unit)) {
+                        break;
+                    }
                 }
             }
             if (target == null) {
@@ -95,7 +162,80 @@ public final class ParcelSplitter {
             }
             target.add(unit);
         }
-        return bins.stream().map(ParcelSplitter::toBin).toList();
+        return bins;
+    }
+
+    /**
+     * Las unidades agrupadas por partida —los bloques más pesados primero, y dentro de cada bloque de más
+     * pesada a menos—: así una partida llena su bulto antes de que otra se cuele en él.
+     */
+    private static List<Unit> porBloquesDePartida(List<Unit> units) {
+        Map<String, List<Unit>> bloques = new LinkedHashMap<>();
+        for (Unit u : units) {
+            bloques.computeIfAbsent(u.clave() == null ? "" : u.clave(), k -> new ArrayList<>()).add(u);
+        }
+        List<List<Unit>> ordenados = new ArrayList<>(bloques.values());
+        ordenados.sort(Comparator.comparingInt((List<Unit> b) -> sum(b, Unit::weightGrams)).reversed());
+        List<Unit> out = new ArrayList<>(units.size());
+        for (List<Unit> bloque : ordenados) {
+            List<Unit> copia = new ArrayList<>(bloque);
+            copia.sort(Comparator.comparingInt(Unit::weightGrams).reversed());
+            out.addAll(copia);
+        }
+        return out;
+    }
+
+    /**
+     * Junta grupos ENTEROS en bultos, de más pesado a menos; entre los bultos donde cabe un grupo se prefiere
+     * el que ya comparte alguna partida con él.
+     */
+    private static List<List<Unit>> juntaGrupos(List<List<Unit>> grupos, Limits limits) {
+        List<List<Unit>> ordenados = new ArrayList<>(grupos);
+        ordenados.sort(Comparator.comparingInt((List<Unit> g) -> sum(g, Unit::weightGrams)).reversed());
+        List<List<Unit>> bins = new ArrayList<>();
+        for (List<Unit> grupo : ordenados) {
+            List<Unit> target = null;
+            for (List<Unit> bin : bins) {
+                if (cabeEntero(bin, grupo, limits)) {
+                    if (grupo.stream().anyMatch(u -> compartePartida(bin, u))) {
+                        target = bin;
+                        break;
+                    }
+                    if (target == null) {
+                        target = bin;
+                    }
+                }
+            }
+            if (target == null) {
+                target = new ArrayList<>();
+                bins.add(target);
+            }
+            target.addAll(grupo);
+        }
+        return bins;
+    }
+
+    /** ¿Cabe el grupo entero en el bulto sin pasarse de ningún límite? */
+    private static boolean cabeEntero(List<Unit> bin, List<Unit> grupo, Limits limits) {
+        if (limits.maxUnitsPerParcel() > 0 && bin.size() + grupo.size() > limits.maxUnitsPerParcel()) {
+            return false;
+        }
+        if (limits.maxWeightGrams() > 0
+                && sum(bin, Unit::weightGrams) + sum(grupo, Unit::weightGrams) > limits.maxWeightGrams()) {
+            return false;
+        }
+        return limits.maxValueCents() <= 0
+                || sum(bin, Unit::valueCents) + sum(grupo, Unit::valueCents) <= limits.maxValueCents();
+    }
+
+    private static boolean compartePartida(List<Unit> bin, Unit unit) {
+        return unit.clave() != null && bin.stream().anyMatch(u -> unit.clave().equals(u.clave()));
+    }
+
+    /** Líneas de declaración del reparto: partidas distintas sumadas bulto a bulto. */
+    private static int lineas(List<List<Unit>> bins) {
+        return bins.stream()
+                .mapToInt(b -> (int) b.stream().map(u -> u.clave() == null ? "" : u.clave()).distinct().count()).sum();
     }
 
     /** ¿Cabe la unidad en el bulto sin pasarse de ningún límite? */
