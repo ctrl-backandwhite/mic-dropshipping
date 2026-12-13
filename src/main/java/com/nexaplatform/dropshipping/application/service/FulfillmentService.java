@@ -995,11 +995,13 @@ public class FulfillmentService {
                 value = firstNodeText(info, key);
             }
             if (value != null) {
-                Order found = orderRepository.findByTrackingNumber(value).orElse(null);
+                // Copia final: la lambda de abajo no puede capturar la variable reasignada del bucle.
+                final String guia = value;
+                Order found = orderRepository.findByTrackingNumber(guia).orElse(null);
                 if (found == null) {
                     // La guía de un bulto que no es el primero: el pedido solo guarda la del bulto 1.
-                    found = shipmentRepository.findByWaybillNumber(value)
-                            .or(() -> shipmentRepository.findByTrackingNumber(value))
+                    found = shipmentRepository.findByWaybillNumber(guia)
+                            .or(() -> shipmentRepository.findByTrackingNumber(guia))
                             .flatMap(s -> orderRepository.findById(s.getOrderId())).orElse(null);
                 }
                 if (found != null) {
