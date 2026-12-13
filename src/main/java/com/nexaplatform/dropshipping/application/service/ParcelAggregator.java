@@ -84,7 +84,10 @@ public final class ParcelAggregator {
         // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
         // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
         int expandido = unidades.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
-        for (int resto = weightGrams - expandido; resto > 0; resto -= maxPesoGramos) {
+        // Se para en cuanto se pasa del tope de bultos: por encima la cotización ya no se hace, y un peso
+        // disparatado no puede convertirse en cientos de miles de bultos en memoria.
+        for (int resto = weightGrams - expandido; resto > 0
+                && bultos.size() <= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO; resto -= maxPesoGramos) {
             bultos.add(new ParcelSpec(Math.min(resto, maxPesoGramos), 0, 0, 0, withBattery));
         }
         return bultos;
