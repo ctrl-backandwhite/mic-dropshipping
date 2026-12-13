@@ -206,9 +206,17 @@ public class FulfillmentService {
             return;
         }
         completarEmailDelDestinatario(o);
+        // Los bultos que YA tienen guía (de un intento anterior que falló a mitad) no se vuelven a pedir:
+        // esas guías están emitidas y pagadas, y pedirlas otra vez las duplicaría (13-dic-2026).
+        List<OrderShipmentEntity> previos = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId()).stream()
+                .filter(s -> s.getWaybillNumber() != null || s.getTrackingNumber() != null).toList();
+        java.util.Set<Integer> yaEmitidos = previos.stream().map(OrderShipmentEntity::getSequenceNo)
+                .collect(java.util.stream.Collectors.toSet());
         List<FulfillmentResult> results;
         try {
-            results = transportista.createShipments(o);
+            results = yaEmitidos.isEmpty()
+                    ? transportista.createShipments(o)
+                    : transportista.createShipments(o, yaEmitidos);
         } catch (EnvioParcialException e) {
             // Falló a mitad: se guardan las guías que SÍ se emitieron antes de anotar el fallo. El pedido
             // no queda despachado —le falta un bulto— pero las etiquetas ya pagadas quedan a la vista de
@@ -220,20 +228,23 @@ public class FulfillmentService {
             recordFailure(o, FulfillmentFailure.of(e));
             return;
         }
-        if (results.isEmpty()) {
+        if (results.isEmpty() && previos.isEmpty()) {
             recordFailure(o, new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
                     "El transportista no devolvió ningún envío para el pedido " + o.getOrderNumber()));
             return;
         }
         persistShipments(o, results);
         // El pedido conserva los datos del PRIMER bulto por compatibilidad (listados, correos, factura);
-        // el detalle paquete a paquete vive en order_shipment.
-        FulfillmentResult r = results.get(0);
-        o.setCarrier(r.carrier());
-        o.setTrackingNumber(r.trackingNumber());
-        o.setFulfillmentRef(r.fulfillmentRef());
+        // el detalle paquete a paquete vive en order_shipment. Si el primero ya existía, manda ese.
+        FulfillmentResult r = results.isEmpty() ? null : results.get(0);
+        OrderShipmentEntity primeroPrevio = previos.isEmpty() ? null : previos.get(0);
+        boolean mandaElPrevio = primeroPrevio != null && (r == null || primeroPrevio.getSequenceNo() < r.sequenceNo());
+        o.setCarrier(mandaElPrevio ? primeroPrevio.getCarrier() : r.carrier());
+        o.setTrackingNumber(mandaElPrevio ? primeroPrevio.getTrackingNumber() : r.trackingNumber());
+        o.setFulfillmentRef(mandaElPrevio ? primeroPrevio.getWaybillNumber() : r.fulfillmentRef());
+        int etaMax = r != null ? r.etaMaxDays() : 20;
         o.setTrackingStatus(OrderStatus.FORWARDED.name());
-        o.setEstimatedDeliveryAt(Instant.now().plus(Duration.ofDays(r.etaMaxDays())));
+        o.setEstimatedDeliveryAt(Instant.now().plus(Duration.ofDays(etaMax)));
         o.setLastTrackedAt(Instant.now());
         // La guía existe: se borra el rastro de los intentos fallidos para no dejar un error caducado
         // a la vista del admin.
@@ -247,7 +258,7 @@ public class FulfillmentService {
         // el punto de salida era una suposición.
         appendEvent(o.getId(), OrderStatus.FORWARDED.name(), "Envío registrado para entrega", "Dongguan, CN", "SYSTEM",
                 o.getForwardedAt() != null ? o.getForwardedAt() : Instant.now(), ShipmentPhase.EN_ALMACEN);
-        log.info("Fulfillment: envío {} creado para pedido {}", r.trackingNumber(), o.getOrderNumber());
+        log.info("Fulfillment: envío {} creado para pedido {}", o.getTrackingNumber(), o.getOrderNumber());
     }
 
     /**

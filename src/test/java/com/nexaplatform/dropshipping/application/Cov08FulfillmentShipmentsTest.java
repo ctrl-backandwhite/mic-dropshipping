@@ -246,6 +246,30 @@ class Cov08FulfillmentShipmentsTest {
         assertThat(order.getTrackingNumber()).isNull();
     }
 
+    /**
+     * El reintento tras un fallo a mitad NO vuelve a emitir los bultos que ya tienen guía (13-dic-2026).
+     *
+     * <p>Lo que se rompería en producción: el pedido seguía sin número de seguimiento y el reintento volvía
+     * a pedir guía para el bulto 1, que ya estaba emitido y PAGADO. Con bultos de 2 kg los pedidos de varios
+     * bultos dejan de ser raros, y con ellos los reintentos a mitad.
+     */
+    @Test
+    void elReintentoSoloPideLosBultosQueAunNoTienenGuia() {
+        OrderShipmentEntity yaEmitido = shipment(1, "WB-1", "YT-1");
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(yaEmitido));
+        FulfillmentResult segundo = new FulfillmentResult("YunExpress", "YT-2", "WB-2", 15, 2, 800, 1500, "CH01");
+        when(provider.createShipments(order, java.util.Set.of(1))).thenReturn(List.of(segundo));
+
+        service.createShipment(order.getId());
+
+        verify(provider, never()).createShipments(order);
+        ArgumentCaptor<OrderShipmentEntity> guardado = ArgumentCaptor.forClass(OrderShipmentEntity.class);
+        verify(shipmentRepository).save(guardado.capture());
+        assertThat(guardado.getValue().getSequenceNo()).isEqualTo(2);
+        // El pedido conserva el número del PRIMER bulto, el que ya existía.
+        assertThat(order.getTrackingNumber()).isEqualTo("YT-1");
+    }
+
     @Test
     void siElTransportistaNoDevuelveNingunEnvioSeAnotaComoFalloTransitorio() {
         // Una respuesta vacía no es un éxito: sin este caso el pedido se quedaría en FORWARDED sin guía y
