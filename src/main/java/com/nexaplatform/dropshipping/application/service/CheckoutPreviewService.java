@@ -149,8 +149,14 @@ public class CheckoutPreviewService {
     public Preview compute(String country, String region, List<Line> items, UUID userId, String couponCode,
             String shippingOptionCode, String shippingCarrier) {
         List<Line> lines = items == null ? List.of() : items;
-        ShippingQuote quote = shippingQuoteService.quote(country, lines.stream()
-                .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity())).toList());
+        // Las líneas de aduana (con el valor de cada unidad) se calculan ANTES de cotizar: el reparto en
+        // bultos parte también por valor (tope del transportista por bulto), y la cotización tiene que
+        // repartir igual que la aduana y que la emisión de guías.
+        Map<Line, Integer> valorPorLinea = new java.util.IdentityHashMap<>();
+        List<CustomsDutyLinesService.Line> lineasDeAduana = customsLines(lines, country, valorPorLinea);
+        ShippingQuote quote = shippingQuoteService.quote(country,
+                lines.stream().map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
+                        valorPorLinea.getOrDefault(i, 0))).toList());
 
         // Subtotal en CÉNTIMOS USD (canónico, para el descuento y la base del IVA), y subtotal en la
         // MONEDA MOSTRADA como SUMA DE LOS IMPORTES DE LÍNEA, cada uno calculado por OrderAmounts —el
@@ -299,8 +305,8 @@ public class CheckoutPreviewService {
         // mostrado y el liquidado contarían bultos distintos.
         // Y con SU transportista: dos transportistas pueden tener canales con el mismo código y límites
         // distintos, así que el canal suelto no identifica el tope de peso.
-        List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLinesService.parcelsOf(
-                customsLines(items, country), shippingOption != null ? shippingOption.carrier() : null,
+        List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLinesService.parcelsOf(lineasDeAduana,
+                shippingOption != null ? shippingOption.carrier() : null,
                 shippingOption != null ? shippingOption.code() : null, country);
         // Impuesto + despacho aduanero por el MISMO servicio que usa el cobro (CheckoutTotalsService), para
         // que el desglose mostrado coincida al céntimo con el pedido.
@@ -493,6 +499,12 @@ public class CheckoutPreviewService {
      * agrupar, y peso/medidas para repartir la mercancía en bultos igual que hará el transportista.
      */
     List<CustomsDutyLinesService.Line> customsLines(List<Line> items, String country) {
+        return customsLines(items, country, new java.util.IdentityHashMap<>());
+    }
+
+    /** Igual, apuntando además en {@code valorPorLinea} el valor unitario (céntimos USD) de cada línea. */
+    List<CustomsDutyLinesService.Line> customsLines(List<Line> items, String country,
+            Map<Line, Integer> valorPorLinea) {
         List<CustomsDutyLinesService.Line> out = new ArrayList<>();
         // El valor que se DECLARA en aduana es el que se cobra, así que lleva el tramo por cantidad
         // igual que el resto: declarar el precio de una unidad en un pedido de mil sobrevalora la
@@ -520,6 +532,7 @@ public class CheckoutPreviewService {
                             ? Map.of()
                             : priceTierRepository.findByProductIdInOrderByMinQtyAsc(unidadesPorProducto.keySet())
                                     .stream().collect(Collectors.groupingBy(x -> x.getProduct().getId())));
+            valorPorLinea.put(it, unit == null ? 0 : unit);
             out.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(),
                     declarationGroups.describeFor(p, country), p.getCountryOfOrigin(), Math.max(1, it.quantity()),
                     unit == null ? 0 : unit, ParcelAggregator.unitWeightGrams(p, v), dimension(p, v, 0),

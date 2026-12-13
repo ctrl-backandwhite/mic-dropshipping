@@ -77,6 +77,21 @@ class ShippingQuoteServiceTest {
     }
 
     @Test
+    void el_reparto_de_la_cotizacion_tambien_parte_por_valor_como_la_aduana() {
+        // Medido en PRE (13-dic-2026): la aduana partía por el tope de valor del transportista (155 USD por
+        // bulto) y la cotización no, así que se cobraba el envío de 1 bulto y el derecho de 2.
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "maxValorPorBulto", 15_500);
+        UUID id = UUID.randomUUID();
+        when(productRepository.findById(id)).thenReturn(Optional.of(product(300, null)));
+        when(router.cotizarBultos(eq("ES"), bultosCaptor.capture(), anyList())).thenReturn(okQuote());
+
+        service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 3, 6_000)));
+
+        // 3 × 60 USD = 180 USD > 155 USD: dos bultos aunque pesen 900 g.
+        assertThat(bultosCaptor.getValue()).hasSize(2);
+    }
+
+    @Test
     void quote_usesPackageWeightTimesQuantity() {
         UUID id = UUID.randomUUID();
         when(productRepository.findById(id)).thenReturn(Optional.of(product(300, 100)));

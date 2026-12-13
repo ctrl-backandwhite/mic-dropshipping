@@ -34,6 +34,11 @@ public final class ParcelAggregator {
 
     /** Añade {@code quantity} unidades de un producto (con su variante, si la hay) al bulto. */
     public void add(ProductEntity product, ProductVariantEntity variant, int quantity) {
+        add(product, variant, quantity, 0);
+    }
+
+    /** Igual, con el valor declarado de cada unidad (céntimos USD): el reparto también parte por valor. */
+    public void add(ProductEntity product, ProductVariantEntity variant, int quantity, int unitValueCents) {
         int qty = Math.max(1, quantity);
         weightGrams = Math.addExact(weightGrams, Math.multiplyExact(unitWeightGrams(product, variant), qty));
 
@@ -54,7 +59,8 @@ public final class ParcelAggregator {
                 CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(), product.getId());
         boolean bateria = hasBattery(product);
         for (int q = 0; q < Math.min(qty, MAX_UNIDADES - unidades.size()); q++) {
-            unidades.add(new ParcelSplitter.Unit(0, peso, 0, length, width, height, bateria, grupo, clave));
+            unidades.add(new ParcelSplitter.Unit(0, peso, Math.max(0, unitValueCents), length, width, height, bateria,
+                    grupo, clave));
         }
     }
 
@@ -75,11 +81,16 @@ public final class ParcelAggregator {
      * respetando el proveedor y juntando partidas). Sin tope, un solo bulto, como {@link #build()}.
      */
     public java.util.List<ParcelSpec> bultos(int maxPesoGramos) {
+        return bultos(maxPesoGramos, 0);
+    }
+
+    /** Igual, partiendo también por el valor declarado máximo por bulto (0 = sin tope de valor). */
+    public java.util.List<ParcelSpec> bultos(int maxPesoGramos, int maxValorCentimos) {
         if (unidades.isEmpty() || maxPesoGramos <= 0) {
             return java.util.List.of(build());
         }
         java.util.List<ParcelSpec> bultos = new java.util.ArrayList<>(
-                ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, 0, 0)).stream()
+                ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, maxValorCentimos, 0)).stream()
                         .map(ParcelSplitter.Bin::spec).toList());
         // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
         // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
