@@ -50,6 +50,8 @@ class ShippingQuoteServiceTest {
 
     @Captor
     ArgumentCaptor<ParcelSpec> parcelCaptor;
+    @Captor
+    ArgumentCaptor<List<ParcelSpec>> bultosCaptor;
 
     private static ProductEntity product(Integer packageWeight, Integer weight) {
         return ProductEntity.builder().packageWeightGrams(packageWeight).weightGrams(weight).build();
@@ -57,6 +59,21 @@ class ShippingQuoteServiceTest {
 
     private static ShippingQuote okQuote() {
         return new ShippingQuote(true, "ES", 999, "Standard Shipping", "Standard Shipping", 7, 15, "EU");
+    }
+
+    @Test
+    void un_carrito_de_5_kg_se_cotiza_como_tres_bultos_de_2_kg_como_maximo() {
+        // 13-dic-2026: cada bulto de 2 kg es una guía y paga su tarifa. Cotizar 5 kg como un solo bulto
+        // cobraba un registro donde se pagan tres, y por encima de 2 kg no hay tarifa guardada.
+        UUID id = UUID.randomUUID();
+        when(productRepository.findById(id)).thenReturn(Optional.of(product(500, null)));
+        when(router.cotizarBultos(eq("ES"), bultosCaptor.capture(), anyList())).thenReturn(okQuote());
+
+        service.quote("ES", List.of(new ShippingQuoteService.Line(id, null, 10)));
+
+        assertThat(bultosCaptor.getValue()).hasSize(3);
+        assertThat(bultosCaptor.getValue()).allMatch(b -> b.weightGrams() <= 2000);
+        assertThat(bultosCaptor.getValue().stream().mapToInt(ParcelSpec::weightGrams).sum()).isEqualTo(5000);
     }
 
     @Test

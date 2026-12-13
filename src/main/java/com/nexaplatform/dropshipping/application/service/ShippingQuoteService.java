@@ -29,6 +29,10 @@ public class ShippingQuoteService {
     private final ProductRepository productRepository;
     private final FulfillmentRouter router;
 
+    /** Peso máximo por bulto (y por guía): 2 kg desde el 13-dic-2026, decisión del titular. */
+    @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-weight-grams:2000}")
+    private int maxPesoPorBulto = 2000;
+
     /** Una línea del carrito a cotizar. {@code variantId} puede ser null (producto sin variantes). */
     public record Line(UUID productId, UUID variantId, int quantity) {
     }
@@ -60,7 +64,11 @@ public class ShippingQuoteService {
                 }
             }
         }
-        return router.cotizar(country, parcel.build(), productos);
+        // En bultos de 2 kg como máximo, cada uno con su tarifa: es lo que se emite y lo que se cobra.
+        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(maxPesoPorBulto);
+        return bultos.size() == 1
+                ? router.cotizar(country, bultos.get(0), productos)
+                : router.cotizarBultos(country, bultos, productos);
     }
 
     /** La variante seleccionada de la línea, o {@code null} si el producto no tiene variantes. */

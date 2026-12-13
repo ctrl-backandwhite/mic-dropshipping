@@ -643,7 +643,7 @@ nexadrop:
     # `carrier_channel_limit` por (canal, país) —la línea de ropa admite 30 kg a España y 15 kg a
     # Dinamarca—, y este escalar solo se usa cuando el canal no está sembrado, que hoy es el caso del
     # canal BPA del sandbox. Se mantiene por eso: sin él, el entorno de pruebas dejaría de partir.
-    max-parcel-weight-grams: ${YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS:0}
+    max-parcel-weight-grams: ${YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS:2000}
     max-parcel-value-cents: ${YUNEXPRESS_MAX_PARCEL_VALUE_CENTS:0}
     max-parcel-units: ${YUNEXPRESS_MAX_PARCEL_UNITS:0}
     # Modo de despacho fiscal por defecto del canal: DDP (impuestos incluidos, los paga el comercio) o
@@ -731,7 +731,7 @@ nexadrop:
     # respaldo y los que el transportista no publica por país. 0 = sin tope.
     max-parcel-value-cents: ${FOURPX_MAX_PARCEL_VALUE_CENTS:0}
     max-parcel-units: ${FOURPX_MAX_PARCEL_UNITS:0}
-    max-parcel-weight-grams: ${FOURPX_MAX_PARCEL_WEIGHT_GRAMS:30000}
+    max-parcel-weight-grams: ${FOURPX_MAX_PARCEL_WEIGHT_GRAMS:2000}
     # Freno de ritmo del seguimiento: cada cuánto, como mínimo, se vuelve a preguntar por la MISMA guía.
     # 4PX responde DS000006 (操作太频繁) si se le llama demasiado seguido y no hay webhook que evite el
     # sondeo. El planificador recorre los pedidos activos cada minuto; una trayectoria no cambia cada

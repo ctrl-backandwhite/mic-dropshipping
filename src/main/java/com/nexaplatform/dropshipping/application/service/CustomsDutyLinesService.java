@@ -85,7 +85,25 @@ public class CustomsDutyLinesService {
      * lo que se le va a transmitir al transportista.
      */
     public record Line(UUID productId, String hsCode, String description, String originCountry, int quantity,
-            int unitPriceCents, int unitWeightGrams, int lengthMm, int widthMm, int heightMm, boolean withBattery) {
+            int unitPriceCents, int unitWeightGrams, int lengthMm, int widthMm, int heightMm, boolean withBattery,
+            String grupo) {
+
+        /** Sin grupo: para quien solo valora un producto suelto (la insignia del catálogo, las pruebas). */
+        public Line(UUID productId, String hsCode, String description, String originCountry, int quantity,
+                int unitPriceCents, int unitWeightGrams, int lengthMm, int widthMm, int heightMm, boolean withBattery) {
+            this(productId, hsCode, description, originCountry, quantity, unitPriceCents, unitWeightGrams, lengthMm,
+                    widthMm, heightMm, withBattery, null);
+        }
+    }
+
+    /**
+     * El grupo de un producto en el reparto: su PROVEEDOR, que es el paquete con el que la mercancía entra al
+     * almacén. El almacén sabe dividir un paquete en varias guías o juntar varios enteros, no mezclarlos.
+     */
+    public static String grupoDe(ProductEntity product) {
+        return product == null || product.getSupplier() == null || product.getSupplier().getId() == null
+                ? null
+                : product.getSupplier().getId().toString();
     }
 
     /** Un bulto ya formado: lo que declara y cuántas partidas arancelarias distintas contiene. */
@@ -139,7 +157,7 @@ public class CustomsDutyLinesService {
             restantes -= cantidad;
             for (int q = 0; q < cantidad; q++) {
                 units.add(new ParcelSplitter.Unit(i, weight, l.unitPriceCents(), l.lengthMm(), l.widthMm(),
-                        l.heightMm(), l.withBattery()));
+                        l.heightMm(), l.withBattery(), l.grupo(), classificationKey(l)));
             }
         }
         List<ParcelSplitter.Bin> bins = ParcelSplitter.split(units, new ParcelSplitter.Limits(

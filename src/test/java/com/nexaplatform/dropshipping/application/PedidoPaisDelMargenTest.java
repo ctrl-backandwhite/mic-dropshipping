@@ -60,6 +60,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -158,8 +159,13 @@ class PedidoPaisDelMargenTest {
                 .thenReturn(com.nexaplatform.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
         precioUnitario(new BigDecimal("10.00"));
         when(router.algunoLlegaA(anyString())).thenReturn(true);
-        when(router.cotizar(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, DESTINO, 0, "YunExpress",
-                "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
+        lenient().when(router.cotizar(anyString(), any(), anyList()))
+                .thenReturn(new ShippingQuote(true, DESTINO, 0, "YunExpress", "Standard", 7, 15, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
+        // Un carrito de más de 2 kg se cotiza en varios bultos (13-dic-2026): misma respuesta.
+        lenient().when(router.cotizarBultos(anyString(), anyList(), anyList()))
+                .thenReturn(new ShippingQuote(true, DESTINO, 0, "YunExpress", "Standard", 7, 15, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
         ProductEntity p = new ProductEntity();

@@ -48,6 +48,7 @@ import com.nexaplatform.dropshipping.domain.model.Payment;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
@@ -125,6 +126,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
      */
     private static final int MAX_LINE_QUANTITY = 100_000;
 
+    /** Peso máximo por bulto (y por guía): 2 kg desde el 13-dic-2026, decisión del titular. */
+    @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-weight-grams:2000}")
+    private int maxPesoPorBulto = 2000;
     private final OrderRepository orderRepository;
     // Repo JPA de la entidad (mismo nombre simple que el puerto de dominio → FQN): se usa
     // solo para la idempotencia a nivel de orden (buscar reutilizable + sellar el idem).
@@ -499,7 +503,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // cliente eligió del OTRO no aparecería en esta cotización, el resolutor la daría por inválida y
         // caería a la más barata de quien sí contestó. El cliente elegiría una cosa y se le cobraría y
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
-        ShippingQuote quote = router.cotizar(order.getShippingCountry(), parcel.build(), productosDe(order));
+        // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
+        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(maxPesoPorBulto);
+        ShippingQuote quote = bultos.size() == 1
+                ? router.cotizar(order.getShippingCountry(), bultos.get(0), productosDe(order))
+                : router.cotizarBultos(order.getShippingCountry(), bultos, productosDe(order));
         // El pedido NO nace sin un canal por el que despacharlo. Antes, con una cotización no soportada o
         // sin opciones, se creaba igualmente con envío 0 y sin canal ni transportista, y solo lo frenaba
         // el front: quien llamase a la API directamente obtenía mercancía enviada gratis por un canal que
@@ -1731,7 +1739,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
                                             : CustomsDutyLinesService.declaredDescriptionOf(p);
             lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), descripcionDeclarada,
                     p.getCountryOfOrigin(), Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ParcelAggregator.unitWeightGrams(p, v), 0, 0, 0, ParcelAggregator.hasBattery(p)));
+                    ParcelAggregator.unitWeightGrams(p, v), 0, 0, 0, ParcelAggregator.hasBattery(p),
+                    CustomsDutyLinesService.grupoDe(p)));
         }
         // Mismo canal y mismo país que usará el despacho: el peso máximo por bulto sale de ese par y, si
         // aquí se contasen menos bultos, el derecho por partida cobrado se quedaría corto respecto al que
