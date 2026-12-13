@@ -173,11 +173,14 @@ public class CustomsDutyLinesService {
         // Lo que no se expandió por el tope sigue pesando: va en bultos llenos de esa línea, cada uno con su
         // partida. Sin esto, un pedido de más de 10.000 unidades declaraba menos bultos de los que viajan y
         // el derecho cobrado se quedaba corto (la cotización ya los cuenta).
-        for (int i = 0; i < lines.size() && maxPeso > 0; i++) {
+        // Se para al pasar el tope de bultos por pedido: por encima la cotización ya no se hace y el pedido no se
+        // puede comprar, así que contar más bultos solo serviría para llenar la memoria.
+        int tope = FulfillmentRouter.MAX_BULTOS_POR_PEDIDO + 1;
+        for (int i = 0; i < lines.size() && maxPeso > 0 && parcels.size() < tope; i++) {
             Line l = lines.get(i);
             int peso = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
             int porBulto = Math.max(1, maxPeso / peso);
-            for (int quedan = sinExpandir[i]; quedan > 0; quedan -= porBulto) {
+            for (int quedan = sinExpandir[i]; quedan > 0 && parcels.size() < tope; quedan -= porBulto) {
                 int enEste = Math.min(quedan, porBulto);
                 parcels.add(new DutyParcel(Math.multiplyExact(enEste, Math.max(0, l.unitPriceCents())), 1));
             }

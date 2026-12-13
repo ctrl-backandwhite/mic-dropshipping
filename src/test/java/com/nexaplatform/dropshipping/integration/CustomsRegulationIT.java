@@ -304,10 +304,11 @@ class CustomsRegulationIT extends BaseIntegration {
         assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 200, 50))))
                 .isEqualTo(10 * DERECHO_POR_LINEA);
 
-        // Cantidad absurda: el tope de expansión no revienta el proceso, y el peso que no se expande sigue
-        // contando sus bultos (50.000 × 100 g = 5.000 kg = 2.500 bultos), en vez de cobrar de menos.
+        // Cantidad absurda (50.000 × 100 g = 5.000 kg): no revienta el proceso y cuenta bultos hasta pasar el
+        // tope de 200 por pedido. Un pedido así no se cotiza (FulfillmentRouter.cotizarBultos), así que no se
+        // puede comprar: lo que importa es que no se cobre de menos ni se agote la memoria.
         assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 50_000, 1))))
-                .isEqualTo(2_500 * DERECHO_POR_LINEA);
+                .isGreaterThan(200 * DERECHO_POR_LINEA);
     }
 
     /* ==================== La franquicia de 150 EUR ==================== */
