@@ -996,6 +996,12 @@ public class FulfillmentService {
             }
             if (value != null) {
                 Order found = orderRepository.findByTrackingNumber(value).orElse(null);
+                if (found == null) {
+                    // La guía de un bulto que no es el primero: el pedido solo guarda la del bulto 1.
+                    found = shipmentRepository.findByWaybillNumber(value)
+                            .or(() -> shipmentRepository.findByTrackingNumber(value))
+                            .flatMap(s -> orderRepository.findById(s.getOrderId())).orElse(null);
+                }
                 if (found != null) {
                     return found;
                 }
@@ -1005,7 +1011,19 @@ public class FulfillmentService {
         if (customerOrder == null) {
             customerOrder = firstNodeText(info, "customer_order_number");
         }
-        return customerOrder != null ? orderRepository.findByOrderNumber(customerOrder).orElse(null) : null;
+        if (customerOrder == null) {
+            return null;
+        }
+        Order exacto = orderRepository.findByOrderNumber(customerOrder).orElse(null);
+        if (exacto != null) {
+            return exacto;
+        }
+        // Cada bulto lleva «NX-…-n» (n = número de bulto). El número de pedido ya acaba en guion y cifras,
+        // así que solo se quita el último tramo cuando el número exacto no existe.
+        int guion = customerOrder.lastIndexOf('-');
+        return guion > 0 && customerOrder.substring(guion + 1).matches("\\d{1,3}")
+                ? orderRepository.findByOrderNumber(customerOrder.substring(0, guion)).orElse(null)
+                : null;
     }
 
     /**
