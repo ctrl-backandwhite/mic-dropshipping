@@ -67,20 +67,21 @@ public class PackOrderAlertService {
         StringBuilder body = new StringBuilder();
         appendSection(body,
                 "Pendientes de enviar al almacén (más de " + registrationService.pendingAlertDays() + " días)",
-                pending.stream().map(r -> line(numbers, r.getOrderId(), r.getYtNumber(),
+                pending.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
                         registrationService.daysPending(r) + " días pendiente")).toList());
-        appendSection(body, "Envíos fallidos (no se reintentan solos)", failed.stream().map(
-                r -> line(numbers, r.getOrderId(), r.getYtNumber(), r.getLastError() == null ? "" : r.getLastError()))
-                .toList());
+        appendSection(body, "Envíos fallidos (no se reintentan solos)",
+                failed.stream().map(
+                        r -> line(numbers, r.getOrderId(), guias(r), r.getLastError() == null ? "" : r.getLastError()))
+                        .toList());
         appendSection(body, "Bultos en riesgo de destrucción (20 días o más en el almacén sin orden)",
                 atRisk.stream()
                         .map(p -> line(numbers, p.getOrderId(), p.getDomesticTracking(),
                                 Duration.between(p.getReceivedAt(), Instant.now()).toDays() + " días en el almacén"))
                         .toList());
-        appendSection(body, "Incidencias en el almacén", incidencias.stream()
-                .map(r -> line(numbers, r.getOrderId(), r.getYtNumber(), r.getExceptionInfo())).toList());
+        appendSection(body, "Incidencias en el almacén",
+                incidencias.stream().map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
         appendSection(body, "El almacén no responde a la consulta de estado (más de 6 h)",
-                sinRespuesta.stream().map(r -> line(numbers, r.getOrderId(), r.getYtNumber(),
+                sinRespuesta.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
                         Duration.between(r.getCheckFailingSince(), Instant.now()).toHours() + " h sin respuesta"))
                         .toList());
 
@@ -112,6 +113,14 @@ public class PackOrderAlertService {
                 "::> [YUNFULFILLMENT] Aviso diario: {} pendiente(s), {} fallido(s), {} en riesgo, {} incidencia(s), {} sin respuesta → {} correo(s)",
                 pending.size(), failed.size(), atRisk.size(), incidencias.size(), sinRespuesta.size(), sent);
         return sent;
+    }
+
+    /**
+     * Las guías de la orden del almacén, todas y legibles. Con cada bulto de 2 kg en su propia guía, una orden
+     * puede llevar varias, y avisar solo de la primera dejaba al admin buscando el resto.
+     */
+    private static String guias(PackOrderRegistrationEntity r) {
+        return r.getYtNumber() == null ? null : r.getYtNumber().replace(",", ", ");
     }
 
     private String line(Map<UUID, String> numbers, UUID orderId, String reference, String note) {

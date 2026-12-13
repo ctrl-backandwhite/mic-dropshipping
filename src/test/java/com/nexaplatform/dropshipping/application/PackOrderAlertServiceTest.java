@@ -131,6 +131,22 @@ class PackOrderAlertServiceTest {
     }
 
     @Test
+    void unaOrdenConVariasGuiasLasEnseñaTodas() {
+        // Qué se rompería: el aviso decía «YT1» de una orden que lleva tres guías, y el admin buscaba el resto.
+        PackOrderRegistrationEntity fallido = PackOrderRegistrationEntity.builder().orderId(ORDER_ID).grupo(2)
+                .status(PackOrderRegistrationStatus.FAILED).ytNumber("YT1,YT2,YT3").lastError("rechazada").build();
+        when(registrations.failed()).thenReturn(List.of(fallido));
+        when(userRepository.findAll()).thenReturn(List.of(user(UserRole.ADMIN, "a@x.com")));
+
+        service.sendDailySummary();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueue).enqueue(eq("a@x.com"), anyString(), eq("emails/notification"), vars.capture());
+        assertThat((String) vars.getValue().get("bodyHtml")).contains("YT1, YT2, YT3");
+    }
+
+    @Test
     void conMuchasLineasSeCortaYSeDiceCuantasFaltan() {
         List<PackOrderRegistrationEntity> muchos = java.util.stream.IntStream.range(0, 20).mapToObj(i -> pending())
                 .toList();

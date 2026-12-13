@@ -8,6 +8,7 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 /**
@@ -31,7 +32,7 @@ public final class GruposDeSalida {
      */
     public static final int MAX_NOTA = 500;
 
-    static final String NOTA_CONSOLIDAR = "Consolidar en un solo envío";
+    public static final String NOTA_CONSOLIDAR = "Consolidar en un solo envío";
 
     private GruposDeSalida() {
     }
@@ -143,7 +144,8 @@ public final class GruposDeSalida {
         List<String> detalle = new ArrayList<>();
         List<String> resumen = new ArrayList<>();
         for (Bulto b : g.bultos()) {
-            Map<String, Integer> porEtiqueta = new LinkedHashMap<>();
+            // Ordenado por etiqueta: la nota no puede cambiar de un cálculo a otro, y se compara al aclarar.
+            Map<String, Integer> porEtiqueta = new TreeMap<>();
             int total = 0;
             for (Map.Entry<UUID, Integer> e : b.unidadesPorLinea().entrySet()) {
                 porEtiqueta.merge(etiquetaDeLinea.getOrDefault(e.getKey(), "línea"), e.getValue(), Integer::sum);

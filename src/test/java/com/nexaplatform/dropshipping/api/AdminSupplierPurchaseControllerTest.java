@@ -299,7 +299,7 @@ class AdminSupplierPurchaseControllerTest {
     @DisplayName("la vista previa del fichero dice si el registro por API está encendido")
     void laVistaPreviaIndicaSiLaApiEstaEncendida() {
         when(packOrderExportService.plan())
-                .thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of()));
+                .thenReturn(new PackOrderExportService.PackOrderPlan(List.of(), List.of(), List.of(), List.of()));
         when(packOrderRegistrationService.isEnabled()).thenReturn(true);
 
         assertThat(controller.packSheetPreview().getBody()).containsEntry("apiRegistrationEnabled", true);

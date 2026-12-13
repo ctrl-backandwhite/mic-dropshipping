@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.GuiasDelPedido;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
@@ -57,6 +58,8 @@ class SupplierPurchaseServiceTest {
     ProductRepository productRepository;
     @Mock
     OrderRepository orderRepository;
+    @Mock
+    GuiasDelPedido guias;
 
     @InjectMocks
     SupplierPurchaseService service;
@@ -252,7 +255,7 @@ class SupplierPurchaseServiceTest {
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(viva, cancelada));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.markRegisteredByApi(ORDER_ID, "OC-9", "REPACKAGING");
+        service.markRegisteredByApi(ORDER_ID, List.of(), "OC-9", "REPACKAGING");
 
         assertThat(viva.getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
         assertThat(viva.getPackOrderNo()).isEqualTo("OC-9");
@@ -265,6 +268,39 @@ class SupplierPurchaseServiceTest {
     }
 
     @Test
+    void registrarUnGrupoSoloAnotaLasComprasDeEseGrupo() {
+        // Qué se rompería: el pedido tiene dos pedidos de almacén y el segundo en registrarse pisaría el
+        // número de orden del primero en TODAS las compras; el aviso de destrucción miraría la orden equivocada.
+        SupplierPurchaseEntity delGrupo = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("SF1").build();
+        SupplierPurchaseEntity deOtro = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("JT2").packOrderNo("OC-1").build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(delGrupo, deOtro));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.markRegisteredByApi(ORDER_ID, List.of("SF1"), "OC-2", "SPLIT");
+
+        assertThat(delGrupo.getPackOrderNo()).isEqualTo("OC-2");
+        assertThat(deOtro.getPackOrderNo()).isEqualTo("OC-1");
+        verify(purchaseRepository, never()).save(deOtro);
+    }
+
+    @Test
+    void anularUnGrupoSoloLimpiaLasComprasDeEseGrupo() {
+        SupplierPurchaseEntity delGrupo = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("SF1").packOrderNo("OC-2").build();
+        SupplierPurchaseEntity deOtro = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).domesticTracking("JT2").packOrderNo("OC-1").build();
+        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(delGrupo, deOtro));
+        when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.clearRegistrationByApi(ORDER_ID, List.of("SF1"));
+
+        assertThat(delGrupo.getPackOrderNo()).isNull();
+        assertThat(deOtro.getPackOrderNo()).isEqualTo("OC-1");
+    }
+
+    @Test
     void registrarPorApiRespetaLaFechaDeExportacionYaExistente() {
         Instant antes = Instant.now().minus(2, ChronoUnit.DAYS);
         SupplierPurchaseEntity p = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
@@ -272,7 +308,7 @@ class SupplierPurchaseServiceTest {
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.markRegisteredByApi(ORDER_ID, "OC-9", "CONSOLIDATE");
+        service.markRegisteredByApi(ORDER_ID, List.of(), "OC-9", "CONSOLIDATE");
 
         assertThat(p.getExportedAt()).isEqualTo(antes);
     }
@@ -289,7 +325,7 @@ class SupplierPurchaseServiceTest {
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(p, cancelada));
         when(purchaseRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
-        service.clearRegistrationByApi(ORDER_ID);
+        service.clearRegistrationByApi(ORDER_ID, List.of());
 
         assertThat(p.getPackOrderNo()).isNull();
         assertThat(p.getPackServiceType()).isNull();
@@ -376,6 +412,26 @@ class SupplierPurchaseServiceTest {
         assertThat(page.getSize()).isEqualTo(25);
     }
 
+    /**
+     * La vista de compras enseña TODAS las guías del pedido. Qué se rompería: con solo la del bulto 1 el
+     * admin veía una guía por pedido y no podía casar el segundo paquete que llega al almacén.
+     */
+    @Test
+    void laVistaDeComprasEnseñaTodasLasGuiasDelPedido() {
+        SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
+                .status(SupplierPurchaseStatus.IN_TRANSIT).build();
+        Order pedido = Order.builder().id(ORDER_ID).orderNumber("NX-1").trackingNumber("YT1").build();
+        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(compra), PageRequest.of(0, 25), 1));
+        when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedido));
+        when(guias.de(pedido)).thenReturn(List.of("YT1", "YT2"));
+
+        Page<PurchaseView> page = service.openQueueView(null, 0, 25);
+
+        assertThat(page.getContent()).singleElement()
+                .satisfies(v -> assertThat(v.orderTracking()).isEqualTo("YT1, YT2"));
+    }
+
     /** Filtrar por un estado (lo que eran las columnas del Kanban) restringe la consulta a ese estado. */
     @Test
     void filtrarPorEstadoRestringeLaConsultaAEseEstado() {
@@ -439,7 +495,7 @@ class SupplierPurchaseServiceTest {
         verify(purchaseRepository).findByStatusInAndExportedAtIsNullOrderByCreatedAtAsc(any());
     }
 
-    /** Al descargar se marcan como exportadas las compras del pedido, una sola vez (idempotente). */
+    /** Al descargar se marcan como exportadas las compras de las filas, una sola vez (idempotente). */
     @Test
     void marcarExportadoSellaLaFechaSoloUnaVez() {
         SupplierPurchaseEntity sinExportar = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
@@ -447,9 +503,10 @@ class SupplierPurchaseServiceTest {
         SupplierPurchaseEntity yaExportada = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.AT_WAREHOUSE).exportedAt(java.time.Instant.parse("2026-08-01T00:00:00Z"))
                 .build();
-        when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of(sinExportar, yaExportada));
+        when(purchaseRepository.findAllById(List.of(sinExportar.getId(), yaExportada.getId())))
+                .thenReturn(List.of(sinExportar, yaExportada));
 
-        service.markExported(List.of(ORDER_ID));
+        service.markExported(List.of(sinExportar.getId(), yaExportada.getId()));
 
         assertThat(sinExportar.getExportedAt()).isNotNull(); // se sella
         assertThat(yaExportada.getExportedAt()) // no se pisa la fecha previa

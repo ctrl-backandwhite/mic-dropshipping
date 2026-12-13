@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 
 /**
  * Emails transaccionales del ciclo de vida del pedido. Encola directamente vía {@link EmailQueueService}
@@ -42,6 +43,7 @@ public class OrderEmailService {
 
     private final EmailQueueService emailQueue;
     private final InvoiceService invoiceService;
+    private final GuiasDelPedido guias;
 
     @Value("${nexadrop.storefront.base-url:http://localhost:3003}")
     private String baseUrl;
@@ -113,9 +115,11 @@ public class OrderEmailService {
         }
         String lang = InvoiceLabel.lang(locale);
         StringBuilder body = new StringBuilder(OrderEmailLabel.SHIPPED_BODY.of(lang, o.getOrderNumber()));
-        if (!blank(o.getTrackingNumber())) {
-            body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang)).append("<strong>")
-                    .append(o.getTrackingNumber()).append("</strong>");
+        // Todas las guías del pedido, no solo la del bulto 1: cada bulto de 2 kg viaja con la suya.
+        List<String> todas = guias.de(o);
+        if (!todas.isEmpty()) {
+            body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang));
+            body.append(todas.stream().map(g -> "<strong>" + g + "</strong>").collect(Collectors.joining(", ")));
             if (!blank(o.getCarrier())) {
                 body.append(" (").append(o.getCarrier()).append(")");
             }

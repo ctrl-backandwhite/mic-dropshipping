@@ -1,11 +1,13 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.GuiasDelPedido;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -37,8 +40,19 @@ class OrderEmailServiceTest {
     EmailQueueService emailQueue;
     @Mock
     InvoiceService invoiceService;
+    @Mock
+    GuiasDelPedido guias;
     @InjectMocks
     OrderEmailService service;
+
+    /** Sin bultos guardados, las guías del pedido son la que lleve el pedido (como antes del reparto). */
+    @BeforeEach
+    void guiasPorDefecto() {
+        lenient().when(guias.de(any(Order.class))).thenAnswer(inv -> {
+            String guia = ((Order) inv.getArgument(0)).getTrackingNumber();
+            return guia == null ? List.of() : List.of(guia);
+        });
+    }
 
     private static Order order(String number, String trackingNumber, String carrier, String currency) {
         return Order.builder().id(UUID.randomUUID()).orderNumber(number).trackingNumber(trackingNumber).carrier(carrier)
@@ -123,6 +137,19 @@ class OrderEmailServiceTest {
         Map<String, Object> vars = varsCap.getValue();
         assertThat((String) vars.get("bodyHtml")).contains("NX-200").contains("TRK-1").contains("Cainiao");
         assertThat(vars).containsEntry("ctaLabel", "Seguir mi pedido");
+    }
+
+    @Test
+    void shipped_conVariosBultosEnseñaLaGuiaDeCadaUno() {
+        // Qué se rompería: el comprador recibe el segundo paquete y el correo solo le dio la guía del
+        // primero, así que no puede seguirlo ni sabe de qué pedido es.
+        Order o = order("NX-200", "YT1", "YunExpress", "USD");
+        when(guias.de(o)).thenReturn(List.of("YT1", "YT2", "YT3"));
+
+        service.shipped(o, "buyer@x.com", "es");
+
+        assertThat(vars().get("bodyHtml").toString())
+                .contains("<strong>YT1</strong>, <strong>YT2</strong>, <strong>YT3</strong>").contains("YunExpress");
     }
 
     @Test

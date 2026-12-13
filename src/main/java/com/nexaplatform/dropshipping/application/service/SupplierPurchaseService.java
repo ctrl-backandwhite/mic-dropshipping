@@ -84,6 +84,7 @@ public class SupplierPurchaseService {
     private final SupplierPurchaseItemRepository itemRepository;
     private final ProductRepository productRepository;
     private final OrderRepository orderRepository;
+    private final GuiasDelPedido guias;
 
     @Value("${nexadrop.fulfillment.warehouse-code:CNCHASHAN}")
     private String defaultWarehouseCode;
@@ -158,22 +159,21 @@ public class SupplierPurchaseService {
     }
 
     /**
-     * Marca como exportadas las compras de estos pedidos: al descargar el fichero salen de la cola de
-     * exportación para no repetirse. Idempotente por si el operador descarga dos veces seguidas.
+     * Marca como exportadas estas compras (las de las filas del fichero): al descargarlo salen de la cola de
+     * exportación para no repetirse. Es por compra y no por pedido porque un pedido repartido en varios grupos
+     * puede salir en el fichero solo en parte. Idempotente por si el operador descarga dos veces seguidas.
      */
     @Transactional
-    public void markExported(Collection<UUID> orderIds) {
-        if (orderIds == null || orderIds.isEmpty()) {
+    public void markExported(Collection<UUID> purchaseIds) {
+        if (purchaseIds == null || purchaseIds.isEmpty()) {
             return;
         }
         Instant now = Instant.now();
-        for (UUID orderId : orderIds) {
-            for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
-                if (p.getExportedAt() == null) {
-                    p.setExportedAt(now);
-                    p.setUpdatedAt(now);
-                    purchaseRepository.save(p);
-                }
+        for (SupplierPurchaseEntity p : purchaseRepository.findAllById(purchaseIds)) {
+            if (p.getExportedAt() == null) {
+                p.setExportedAt(now);
+                p.setUpdatedAt(now);
+                purchaseRepository.save(p);
             }
         }
     }
@@ -264,7 +264,7 @@ public class SupplierPurchaseService {
             }
             int parcels = purchaseRepository.findByOrderId(p.getOrderId()).size();
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
-                    order != null ? order.getTrackingNumber() : null, parcels, supplierName, lines, quantities,
+                    order != null ? String.join(", ", guias.de(order)) : null, parcels, supplierName, lines, quantities,
                     order != null ? order.getCurrency() : null,
                     order != null && order.getStatus() != null ? order.getStatus().name() : null));
         }
@@ -344,7 +344,8 @@ public class SupplierPurchaseService {
     }
 
     /**
-     * Anota en las compras vigentes del pedido la orden que el almacén acaba de aceptar POR API.
+     * Anota en las compras vigentes de un pedido de almacén (las de un grupo de salida del pedido) la orden que el
+     * almacén acaba de aceptar POR API.
      *
      * <p>Distinto de {@link #markPacked}: no cambia el estado de la compra. La orden se registra en cuanto
      * hay seguimiento nacional y YT, mucho antes de que el bulto llegue al almacén, así que pasarla a
@@ -353,12 +354,10 @@ public class SupplierPurchaseService {
      * es también lo que la saca del aviso de bultos en riesgo de destrucción.
      */
     @Transactional
-    public void markRegisteredByApi(UUID orderId, String orderCode, String serviceType) {
+    public void markRegisteredByApi(UUID orderId, Collection<String> domesticNumbers, String orderCode,
+            String serviceType) {
         Instant now = Instant.now();
-        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
-            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
-                continue;
-            }
+        for (SupplierPurchaseEntity p : purchasesOfGroup(orderId, domesticNumbers)) {
             p.setPackOrderNo(orderCode);
             p.setPackServiceType(serviceType);
             p.setPackSubmittedAt(now);
@@ -374,17 +373,29 @@ public class SupplierPurchaseService {
      * tener orden, para que el .xls y el aviso de destrucción las vuelvan a contar.
      */
     @Transactional
-    public void clearRegistrationByApi(UUID orderId) {
-        for (SupplierPurchaseEntity p : purchaseRepository.findByOrderId(orderId)) {
-            if (p.getStatus() == SupplierPurchaseStatus.CANCELLED) {
-                continue;
-            }
+    public void clearRegistrationByApi(UUID orderId, Collection<String> domesticNumbers) {
+        for (SupplierPurchaseEntity p : purchasesOfGroup(orderId, domesticNumbers)) {
             p.setPackOrderNo(null);
             p.setPackServiceType(null);
             p.setPackSubmittedAt(null);
             p.setExportedAt(null);
             save(p);
         }
+    }
+
+    /**
+     * Las compras vigentes del pedido que pertenecen a un pedido de almacén, que se reconocen por su
+     * seguimiento nacional. Sin seguimientos (registro anterior a los grupos) son todas: el pedido entero
+     * era un solo pedido de almacén.
+     */
+    private List<SupplierPurchaseEntity> purchasesOfGroup(UUID orderId, Collection<String> domesticNumbers) {
+        return purchaseRepository
+                .findByOrderId(
+                        orderId)
+                .stream().filter(p -> p.getStatus() != SupplierPurchaseStatus.CANCELLED)
+                .filter(p -> domesticNumbers == null || domesticNumbers.isEmpty() || (p.getDomesticTracking() != null
+                        && domesticNumbers.contains(p.getDomesticTracking().trim())))
+                .toList();
     }
 
     /** El pedido al que pertenece una compra; {@code NotFoundException} si la compra no existe. */

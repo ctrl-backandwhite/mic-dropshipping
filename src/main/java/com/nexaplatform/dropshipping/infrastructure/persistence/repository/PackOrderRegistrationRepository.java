@@ -13,7 +13,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface PackOrderRegistrationRepository extends JpaRepository<PackOrderRegistrationEntity, UUID> {
@@ -21,7 +20,8 @@ public interface PackOrderRegistrationRepository extends JpaRepository<PackOrder
     Page<PackOrderRegistrationEntity> findByStatusIn(Collection<PackOrderRegistrationStatus> statuses,
             Pageable pageable);
 
-    Optional<PackOrderRegistrationEntity> findByOrderId(UUID orderId);
+    /** Todos los pedidos de almacén de un pedido de cliente, por grupo. */
+    List<PackOrderRegistrationEntity> findByOrderIdOrderByGrupoAsc(UUID orderId);
 
     List<PackOrderRegistrationEntity> findByOrderIdIn(Collection<UUID> orderIds);
 

@@ -97,16 +97,16 @@ class SeguimientoDelAlmacenIT extends BaseIntegration {
     @DisplayName("llegada, reempaquetado y salida avanzan la compra, se guardan por nombre y la orden deja de consultarse")
     void elCicloCompletoAvanzaYDejaDeConsultar() {
         UUID pedido = sembrar("SF-IT-1");
-        String code = repository.findByOrderId(pedido).orElseThrow().getOrderCode();
+        String code = repository.findByOrderIdOrderByGrupoAsc(pedido).get(0).getOrderCode();
         Instant t = Instant.parse("2026-12-08T03:00:00Z");
 
         when(client.consultarOrden(code)).thenReturn(estado(EstadoDelAlmacen.PENDIENTE_DE_ENVIO, "SF-IT-1", t, null));
-        service.seguirOrden(repository.findByOrderId(pedido).orElseThrow());
+        service.seguirOrden(repository.findByOrderIdOrderByGrupoAsc(pedido).get(0));
         assertThat(estadoDeLaCompra(pedido)).isEqualTo("AT_WAREHOUSE");
         assertThat(jdbcTemplate.queryForObject(
                 "SELECT warehouse_status FROM yunfulfillment_pack_order WHERE order_id = ?", String.class, pedido))
                 .isEqualTo("PENDIENTE_DE_ENVIO");
-        PackOrderRegistrationEntity r = repository.findByOrderId(pedido).orElseThrow();
+        PackOrderRegistrationEntity r = repository.findByOrderIdOrderByGrupoAsc(pedido).get(0);
         assertThat(r.getArrivedCount()).isEqualTo(1);
         assertThat(r.getWarehouseFeeCnyCents()).isEqualTo(300L);
         assertThat(r.getCheckedAt()).isNotNull();
@@ -115,7 +115,7 @@ class SeguimientoDelAlmacenIT extends BaseIntegration {
         when(client.consultarOrden(code)).thenReturn(estado(EstadoDelAlmacen.ENVIADA, "SF-IT-1", t, salio));
         assertThat(service.seguirOrdenes()).isEqualTo(1);
         assertThat(estadoDeLaCompra(pedido)).isEqualTo("PACKED");
-        assertThat(repository.findByOrderId(pedido).orElseThrow().getOutboundAt()).isEqualTo(salio);
+        assertThat(repository.findByOrderIdOrderByGrupoAsc(pedido).get(0).getOutboundAt()).isEqualTo(salio);
         verify(fulfillmentSync).syncOrderById(pedido, true);
 
         // Ya salió: la siguiente pasada no vuelve a preguntar por ella.
@@ -132,7 +132,7 @@ class SeguimientoDelAlmacenIT extends BaseIntegration {
         service.seguirOrdenes();
 
         assertThat(estadoDeLaCompra(pedido)).isEqualTo("IN_TRANSIT");
-        PackOrderRegistrationEntity r = repository.findByOrderId(pedido).orElseThrow();
+        PackOrderRegistrationEntity r = repository.findByOrderIdOrderByGrupoAsc(pedido).get(0);
         assertThat(r.getCheckError()).contains("Allowed memory size");
         assertThat(r.getCheckFailingSince()).isNotNull();
         verify(stageNotifier, never()).avisaSiAvanza(eq(pedido));
