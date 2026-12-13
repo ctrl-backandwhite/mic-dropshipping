@@ -70,6 +70,13 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
 @RequiredArgsConstructor
 public class CatalogStorefrontReadService {
 
+    /** Identificadores del buscador por sentencia SQL. */
+    private static final int TANDA_DE_IDS = 1000;
+    /** Filas por página del barrido del catálogo. */
+    private static final int TANDA_DEL_BARRIDO = 2000;
+    /** Tope de seguridad del barrido: muy por encima del catálogo (11.936 en PRE, unas 500 en PRO). */
+    private static final int MAX_BARRIDO = 50_000;
+
     private final ProductRepository productRepository;
     private final CustomsDeclarationGroupRepository declarationGroupRepository;
     private final CategoryRepository categoryRepository;
@@ -286,6 +293,9 @@ public class CatalogStorefrontReadService {
         Pageable pageable = PageRequest.of(safePage, safeSize, sortSpec);
 
         String needle = (q == null || q.isBlank()) ? null : Texts.escapeLikeWildcards(q.trim().toLowerCase());
+        // Al buscador va el texto SIN los escapes de LIKE: él no usa LIKE, y `t_shirt` le llegaba como
+        // `t\_shirt`, que no casa con nada.
+        String textoDelBuscador = needle == null ? null : q.trim().toLowerCase();
         String shipCc = shipFrom == null ? null : shipFrom.toUpperCase();
         BigDecimal minRatingBd = minRating == null ? null : BigDecimal.valueOf(minRating);
         boolean certFilter = certification != null && !certification.isBlank();
@@ -319,7 +329,13 @@ public class CatalogStorefrontReadService {
         // `verified` YA NO va aquí: lo resuelve el SQL. Filtrarlo en memoria obligaba a pasar por el
         // camino del `scan` de 5.000 filas, que con un catálogo mayor deja fuera al resto — el filtro
         // devolvía 0 resultados sin que nada fallara.
-        InMemoryFilters postFilters = new InMemoryFilters(promoFilter, certUp, false, null, minPrice, maxPrice);
+        // El precio de TODOS los candidatos solo hace falta para filtrar u ordenar por precio. En el resto
+        // de los casos se calcula al pintar la página: es lo que permite recorrer el catálogo entero (y
+        // todos los aciertos del buscador) sin que el listado tarde lo que tarda tarificar miles de fichas.
+        boolean ordenPorPrecio = "price_asc".equals(sort) || "price_desc".equals(sort);
+        InMemoryFilters postFilters = new InMemoryFilters(promoFilter, certUp, false, null, minPrice, maxPrice,
+                priceFilter || ordenPorPrecio);
+        Boolean verificado = verifiedFilter ? verified : null;
 
         // TEXTO LIBRE → OpenSearch, que es el motor principal de la búsqueda: entiende la morfología de los
         // 8 idiomas (plurales, acentos, chino) y devuelve los productos ORDENADOS POR RELEVANCIA. Aquí solo
@@ -333,13 +349,23 @@ public class CatalogStorefrontReadService {
         }
 
         if (needle != null) {
-            Optional<List<UUID>> relevant = productSearchService.searchRelevantIds(needle, langCode);
+            Optional<List<UUID>> relevant = productSearchService.searchRelevantIds(textoDelBuscador, langCode);
             if (relevant.isPresent()) {
-                List<UUID> ids = delGrupo == null
-                        ? relevant.get()
-                        : relevant.get().stream().filter(delGrupo::contains).toList();
-                return fromRelevantIds(ids, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
-                        minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
+                PageResponse<ProductSummaryView> encontrados = fromRelevantIds(dentroDelGrupo(relevant.get(), delGrupo),
+                        categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd,
+                        inventoryMin, verificado, sort, lang, postFilters, safePage, safeSize, pageable);
+                // Si los filtros han vaciado la pasada estricta se prueba la amplia, igual que hace el SQL con
+                // el resultado YA filtrado. Sin esto, texto + categoría salía vacío con el buscador y con
+                // resultados sin él.
+                if (encontrados.totalElements() == 0) {
+                    Optional<List<UUID>> amplia = productSearchService.searchWideIds(textoDelBuscador, langCode);
+                    if (amplia.isPresent() && !amplia.get().equals(relevant.get())) {
+                        encontrados = fromRelevantIds(dentroDelGrupo(amplia.get(), delGrupo), categoryId, supplierId,
+                                shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
+                                sort, lang, postFilters, safePage, safeSize, pageable);
+                    }
+                }
+                return encontrados;
             }
             // Si el buscador no ha podido responder (caído, índice aún sin construir) se sigue por SQL: la
             // búsqueda se degrada, pero el catálogo NUNCA deja de funcionar.
@@ -355,7 +381,7 @@ public class CatalogStorefrontReadService {
                 log.debug("Filtro por grupo con texto '{}' sin buscador: se ignora el texto", needle);
             }
             return fromRelevantIds(delGrupo, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
-                    minRatingBd, inventoryMin, sort, lang, postFilters, safePage, safeSize, pageable);
+                    minRatingBd, inventoryMin, verificado, sort, lang, postFilters, safePage, safeSize, pageable);
         }
 
         // ORDENAR POR PRECIO también entra por aquí, aunque no haya filtro (22-oct-2026). El SQL solo
@@ -364,21 +390,16 @@ public class CatalogStorefrontReadService {
         // producto. «Precio más bajo» devolvía una página que no estaba ordenada por el precio de sus
         // propias tarjetas.
         //
-        // El SQL sigue ordenando por coste al traer el barrido, y eso es lo que hace que esto sea
-        // exacto donde se mira: con `price_asc` se traen los 5.000 de MENOR coste y se reordenan por
-        // precio, así que los primeros de la lista son de verdad los más baratos. Cuesta lo que cuesta
-        // el filtro de precio —unos 2 s en preproducción con la caché de precios caliente, frente a
-        // 0,85 s del listado sin orden—, que es el precio de ordenar por un número que la base no
-        // conoce.
-        boolean ordenPorPrecio = "price_asc".equals(sort) || "price_desc".equals(sort);
+        // El barrido recorre el catálogo ENTERO (13-dic-2026; antes, las 5.000 primeras filas) y se
+        // reordena por el precio que se pinta. Ordenar o filtrar por un número que la base no conoce
+        // obliga a tarificar todo lo que casa; sin precio de por medio, solo se tarifica la página.
         if (priceFilter || certFilter || promoFilter != null || ordenPorPrecio) {
-            Pageable scan = PageRequest.of(0, 5000, sortSpec);
-            Page<ProductEntity> raw = search.apply(false, scan);
-            if (needle != null && raw.isEmpty()) {
-                raw = search.apply(true, scan);
+            List<ProductEntity> barrido = barre(search, false, sortSpec);
+            if (needle != null && barrido.isEmpty()) {
+                barrido = barre(search, true, sortSpec);
             }
-            return paginate(byDisplayPrice(tarificaYFiltra(raw.getContent(), postFilters), sort), safePage, safeSize,
-                    pageable, lang);
+            return paginate(byDisplayPrice(tarificaYFiltra(barrido, postFilters), sort), safePage, safeSize, pageable,
+                    lang);
         }
 
         Page<ProductEntity> raw = search.apply(false, pageable);
@@ -425,22 +446,54 @@ public class CatalogStorefrontReadService {
      * Materializa en productos del escaparate los identificadores que ha devuelto el buscador, conservando
      * su orden de relevancia salvo que el usuario haya pedido otro criterio (precio, novedad, ventas…).
      *
-     * <p>Todo el pipeline va en memoria a partir de aquí, y puede: la lista viene acotada por el buscador
-     * ({@link ProductSearchService#MAX_IDS}), mientras que el barrido SQL equivalente traía hasta 5.000.
+     * <p>Todo el pipeline va en memoria a partir de aquí. La lista llega con TODOS los aciertos del
+     * buscador (hasta {@link ProductSearchService#MAX_IDS}), y el precio solo se calcula para todos cuando
+     * hay que filtrar u ordenar por él.
      */
     @SuppressWarnings("java:S107")
     private PageResponse<ProductSummaryView> fromRelevantIds(List<UUID> ids, UUID categoryId, UUID supplierId,
             String shipCc, Boolean conSubsidioDeEnvio, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
-            Integer inventoryMin, String sort, String lang, InMemoryFilters postFilters, int safePage, int safeSize,
-            Pageable pageable) {
+            Integer inventoryMin, Boolean verificado, String sort, String lang, InMemoryFilters postFilters,
+            int safePage, int safeSize, Pageable pageable) {
         if (ids.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
-        List<ProductEntity> found = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, categoryId,
-                supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin);
+        // Por TANDAS: el buscador ya no se corta en 1000 y una sentencia con miles de parámetros acaba
+        // chocando con el límite de Postgres (32.767) y con la caché de planes.
+        List<ProductEntity> found = new ArrayList<>();
+        for (int desde = 0; desde < ids.size(); desde += TANDA_DE_IDS) {
+            found.addAll(productRepository.searchStorefrontByIds(ProductStatus.ACTIVE,
+                    ids.subList(desde, Math.min(desde + TANDA_DE_IDS, ids.size())), categoryId, supplierId, shipCc,
+                    conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado));
+        }
         List<ProductEntity> ordered = orderBy(found, ids, sort);
         return paginate(byDisplayPrice(tarificaYFiltra(ordered, postFilters), sort), safePage, safeSize, pageable,
                 lang);
+    }
+
+    /** Los aciertos del buscador que están en el grupo de arancel pedido; todos si no se pidió grupo. */
+    private static List<UUID> dentroDelGrupo(List<UUID> ids, List<UUID> delGrupo) {
+        return delGrupo == null ? ids : ids.stream().filter(delGrupo::contains).toList();
+    }
+
+    /**
+     * El catálogo ENTERO que casa con el SQL, por tandas y en el orden pedido.
+     *
+     * <p>Antes era una sola página de 5.000 filas: con 11.936 referencias en PRE, lo que cumplía el filtro
+     * de precio, certificación o promoción más allá de esa fila no aparecía nunca, y con una semilla esas
+     * 5.000 cambiaban en cada recarga. El tope que queda es de seguridad, muy por encima del catálogo.
+     */
+    private static List<ProductEntity> barre(BiFunction<Boolean, Pageable, Page<ProductEntity>> search, boolean amplia,
+            Sort orden) {
+        List<ProductEntity> todos = new ArrayList<>();
+        for (int pagina = 0; pagina * TANDA_DEL_BARRIDO < MAX_BARRIDO; pagina++) {
+            Page<ProductEntity> tanda = search.apply(amplia, PageRequest.of(pagina, TANDA_DEL_BARRIDO, orden));
+            todos.addAll(tanda.getContent());
+            if (tanda.isLast() || tanda.getContent().isEmpty()) {
+                break;
+            }
+        }
+        return todos;
     }
 
     /**
@@ -499,7 +552,8 @@ public class CatalogStorefrontReadService {
 
     /** Filtros que solo se pueden resolver con el producto ya mapeado (precio en divisa) o en memoria. */
     private record InMemoryFilters(java.util.function.Predicate<ProductEntity> promo, String certification,
-            boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice) {
+            boolean verifiedFilter, Boolean verified, BigDecimal minPrice, BigDecimal maxPrice,
+            boolean necesitaPrecio) {
     }
 
     /** Un producto con su precio ya resuelto, para no volver a calcularlo al pintar la pagina. */
@@ -531,7 +585,7 @@ public class CatalogStorefrontReadService {
                 .filter(p -> f.certification() == null || (p.getCertifications() != null && p.getCertifications()
                         .stream().anyMatch(c -> c != null && c.toUpperCase().contains(f.certification()))))
                 .filter(p -> !f.verifiedFilter() || f.verified().equals(Boolean.TRUE.equals(p.getVerified())))
-                .map(p -> new ProductoTarifado(p, pricingService.priceFor(p)))
+                .map(p -> new ProductoTarifado(p, f.necesitaPrecio() ? pricingService.priceFor(p) : null))
                 // Sin precio se pasa NULO, no se revienta: `withinPrice` ya sabe que un producto sin
                 // precio queda fuera cuando hay filtro, y dentro cuando no lo hay.
                 .filter(t -> withinPrice(t.precio() == null ? null : t.precio().displayAmount(), f.minPrice(),
@@ -552,8 +606,12 @@ public class CatalogStorefrontReadService {
         // respondía 500 en vez de una página vacía.
         int from = (int) Math.min((long) safePage * safeSize, total);
         int to = Math.min(from + safeSize, total);
+        // Sin precio resuelto (no hacía falta para filtrar ni ordenar) se tarifica aquí, solo la página.
         List<ProductSummaryView> pagina = all.subList(from, to).stream()
-                .map(t -> productMapper.toSummary(t.entidad(), lang, t.precio())).toList();
+                .map(t -> t.precio() == null
+                        ? productMapper.toSummary(t.entidad(), lang)
+                        : productMapper.toSummary(t.entidad(), lang, t.precio()))
+                .toList();
         return PageResponse.from(new PageImpl<>(pagina, pageable, total));
     }
 

@@ -552,8 +552,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
                 any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(conCe, sinCert)));
-        when(pricingService.priceFor(conCe)).thenReturn(precio(new BigDecimal("10")));
-        when(productMapper.toSummary(eq(conCe), eq("es"), any())).thenReturn(resumen("con-ce", new BigDecimal("10")));
+        // Sin filtro ni orden por precio, el precio se resuelve al pintar la página (resumen de dos argumentos).
+        when(productMapper.toSummary(eq(conCe), eq("es"))).thenReturn(resumen("con-ce", new BigDecimal("10")));
 
         ProductListFilters filtros = new ProductListFilters(null, null, null, null, null, null, null, null, null, null,
                 null, "ce", null, null, null);

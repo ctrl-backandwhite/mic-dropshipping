@@ -213,7 +213,7 @@ class CatalogFlowIT extends BaseIntegration {
 
         String uri = PRODUCTS + "?size=50&lang=es&q=botas&categoryId=" + categoriaRopa + "&supplierId=" + proveedor
                 + "&minPrice=" + precioBotas + "&maxPrice=" + precioBotas
-                + "&shipFrom=CN&freeShipping=true&selfPickup=false&hasVideo=false&minRating=4&inventoryMin=1"
+                + "&shipFrom=CN&shippingSubsidy=false&selfPickup=false&hasVideo=false&minRating=4&inventoryMin=1"
                 + "&sort=price_asc";
 
         assertThat(slugs(getJson(uri, userToken))).containsExactly(SLUG_BOTAS);
@@ -223,7 +223,7 @@ class CatalogFlowIT extends BaseIntegration {
     @DisplayName("Caso borde: una combinación de filtros imposible devuelve vacío, no un error")
     void combinacionImposibleDeFiltros() {
         String uri = PRODUCTS + "?size=50&categoryId=" + categoriaRopa
-                + "&hasVideo=true&freeShipping=true&minRating=5&shipFrom=JP";
+                + "&hasVideo=true&shippingSubsidy=true&minRating=5&shipFrom=JP";
 
         assertThat(slugs(getJson(uri, userToken))).isEmpty();
     }
