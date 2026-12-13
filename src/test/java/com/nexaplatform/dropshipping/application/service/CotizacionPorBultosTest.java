@@ -71,6 +71,42 @@ class CotizacionPorBultosTest {
         assertThat(q.options().get(0).amountUsdCents()).isEqualTo(1900);
     }
 
+    @Test
+    void los_bultos_iguales_se_cotizan_una_sola_vez_y_se_multiplican() {
+        ShippingQuote q = enrutador.cotizarBultos("ES",
+                List.of(ParcelSpec.ofWeight(2000), ParcelSpec.ofWeight(2000), ParcelSpec.ofWeight(2000)),
+                List.of(camiseta()));
+
+        assertThat(
+                q.options().stream().filter(o -> o.code().equals("FZZXR")).findFirst().orElseThrow().amountUsdCents())
+                .isEqualTo(3000);
+        org.mockito.Mockito.verify(yunexpress, org.mockito.Mockito.times(1)).quote(anyString(),
+                argThat(b -> b != null && b.weightGrams() == 2000));
+    }
+
+    @Test
+    void por_encima_del_tope_de_bultos_no_se_cotiza() {
+        List<ParcelSpec> demasiados = java.util.Collections.nCopies(FulfillmentRouter.MAX_BULTOS_POR_PEDIDO + 1,
+                ParcelSpec.ofWeight(2000));
+
+        assertThat(enrutador.cotizarBultos("ES", demasiados, List.of(camiseta())).supported()).isFalse();
+    }
+
+    @Test
+    void los_bultos_suman_siempre_el_peso_del_carrito_aunque_se_pase_el_tope_de_articulos() {
+        // Con más artículos de los que se expanden (10.000), el peso que sobra va en bultos llenos: si no,
+        // se cotizaría y cobraría menos envío del que se paga.
+        ProductEntity p = ProductEntity.builder().weightGrams(1).hsCode("610910").build();
+        p.setId(java.util.UUID.randomUUID());
+        ParcelAggregator carrito = new ParcelAggregator();
+        carrito.add(p, null, 12_000);
+
+        List<ParcelSpec> bultos = carrito.bultos(2000);
+
+        assertThat(bultos.stream().mapToInt(ParcelSpec::weightGrams).sum()).isEqualTo(12_000);
+        assertThat(bultos).allMatch(b -> b.weightGrams() <= 2000);
+    }
+
     private static ShippingQuote cotizacion(ShippingOption... opciones) {
         return new ShippingQuote(true, "ES", opciones[0].amountUsdCents(), "YunExpress", "Standard",
                 opciones[0].etaMinDays(), opciones[0].etaMaxDays(), "EU", List.of(opciones));

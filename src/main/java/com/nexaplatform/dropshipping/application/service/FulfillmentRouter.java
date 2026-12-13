@@ -44,6 +44,9 @@ import java.util.Map;
 @Service
 public class FulfillmentRouter {
 
+    /** Tope de bultos por pedido que se cotizan: 200 son 400 kg, muy por encima de un pedido de la tienda. */
+    static final int MAX_BULTOS_POR_PEDIDO = 200;
+
     private final List<FulfillmentProvider> transportistas;
     private final CarrierEligibilityService elegibilidad;
     /** Cuántas formas de envío se le llegan a ofrecer al cliente. Cero o menos = todas. */
@@ -142,6 +145,11 @@ public class FulfillmentRouter {
             log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
             return ShippingQuote.unsupported(pais, MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
         }
+        if (bultos.size() > MAX_BULTOS_POR_PEDIDO) {
+            // 200 bultos son 400 kg: no es un pedido de la tienda, y cotizarlo serían cientos de consultas.
+            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", bultos.size(), pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        }
         boolean conBateria = bultos.stream().anyMatch(b -> b != null && b.withBattery());
         List<ShippingOption> todas = new ArrayList<>();
         ShippingQuote cabecera = null;
@@ -174,10 +182,16 @@ public class FulfillmentRouter {
      */
     private ShippingQuote sumaPorBultos(FulfillmentProvider transportista, String pais,
             List<FulfillmentProvider.ParcelSpec> bultos, List<ProductEntity> productos) {
+        // Los bultos IGUALES se cotizan una sola vez y se multiplican: un pedido de muchos kilos son muchos
+        // bultos de 2 kg idénticos, y preguntar por cada uno sería repetir la misma consulta.
+        java.util.Map<FulfillmentProvider.ParcelSpec, Integer> distintos = new java.util.LinkedHashMap<>();
+        for (FulfillmentProvider.ParcelSpec bulto : bultos) {
+            distintos.merge(bulto, 1, Integer::sum);
+        }
         java.util.Map<String, ShippingOption> acumulado = null;
         ShippingQuote primera = null;
-        for (FulfillmentProvider.ParcelSpec bulto : bultos) {
-            ShippingQuote suya = cotizarCon(transportista, pais, bulto, productos);
+        for (java.util.Map.Entry<FulfillmentProvider.ParcelSpec, Integer> e : distintos.entrySet()) {
+            ShippingQuote suya = cotizarCon(transportista, pais, e.getKey(), productos);
             if (suya == null) {
                 return null;
             }
@@ -186,7 +200,9 @@ public class FulfillmentRouter {
             }
             java.util.Map<String, ShippingOption> deEste = new java.util.LinkedHashMap<>();
             for (ShippingOption o : suya.options()) {
-                deEste.putIfAbsent(o.code(), o);
+                deEste.putIfAbsent(o.code(),
+                        new ShippingOption(o.code(), o.name(), Math.multiplyExact(o.amountUsdCents(), e.getValue()),
+                                o.etaMinDays(), o.etaMaxDays(), o.carrier(), o.lineType()));
             }
             if (acumulado == null) {
                 acumulado = deEste;

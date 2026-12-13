@@ -78,8 +78,16 @@ public final class ParcelAggregator {
         if (unidades.isEmpty() || maxPesoGramos <= 0) {
             return java.util.List.of(build());
         }
-        return ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, 0, 0)).stream()
-                .map(ParcelSplitter.Bin::spec).toList();
+        java.util.List<ParcelSpec> bultos = new java.util.ArrayList<>(
+                ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, 0, 0)).stream()
+                        .map(ParcelSplitter.Bin::spec).toList());
+        // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
+        // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
+        int expandido = unidades.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
+        for (int resto = weightGrams - expandido; resto > 0; resto -= maxPesoGramos) {
+            bultos.add(new ParcelSpec(Math.min(resto, maxPesoGramos), 0, 0, 0, withBattery));
+        }
+        return bultos;
     }
 
     /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */
