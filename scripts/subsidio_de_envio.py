@@ -6,7 +6,7 @@
     python3 backend/scripts/subsidio_de_envio.py pre --aplicar      # lo guarda, con copia de lo anterior
     python3 backend/scripts/subsidio_de_envio.py pre --pais FR      # con otro destino (por defecto ES)
     python3 backend/scripts/subsidio_de_envio.py pre --con-volumen  # incluye los que se cobran por volumen
-    python3 backend/scripts/subsidio_de_envio.py pre --capitulo 42 --solo-peso --solo-vacios
+    python3 backend/scripts/subsidio_de_envio.py pre --partida 42 --solo-peso --solo-vacios
                                      # bolsos sin subsidio, por su peso real aunque se cobren por volumen
 
 No hace falta entrar en la web de YunExpress: los precios salen de `carrier_rate`, que el cron rellena
@@ -66,7 +66,9 @@ opcion as (
            case when not {solo_peso} and u.cm3 >= {cm3} and c.divisor > 0 then round(u.cm3 / c.divisor * 1000)::int else 0 end) facturable
     from unidad u join canal c
       on (c.admite_bateria or not u.con_bateria)
-     and (c.capitulos is null or left(u.hs, 2) = any (c.capitulos))
+     and (c.capitulos is null
+          or exists (select 1 from unnest(c.capitulos) cap
+                      where starts_with(regexp_replace(u.hs, '[^0-9]', '', 'g'), cap)))
    where u.hs is not null and u.gramos > 0),
 precio as (
   select o.id, o.channel_code, o.facturable,
@@ -83,7 +85,7 @@ select u.id, u.external_id, u.verified, u.antes, u.hs, u.gramos, m.channel_code 
   from unidad u left join mejor m on m.id = u.id;
 alter table calculo add column nuevo numeric;
 update calculo set nuevo = calculado
- where ({con_volumen} or not por_volumen) and ({capitulo} = '' or left(hs, 2) = {capitulo})
+ where ({con_volumen} or not por_volumen) and ({partida} = '' or starts_with(regexp_replace(hs, '[^0-9]', '', 'g'), {partida}))
    and (not {solo_vacios} or coalesce(antes, 0) = 0);
 """
 
@@ -140,7 +142,8 @@ def main():
     a.add_argument('--con-volumen', action='store_true', help='incluye los que YunExpress cobraría por volumen')
     a.add_argument('--solo-peso', action='store_true',
                    help='calcula por el peso real aunque la línea cobre por volumen (p. ej. bolsos plegables)')
-    a.add_argument('--capitulo', default='', help='solo los de ese capítulo arancelario, dos cifras (42 = bolsos)')
+    a.add_argument('--partida', default='',
+                   help='solo los que empiezan por esa partida: 42 = bolsos, 6403 = calzado de piel')
     a.add_argument('--solo-vacios', action='store_true', help='solo los que aún no tienen subsidio')
     a.add_argument('--aplicar', action='store_true', help='guarda el resultado; sin esto solo simula')
     a.add_argument('--confirmo-produccion', action='store_true', help='obligatorio para guardar en pro')
@@ -151,11 +154,11 @@ def main():
     if o.entorno == 'pro' and o.aplicar and not o.confirmo_produccion:
         a.error('en producción hace falta --confirmo-produccion')
 
-    capitulo = o.capitulo.strip()
-    if capitulo and not (len(capitulo) == 2 and capitulo.isdigit()):
-        a.error('--capitulo son dos cifras, por ejemplo 42')
+    partida = o.partida.strip()
+    if partida and not (2 <= len(partida) <= 6 and partida.isdigit()):
+        a.error('--partida son de 2 a 6 cifras, por ejemplo 42 o 6403')
     calculo = CALCULO.format(pais=pais, cm3=VOLUMEN_MINIMO_CM3, con_volumen=str(o.con_volumen).lower(),
-                             solo_peso=str(o.solo_peso).lower(), capitulo=f"'{capitulo}'",
+                             solo_peso=str(o.solo_peso).lower(), partida=f"'{partida}'",
                              solo_vacios=str(o.solo_vacios).lower())
     if not o.aplicar:
         print(psql(o.entorno, '\\set ON_ERROR_STOP on\n' + calculo + RESUMEN))

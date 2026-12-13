@@ -20,14 +20,19 @@ import static org.assertj.core.api.Assertions.assertThat;
  * venta.
  *
  * <p><b>Lo que admite se decide por la partida arancelaria</b> (decisión del dueño, 18-ago-2026,
- * ampliada el 16-oct-2026): capítulos 61 (prendas de punto), 62 (prendas excepto punto), 64 (calzado) y
- * 65 (sombrerería). Se usa el arancel y no la categoría del catálogo porque ya es obligatorio en cada
+ * ampliada el 16-oct-2026 y corregida el 13-dic-2026): capítulos 61 (prendas de punto), 62 (prendas excepto
+ * punto) y 65 (sombrerería), y el calzado que el contrato nombra —«织物面料/人造革鞋类», de tela o de piel
+ * sintética—: 6401, 6402, 6404 y 640520. Se usa el arancel y no la categoría del catálogo porque ya es obligatorio en cada
  * ficha —un producto sin él no se puede ni activar—, es el mismo criterio que aplica el transportista en
  * aduana, y no añade un dato más que mantener al día.
  *
  * <p>El calzado entró porque costaba dinero no tenerlo: unas zapatillas se iban por {@code THPHR} a
  * 96,14 RMB cuando {@code FZZXR} cotizaba 82,58 para el mismo bulto. 1,81 EUR de más por par, sobre
  * 3.497 referencias.
+ *
+ * <p><b>Pero no todo el calzado.</b> El 16-oct entró el capítulo 64 entero, cuero natural incluido, y el
+ * 13-dic-2026 el almacén de YunExpress interceptó unas botas de piel (640391) por «restricción de canal».
+ * La piel auténtica (6403, y 640510) y las piezas (6406) salen por la línea de mercancía general.
  */
 class CarrierEligibilityServiceTest {
 
@@ -56,12 +61,14 @@ class CarrierEligibilityServiceTest {
             "620342, true", "620423, true",
             // Capítulo 65: sombrerería.
             "650500, true",
-            // Capítulo 64: calzado, entero. 6403 es cuero natural, 6404 textil, 6405 los demás, y
-            // 640520 es justo el de las zapatillas que destaparon que faltaba.
-            "640399, true", "640411, true", "640520, true", "640299, true", "640319, true",
+            // Calzado de tela o de piel sintética, el único que admite el contrato: 6402 caucho o
+            // plástico, 6404 textil y 640520, parte superior textil (las zapatillas que destaparon que faltaba).
+            "640411, true", "640520, true", "640299, true", "640192, true",
+            // Piel auténtica y piezas: no. Unas botas 640391 las interceptó el almacén el 13-dic-2026.
+            "640391, false", "640399, false", "640319, false", "640510, false", "640690, false",
             // Y lo que la línea no admite, por mucho que se le parezca.
             "691200, false", "711719, false", "900410, false", "910211, false", "420222, false",})
-    @DisplayName("la línea de ropa admite prendas, sombrerería y calzado, y nada más")
+    @DisplayName("la línea de ropa admite prendas, sombrerería y calzado de tela o sintético, y nada más")
     void laLineaDeRopaSoloAdmiteRopa(String hs, boolean admitida) {
         assertThat(admiteLaLineaDeRopa(List.of(con(hs)))).isEqualTo(admitida);
     }
@@ -86,6 +93,15 @@ class CarrierEligibilityServiceTest {
     void laRopaYElCalzadoViajanJuntos() {
         assertThat(admiteLaLineaDeRopa(List.of(con("610910"), con("640520"))))
                 .as("la línea acepta las dos cosas, así que la bolsa mixta no obliga a cambiar de canal").isTrue();
+    }
+
+    @Test
+    @DisplayName("unas botas de piel en la bolsa la sacan entera de la línea de ropa")
+    void elCalzadoDePielSacaLaBolsaDeLaLineaDeRopa() {
+        assertThat(admiteLaLineaDeRopa(List.of(con("610910"), con("640391"))))
+                .as("el almacén intercepta la guía entera, no solo las botas").isFalse();
+        assertThat(servicio.admiteCanal("YUNEXPRESS", "THPHR", List.of(con("640391")), false))
+                .as("la mercancía general sí las lleva").isTrue();
     }
 
     // ------------------------------------------------------------------ datos que faltan o vienen sucios
