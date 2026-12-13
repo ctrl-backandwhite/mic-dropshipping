@@ -50,8 +50,15 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
 @RequiredArgsConstructor
 public class ProductSearchService {
 
-    /** Tope de identificadores que se piden al índice para una búsqueda del escaparate. */
-    public static final int MAX_IDS = 1000;
+    /**
+     * Tope de identificadores que se piden al índice para una búsqueda del escaparate: el máximo que deja
+     * OpenSearch en una consulta ({@code index.max_result_window}).
+     *
+     * <p>Era 1000, y los filtros del catálogo se aplican DESPUÉS en la base de datos: con «Zapatos» +
+     * «≤ 20 €» solo se miraban los 1000 zapatos más relevantes y la pantalla decía «/ 1000» aunque
+     * hubiera más (medido en PRE el 13-dic-2026). Son solo identificadores, sin documento.
+     */
+    public static final int MAX_IDS = 10_000;
 
     /**
      * A partir de cuántas letras la última palabra cuenta como PREFIJO de algo.
@@ -114,6 +121,17 @@ public class ProductSearchService {
         }
         // Nada por título/atributo/variante: se amplía a descripciones y erratas antes de rendirse.
         return executeIds(needle, lang, true);
+    }
+
+    /**
+     * La pasada AMPLIA (descripciones y erratas) sin pasar por la estricta. Para quien ya ha filtrado lo
+     * de la estricta y se ha quedado sin nada: lo mismo que hace el SQL del escaparate.
+     */
+    public Optional<List<UUID>> searchWideIds(String needle, String language) {
+        if (needle == null || needle.isBlank()) {
+            return Optional.empty();
+        }
+        return executeIds(needle, normalizeLang(language), true);
     }
 
     private Optional<List<UUID>> executeIds(String needle, String lang, boolean wide) {

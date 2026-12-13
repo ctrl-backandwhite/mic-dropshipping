@@ -212,8 +212,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:conSubsidioDeEnvio IS NULL
                    OR (:conSubsidioDeEnvio = TRUE  AND COALESCE(p.shippingUserCny, 0) > 0)
                    OR (:conSubsidioDeEnvio = FALSE AND COALESCE(p.shippingUserCny, 0) = 0))
-              AND (:selfPickup IS NULL OR p.selfPickup = :selfPickup)
-              AND (:hasVideo   IS NULL OR p.hasVideo = :hasVideo)
+              AND (:selfPickup IS NULL OR COALESCE(p.selfPickup, FALSE) = :selfPickup)
+              AND (:hasVideo   IS NULL OR COALESCE(p.hasVideo, FALSE) = :hasVideo)
               AND (:minRating  IS NULL OR p.rating >= :minRating)
               AND (:minInv     IS NULL OR p.inventoryCount >= :minInv)
               AND (:verified   IS NULL OR COALESCE(p.verified, FALSE) = :verified)
@@ -290,17 +290,19 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:conSubsidioDeEnvio IS NULL
                    OR (:conSubsidioDeEnvio = TRUE  AND COALESCE(p.shippingUserCny, 0) > 0)
                    OR (:conSubsidioDeEnvio = FALSE AND COALESCE(p.shippingUserCny, 0) = 0))
-              AND (:selfPickup IS NULL OR p.selfPickup = :selfPickup)
-              AND (:hasVideo IS NULL OR p.hasVideo = :hasVideo)
+              AND (:selfPickup IS NULL OR COALESCE(p.selfPickup, FALSE) = :selfPickup)
+              AND (:hasVideo IS NULL OR COALESCE(p.hasVideo, FALSE) = :hasVideo)
               AND (:minRating IS NULL OR p.rating >= :minRating)
               AND (:minInv IS NULL OR p.inventoryCount >= :minInv)
+              AND (:verified IS NULL OR COALESCE(p.verified, FALSE) = :verified)
             """)
     @SuppressWarnings("java:S107")
     List<ProductEntity> searchStorefrontByIds(@Param("status") ProductStatus status, @Param("ids") List<UUID> ids,
             @Param("categoryId") UUID categoryId, @Param("supplierId") UUID supplierId,
             @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
-            @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv);
+            @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
+            @Param("verified") Boolean verified);
 
     /**
      * Admin free-text search across the WHOLE catalogue and ALL languages, mirroring the storefront
