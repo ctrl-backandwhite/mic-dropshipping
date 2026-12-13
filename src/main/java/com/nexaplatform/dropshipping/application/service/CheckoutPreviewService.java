@@ -304,7 +304,7 @@ public class CheckoutPreviewService {
                 shippingOption != null ? shippingOption.code() : null, country);
         // Impuesto + despacho aduanero por el MISMO servicio que usa el cobro (CheckoutTotalsService), para
         // que el desglose mostrado coincida al céntimo con el pedido.
-        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(productosDeLasLineas(items));
+        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDeLasLineas(items));
         CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(country, region,
                 discountedSubtotalUsdCents, shippingBaseUsdCents, parcels,
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
@@ -377,21 +377,18 @@ public class CheckoutPreviewService {
     }
 
     /**
-     * Los productos de las líneas, para que la bolsa los cuente UNA VEZ CADA UNO.
-     *
-     * <p>Se devuelven los productos y no unas líneas con cantidad porque la cantidad ya no interviene:
-     * la subvención la asigna el admin por producto y el proveedor manda un solo bulto tenga el cliente
-     * una unidad o cinco.
+     * Los productos de las líneas CON SU CANTIDAD: el subsidio va en el precio de cada unidad y la bolsa
+     * cuenta el de cada una (13-dic-2026).
      */
-    private List<ProductEntity> productosDeLasLineas(List<Line> items) {
-        List<ProductEntity> out = new ArrayList<>();
+    private List<ProductSubsidyService.Unidades> unidadesDeLasLineas(List<Line> items) {
+        List<ProductSubsidyService.Unidades> out = new ArrayList<>();
         for (Line it : items) {
             if (it == null || it.productId() == null) {
                 continue;
             }
             ProductEntity p = productRepository.findById(it.productId()).orElse(null);
             if (p != null) {
-                out.add(p);
+                out.add(new ProductSubsidyService.Unidades(p, it.quantity()));
             }
         }
         return out;

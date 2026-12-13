@@ -113,7 +113,11 @@ public class BulkProductDtoIn {
      */
     private BigDecimal shippingUserCny;
 
-    private BigDecimal dutyUserCny;
+    /**
+     * La del arancel va en EUROS fijos desde la v198 (13-dic-2026): cubre el cargo de 5 EUR por partida de
+     * la UE. Ausente NO es cero: no se toca la que hubiera. El viejo {@code dutyUserCny} ya no se lee.
+     */
+    private BigDecimal dutyUserEur;
 
     /**
      * Servicios de almacén (etiquetado y reempaquetado), en CNY por unidad vendida. OPCIONALES y sin valor

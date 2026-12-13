@@ -116,7 +116,7 @@ class RebajaNoTocaLosSubsidiosTest {
     private static ProductEntity producto(BigDecimal coste, BigDecimal subsidioEnvio, BigDecimal subsidioArancel) {
         ProductEntity p = ProductEntity.builder().source("1688").externalId("X").basePrice(coste).currency("CNY")
                 .margenInternoPct(new BigDecimal("50")).surchargePct(BigDecimal.ZERO).shippingUserCny(subsidioEnvio)
-                .dutyUserCny(subsidioArancel).build();
+                .dutyUserEur(subsidioArancel).build();
         ProductVariantEntity v = ProductVariantEntity.builder().product(p).sku("SKU-1").price(coste).stock(5)
                 .options(Map.of()).active(true).build();
         p.setVariants(List.of(v));

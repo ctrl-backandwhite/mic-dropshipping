@@ -7,24 +7,25 @@ import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
-import java.util.UUID;
 
 /**
  * Cuánto dinero hay para abaratarle al cliente el porte y el arancel, y de dónde sale.
  *
- * <p>Sale de dos importes que el admin asigna a cada producto: {@code shipping_user_cny} y
- * {@code duty_user_cny}. Hasta el 1-sep-2026 la subvención se calculaba a partir del margen —se
+ * <p>Sale de dos importes que el admin asigna a cada producto: {@code shipping_user_cny}, en la moneda del
+ * producto, y {@code duty_user_eur}, en EUROS FIJOS (v198, 13-dic-2026): cubre el cargo de 5 EUR por partida
+ * de la UE, que es fijo y en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio. Hasta el 1-sep-2026 la subvención se calculaba a partir del margen —se
  * devolvía el porte que no se repetía al pedir la segunda unidad, y la ganancia por encima de un suelo
  * de cinco euros en la Unión Europea—, de modo que el envío y el arancel se financiaban con la
  * ganancia del pedido. Ahora no: se cubre exactamente lo que se ha asignado, y el margen no responde
  * de ello.
  *
- * <p><b>Una vez por producto, no por unidad.</b> El proveedor manda un solo bulto tenga el cliente una
- * unidad o cinco, y da igual que sean de tallas o colores distintos: sigue siendo un envío. Contar el
- * importe por cada unidad multiplicaría una cobertura que en la realidad no se multiplica.
+ * <p><b>Por unidad, no por producto</b> (13-dic-2026, decisión del titular). El subsidio va dentro del
+ * precio de CADA unidad, así que la bolsa cuenta el de cada unidad: es lo que el comprador ha pagado. Hasta
+ * esa fecha se contaba una vez por producto, y con cinco unidades iguales el comprador pagaba cinco
+ * subsidios en el precio y además el envío del bulto menos uno solo: 36,64 EUR por un envío de 14,43 EUR.
+ * La bolsa nunca cubre más de lo que cuesta su concepto ({@code CheckoutTotalsService}); lo que sobra se
+ * queda como ganancia.
  *
  * <p><b>Las dos bolsas son estancas.</b> Lo que sobre de la del porte no cubre arancel, ni al revés.
  * El reparto en cascada tenía sentido cuando la bolsa era una sola y la calculaba el sistema; con dos
@@ -35,6 +36,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class ProductSubsidyService {
 
+    /** El subsidio de arancel se guarda en esta moneda, sea cual sea la del producto. */
+    public static final String MONEDA_DEL_ARANCEL = "EUR";
+
     private final CurrencyRateService currencyService;
 
     /** Las dos bolsas, en céntimos de dólar. Nunca negativas. */
@@ -44,26 +48,31 @@ public class ProductSubsidyService {
         public static final Bags NONE = new Bags(0, 0);
     }
 
+    /** Una línea del carrito o del pedido: qué producto y cuántas unidades. */
+    public record Unidades(ProductEntity producto, int cantidad) {
+    }
+
     /**
-     * Suma las bolsas de los productos del carrito, contando cada producto una sola vez.
+     * Suma las bolsas de las líneas del carrito.
      *
-     * @param productos los productos de las líneas; admite repetidos y nulos, que se ignoran
+     * @param lineas las líneas; admite nulas, que se ignoran
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
-    public Bags bagsFor(List<ProductEntity> productos) {
-        if (productos == null || productos.isEmpty()) {
+    public Bags bagsFor(List<Unidades> lineas) {
+        if (lineas == null || lineas.isEmpty()) {
             return Bags.NONE;
         }
-        Set<UUID> vistos = new HashSet<>();
         BigDecimal envioUsd = BigDecimal.ZERO;
         BigDecimal arancelUsd = BigDecimal.ZERO;
-        for (ProductEntity p : productos) {
-            if (p == null || p.getId() == null || !vistos.add(p.getId())) {
+        for (Unidades linea : lineas) {
+            ProductEntity p = linea != null ? linea.producto() : null;
+            if (p == null || linea.cantidad() <= 0) {
                 continue;
             }
+            BigDecimal cantidad = BigDecimal.valueOf(linea.cantidad());
             String sourceCurrency = p.getCurrency() != null ? p.getCurrency() : "CNY";
-            envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency));
-            arancelUsd = arancelUsd.add(aUsd(p.getDutyUserCny(), sourceCurrency));
+            envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(cantidad));
+            arancelUsd = arancelUsd.add(aUsd(p.getDutyUserEur(), MONEDA_DEL_ARANCEL).multiply(cantidad));
         }
         return new Bags(centimos(envioUsd), centimos(arancelUsd));
     }

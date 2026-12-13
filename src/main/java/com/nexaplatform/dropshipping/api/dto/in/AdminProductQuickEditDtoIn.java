@@ -47,8 +47,8 @@ public class AdminProductQuickEditDtoIn {
     @Schema(description = "Bolsa de subvención del porte en CNY (default 0). Se descuenta del envío del pedido.")
     private BigDecimal shippingUserCny;
 
-    @Schema(description = "Bolsa de subvención del arancel en CNY (default 0). Se descuenta del arancel.")
-    private BigDecimal dutyUserCny;
+    @Schema(description = "Bolsa de subvención del arancel en EUROS fijos (default 0). Se descuenta del arancel UE (5 EUR por partida).")
+    private BigDecimal dutyUserEur;
 
     @PositiveOrZero
     @Schema(description = "Etiquetado (almacén) PROPIO del producto, en CNY por unidad. Ausente = no cambia. "

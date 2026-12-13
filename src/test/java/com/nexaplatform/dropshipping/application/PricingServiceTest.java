@@ -445,6 +445,10 @@ class PricingServiceTest {
         when(currencyService.toUsd(any(BigDecimal.class), eq("CNY")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("7.24"), 6,
                         java.math.RoundingMode.HALF_UP));
+        // El subsidio de arancel va en euros (v198): se convierte con el tipo del euro, no con el del yuan.
+        when(currencyService.toUsd(any(BigDecimal.class), eq("EUR")))
+                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(new BigDecimal("0.92"), 6,
+                        java.math.RoundingMode.HALF_UP));
         when(marginService.apply(any(), any(), any())).thenReturn(new PriceWithMargin(new BigDecimal("3.867403"),
                 new BigDecimal("9.668508"), null, new BigDecimal("150")));
         // Tasa que NO deja cifras redondas: es donde el residuo de redondeo se nota.
@@ -465,7 +469,7 @@ class PricingServiceTest {
         ProductEntity p = ProductEntity.builder().basePrice(new BigDecimal("28.00")).currency("CNY")
                 .margenInternoPct(new BigDecimal("13")).shippingCny(new BigDecimal("16.00"))
                 .surchargePct(new BigDecimal("9.00")).shippingUserCny(new BigDecimal("16.00"))
-                .dutyUserCny(new BigDecimal("8.00")).build();
+                .dutyUserEur(new BigDecimal("3.00")).build();
 
         PricedAmount priced = service.priceFor(p);
 
@@ -532,7 +536,7 @@ class PricingServiceTest {
     /** Un producto con la bolsa de arancel puesta; lo demás al mínimo para no enturbiar la comprobación. */
     private static ProductEntity productoConSubsidioDeArancel() {
         return ProductEntity.builder().basePrice(new BigDecimal("28.00")).currency("CNY")
-                .dutyUserCny(new BigDecimal("8.00")).build();
+                .dutyUserEur(new BigDecimal("8.00")).build();
     }
 
     /** Conversión y formato sin sorpresas: 1 CNY = 1 USD = 1 de display. */

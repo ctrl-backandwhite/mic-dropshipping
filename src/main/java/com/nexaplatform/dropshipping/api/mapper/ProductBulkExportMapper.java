@@ -106,7 +106,7 @@ public class ProductBulkExportMapper {
         // Las bolsas de subvención viajan en el export igual que el recargo: son componentes de lo que
         // paga el cliente y el destino tiene que quedárselas iguales.
         d.setShippingUserCny(p.getShippingUserCny());
-        d.setDutyUserCny(p.getDutyUserCny());
+        d.setDutyUserEur(p.getDutyUserEur());
         // Servicios de almacén: el valor PROPIO del producto. Nulo viaja como nulo —el destino hereda su
         // propio global—; el importe global NO viaja, cada entorno tiene el suyo.
         d.setEtiquetadoCny(p.getEtiquetadoCny());
