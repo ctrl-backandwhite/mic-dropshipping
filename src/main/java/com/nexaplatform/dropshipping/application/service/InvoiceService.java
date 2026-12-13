@@ -77,6 +77,8 @@ public class InvoiceService {
     private final OrderChargeService orderChargeService;
     /** La variante en el idioma de la factura, no en el de la petición que cargó el pedido. */
     private final EtiquetaDeVariante etiquetaDeVariante;
+    /** El tipo de IVA del país del envío: el mismo con el que se cobró el pedido. */
+    private final CountryTaxService countryTaxService;
 
     /** Importe realmente cobrado (settlement) del pago satisfactorio si coincide con la moneda de la factura. */
     private BigDecimal settlementTotal(UUID orderId, String ccy) {
@@ -311,19 +313,13 @@ public class InvoiceService {
             total = settled.setScale(2, RoundingMode.HALF_UP);
             tax = total.subtract(subtotal).add(discount).subtract(shipping);
         }
-        // Base imponible = (subtotal − descuento) + PORTE SIN EL ARANCEL. El tipo se deriva de los
-        // importes para poder mostrar "IVA (X%)" sin depender de un campo separado que podría no cuadrar.
+        // El tipo que se IMPRIME es el del país del envío, el mismo con el que se cobró (CountryTaxService).
         //
-        // El arancel hay que RESTARLO, y es justo lo que faltaba: `shipping` lo lleva dentro, pero el
-        // impuesto no se calculó sobre él —CheckoutTotalsService grava (subtotal − descuento) + porte—,
-        // así que dividir entre una base inflada daba un tipo más bajo del real. Una factura a España
-        // salía impresa como «IVA (19%)» cobrando el 21% correcto: el dinero estaba bien y el número
-        // impreso en un documento fiscal no. Con 14,14 de producto, 15,02 de porte y 3,00 de arancel,
-        // 6,12 de IVA entre 32,16 da 19 y entre 29,16 da 21.
-        BigDecimal taxableBase = subtotal.subtract(discount).add(shipping).subtract(customsDuty);
-        int vatRate = taxableBase.signum() > 0
-                ? tax.multiply(BigDecimal.valueOf(100)).divide(taxableBase, 0, RoundingMode.HALF_UP).intValue()
-                : 0;
+        // Se deducía dividiendo el IVA entre la base, y la base cambió el 9-dic-2026: desde entonces el arancel
+        // y la tasa de la UE cobrados SÍ gravan. Restar el arancel de la base imprimía «IVA (23%)» en un pedido
+        // nuevo a España; no restarlo imprimiría «IVA (19%)» en los anteriores. Ninguna división vale para los
+        // dos. Solo si no hay país se sigue deduciendo de los importes, con la base de ahora.
+        int vatRate = tipoDeIvaImpreso(o, tax, subtotal.subtract(discount).add(shipping));
         // El envío se IMPRIME neto, con el arancel fuera, porque va en su propia fila justo debajo. Las
         // cuentas de arriba siguen usando el porte con el derecho dentro —es lo que se cobró y lo que tiene
         // que dar el total—, pero enseñar los dos importes con el arancel contado dos veces hacía que las
@@ -337,6 +333,22 @@ public class InvoiceService {
                     "image", lineImage(it, embedImages, i, inlineImages)));
         }
         return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty);
+    }
+
+    /** El tipo de IVA impreso, en porcentaje entero: el del país; sin país, el que sale de los importes. */
+    private int tipoDeIvaImpreso(Order o, BigDecimal tax, BigDecimal base) {
+        if (tax.signum() <= 0) {
+            return 0;
+        }
+        int bps = o.getShippingCountry() != null
+                ? countryTaxService.rateBpsFor(o.getShippingCountry(), o.getShippingState())
+                : 0;
+        if (bps > 0) {
+            return BigDecimal.valueOf(bps).divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).intValue();
+        }
+        return base.signum() > 0
+                ? tax.multiply(BigDecimal.valueOf(100)).divide(base, 0, RoundingMode.HALF_UP).intValue()
+                : 0;
     }
 
     /**

@@ -190,19 +190,25 @@ public class CustomsValuationService {
      * Derecho temporal de la UE: tarifa × nº de LÍNEAS DE DECLARACIÓN (partidas arancelarias distintas),
      * contadas dentro de cada bulto y solo en los bultos que no superan la franquicia —por encima de ella
      * no se aplica el importe fijo, sino el arancel normal del TARIC—.
+     *
+     * <p><b>Se multiplica en la moneda de la regla y se convierte UNA vez</b> (13-dic-2026). Convertir una
+     * partida, redondearla a céntimos de dólar y multiplicar después arrastraba el redondeo: tres partidas
+     * de 5 EUR salían 14,99 EUR. El cargo es fijo en euros y así tiene que verse: 15,00.
      */
     private int perLineDuty(CountryCustomsRuleEntity r, List<CustomsDutyLinesService.DutyParcel> bultos) {
-        int perLine = toUsdCents(r.getPerArticleFeeAmount(), r.getPerArticleFeeCurrency());
-        if (perLine <= 0) {
+        BigDecimal porLinea = r.getPerArticleFeeAmount();
+        if (porLinea == null || porLinea.signum() <= 0) {
             return 0;
         }
-        int total = 0;
+        int lineas = 0;
         for (CustomsDutyLinesService.DutyParcel bulto : bultos) {
             if (!exceedsDeMinimis(r, bulto.valueCents())) {
-                total = Math.addExact(total, Math.multiplyExact(bulto.tariffLines(), perLine));
+                lineas = Math.addExact(lineas, bulto.tariffLines());
             }
         }
-        return total;
+        return lineas <= 0
+                ? 0
+                : toUsdCents(porLinea.multiply(BigDecimal.valueOf(lineas)), r.getPerArticleFeeCurrency());
     }
 
     public CustomsValuation valuate(String countryCode, int intrinsicValueCents, int taxCents,

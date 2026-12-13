@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
@@ -50,6 +51,7 @@ class InvoiceAmountsTest {
     private InvoiceService service;
     private PaymentJpaRepositoryAdapter payments;
     private EtiquetaDeVariante etiquetas;
+    private CountryTaxService taxes;
 
     private final UUID orderId = UUID.fromString("33333333-3333-3333-3333-333333333333");
 
@@ -72,13 +74,14 @@ class InvoiceAmountsTest {
 
         payments = mock(PaymentJpaRepositoryAdapter.class);
         etiquetas = mock(EtiquetaDeVariante.class);
+        taxes = mock(CountryTaxService.class);
         when(payments.findByOrderIdOrderByCreatedAtDesc(any())).thenReturn(List.of());
 
         // OrderAmounts real (no un doble): la factura tiene que hacer la MISMA cuenta que el cobro, y con
         // un doble el test dejaría de medir precisamente eso.
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 payments, mock(ProductRepository.class), mock(ProductVariantRepository.class),
-                mock(ObjectStorageService.class), mock(OrderChargeService.class), etiquetas);
+                mock(ObjectStorageService.class), mock(OrderChargeService.class), etiquetas, taxes);
     }
 
     /** Pedido de 2 × 40,00 + 10,00 de envío + 5,40 de impuesto, sin descuento. */
@@ -318,34 +321,39 @@ class InvoiceAmountsTest {
     }
 
     @Test
-    void elTipoDeIvaImpresoNoCuentaElArancelEnLaBase() {
-        // Caso real: factura NX-1792096047-9325 a España. 14,14 de producto, 15,02 de porte, 3,00 de
-        // arancel y 6,12 de IVA. El tipo se deriva de los importes, y la base llevaba el arancel
-        // dentro: 6,12 entre 32,16 da 19, y la factura salía impresa como «IVA (19%)» en un país
-        // donde el tipo es el 21 y donde se había cobrado el 21 correcto. El importe estaba bien; el
-        // número impreso en un documento fiscal, no.
-        //
-        // El arancel no se grava —CheckoutTotalsService calcula el impuesto sobre (subtotal −
-        // descuento) + porte—, así que fuera de la base: 6,12 entre 29,16 da 21.
+    void elTipoDeIvaImpresoEsElDelPaisAunqueElArancelEsteONoEnLaBase() {
+        // El tipo impreso se deducía dividiendo el IVA entre una base, y la base cambió el 9-dic-2026: desde
+        // entonces el arancel y la tasa de la UE cobrados SÍ gravan. Restándolo siempre, un pedido nuevo salía
+        // como «IVA (23%)» en España; sin restarlo, los anteriores saldrían como «IVA (19%)». Ninguna fórmula
+        // sirve para los dos, así que se imprime el tipo del país con el que se cobró.
+        when(taxes.rateBpsFor("ES", null)).thenReturn(2100);
+        // Anterior al 9-dic: 6,12 de IVA sobre 14,14 + 15,02 (el arancel fuera de la base).
+        Map<String, Object> viejo = modelOf(pedidoAEspana(612), "EUR");
+        // Posterior: 6,75 de IVA sobre 14,14 + 15,02 + 3,00 (el arancel dentro).
+        Map<String, Object> nuevo = modelOf(pedidoAEspana(675), "EUR");
+
+        assertThat(viejo.get("labelTax")).hasToString("IVA (21%)");
+        assertThat(nuevo.get("labelTax")).hasToString("IVA (21%)");
+        // Y el desglose sigue cuadrando: el porte se imprime NETO, con el arancel en su propia fila.
+        assertThat(nuevo.get("shipping")).hasToString("15.02");
+        assertThat(nuevo.get("customsDuty")).hasToString("3.00");
+    }
+
+    private Order pedidoAEspana(int ivaCents) {
         Order o = new Order();
         o.setId(orderId);
         o.setOrderNumber("NX-IVA");
         o.setPlacedAt(Instant.parse("2026-10-15T20:27:00Z"));
+        o.setShippingCountry("ES");
         o.setShippingCents(1802); // porte 15,02 CON el arancel dentro, que es como se guarda
         o.setCustomsDutyCents(300); // de los cuales 3,00 son derecho de aduana
-        o.setTaxCents(612);
+        o.setTaxCents(ivaCents);
         OrderItem item = new OrderItem();
         item.setUnitPriceCents(1414);
         item.setQuantity(1);
         item.setTitleSnapshot("Chanclas deportivas de EVA");
         item.setSkuSnapshot("SKU-IVA");
         o.setItems(List.of(item));
-
-        Map<String, Object> m = modelOf(o, "EUR");
-
-        assertThat(m.get("labelTax")).hasToString("IVA (21%)");
-        // Y el desglose sigue cuadrando: el porte se imprime NETO, con el arancel en su propia fila.
-        assertThat(m.get("shipping")).hasToString("15.02");
-        assertThat(m.get("customsDuty")).hasToString("3.00");
+        return o;
     }
 }

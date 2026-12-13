@@ -797,15 +797,18 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * Cuántas líneas de declaración lleva el pedido, deducidas del derecho ya calculado.
      *
      * <p>{@code CustomsValuation} no guarda el número —lo consume al multiplicar— así que se divide el
-     * derecho total entre el de una línea. En la Unión el resto de recargos están a cero, de modo que la
-     * división es exacta; donde no lo fueran, se devuelve 0 antes que un número inventado.
+     * derecho total entre el de una línea. En la Unión el resto de recargos están a cero.
+     *
+     * <p>Se REDONDEA y no se trunca: desde el 13-dic-2026 el total se convierte una sola vez (3 × 5 EUR =
+     * 15 EUR) y la partida suelta lleva su propio redondeo a céntimos de dólar, así que el cociente puede
+     * quedar en 2,998. Truncar diría dos partidas donde hay tres.
      */
     private int partidasDe(CheckoutTotalsService.CheckoutTotals t, String pais) {
         int porLinea = customsValuation.perArticleFeeUsdCents(pais);
         if (porLinea <= 0 || t.customsHandlingCents() <= 0) {
             return 0;
         }
-        return t.customsHandlingCents() / porLinea;
+        return Math.round((float) t.customsHandlingCents() / porLinea);
     }
 
     /** Un importe en céntimos de dólar, ya convertido y formateado en la divisa del visitante. */
