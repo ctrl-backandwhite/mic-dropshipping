@@ -55,6 +55,10 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>zona de envío con porte plano de 5,00 $ y sin IVA ni aduanas configurados.</li>
  * </ul>
  */
+// Sin reparto en bultos de 2 kg (13-dic-2026): estas pruebas miden importes de línea, redondeos y
+// desbordamientos con cantidades enormes, no el envío. El reparto lo prueban CotizacionPorBultosTest y
+// RepartoEnBultosDe2KgTest.
+@org.springframework.test.context.TestPropertySource(properties = "nexadrop.yunexpress.max-parcel-weight-grams=0")
 class LineRoundingIT extends BaseIntegration {
 
     private static final String CHECKOUT = "/api/me/orders/checkout";

@@ -145,13 +145,15 @@ class CustomsRegulationIT extends BaseIntegration {
         String sufijo = id.toString().substring(0, 8);
         jdbcTemplate.update(
                 "INSERT INTO product (id, slug, external_id, title_zh, hs_code, weight_grams, "
-                        + "status) VALUES (?, ?, ?, ?, ?, 500, 'ACTIVE')",
+                        + "status) VALUES (?, ?, ?, ?, ?, 100, 'ACTIVE')",
                 id, "producto-" + sufijo, "ext-" + sufijo, "测试商品", hsCode);
         String leido = jdbcTemplate.queryForObject("SELECT hs_code FROM product WHERE id = ?", String.class, id);
         // Sin descripción declarada: el producto se siembra sin traducciones, que es lo que
         // CustomsDutyLinesService.declaredDescriptionOf leería de él. Así estos casos siguen midiendo lo
         // que afirman —la clasificación arancelaria— y no el texto del título.
-        return new Line(id, leido, null, "CN", cantidad, precioUnitarioCentimos, 500, 0, 0, 0, false);
+        // 100 g por unidad: estos casos miden cómo se cuentan las partidas DENTRO de un bulto, así que el
+        // pedido tiene que caber en uno (2 kg desde el 13-dic-2026) salvo donde se dice lo contrario.
+        return new Line(id, leido, null, "CN", cantidad, precioUnitarioCentimos, 100, 0, 0, 0, false);
     }
 
     /** Valor intrínseco del pedido: lo que el cliente paga por los bienes, sin envío ni impuestos. */
@@ -295,12 +297,17 @@ class CustomsRegulationIT extends BaseIntegration {
     @Test
     @DisplayName("una cantidad grande de la misma referencia sigue siendo una única línea")
     void unaCantidadGrandeSigueSiendoUnaUnicaLinea() {
+        // 20 camisetas de 100 g caben en un bulto: UNA línea, no veinte.
+        assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 20, 50))))
+                .isEqualTo(DERECHO_POR_LINEA);
+        // 200 son 20 kg: 10 bultos de 2 kg, y cada bulto declara su línea (13-dic-2026). Diez derechos, no 200.
         assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 200, 50))))
-                .isEqualTo(DERECHO_POR_LINEA);
+                .isEqualTo(10 * DERECHO_POR_LINEA);
 
-        // Cantidad absurda: el tope de expansión la acota sin reventar el proceso ni inventar líneas.
+        // Cantidad absurda: el tope de expansión no revienta el proceso, y el peso que no se expande sigue
+        // contando sus bultos (50.000 × 100 g = 5.000 kg = 2.500 bultos), en vez de cobrar de menos.
         assertThat(derechoDe(DESTINO_UE, List.of(productoConPartida(HS_CAMISETAS, 50_000, 1))))
-                .isEqualTo(DERECHO_POR_LINEA);
+                .isEqualTo(2_500 * DERECHO_POR_LINEA);
     }
 
     /* ==================== La franquicia de 150 EUR ==================== */

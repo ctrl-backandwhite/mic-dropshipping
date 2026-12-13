@@ -95,6 +95,20 @@ sintético (**6401, 6402, 6404, 640520**).
   dimensiones, así que el volumétrico lo aplica el transportista. El divisor nuestro decide el
   reparto en bultos — y cada bulto son 5 EUR por línea en la UE.
 
+## Cada pedido va en bultos de 2 kg como máximo (13-dic-2026)
+
+**Decisión del titular**: aunque los canales admitan 20-30 kg, cada bulto pesa 2 kg o menos y lleva SU guía.
+Así la tarifa guardada (medida hasta 2 kg) cotiza siempre y ninguna compra se bloquea por peso.
+
+- **Un solo reparto** (`ParcelSplitter`) para cotizar (`ShippingQuoteService` → `FulfillmentRouter.cotizarBultos`,
+  que suma la tarifa de cada bulto), cobrar (`OrderUseCaseImpl`), declarar (`CustomsDutyLinesService`) y emitir.
+- **Respeta el paquete del proveedor**, porque el almacén solo sabe dividir UN paquete en varias guías o juntar
+  varios enteros en una: un proveedor de más de 2 kg se divide solo con lo suyo; los que caben se juntan.
+- Entre repartos válidos gana el de **menos bultos** (cada uno paga su registro) y luego el de **menos partidas
+  por bulto** (cada una paga 5 EUR). El tope es dato: `carrier_channel_limit.max_weight_grams` (v199) y
+  `nexadrop.yunexpress.max-parcel-weight-grams`.
+- El almacén recibe **un pedido de almacén por grupo de salida** (ver memoria `pedido-de-almacen-por-grupo-de-salida`).
+
 ## La tarifa está GUARDADA, y no es una recta en todas partes
 
 Desde el 16-oct-2026 el flete no se pregunta en cada cotización: sale de `carrier_rate`, que un cron

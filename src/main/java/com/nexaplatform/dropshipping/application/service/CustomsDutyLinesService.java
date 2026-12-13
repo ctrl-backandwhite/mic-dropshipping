@@ -145,6 +145,7 @@ public class CustomsDutyLinesService {
             return List.of();
         }
         List<ParcelSplitter.Unit> units = new ArrayList<>();
+        int[] sinExpandir = new int[lines.size()];
         int restantes = MAX_UNITS;
         for (int i = 0; i < lines.size() && restantes > 0; i++) {
             Line l = lines.get(i);
@@ -154,18 +155,32 @@ public class CustomsDutyLinesService {
             // puede ser quien reviente) se convertía en un OutOfMemoryError, es decir, en tirar el checkout
             // entero con una sola petición.
             int cantidad = Math.min(Math.max(1, l.quantity()), restantes);
+            sinExpandir[i] = Math.max(1, l.quantity()) - cantidad;
             restantes -= cantidad;
             for (int q = 0; q < cantidad; q++) {
                 units.add(new ParcelSplitter.Unit(i, weight, l.unitPriceCents(), l.lengthMm(), l.widthMm(),
                         l.heightMm(), l.withBattery(), l.grupo(), classificationKey(l)));
             }
         }
-        List<ParcelSplitter.Bin> bins = ParcelSplitter.split(units, new ParcelSplitter.Limits(
-                maxWeightGramsFor(carrier, channelCode, countryCode), maxParcelValueCents, maxParcelUnits));
+        int maxPeso = maxWeightGramsFor(carrier, channelCode, countryCode);
+        List<ParcelSplitter.Bin> bins = ParcelSplitter.split(units,
+                new ParcelSplitter.Limits(maxPeso, maxParcelValueCents, maxParcelUnits));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {
             parcels.add(new DutyParcel(bin.valueCents(), tariffLinesIn(bin, lines)));
+        }
+        // Lo que no se expandió por el tope sigue pesando: va en bultos llenos de esa línea, cada uno con su
+        // partida. Sin esto, un pedido de más de 10.000 unidades declaraba menos bultos de los que viajan y
+        // el derecho cobrado se quedaba corto (la cotización ya los cuenta).
+        for (int i = 0; i < lines.size() && maxPeso > 0; i++) {
+            Line l = lines.get(i);
+            int peso = l.unitWeightGrams() > 0 ? l.unitWeightGrams() : 500;
+            int porBulto = Math.max(1, maxPeso / peso);
+            for (int quedan = sinExpandir[i]; quedan > 0; quedan -= porBulto) {
+                int enEste = Math.min(quedan, porBulto);
+                parcels.add(new DutyParcel(Math.multiplyExact(enEste, Math.max(0, l.unitPriceCents())), 1));
+            }
         }
         if (log.isDebugEnabled()) {
             // Por qué un pedido paga las líneas que paga: es la cuenta que acaba en la factura del
