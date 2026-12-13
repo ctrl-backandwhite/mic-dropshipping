@@ -200,7 +200,7 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         byte[] xls = packOrderExportService.toXls(plan.rows());
         // Marcadas como exportadas: salen de la cola de exportación para no repetir el YT en el
         // siguiente fichero. NO es marcar reempaquetado (eso es confirmPacked, tras subir al OMS).
-        purchaseService.markExported(plan.orderIds());
+        purchaseService.markExported(plan.purchaseIds());
         // Nombre con fecha y hora para distinguir descargas y saber cuál es la última. El front pone su
         // propia hora (la del navegador); este es el respaldo para quien llame la API directamente.
         String filename = "yunfulfillment-packorder_" + FILE_STAMP.format(Instant.now().atZone(ZoneId.systemDefault()))
@@ -294,10 +294,11 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private PackOrderRegistrationDtoOut toRegistrationDto(PackOrderRegistrationEntity r, String orderNumber) {
         return PackOrderRegistrationDtoOut.builder().orderId(r.getOrderId()).orderNumber(orderNumber)
                 .status(r.getStatus().name()).orderCode(r.getOrderCode()).serviceType(r.getServiceType())
-                .ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers()).draft(r.isDraft())
-                .attempts(r.getAttempts()).error(r.getLastError()).nextAttemptAt(r.getNextAttemptAt())
-                .pendingSince(r.getPendingSince()).daysPending(packOrderRegistrationService.daysPending(r))
-                .cancelReason(r.getCancelReason()).registeredAt(r.getRegisteredAt()).updatedAt(r.getUpdatedAt())
+                .grupo(r.getGrupo()).ytNumber(r.getYtNumber()).domesticNumbers(r.getDomesticNumbers())
+                .draft(r.isDraft()).attempts(r.getAttempts()).error(r.getLastError())
+                .nextAttemptAt(r.getNextAttemptAt()).pendingSince(r.getPendingSince())
+                .daysPending(packOrderRegistrationService.daysPending(r)).cancelReason(r.getCancelReason())
+                .registeredAt(r.getRegisteredAt()).updatedAt(r.getUpdatedAt())
                 .needsAttention(packOrderRegistrationService.needsAttention(r))
                 .warehouseStatus(r.getWarehouseStatus() == null ? null : r.getWarehouseStatus().name())
                 .arrivedCount(r.getArrivedCount()).expectedCount(r.getExpectedCount()).packedAt(r.getPackedAt())

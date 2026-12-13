@@ -431,6 +431,15 @@ producto: cubre el cargo de 5 EUR por partida de la UE, que es fijo y en euros. 
 `.../cancel` y como `yunfulfillment` dentro de cada compra). Detalle completo del flujo en
 `backend/docs/yunfulfillment-registro-automatico.md`.
 
+**Un pedido puede tener varios registros (v200, 13-dic-2026).** Cada pedido se reparte en bultos de 2 kg y
+cada bulto lleva su guía; el almacén solo admite un servicio por orden, así que el pedido se parte en grupos
+de salida y cada grupo es un registro. Cambios de contrato: el DTO trae `grupo` (int, 1 en adelante);
+`serviceType` puede ser también `SPLIT` (un paquete → varias YT); `ytNumber` lleva **todas** las guías del
+grupo separadas por comas. `GET /pack-orders` devuelve una fila por grupo; los endpoints por pedido
+(`GET /order/{id}/pack-order`, `send`, `cancel`, `DELETE`) actúan sobre todos sus grupos y devuelven el
+registro que más atención pide. `GET /pack-sheet/preview` y el .xls traen una fila por grupo, y `rows` ya no es
+una por pedido.
+
 Desde la v195 un cron (cada 20 min, `nexadrop.yunfulfillment.track-cron`) consulta al almacén por las
 órdenes `REGISTERED` que aún no han salido; Yunfulfillment no tiene webhook. Campos nuevos, todos anulables
 (`null` = aún no consultado o aún no ha ocurrido):

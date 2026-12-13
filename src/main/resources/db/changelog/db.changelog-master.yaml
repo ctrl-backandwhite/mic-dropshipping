@@ -405,3 +405,7 @@ databaseChangeLog:
       file: db/changelog/schema-v197-calzado-de-piel-fuera-de-la-linea-de-ropa.sql
   - include:
       file: db/changelog/schema-v198-subsidio-de-arancel-en-euros.sql
+  - include:
+      file: db/changelog/schema-v199-bultos-de-2-kg.sql
+  - include:
+      file: db/changelog/schema-v200-pedido-de-almacen-por-grupo.sql

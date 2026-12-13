@@ -21,12 +21,16 @@ public final class ParcelAggregator {
 
     /** Peso por unidad cuando ni la variante ni el producto lo traen (no debería ocurrir: el catálogo lo exige). */
     private static final int FALLBACK_WEIGHT_GRAMS = 500;
+    /** Tope de artículos que se expanden para repartir: el mismo que usa la aduana (CustomsDutyLinesService). */
+    private static final int MAX_UNIDADES = 10_000;
 
     private int weightGrams;
     private int maxLengthMm;
     private int maxWidthMm;
     private int totalHeightMm;
     private boolean withBattery;
+    /** Cada artículo por separado, con su proveedor y su partida: lo que necesita el reparto en bultos. */
+    private final java.util.List<ParcelSplitter.Unit> unidades = new java.util.ArrayList<>();
 
     /** Añade {@code quantity} unidades de un producto (con su variante, si la hay) al bulto. */
     public void add(ProductEntity product, ProductVariantEntity variant, int quantity) {
@@ -44,6 +48,14 @@ public final class ParcelAggregator {
         if (hasBattery(product)) {
             withBattery = true;
         }
+        int peso = unitWeightGrams(product, variant);
+        String grupo = CustomsDutyLinesService.grupoDe(product);
+        String clave = CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
+                CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(), product.getId());
+        boolean bateria = hasBattery(product);
+        for (int q = 0; q < Math.min(qty, MAX_UNIDADES - unidades.size()); q++) {
+            unidades.add(new ParcelSplitter.Unit(0, peso, 0, length, width, height, bateria, grupo, clave));
+        }
     }
 
     /**
@@ -52,6 +64,33 @@ public final class ParcelAggregator {
      */
     public void addUnknown(int quantity) {
         weightGrams = Math.addExact(weightGrams, Math.multiplyExact(FALLBACK_WEIGHT_GRAMS, Math.max(1, quantity)));
+        for (int q = 0; q < Math.min(Math.max(1, quantity), MAX_UNIDADES - unidades.size()); q++) {
+            unidades.add(new ParcelSplitter.Unit(0, FALLBACK_WEIGHT_GRAMS, 0, 0, 0, 0, false));
+        }
+    }
+
+    /**
+     * El carrito repartido en bultos de {@code maxPesoGramos} como máximo (13-dic-2026): cada bulto es una guía
+     * y se cotiza por separado. Es el MISMO reparto que hace la aduana y la emisión de guías (ParcelSplitter,
+     * respetando el proveedor y juntando partidas). Sin tope, un solo bulto, como {@link #build()}.
+     */
+    public java.util.List<ParcelSpec> bultos(int maxPesoGramos) {
+        if (unidades.isEmpty() || maxPesoGramos <= 0) {
+            return java.util.List.of(build());
+        }
+        java.util.List<ParcelSpec> bultos = new java.util.ArrayList<>(
+                ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, 0, 0)).stream()
+                        .map(ParcelSplitter.Bin::spec).toList());
+        // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
+        // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
+        int expandido = unidades.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
+        // Se para en cuanto se pasa del tope de bultos: por encima la cotización ya no se hace, y un peso
+        // disparatado no puede convertirse en cientos de miles de bultos en memoria.
+        for (int resto = weightGrams - expandido; resto > 0
+                && bultos.size() <= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO; resto -= maxPesoGramos) {
+            bultos.add(new ParcelSpec(Math.min(resto, maxPesoGramos), 0, 0, 0, withBattery));
+        }
+        return bultos;
     }
 
     /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */

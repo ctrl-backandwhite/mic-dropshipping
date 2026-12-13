@@ -40,13 +40,63 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
     }
 
     @Test
-    @DisplayName("un pedido no puede tener dos registros: el índice único lo impide")
-    void unPedidoNoPuedeTenerDosRegistros() {
+    @DisplayName("un mismo grupo de un pedido no puede registrarse dos veces: el índice único (pedido, grupo) lo impide")
+    void unGrupoNoPuedeTenerDosRegistros() {
         UUID order = UUID.randomUUID();
         repository.saveAndFlush(row(order, PackOrderRegistrationStatus.SUBMITTING));
 
         assertThatThrownBy(() -> repository.saveAndFlush(row(order, PackOrderRegistrationStatus.SUBMITTING)))
                 .isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("un pedido repartido puede tener un registro por grupo, y vuelven en orden de grupo")
+    void unPedidoPuedeTenerUnRegistroPorGrupo() {
+        // Qué se rompería: con el índice único antiguo (solo order_id) el segundo grupo de un pedido de
+        // varias guías no podía guardarse, y el pedido se quedaba sin registrar en el almacén.
+        UUID order = UUID.randomUUID();
+        PackOrderRegistrationEntity segundo = row(order, PackOrderRegistrationStatus.PENDING);
+        segundo.setGrupo(2);
+        repository.saveAndFlush(segundo);
+        repository.saveAndFlush(row(order, PackOrderRegistrationStatus.REGISTERED));
+
+        assertThat(repository.findByOrderIdOrderByGrupoAsc(order)).extracting(PackOrderRegistrationEntity::getGrupo)
+                .containsExactly(1, 2);
+    }
+
+    @Test
+    @DisplayName("yt_number admite las guías de un grupo grande, más de 64 caracteres")
+    void ytNumberAdmiteMuchasGuias() {
+        // Qué se rompería: con varchar(64), la cuarta guía (18 caracteres cada una y una coma) reventaba el alta.
+        UUID order = UUID.randomUUID();
+        PackOrderRegistrationEntity r = row(order, PackOrderRegistrationStatus.PENDING);
+        String guias = String.join(",", java.util.Collections.nCopies(6, "YT2985214858472369"));
+        r.setYtNumber(guias);
+        repository.saveAndFlush(r);
+
+        assertThat(repository.findByOrderIdOrderByGrupoAsc(order).get(0).getYtNumber()).isEqualTo(guias);
+    }
+
+    @Test
+    @DisplayName("la migración v200 se puede aplicar dos veces sin romper y deja el índice único por (pedido, grupo)")
+    void laMigracionEsIdempotente() throws Exception {
+        // Qué se rompería: una migración que falla al repetirse tumba el despliegue si Liquibase la reaplica
+        // tras una restauración o un cambio de checksum.
+        String sql;
+        try (java.io.InputStream in = getClass()
+                .getResourceAsStream("/db/changelog/schema-v200-pedido-de-almacen-por-grupo.sql")) {
+            sql = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        }
+        String sinComentarios = sql.lines().filter(l -> !l.startsWith("--"))
+                .collect(java.util.stream.Collectors.joining("\n"));
+
+        jdbcTemplate.execute(sinComentarios);
+        jdbcTemplate.execute(sinComentarios);
+
+        List<String> indices = jdbcTemplate.queryForList(
+                "SELECT indexname FROM pg_indexes WHERE tablename = 'yunfulfillment_pack_order'", String.class);
+        assertThat(indices).contains("uq_yunfulfillment_pack_order_order_grupo")
+                .doesNotContain("uq_yunfulfillment_pack_order_order");
     }
 
     @Test
@@ -60,7 +110,7 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
                 EnumSet.of(PackOrderRegistrationStatus.FAILED, PackOrderRegistrationStatus.PENDING), Instant.now());
 
         assertThat(claimed).isZero();
-        assertThat(repository.findByOrderId(order).orElseThrow().getStatus())
+        assertThat(repository.findByOrderIdOrderByGrupoAsc(order).get(0).getStatus())
                 .isEqualTo(PackOrderRegistrationStatus.REGISTERED);
     }
 
@@ -92,7 +142,7 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
         } finally {
             pool.shutdownNow();
         }
-        PackOrderRegistrationEntity after = repository.findByOrderId(order).orElseThrow();
+        PackOrderRegistrationEntity after = repository.findByOrderIdOrderByGrupoAsc(order).get(0);
         assertThat(after.getStatus()).isEqualTo(PackOrderRegistrationStatus.SUBMITTING);
         assertThat(after.getAttempts()).isEqualTo(2);
     }
@@ -121,7 +171,7 @@ class PackOrderRegistrationRepositoryIT extends BaseIntegration {
         cancelado.setCancelReason("motivo de prueba");
         repository.saveAndFlush(cancelado);
 
-        assertThat(repository.findByOrderId(a).orElseThrow().getPendingSince()).isNotNull();
+        assertThat(repository.findByOrderIdOrderByGrupoAsc(a).get(0).getPendingSince()).isNotNull();
         var page = repository.findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.CANCELLED),
                 org.springframework.data.domain.PageRequest.of(0, 10));
         assertThat(page.getContent()).singleElement()

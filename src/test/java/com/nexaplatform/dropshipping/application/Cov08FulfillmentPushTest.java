@@ -19,6 +19,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.Fulf
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
@@ -59,6 +60,7 @@ class Cov08FulfillmentPushTest {
     private YunExpressEventCipher cipher;
     private OrderEmailService orderEmailService;
     private UserRepository userRepository;
+    private OrderShipmentRepository shipmentRepository;
     private FulfillmentService service;
 
     private Order order;
@@ -71,6 +73,7 @@ class Cov08FulfillmentPushTest {
         cipher = mock(YunExpressEventCipher.class);
         orderEmailService = mock(OrderEmailService.class);
         userRepository = mock(UserRepository.class);
+        shipmentRepository = mock(OrderShipmentRepository.class);
         service = build(provider);
 
         order = new Order();
@@ -84,9 +87,9 @@ class Cov08FulfillmentPushTest {
     private FulfillmentService build(FulfillmentProvider activeProvider) {
         return new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(activeProvider),
                 userRepository, mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(), cipher,
-                mock(OpsAlertService.class), mock(OrderShipmentRepository.class),
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
-                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                mock(OpsAlertService.class), shipmentRepository, mock(OrderShipmentItemRepository.class),
+                mock(TrackingViewMapper.class), readyPurchases(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
     }
 
     private void providerReturns(TrackingStep... steps) {
@@ -176,6 +179,35 @@ class Cov08FulfillmentPushTest {
         providerReturns(step(OrderStatus.DELIVERED, "Entregado"));
 
         service.applyYunExpressPush("{\"customer_order_number\":\"NX-PUSH-1\",\"track_events\":[{}]}");
+
+        verify(orderRepository).save(order);
+    }
+
+    /**
+     * Un pedido de varios bultos (2 kg cada uno desde el 13-dic-2026): el aviso del bulto 2 trae SU guía, que
+     * no es la del pedido (esa es la del bulto 1), y SU número de cliente, «NX-…-2». Sin esto, esos avisos se
+     * perdían y el bulto solo avanzaba por el sondeo.
+     */
+    @Test
+    void elAvisoDeUnSegundoBultoEncuentraSuPedidoPorLaGuiaDelBulto() {
+        OrderShipmentEntity segundo = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(2)
+                .waybillNumber("WB-BULTO-2").build();
+        when(shipmentRepository.findByWaybillNumber("WB-BULTO-2")).thenReturn(Optional.of(segundo));
+        when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+        providerReturns(step(OrderStatus.SHIPPED, "En reparto"));
+
+        service.applyYunExpressPush("{\"waybill_number\":\"WB-BULTO-2\",\"track_events\":[{}]}");
+
+        verify(orderRepository).save(order);
+    }
+
+    @Test
+    void elAvisoDeUnSegundoBultoEncuentraSuPedidoPorElNumeroConSufijo() {
+        when(orderRepository.findByOrderNumber("NX-1796735158-7081-2")).thenReturn(Optional.empty());
+        when(orderRepository.findByOrderNumber("NX-1796735158-7081")).thenReturn(Optional.of(order));
+        providerReturns(step(OrderStatus.SHIPPED, "En reparto"));
+
+        service.applyYunExpressPush("{\"customer_order_number\":\"NX-1796735158-7081-2\",\"track_events\":[{}]}");
 
         verify(orderRepository).save(order);
     }

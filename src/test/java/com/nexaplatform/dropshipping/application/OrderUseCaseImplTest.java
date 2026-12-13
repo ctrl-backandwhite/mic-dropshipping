@@ -130,6 +130,10 @@ class OrderUseCaseImplTest {
         lenient().when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
+        // Un carrito de más de 2 kg se cotiza en varios bultos (13-dic-2026): misma respuesta.
+        lenient().when(router.cotizarBultos(any(), anyList(), anyList()))
+                .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
+                        List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         // Por defecto, sin impuesto ni recargo de despacho: total = subtotal + envío, como en los
         // tests de billing existentes. El envío devuelto es el mismo que entra (sin handling fee).
         lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))

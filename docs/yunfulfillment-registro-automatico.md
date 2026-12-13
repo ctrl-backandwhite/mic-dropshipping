@@ -1,11 +1,50 @@
 # Registro del pedido de almacén en Yunfulfillment (el cron NO envía)
 
-El backend detecta, por cada pedido de cliente, cuándo su pedido de reempaquetado/consolidación está
-listo para el almacén de YunExpress en Dongguan (Yunfulfillment) y lo deja **PENDIENTE en el panel**. **El
+El backend detecta, por cada pedido de cliente **y cada grupo de salida suyo** (ver el apartado
+siguiente), cuándo su pedido de reempaquetado/división/consolidación está listo para el almacén de YunExpress en Dongguan (Yunfulfillment) y lo deja **PENDIENTE en el panel**. **El
 cron nunca envía nada al almacén**: un administrador pulsa **Enviar** (crea la orden por API) o
 **Cancelar** (la descarta y, si ya estaba en el almacén, la anula allí). Si algo lleva días pendiente se
 avisa en el panel y por correo, porque un bulto sin orden registrada se destruye a los 30 días sin
 compensación. El .xls de `POST /api/admin/purchases/pack-sheet` sigue como respaldo manual.
+
+## Un pedido de almacén por grupo de salida (v200, 13-dic-2026)
+
+Cada pedido se reparte en bultos de 2 kg como máximo y cada bulto lleva SU guía YT. El almacén solo admite
+**un servicio por pedido de almacén**: `更换包装` (un paquete → una YT, sin nota), `一个快递多个YT单`
+(un paquete → varias YT, admite nota) o `多个快递一个YT单` (varios paquetes → una YT, admite nota).
+«Varios paquetes → varias YT» está cerrado, así que el pedido se parte en **grupos de salida**
+(`GruposDeSalida`):
+
+- Grafo con dos clases de nodos: las compras al proveedor (`supplier_purchase`, un paquete de entrada cada una)
+  y los bultos (`order_shipment`, una guía cada uno). Hay arista entre un bulto y cada compra de la que lleva
+  alguna línea (`order_shipment_item.order_item_id` → `supplier_purchase_item`). **Cada componente conexo es un
+  pedido de almacén.** Se numera por el primer bulto (grupo 1 = el del bulto 1).
+- 1 compra y 1 YT → `REPACKAGING`, sin nota (como siempre).
+- 1 compra y varias YT → `SPLIT`, con todas las YT y una **nota** que dice qué va en cada una:
+  `YT1: SKU-A×2, SKU-B×1; YT2: SKU-A×3` (SKU = `order_item.sku_snapshot`, sumado por bulto, ordenado). La
+  documentación del almacén (`docs/yunexpress/yunfulfillment-2026-12-03/api-consolidacion.txt`) declara
+  `comment` como «Option» y **no da ningún límite de longitud**; por prudencia la nota se corta a 500
+  caracteres, resumiéndola antes en «YT1: 40 uds; YT2: 12 uds».
+- Varias compras y 1 YT → `CONSOLIDATE` con la nota «Consolidar en un solo envío».
+- Varias compras y varias YT en el mismo componente (no debería salir del repartidor; pedidos antiguos) → **no
+  se registra solo**: aparece como problema en `plan()`/`readiness()` con un mensaje claro para el admin.
+- Un pedido **sin `order_shipment` o con uno solo** se comporta exactamente como antes: un grupo (el 1) con la
+  guía del pedido.
+- Si los bultos no cubren todo lo comprado (una guía sin emitir, o un pedido antiguo cuyos bultos no guardaron
+  su contenido) tampoco se registra: no se inventa el reparto.
+
+La tabla tiene **una fila por (pedido, grupo)**: `grupo` (v200, `NOT NULL DEFAULT 1`) e índice único
+`(order_id, grupo)`. `yt_number` pasó a `text` (lleva todas las guías del grupo separadas por comas). Los
+registros se reparten así: el cron crea un `PENDING` por grupo listo; **Enviar** crea la orden de cada grupo
+pendiente (comprueba todo antes de llamar al almacén); **Cancelar** recorre los grupos (con uno en curso no
+toca ninguno); **Borrar** quita los grupos cancelados. El panel (endpoints por pedido) enseña el registro que
+más atención pide (dudoso, fallido, en vuelo, pendiente...); la bandeja `GET /pack-orders` trae uno por grupo
+y el DTO lleva `grupo`. La aclaración de una creación dudosa compara **conjuntos** de guías, no el texto.
+
+El pedido solo se da por **salido del almacén** (se fuerza la lectura de la guía del transportista) cuando han
+salido todos sus grupos no cancelados. El reempaquetado de un grupo solo marca las compras de ese grupo (por
+su seguimiento nacional). El .xls exporta una fila por grupo y marca como exportadas solo las compras de esas
+filas.
 
 ## Configuración
 
@@ -39,9 +78,9 @@ vigentes tienen seguimiento nacional, el pedido tiene su **YT** y ninguna compra
 4. aclara los `UNCERTAIN` consultando `getConsolidationOrderList` (solo lectura).
 
 No llama a ninguna operación de escritura del almacén (test con `verifyNoInteractions`).
-Servicio al enviar: un bulto → `更换包装` (2 CNY); varios → `多个快递一个YT单` (5 CNY, con nota).
+Servicio al enviar: ver «Un pedido de almacén por grupo de salida» (2 CNY reempaquetar o dividir, 5 CNY consolidar).
 
-## Estados (tabla `yunfulfillment_pack_order`, una fila por pedido, por NOMBRE)
+## Estados (tabla `yunfulfillment_pack_order`, una fila por pedido y grupo, por NOMBRE)
 
 | Estado | Significado | Quién lo pone | ¿Bloquea el .xls? |
 |---|---|---|---|
@@ -55,7 +94,7 @@ Servicio al enviar: un bulto → `更换包装` (2 CNY); varios → `多个快�
 
 ## Reglas e idempotencia
 
-- `order_id` único + `claim` (UPDATE condicional PENDING/FAILED → SUBMITTING): solo quien lo gana llama al
+- `(order_id, grupo)` único + `claim` (UPDATE condicional PENDING/FAILED → SUBMITTING): solo quien lo gana llama al
   almacén. Dos clics o dos réplicas no duplican.
 - **Enviar** solo desde `PENDING`/`FAILED`; recalcula `readiness()` en ese momento (manda los números
   actuales) y se niega con `PACK_ORDER_ALREADY_REGISTERED` si alguna compra vigente ya tiene
@@ -113,7 +152,7 @@ Yunfulfillment **no tiene webhook**: hay que consultar. `SeguimientoDelAlmacenSc
 ## Contrato admin (rol ADMIN, `/api/admin/purchases`)
 
 - **DTO `PackOrderRegistrationDtoOut`**: `orderId`, `orderNumber` (null en el nested de compras salvo
-  que se conozca), `status`, `orderCode`, `serviceType` (`REPACKAGING`|`CONSOLIDATE`), `ytNumber`,
+  que se conozca), `status`, `orderCode`, `grupo` (1 en adelante), `serviceType` (`REPACKAGING`|`SPLIT`|`CONSOLIDATE`), `ytNumber` (todas las guías del grupo, con comas),
   `domesticNumbers` (coma), `draft`, `attempts`, `error`, `nextAttemptAt`, `pendingSince`, `daysPending`
   (solo PENDING), `cancelReason`, `registeredAt`, `updatedAt`, `needsAttention`, y los del seguimiento: `warehouseStatus`,
   `arrivedCount`, `expectedCount`, `packedAt`, `outboundAt`, `exceptionInfo`, `warehouseFeeCnyCents`,

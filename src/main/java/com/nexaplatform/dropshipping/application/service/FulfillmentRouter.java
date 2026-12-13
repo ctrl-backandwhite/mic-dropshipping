@@ -44,6 +44,9 @@ import java.util.Map;
 @Service
 public class FulfillmentRouter {
 
+    /** Tope de bultos por pedido que se cotizan: 200 son 400 kg, muy por encima de un pedido de la tienda. */
+    static final int MAX_BULTOS_POR_PEDIDO = 200;
+
     private final List<FulfillmentProvider> transportistas;
     private final CarrierEligibilityService elegibilidad;
     /** Cuántas formas de envío se le llegan a ofrecer al cliente. Cero o menos = todas. */
@@ -124,6 +127,107 @@ public class FulfillmentRouter {
         }
         return new ShippingQuote(cabecera.supported(), pais, cabecera.amountUsdCents(), cabecera.carrier(),
                 cabecera.serviceName(), cabecera.etaMinDays(), cabecera.etaMaxDays(), cabecera.zone(), ofrecibles);
+    }
+
+    /**
+     * Lo que se le puede ofrecer al cliente para un pedido de VARIOS bultos (13-dic-2026).
+     *
+     * <p>Cada bulto es una guía y paga su tarifa, registro incluido: cada transportista cotiza cada bulto y
+     * se suman, canal a canal. Un canal solo se ofrece si cotiza TODOS los bultos, y su plazo es el del bulto
+     * más lento. Con un solo bulto es exactamente la cotización de siempre.
+     */
+    public ShippingQuote cotizarBultos(String pais, List<FulfillmentProvider.ParcelSpec> bultos,
+            List<ProductEntity> productos) {
+        if (bultos == null || bultos.size() <= 1) {
+            return cotizar(pais, bultos == null || bultos.isEmpty() ? null : bultos.get(0), productos);
+        }
+        if (!elegibilidad.sinPartida(productos).isEmpty()) {
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        }
+        if (bultos.size() > MAX_BULTOS_POR_PEDIDO) {
+            // 200 bultos son 400 kg: no es un pedido de la tienda, y cotizarlo serían cientos de consultas.
+            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", bultos.size(), pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        }
+        boolean conBateria = bultos.stream().anyMatch(b -> b != null && b.withBattery());
+        List<ShippingOption> todas = new ArrayList<>();
+        ShippingQuote cabecera = null;
+        for (FulfillmentProvider transportista : transportistas) {
+            ShippingQuote suma = sumaPorBultos(transportista, pais, bultos, productos);
+            if (suma == null) {
+                continue;
+            }
+            if (cabecera == null || suma.amountUsdCents() < cabecera.amountUsdCents()) {
+                cabecera = suma;
+            }
+            todas.addAll(suma.options());
+        }
+        if (!conBateria) {
+            todas = sinLineasDeBateriaSiHayOtra(todas);
+        }
+        List<ShippingOption> ofrecibles = lasMasBaratas(ordenar(sinLineasRepetidas(todas)));
+        if (cabecera == null || ofrecibles.isEmpty()) {
+            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+                    MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        }
+        ShippingOption masBarata = ofrecibles.get(0);
+        return new ShippingQuote(true, pais, masBarata.amountUsdCents(), cabecera.carrier(), cabecera.serviceName(),
+                masBarata.etaMinDays(), masBarata.etaMaxDays(), cabecera.zone(), ofrecibles);
+    }
+
+    /**
+     * Las opciones de UN transportista para varios bultos: la suma canal a canal de lo que cotiza cada uno,
+     * solo con los canales que cotizan todos. {@code null} si no puede llevar alguno de los bultos.
+     */
+    private ShippingQuote sumaPorBultos(FulfillmentProvider transportista, String pais,
+            List<FulfillmentProvider.ParcelSpec> bultos, List<ProductEntity> productos) {
+        // Los bultos IGUALES se cotizan una sola vez y se multiplican: un pedido de muchos kilos son muchos
+        // bultos de 2 kg idénticos, y preguntar por cada uno sería repetir la misma consulta.
+        java.util.Map<FulfillmentProvider.ParcelSpec, Integer> distintos = new java.util.LinkedHashMap<>();
+        for (FulfillmentProvider.ParcelSpec bulto : bultos) {
+            distintos.merge(bulto, 1, Integer::sum);
+        }
+        java.util.Map<String, ShippingOption> acumulado = null;
+        ShippingQuote primera = null;
+        for (java.util.Map.Entry<FulfillmentProvider.ParcelSpec, Integer> e : distintos.entrySet()) {
+            ShippingQuote suya = cotizarCon(transportista, pais, e.getKey(), productos);
+            if (suya == null) {
+                return null;
+            }
+            if (primera == null) {
+                primera = suya;
+            }
+            java.util.Map<String, ShippingOption> deEste = new java.util.LinkedHashMap<>();
+            for (ShippingOption o : suya.options()) {
+                deEste.putIfAbsent(o.code(),
+                        new ShippingOption(o.code(), o.name(), Math.multiplyExact(o.amountUsdCents(), e.getValue()),
+                                o.etaMinDays(), o.etaMaxDays(), o.carrier(), o.lineType()));
+            }
+            if (acumulado == null) {
+                acumulado = deEste;
+                continue;
+            }
+            java.util.Map<String, ShippingOption> siguiente = new java.util.LinkedHashMap<>();
+            for (ShippingOption previa : acumulado.values()) {
+                ShippingOption otra = deEste.get(previa.code());
+                if (otra != null) {
+                    siguiente.put(previa.code(), new ShippingOption(previa.code(), previa.name(),
+                            Math.addExact(previa.amountUsdCents(), otra.amountUsdCents()),
+                            Math.max(previa.etaMinDays(), otra.etaMinDays()),
+                            Math.max(previa.etaMaxDays(), otra.etaMaxDays()), previa.carrier(), previa.lineType()));
+                }
+            }
+            acumulado = siguiente;
+        }
+        if (acumulado == null || acumulado.isEmpty()) {
+            return null;
+        }
+        List<ShippingOption> opciones = new ArrayList<>(acumulado.values());
+        ShippingOption barata = opciones.stream().min(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents))
+                .orElseThrow();
+        return new ShippingQuote(true, pais, barata.amountUsdCents(), primera.carrier(), primera.serviceName(),
+                barata.etaMinDays(), barata.etaMaxDays(), primera.zone(), opciones);
     }
 
     /**

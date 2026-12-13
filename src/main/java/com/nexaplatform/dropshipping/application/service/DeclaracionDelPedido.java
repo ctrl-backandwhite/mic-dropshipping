@@ -266,10 +266,18 @@ public class DeclaracionDelPedido {
                     ? ParcelAggregator.unitWeightGrams(product, variante)
                     : PESO_DESCONOCIDO_GRAMOS;
             boolean bateria = product != null && ParcelAggregator.hasBattery(product);
+            // El proveedor (paquete de entrada al almacén) y la línea de declaración: con ellos el reparto
+            // respeta lo que el almacén sabe hacer y junta las partidas iguales (13-dic-2026).
+            String grupo = CustomsDutyLinesService.grupoDe(product);
+            String clave = product == null
+                    ? null
+                    : CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
+                            CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(),
+                            product.getId());
             for (int q = 0; q < Math.max(1, item.getQuantity()); q++) {
                 unidades.add(new ParcelSplitter.Unit(linea, pesoUnidad, item.getUnitPriceCents(),
                         medida(product, variante, Medida.LARGO), medida(product, variante, Medida.ANCHO),
-                        medida(product, variante, Medida.ALTO), bateria));
+                        medida(product, variante, Medida.ALTO), bateria, grupo, clave));
             }
         }
         return unidades;
@@ -294,7 +302,7 @@ public class DeclaracionDelPedido {
                     Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
                     ParcelAggregator.unitWeightGrams(product, variante), medida(product, variante, Medida.LARGO),
                     medida(product, variante, Medida.ANCHO), medida(product, variante, Medida.ALTO),
-                    ParcelAggregator.hasBattery(product)));
+                    ParcelAggregator.hasBattery(product), CustomsDutyLinesService.grupoDe(product)));
         }
         return customsDutyLines.parcelsOf(lineas, carrier, canal, order.getShippingCountry());
     }

@@ -32,6 +32,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
@@ -275,7 +276,7 @@ class SeguimientoDelAlmacenTest {
         verify(staffNotice, times(1)).avisa(anyString(), anyString());
         // Qué se rompe: cancelar solos el pedido o su registro por un descarte del almacén que puede ser un error.
         verify(client, never()).cancelConsolidationOrder(anyString(), anyString());
-        verify(purchaseService, never()).clearRegistrationByApi(any());
+        verify(purchaseService, never()).clearRegistrationByApi(any(), any());
         assertThat(reg.getStatus()).isEqualTo(PackOrderRegistrationStatus.REGISTERED);
         assertThat(reg.getWarehouseStatus()).isEqualTo(EstadoDelAlmacen.ANULADA);
     }
@@ -375,5 +376,66 @@ class SeguimientoDelAlmacenTest {
 
         assertThat(service.sinRespuestaDelAlmacen()).containsExactly(sin);
         assertThat(service.conIncidenciaEnElAlmacen()).containsExactly(conIncidencia);
+    }
+
+    // ---------------------------------------------------------------- pedidos repartidos en varios grupos
+
+    private PackOrderRegistrationEntity otroGrupo(int grupo, PackOrderRegistrationStatus status, Instant salio) {
+        return PackOrderRegistrationEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID).grupo(grupo).status(status)
+                .orderCode("OTRO" + grupo).outboundAt(salio).createdAt(Instant.now()).updatedAt(Instant.now()).build();
+    }
+
+    @Test
+    void elPedidoNoSeDaPorSalidoMientrasOtroGrupoSigaEnElAlmacen() {
+        // Qué se rompería: con un solo grupo fuera se forzaba la guía del pedido y el comprador recibía el
+        // aviso de «en camino» con otro paquete todavía en Dongguan.
+        reg.setGrupo(1);
+        when(repository.findByOrderIdOrderByGrupoAsc(ORDER_ID))
+                .thenReturn(List.of(reg, otroGrupo(2, PackOrderRegistrationStatus.REGISTERED, null)));
+        respondeElAlmacen(estado(EstadoDelAlmacen.ENVIADA, llegadas("SF1", LLEGO), EMPAQUETO, EMPAQUETO, List.of()));
+
+        service.seguirOrden(reg);
+
+        assertThat(reg.getOutboundAt()).isNotNull();
+        verify(fulfillmentSync, never()).syncOrderById(any(), anyBoolean());
+    }
+
+    @Test
+    void cuandoSaleElUltimoGrupoSiSeForzaLaGuiaDelPedido() {
+        reg.setGrupo(2);
+        when(repository.findByOrderIdOrderByGrupoAsc(ORDER_ID))
+                .thenReturn(List.of(otroGrupo(1, PackOrderRegistrationStatus.REGISTERED, EMPAQUETO), reg));
+        respondeElAlmacen(estado(EstadoDelAlmacen.ENVIADA, llegadas("SF1", LLEGO), EMPAQUETO, EMPAQUETO, List.of()));
+
+        service.seguirOrden(reg);
+
+        verify(fulfillmentSync).syncOrderById(ORDER_ID, true);
+    }
+
+    @Test
+    void unGrupoCanceladoNoImpideQueElPedidoSeDeSalido() {
+        when(repository.findByOrderIdOrderByGrupoAsc(ORDER_ID))
+                .thenReturn(List.of(otroGrupo(1, PackOrderRegistrationStatus.CANCELLED, null), reg));
+        respondeElAlmacen(estado(EstadoDelAlmacen.ENVIADA, llegadas("SF1", LLEGO), EMPAQUETO, EMPAQUETO, List.of()));
+
+        service.seguirOrden(reg);
+
+        verify(fulfillmentSync).syncOrderById(ORDER_ID, true);
+    }
+
+    @Test
+    void elReempaquetadoDeUnGrupoSoloMarcaLasComprasDeEseGrupo() {
+        // Qué se rompería: el primer grupo reempaquetado daba por empaquetado el pedido entero y el comprador
+        // recibía el aviso de «preparado» con mercancía del otro grupo sin haber llegado.
+        compras = List.of(compra("SF1", SupplierPurchaseStatus.AT_WAREHOUSE),
+                compra("JT2", SupplierPurchaseStatus.IN_TRANSIT));
+        reg.setDomesticNumbers("SF1");
+        respondeElAlmacen(
+                estado(EstadoDelAlmacen.PENDIENTE_DE_ENVIO, llegadas("SF1", LLEGO), EMPAQUETO, null, List.of()));
+
+        service.seguirOrden(reg);
+
+        verify(purchaseService).markPacked(compras.get(0).getId(), "000094251202000004", "CONSOLIDATE");
+        verify(purchaseService, never()).markPacked(eq(compras.get(1).getId()), anyString(), anyString());
     }
 }

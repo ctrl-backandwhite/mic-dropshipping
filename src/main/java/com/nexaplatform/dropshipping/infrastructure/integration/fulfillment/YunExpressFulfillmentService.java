@@ -800,6 +800,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     @Override
     public List<FulfillmentResult> createShipments(Order order) {
+        return createShipments(order, java.util.Set.of());
+    }
+
+    /**
+     * Emite las guías de los bultos que AÚN no la tienen. YunExpress no deja consultar antes de crear, así
+     * que el reintento tras un fallo a mitad tiene que saber cuáles existen: si no, duplicaría guías pagadas.
+     */
+    @Override
+    public List<FulfillmentResult> createShipments(Order order, java.util.Set<Integer> yaEmitidos) {
         // Lo PRIMERO: el pedido lleva el transportista y el canal por los que se cobró. Sin ellos no hay
         // nada que revalidar ni por dónde emitir, y caer en el canal de configuración o en «el más
         // barato de ahora» es emitir sin mirar qué lleva el pedido.
@@ -822,6 +831,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // valor declarado. Delegar en createShipment() los dejaba a cero y el dato se perdía.
         List<FulfillmentResult> results = new ArrayList<>();
         for (int i = 0; i < bins.size(); i++) {
+            if (yaEmitidos != null && yaEmitidos.contains(i + 1)) {
+                log.info("YunExpress: el bulto {} del pedido {} ya tiene guía; no se vuelve a pedir", i + 1,
+                        order.getOrderNumber());
+                continue;
+            }
             try {
                 results.add(createShipmentForBin(order, bins.get(i), i + 1));
             } catch (RuntimeException e) {

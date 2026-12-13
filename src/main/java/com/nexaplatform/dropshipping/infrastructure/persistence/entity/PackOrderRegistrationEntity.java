@@ -19,8 +19,10 @@ import java.time.Instant;
 import java.util.UUID;
 
 /**
- * El pedido de consolidación/reempaquetado de UN pedido de cliente en Yunfulfillment (tabla
- * {@code yunfulfillment_pack_order}). La unidad es el pedido: un YT, una orden de almacén.
+ * Un pedido de almacén (consolidación, división o reempaquetado) de un pedido de cliente en Yunfulfillment
+ * (tabla {@code yunfulfillment_pack_order}). La unidad es el GRUPO DE SALIDA: un pedido de cliente repartido
+ * en varios bultos puede necesitar varios pedidos de almacén (ver {@code GruposDeSalida}); uno de un solo
+ * bulto tiene exactamente uno, con {@code grupo = 1}.
  */
 @Entity
 @Table(name = "yunfulfillment_pack_order")
@@ -36,9 +38,14 @@ public class PackOrderRegistrationEntity {
     @Column(columnDefinition = "uuid")
     private UUID id;
 
-    /** Único en base de datos: es lo que impide registrar dos veces el mismo pedido. */
+    /** Con {@link #grupo}, único en base de datos: es lo que impide registrar dos veces el mismo grupo. */
     @Column(name = "order_id", nullable = false, columnDefinition = "uuid")
     private UUID orderId;
+
+    /** Grupo de salida dentro del pedido, de 1 en adelante. */
+    @Column(nullable = false)
+    @Builder.Default
+    private int grupo = 1;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 24)
@@ -51,7 +58,8 @@ public class PackOrderRegistrationEntity {
     @Column(name = "service_type", length = 40)
     private String serviceType;
 
-    @Column(name = "yt_number", length = 64)
+    /** Guías YT del grupo, separadas por comas. */
+    @Column(name = "yt_number", columnDefinition = "text")
     private String ytNumber;
 
     /** Seguimientos nacionales enviados, separados por comas, tal cual viajaron. */

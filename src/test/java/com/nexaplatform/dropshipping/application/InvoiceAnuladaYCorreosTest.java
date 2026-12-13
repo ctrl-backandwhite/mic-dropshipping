@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
+import com.nexaplatform.dropshipping.application.service.GuiasDelPedido;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderChargeService;
@@ -207,7 +208,7 @@ class InvoiceAnuladaYCorreosTest {
     }
 
     private OrderEmailService emailService(EmailQueueService queue) {
-        OrderEmailService service = new OrderEmailService(queue, invoices);
+        OrderEmailService service = new OrderEmailService(queue, invoices, mock(GuiasDelPedido.class));
         ReflectionTestUtils.setField(service, "baseUrl", "https://pre.nx036.com");
         return service;
     }
@@ -265,7 +266,7 @@ class InvoiceAnuladaYCorreosTest {
         Mockito.doThrow(new IllegalStateException("PDF roto")).when(roto).renderPdf(any(Order.class), anyString(),
                 anyString());
         OutboundEmailRepository repo = mock(OutboundEmailRepository.class);
-        OrderEmailService service = new OrderEmailService(cola(repo), roto);
+        OrderEmailService service = new OrderEmailService(cola(repo), roto, mock(GuiasDelPedido.class));
         ReflectionTestUtils.setField(service, "baseUrl", "https://pre.nx036.com");
         cobradoCon("CARD", null);
 

@@ -523,7 +523,8 @@ public class CheckoutPreviewService {
             out.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(),
                     declarationGroups.describeFor(p, country), p.getCountryOfOrigin(), Math.max(1, it.quantity()),
                     unit == null ? 0 : unit, ParcelAggregator.unitWeightGrams(p, v), dimension(p, v, 0),
-                    dimension(p, v, 1), dimension(p, v, 2), ParcelAggregator.hasBattery(p)));
+                    dimension(p, v, 1), dimension(p, v, 2), ParcelAggregator.hasBattery(p),
+                    CustomsDutyLinesService.grupoDe(p)));
         }
         return out;
     }

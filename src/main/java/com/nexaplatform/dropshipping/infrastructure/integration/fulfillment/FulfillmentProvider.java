@@ -219,6 +219,17 @@ public interface FulfillmentProvider {
     List<FulfillmentResult> createShipments(Order order);
 
     /**
+     * Igual, pero SIN volver a emitir los bultos que ya tienen guía: es el reintento tras un fallo a mitad.
+     * Un transportista que ya sea idempotente por sí mismo (4PX consulta su referencia antes de crear) puede
+     * quedarse con la versión de siempre.
+     *
+     * @param yaEmitidos números de bulto (empezando en 1) que ya tienen guía guardada
+     */
+    default List<FulfillmentResult> createShipments(Order order, java.util.Set<Integer> yaEmitidos) {
+        return createShipments(order);
+    }
+
+    /**
      * ¿Puede este transportista emitir ya la guía de este pedido?
      *
      * <p>No sustituye a las comprobaciones que hace la plataforma —que el pedido esté liberado y que la

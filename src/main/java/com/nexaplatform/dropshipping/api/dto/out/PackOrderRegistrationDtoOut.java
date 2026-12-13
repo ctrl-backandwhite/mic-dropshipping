@@ -25,9 +25,17 @@ public class PackOrderRegistrationDtoOut {
     /** {@code order_code} devuelto por el almacén; null mientras no exista la orden. */
     String orderCode;
 
-    /** Servicio contratado: REPACKAGING (un bulto) o CONSOLIDATE (varios). */
+    /** Servicio contratado: REPACKAGING (un paquete, una YT), SPLIT (un paquete, varias YT) o CONSOLIDATE (varios paquetes, una YT). */
     String serviceType;
 
+    /**
+     * Grupo de salida dentro del pedido (1 en adelante). Un pedido de un solo bulto tiene el grupo 1; uno
+     * repartido en varios puede tener varios pedidos de almacén. En los endpoints por pedido va el que más
+     * atención pide; la bandeja trae uno por grupo.
+     */
+    int grupo;
+
+    /** Guías YT del grupo, separadas por comas. */
     String ytNumber;
     String domesticNumbers;
 
