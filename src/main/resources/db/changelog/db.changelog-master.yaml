@@ -401,3 +401,5 @@ databaseChangeLog:
       file: db/changelog/schema-v195-estado-del-almacen.sql
   - include:
       file: db/changelog/schema-v196-sin-pistas-del-proveedor.sql
+  - include:
+      file: db/changelog/schema-v197-calzado-de-piel-fuera-de-la-linea-de-ropa.sql

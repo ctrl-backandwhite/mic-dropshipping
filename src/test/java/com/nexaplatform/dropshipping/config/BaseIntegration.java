@@ -161,7 +161,7 @@ public abstract class BaseIntegration {
     protected void sembrarElContratoDeLasLineas() {
         jdbcTemplate.update("""
                 INSERT INTO carrier_channel_rule (carrier, channel_code, capitulos_admitidos, admite_bateria) VALUES
-                ('YUNEXPRESS', 'FZZXR', '61,62,64,65', false), ('YUNEXPRESS', 'THPHR', NULL, false),
+                ('YUNEXPRESS', 'FZZXR', '61,62,6401,6402,6404,640520,65', false), ('YUNEXPRESS', 'THPHR', NULL, false),
                 ('YUNEXPRESS', 'THZXR', NULL, true), ('YUNEXPRESS', 'ZBZXRPH', NULL, false),
                 ('YUNEXPRESS', 'DHZXRPH', NULL, false), ('FOURPX', 'S1427', '61,62,65,6302', false),
                 ('FOURPX', 'S5234', '61,62,65,6302', false), ('FOURPX', 'S5537', '61,62,65,6302', false),

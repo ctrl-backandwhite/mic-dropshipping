@@ -52,7 +52,7 @@ final class ContratoDePrueba {
     private static CarrierContractService conLasLineasContratadasYLibres(CarrierDestinationTermsRepository condiciones,
             String... transportistasLibres) {
         Map<String, CarrierChannelRuleEntity> filas = new HashMap<>();
-        pon(filas, "YUNEXPRESS", "FZZXR", "61,62,64,65", false);
+        pon(filas, "YUNEXPRESS", "FZZXR", "61,62,6401,6402,6404,640520,65", false);
         pon(filas, "YUNEXPRESS", "THPHR", null, false);
         pon(filas, "YUNEXPRESS", "THZXR", null, true);
         pon(filas, "YUNEXPRESS", "ZBZXRPH", null, false);
