@@ -66,6 +66,8 @@ réplica sirve el precio viejo hasta 20 minutos sin ningún error.
   importe es DATO (`country_customs_rule.per_article_fee_amount`), editable desde el panel. Por eso
   un producto **sin país de origen abre su propia línea** y cuesta 5 EUR más: el origen forma parte
   de la terna que decide si dos productos comparten línea.
+- **Se multiplica en euros y se convierte UNA vez** (13-dic-2026): convertir una partida y multiplicar
+  arrastraba el redondeo y tres partidas salían 14,99 EUR en vez de 15,00.
 - El arancel se calcula **íntegro** y la subvención se descuenta después: **lo declarado no baja
   nunca** con la subvención. Abarata lo que el cliente paga, no lo que se declara.
 

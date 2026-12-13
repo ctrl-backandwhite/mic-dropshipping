@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
@@ -62,7 +63,7 @@ class PlanInvoiceRenderTest {
         service = new InvoiceService(engine, currency, mock(EuComplianceService.class), new OrderAmounts(currency),
                 mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
                 mock(ProductVariantRepository.class), mock(ObjectStorageService.class), mock(OrderChargeService.class),
-                mock(EtiquetaDeVariante.class));
+                mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
         ReflectionTestUtils.setField(service, "issuerLegalName", "NX036 Dropshipping S.L.");
         ReflectionTestUtils.setField(service, "issuerTaxId", "B12345678");
         ReflectionTestUtils.setField(service, "issuerEmail", "facturacion@example.com");

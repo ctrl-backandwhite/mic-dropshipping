@@ -16,11 +16,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.when;
 
@@ -221,11 +224,34 @@ class CustomsValuationServiceTest {
         r.setPerArticleFeeCurrency("EUR");
         givenRule(r);
         givenEurRate();
-        when(currencyService.toUsd(new BigDecimal("3.00"), "EUR")).thenReturn(new BigDecimal("3.3000"));
+        // Se multiplica en euros y se convierte una vez: 3 EUR × 3 partidas = 9 EUR → 9,90 USD.
+        when(currencyService.toUsd(new BigDecimal("9.00"), "EUR")).thenReturn(new BigDecimal("9.9000"));
 
-        // 3 EUR → 3,30 USD por artículo × 3 productos distintos = 9,90
+        // 3 productos distintos = 9 EUR = 9,90 USD
         assertThat(service.valuate("ES", 100_00, 0, List.of(new DutyParcel(Math.max(0, 100_00), 3))).handlingFeeCents())
                 .isEqualTo(9_90);
+    }
+
+    @Test
+    void tres_partidas_de_5_euros_son_15_euros_exactos_y_no_14_99() {
+        // Lo que se rompía en producción: cada partida se pasaba a céntimos de dólar y se redondeaba ANTES
+        // de multiplicar. Con el tipo de PRO del 13-dic-2026 (1 USD = 0,92704 EUR), 5 EUR = 5,3935 USD → 539
+        // céntimos; × 3 = 1617, que de vuelta son 14,99 EUR. El titular lo quiere fijo: 15,00 EUR. Se multiplica
+        // en euros y se convierte UNA vez.
+        CountryCustomsRuleEntity r = rule("ES");
+        r.setPerArticleFeeAmount(new BigDecimal("5.00"));
+        r.setPerArticleFeeCurrency("EUR");
+        givenRule(r);
+        givenEurRate();
+        BigDecimal eurPorUsd = new BigDecimal("0.92704");
+        when(currencyService.toUsd(any(BigDecimal.class), eq("EUR")))
+                .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).divide(eurPorUsd, 4, RoundingMode.HALF_UP));
+
+        int usdCents = service.valuate("ES", 100_00, 0, List.of(new DutyParcel(100_00, 3))).handlingFeeCents();
+
+        BigDecimal enEuros = BigDecimal.valueOf(usdCents).movePointLeft(2).multiply(eurPorUsd).setScale(2,
+                RoundingMode.HALF_UP);
+        assertThat(enEuros).isEqualByComparingTo("15.00");
     }
 
     @Test

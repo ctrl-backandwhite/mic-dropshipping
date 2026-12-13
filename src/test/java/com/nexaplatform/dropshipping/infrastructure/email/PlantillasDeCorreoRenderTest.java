@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.email;
 
+import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.EtiquetaDeVariante;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService;
 import com.nexaplatform.dropshipping.application.service.InvoiceService;
@@ -249,7 +250,7 @@ class PlantillasDeCorreoRenderTest {
         InvoiceService servicio = new InvoiceService(motor, currency, mock(EuComplianceService.class),
                 new OrderAmounts(currency), mock(PaymentJpaRepositoryAdapter.class), mock(ProductRepository.class),
                 mock(ProductVariantRepository.class), mock(ObjectStorageService.class), mock(OrderChargeService.class),
-                mock(EtiquetaDeVariante.class));
+                mock(EtiquetaDeVariante.class), mock(CountryTaxService.class));
         ReflectionTestUtils.setField(servicio, "issuerLegalName", "NX036 Ltd");
         ReflectionTestUtils.setField(servicio, "issuerTaxId", "IE1234567T");
         ReflectionTestUtils.setField(servicio, "issuerEmail", "facturacion@example.com");
