@@ -274,6 +274,11 @@ springdoc:
 
 # ============ NexaDrop-specific config ============
 nexadrop:
+  # Reparto de cada pedido en bultos (13-dic-2026, decisión del titular): 2 kg como máximo por bulto y una guía
+  # por bulto. Propiedad propia del reparto (cotización y cobro) para que no la pise el tope del transportista
+  # YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS, que los secretos de PRE y PRO fijan a 30.000.
+  envio:
+    max-peso-por-bulto-gramos: ${ENVIO_MAX_PESO_POR_BULTO_GRAMOS:2000}
   chat:
     # Asistente conversacional del escaparate (DeepSeek). Apagado por defecto: sin clave el proveedor
     # real ni siquiera se crea y el caso de uso responde «no disponible», que es lo honesto.
