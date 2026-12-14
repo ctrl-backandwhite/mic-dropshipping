@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.search;
 
 import com.nexaplatform.dropshipping.api.dto.out.SearchHitDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.SearchResultDtoOut;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.opensearch.client.opensearch.OpenSearchClient;
@@ -101,6 +102,7 @@ public class ProductSearchService {
 
     private final OpenSearchClient client;
     private final ProductIndexer indexer;
+    private final CategoriasOcultasEnLaApp categoriasOcultas;
 
     /**
      * Identificadores de producto que casan con el término, del más relevante al menos.
@@ -153,7 +155,19 @@ public class ProductSearchService {
     private Query visibleAndMatching(String needle, String lang, boolean wide) {
         return Query.of(q -> q.bool(b -> b.must(matching(needle, lang, wide))
                 .filter(f -> f.term(t -> t.field("status").value(FieldValue.of("ACTIVE"))))
-                .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))));
+                .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))
+                .mustNot(sinCategoriasOcultas())));
+    }
+
+    /**
+     * Fuera las categorías que la app móvil no enseña (nada si la petición es de la web). El buscador solo
+     * entrega ids, pero {@code /api/search} devuelve el documento ENTERO: sin esto la app vería esos productos.
+     */
+    private List<Query> sinCategoriasOcultas() {
+        List<FieldValue> ids = categoriasOcultas.ocultas().stream().map(id -> FieldValue.of(id.toString())).toList();
+        return ids.isEmpty()
+                ? List.of()
+                : List.of(Query.of(q -> q.terms(t -> t.field("categoryId").terms(v -> v.value(ids)))));
     }
 
     /**
@@ -269,9 +283,10 @@ public class ProductSearchService {
      * ordenaba por {@code trendScore} y el resultado más relevante podía quedar en la tercera página.
      */
     // Caché de resultados de búsqueda (TTL 60s): la búsqueda es el punto caliente de OpenSearch bajo carga
-    // y las consultas populares se repiten. Clave = keyword+idioma+page+size. NO depende de la moneda (los
-    // hits devuelven el documento indexado, sin precio convertido). Solo se cachean keywords no vacías.
-    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size", condition = "#keyword != null && !#keyword.isBlank()")
+    // y las consultas populares se repiten. Clave = keyword+idioma+page+size+cliente (app/web: la app no ve las
+    // categorías ocultas). NO depende de la moneda (los hits devuelven el documento indexado, sin precio
+    // convertido). Solo se cachean keywords no vacías.
+    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
     public SearchResultDtoOut searchTyped(String keyword, String language, int page, int size) {
         // Se acota el tamaño por arriba para proteger al motor de búsqueda y también POR ABAJO: un
         // `size` o `page` negativos llegaban tal cual a OpenSearch, que respondía con un error y salía
@@ -322,7 +337,8 @@ public class ProductSearchService {
     private Query visibleAll() {
         return Query.of(q -> q.bool(b -> b.must(m -> m.matchAll(a -> a))
                 .filter(f -> f.term(t -> t.field("status").value(FieldValue.of("ACTIVE"))))
-                .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))));
+                .filter(f -> f.term(t -> t.field("hasImage").value(FieldValue.of(true))))
+                .mustNot(sinCategoriasOcultas())));
     }
 
     /**

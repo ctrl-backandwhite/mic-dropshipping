@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.config;
 
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;
 import org.springframework.boot.jdbc.test.autoconfigure.AutoConfigureTestDatabase;
@@ -20,6 +21,7 @@ import org.springframework.test.context.ActiveProfiles;
  * construir CifradoEnReposoConverter (datos de cobro de afiliados cifrados). Sin él no arranca NINGUNA
  * prueba de repositorio: falla la creación del entityManagerFactory.
  */
-@Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class})
+@Import({TestContainersConfiguration.class, AuditingConfig.class, TokenCryptoService.class,
+        CategoriasOcultasEnLaApp.class})
 public abstract class PersistenceITBase {
 }

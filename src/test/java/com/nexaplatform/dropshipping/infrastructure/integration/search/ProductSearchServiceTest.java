@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.search;
 
 import com.nexaplatform.dropshipping.api.dto.out.SearchResultDtoOut;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -42,6 +43,9 @@ class ProductSearchServiceTest {
     OpenSearchClient client;
     @Mock
     ProductIndexer indexer;
+    /** Sin cabecera de la app no oculta nada: el mock devuelve un conjunto vacío. */
+    @Mock
+    CategoriasOcultasEnLaApp categoriasOcultas;
 
     @InjectMocks
     ProductSearchService service;

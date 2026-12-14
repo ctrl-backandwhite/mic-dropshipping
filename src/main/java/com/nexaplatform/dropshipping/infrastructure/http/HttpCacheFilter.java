@@ -46,8 +46,9 @@ public class HttpCacheFilter extends OncePerRequestFilter {
             // Estas combinaciones afectan al contenido devuelto. X-Country no es opcional: el margen se
             // aplica por país del comprador y el arancel adicional que enseña el catálogo sale del importe
             // por artículo de SU país. Sin declararlo, un intermediario puede servir a un comprador la
-            // respuesta cacheada de otro país, con otro precio y otra promesa de aduana.
-            res.setHeader("Vary", "Accept-Language, Accept-Encoding, X-Currency, X-Country");
+            // respuesta cacheada de otro país, con otro precio y otra promesa de aduana. Y X-Client por lo mismo: la
+            // app móvil no ve las categorías que Google Play no admite, y esa respuesta NO es la de la web.
+            res.setHeader("Vary", "Accept-Language, Accept-Encoding, X-Currency, X-Country, X-Client");
             etag.doFilter(req, res, chain);
         } else {
             // Endpoints autenticados o de escritura no deben cachearse.

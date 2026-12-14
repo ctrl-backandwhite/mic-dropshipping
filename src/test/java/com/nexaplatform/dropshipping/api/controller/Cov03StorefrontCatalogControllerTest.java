@@ -30,6 +30,7 @@ import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ProductComplianceView;
 import com.nexaplatform.dropshipping.application.service.MarginService;
@@ -145,6 +146,10 @@ class Cov03StorefrontCatalogControllerTest {
     CatalogDutyBadgeService dutyBadges;
     @Mock
     CustomsValuationService customsValuation;
+
+    /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
+    @Mock
+    CategoriasOcultasEnLaApp ocultasEnLaApp;
 
     @InjectMocks
     StorefrontCatalogController controller;

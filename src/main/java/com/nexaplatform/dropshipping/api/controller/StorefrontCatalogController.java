@@ -37,6 +37,7 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.application.service.CheckoutPreviewService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CountryTaxService;
@@ -108,6 +109,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     private final CatalogDutyBadgeService dutyBadges;
     private final CustomsValuationService customsValuation;
     private final CatalogStorefrontReadService storefrontRead;
+    /** Qué categorías no enseña la app móvil (Google Play). Ver {@link CategoriasOcultasEnLaApp}. */
+    private final CategoriasOcultasEnLaApp ocultasEnLaApp;
     private final ProductDetailQueryService productDetailQuery;
     private final ProductRepository productRepository;
     private final ProductSpecificationRepository specRepository;
@@ -138,33 +141,60 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public List<CategoryView> categoriesFlat(String lang) {
-        return storefrontRead.categoriesFlat(lang);
+        return sinCategoriasOcultas(storefrontRead.categoriesFlat(lang));
     }
 
     @Override
     public List<CategoryView> categoriesTree(String lang) {
-        return storefrontRead.categoriesTree(lang);
+        return sinCategoriasOcultas(storefrontRead.categoriesTree(lang));
     }
 
     @Override
     public CategoryView categoryDetail(String idOrSlug, String lang) {
-        return storefrontRead.categoryDetail(idOrSlug, lang);
+        CategoryView vista = storefrontRead.categoryDetail(idOrSlug, lang);
+        ocultasEnLaApp.exigeVisible(vista.id());
+        return conHijasVisibles(vista);
     }
 
     @Override
     public List<CategoryView> categoryChildren(String idOrSlug, String lang) {
-        return storefrontRead.categoryChildren(idOrSlug, lang);
+        return sinCategoriasOcultas(storefrontRead.categoryChildren(idOrSlug, lang));
     }
 
     @Override
     public List<CategoryBreadcrumb> categoryBreadcrumb(String idOrSlug, String lang) {
-        return storefrontRead.categoryBreadcrumb(idOrSlug, lang);
+        List<CategoryBreadcrumb> migas = storefrontRead.categoryBreadcrumb(idOrSlug, lang);
+        migas.forEach(m -> ocultasEnLaApp.exigeVisible(m.id()));
+        return migas;
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsByCategory(String idOrSlug, int page, int size, String lang,
             String sort) {
+        if (ocultasEnLaApp.activa()) {
+            ocultasEnLaApp.exigeVisible(storefrontRead.resolveCategory(idOrSlug).getId());
+        }
         return storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort);
+    }
+
+    /**
+     * Quita del árbol (o de la lista) las categorías que la app no enseña, con sus descendientes. Se hace AQUÍ,
+     * fuera de la caché del servicio de lectura, para que su entrada —por idioma— sirva igual a la web y a la
+     * app: lo que cambia es lo que se le entrega a cada una.
+     */
+    private List<CategoryView> sinCategoriasOcultas(List<CategoryView> vistas) {
+        if (!ocultasEnLaApp.activa() || vistas == null) {
+            return vistas;
+        }
+        return vistas.stream().filter(v -> !ocultasEnLaApp.oculta(v.id())).map(this::conHijasVisibles).toList();
+    }
+
+    private CategoryView conHijasVisibles(CategoryView vista) {
+        if (!ocultasEnLaApp.activa() || vista.children() == null || vista.children().isEmpty()) {
+            return vista;
+        }
+        return new CategoryView(vista.id(), vista.slug(), vista.name(), vista.nameZh(), vista.parentId(),
+                vista.position(), vista.icon(), vista.directProductCount(), sinCategoriasOcultas(vista.children()));
     }
 
     /* =========================== SUPPLIERS (shared read) =========================== */
@@ -297,6 +327,12 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * siguiente visitante—. Se decora fuera, igual que el arancel, y por el mismo motivo.
      */
     private ProductDetailView paraQuienPregunta(ProductDetailView ficha) {
+        if (ficha != null) {
+            // La ficha de un producto de una categoría que la app no enseña NO existe para la app: 404. Va ANTES
+            // que lo del administrador porque la regla es del cliente, no del rol. Y fuera de la caché de la ficha,
+            // que no sabe quién pregunta.
+            ocultasEnLaApp.exigeVisible(ficha.categoryId());
+        }
         if (ficha == null || SecurityUtils.isAdmin()) {
             return ficha;
         }
@@ -369,8 +405,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     @Transactional(readOnly = true)
     public List<ProductSummaryView> relatedProducts(UUID id, String lang, int limit) {
-        return productDetailQuery.relatedProducts(id, limit).stream().map(x -> productMapper.toSummary(x, lang))
-                .toList();
+        return productDetailQuery.relatedProducts(id, limit).stream().filter(x -> !ocultasEnLaApp.oculto(x))
+                .map(x -> productMapper.toSummary(x, lang)).toList();
     }
 
     @Override
@@ -487,8 +523,9 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Transactional(readOnly = true)
     public List<ProductSummaryView> productsByTag(String tag, String lang, int limit) {
         List<UUID> ids = tagRepository.findProductIdsByTag(tag);
-        return productRepository.findAllById(ids).stream().filter(p -> p.getStatus() == ProductStatus.ACTIVE)
-                .limit(limit).map(p -> productMapper.toSummary(p, lang)).toList();
+        return productRepository.findAllById(ids).stream()
+                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p)).limit(limit)
+                .map(p -> productMapper.toSummary(p, lang)).toList();
     }
 
     /* =========================== SHIPPING =========================== */
@@ -692,7 +729,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // mujer…), así que la home mostraba una sola. Ahora aplanamos el árbol y destacamos las que más
         // productos tienen. DROP-269: nunca una categoría con 0 productos.
         List<CategoryView> allCats = new ArrayList<>();
-        flattenCategories(storefrontRead.categoriesTree(lang), allCats);
+        flattenCategories(sinCategoriasOcultas(storefrontRead.categoriesTree(lang)), allCats);
         List<CategoryView> hot = allCats.stream().filter(v -> v.directProductCount() > 0)
                 .sorted((a, b) -> Integer.compare(b.directProductCount(), a.directProductCount())).limit(8).toList();
         // Los VISIBLES, no todos los activos: el catálogo solo lista los que tienen imagen espejada, y

@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.SupplierSearchService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
@@ -76,6 +77,10 @@ class StorefrontCatalogReadTest {
                         com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity.class)))
                 .thenReturn(venta);
     }
+
+    /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
+    @Mock
+    CategoriasOcultasEnLaApp ocultasEnLaApp;
 
     @InjectMocks
     CatalogStorefrontReadService service;

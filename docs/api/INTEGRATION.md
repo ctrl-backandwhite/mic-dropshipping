@@ -160,6 +160,26 @@ si existe una regla de margen con `country_code` para ese país, gana sobre la r
 > El recargo de **aduana UE** (5 EUR por partida arancelaria y bulto) NO se aplica en el catálogo: se calcula
 > al crear el pedido, según el **país de envío** del pedido (no `X-Country`). Ver §5.4.
 
+### Categorías ocultas en la app móvil (cabecera `X-Client: mobile`, v203, 14-dic-2026)
+
+Por las políticas de Google Play, la app móvil **no enseña** ciertas categorías ni sus descendientes. Decisión del
+titular del 14-dic-2026: **solo en la app**; la web y los partners no cambian.
+
+- La app manda `X-Client: mobile` en **todas** sus peticiones (la misma cabecera que ya decide el retorno del pago).
+  Sin ella, o con un valor desconocido, todo es como siempre. Falsificarla no da nada: solo recorta el catálogo.
+- Marca: `category.oculta_en_app` (por defecto `false`). La migración v203 la pone a `true`, por **slug**, en
+  `moda-int-04`, `moda-int-14`, `bebe-rc-06` e `ind-fer-07` y en todas sus descendientes; el servidor además expande
+  las descendientes en cada lectura (una subcategoría nueva bajo una oculta hereda la marca).
+- Con la cabecera, **ninguna** de estas respuestas contiene esos productos o categorías: listado y búsqueda por
+  texto (`/api/catalog/products`, camino de OpenSearch y camino de BD), `/api/search`, `/api/catalog/bestsellers`,
+  `/trending`, `/newest`, `/home/sections`, `/products/suggest`, relacionados, `/tags/{tag}/products`,
+  `/api/me/favorites` y el historial `/api/me/product-views`, y el árbol y la lista de categorías.
+- **404** (`NotFoundException`) con la cabecera: la ficha de un producto de esas categorías (por slug, por id y por
+  identificador externo) y `GET /api/catalog/categories/{idOrSlug}`, `/children`, `/breadcrumb` y `/products` de una
+  categoría oculta.
+- **Cachés:** las respuestas con y sin `X-Client: mobile` no comparten entrada. La cabecera `Vary` de las respuestas
+  de `/api/catalog/**` incluye ahora `X-Client`: un CDN o proxy debe variar por ella.
+
 ---
 
 ## 5. Conectar tu shop + sync inverso (HMAC)

@@ -24,6 +24,21 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> 
     @Query("SELECT DISTINCT c FROM CategoryEntity c LEFT JOIN FETCH c.translations")
     List<CategoryEntity> findAllWithTranslations();
 
+    /**
+     * Las categorías marcadas {@code oculta_en_app} MÁS todas sus descendientes, recursivo por {@code parent_id}.
+     * Se expande aquí y no solo en la migración: una subcategoría creada después bajo una oculta hereda la
+     * ocultación sin que nadie tenga que acordarse de marcarla.
+     */
+    @Query(value = """
+            WITH RECURSIVE arbol AS (
+                SELECT id FROM category WHERE oculta_en_app = TRUE
+                UNION
+                SELECT c.id FROM category c JOIN arbol a ON c.parent_id = a.id
+            )
+            SELECT id FROM arbol
+            """, nativeQuery = true)
+    List<UUID> idsOcultosEnLaApp();
+
     /** Product counts per category in a single GROUP BY: rows of {@code [categoryId, count]}. */
     @Query("SELECT p.category.id, COUNT(p) FROM ProductEntity p WHERE p.category IS NOT NULL GROUP BY p.category.id")
     List<Object[]> productCountByCategory();
