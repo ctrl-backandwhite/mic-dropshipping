@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.ProductViewHistoryService;
@@ -78,6 +79,8 @@ public class CatalogStorefrontReadService {
     private static final int MAX_BARRIDO = 50_000;
 
     private final ProductRepository productRepository;
+    /** Favoritos e historial pueden guardar productos de categorías que la app móvil no enseña. */
+    private final CategoriasOcultasEnLaApp ocultasEnLaApp;
     private final CustomsDeclarationGroupRepository declarationGroupRepository;
     private final CategoryRepository categoryRepository;
     private final SupplierRepository supplierRepository;
@@ -627,7 +630,7 @@ public class CatalogStorefrontReadService {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
         Map<UUID, ProductEntity> byId = productRepository.findAllById(productIds).stream()
-                .filter(p -> p.getStatus() == ProductStatus.ACTIVE)
+                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p))
                 .collect(Collectors.toMap(ProductEntity::getId, p -> p, (a, b) -> a));
         List<ProductSummaryView> all = productIds.stream().map(byId::get).filter(Objects::nonNull)
                 .map(p -> productMapper.toSummary(p, lang)).toList();
@@ -662,7 +665,7 @@ public class CatalogStorefrontReadService {
         }
         List<UUID> ids = fichas.stream().map(ProductViewHistoryService.FichaVista::productId).toList();
         Map<UUID, ProductEntity> byId = productRepository.findAllById(ids).stream()
-                .filter(p -> p.getStatus() == ProductStatus.ACTIVE)
+                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p))
                 .collect(Collectors.toMap(ProductEntity::getId, p -> p, (a, b) -> a));
         List<ProductSummaryView> all = fichas.stream().filter(ficha -> byId.containsKey(ficha.productId()))
                 .map(ficha -> productMapper.toSummary(byId.get(ficha.productId()), lang,

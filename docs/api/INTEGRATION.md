@@ -160,6 +160,26 @@ si existe una regla de margen con `country_code` para ese país, gana sobre la r
 > El recargo de **aduana UE** (5 EUR por partida arancelaria y bulto) NO se aplica en el catálogo: se calcula
 > al crear el pedido, según el **país de envío** del pedido (no `X-Country`). Ver §5.4.
 
+### Categorías ocultas en la app móvil (cabecera `X-Client: mobile`, v203, 14-dic-2026)
+
+Por las políticas de Google Play, la app móvil **no enseña** ciertas categorías ni sus descendientes. Decisión del
+titular del 14-dic-2026: **solo en la app**; la web y los partners no cambian.
+
+- La app manda `X-Client: mobile` en **todas** sus peticiones (la misma cabecera que ya decide el retorno del pago).
+  Sin ella, o con un valor desconocido, todo es como siempre. Falsificarla no da nada: solo recorta el catálogo.
+- Marca: `category.oculta_en_app` (por defecto `false`). La migración v203 la pone a `true`, por **slug**, en
+  `moda-int-04`, `moda-int-14`, `bebe-rc-06` e `ind-fer-07` y en todas sus descendientes; el servidor además expande
+  las descendientes en cada lectura (una subcategoría nueva bajo una oculta hereda la marca).
+- Con la cabecera, **ninguna** de estas respuestas contiene esos productos o categorías: listado y búsqueda por
+  texto (`/api/catalog/products`, camino de OpenSearch y camino de BD), `/api/search`, `/api/catalog/bestsellers`,
+  `/trending`, `/newest`, `/home/sections`, `/products/suggest`, relacionados, `/tags/{tag}/products`,
+  `/api/me/favorites` y el historial `/api/me/product-views`, y el árbol y la lista de categorías.
+- **404** (`NotFoundException`) con la cabecera: la ficha de un producto de esas categorías (por slug, por id y por
+  identificador externo) y `GET /api/catalog/categories/{idOrSlug}`, `/children`, `/breadcrumb` y `/products` de una
+  categoría oculta.
+- **Cachés:** las respuestas con y sin `X-Client: mobile` no comparten entrada. La cabecera `Vary` de las respuestas
+  de `/api/catalog/**` incluye ahora `X-Client`: un CDN o proxy debe variar por ella.
+
 ---
 
 ## 5. Conectar tu shop + sync inverso (HMAC)
@@ -747,12 +767,100 @@ Al superarlo: `429` con `Retry-After: <segundos>` y
 | `PATCH /api/admin/catalog/reviews/{reviewId}` | `{ "approved": true \| false }` | `200` con el `ReviewItemDtoOut`. Recalcula `reviewCount` y `rating` del producto contando **solo las aprobadas** |
 | `DELETE /api/admin/catalog/reviews/{reviewId}/images/{imageId}` | — | `204`. Marca la foto `hidden = true`: la fila queda y **el objeto NO se borra del almacén** (lo nombra el hash del contenido y puede compartirlo otra fila) |
 
-Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. No hay listado de moderación: la
-ficha pública solo muestra las aprobadas, así que una reseña ocultada solo se puede volver a aprobar conociendo
-su id.
+Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. La bandeja de **denuncias** (más abajo)
+es la vía para encontrar qué reseñas hay que moderar; una reseña ocultada solo se puede volver a aprobar
+conociendo su id.
+
+### Denunciar una reseña (v202, 14-dic-2026)
+
+Contenido generado por usuarios: Google Play exige poder denunciarlo. La reseña que se denuncia es **la misma `id`
+que entrega la lectura pública** (`ReviewItemDtoOut.id`): `product_review` tiene una fila POR IDIOMA y cada una es
+una reseña distinta.
+
+`POST /api/catalog/reviews/{id}/report` — **Bearer obligatorio** (sin él `401`).
+
+```json
+{ "reason": "OFFENSIVE", "comment": "Insulta a otros compradores" }
+```
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `reason` | enum, obligatorio | `SPAM`, `OFFENSIVE`, `NOT_RELATED`, `PERSONAL_DATA` u `OTHER` (se guarda por NOMBRE) |
+| `comment` | texto, opcional | máximo **500** caracteres; más es `400` |
+
+- `204 No Content` al denunciar **y también al repetir**: un usuario solo puede denunciar una reseña una vez
+  (`UNIQUE (review_id, user_id)`); la repetición no duplica ni cambia el motivo ni vuelve a avisar al equipo.
+- `404` si la reseña no existe **o está oculta** (no se confirma que existió). `400` si `reason` no es del enum.
+- Límite de ritmo, `429` con `Retry-After` y `code: REVIEW_REPORT_RATE_LIMITED`:
+
+| Política (`policy`) | Clave | Tope |
+|---|---|---|
+| `report.user.hour` | usuario (sujeto del JWT) | 10 por hora |
+| `report.user.day` | usuario | 30 por día |
+| `report.ip` | IP del cliente | 30 por hora |
+
+Al abrirse la **primera** denuncia de una reseña se avisa al equipo por correo (`OpsAlertService`, asunto
+«Moderación: reseña denunciada»); un fallo del correo no tumba la petición.
+
+### Bandeja de denuncias (solo rol `ADMIN`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /api/admin/reviews/reports?status=OPEN&page=0&size=25` | — | `200` `PageResponse<ReportView>` paginada **en servidor** (`items`, `page`, `size`, `totalElements`, `totalPages`; `size` máx. 200). `status`: `OPEN` (por defecto), `DISMISSED` o `ACTIONED`; otro valor `400`. Más recientes primero |
+| `POST /api/admin/reviews/reports/{id}/resolve` | `{ "action": "HIDE_REVIEW" \| "DISMISS", "note": "…"? }` (`note` máx. 500) | `200` con el `ReportView` ya resuelto; denuncia inexistente `404`; resolver una ya cerrada no cambia nada |
+
+`ReportView`: `id`, `reviewId`, `productId`, `productSlug`, `productTitle` (español, si no el título de origen),
+`reviewTitle`, `reviewBody`, `reviewLanguage`, `authorName`, `reviewHidden` (la reseña ya no está aprobada),
+`reason`, `comment`, `status`, `reportCount` (denuncias de ESA reseña, de cualquier estado), `createdAt`,
+`resolvedAt`, `resolvedBy`, `note`.
+
+- `HIDE_REVIEW` oculta la reseña con la moderación de siempre (`approved = false`; recalcula `reviewCount` y `rating`
+  del producto) y marca `ACTIONED` **todas** las denuncias abiertas de esa reseña.
+- `DISMISS` marca `DISMISSED` solo esa denuncia y deja la reseña visible.
 
 Las fotos de comprador **no viajan por el bus de catálogo** ni por el export masivo: cada entorno tiene su
 almacén. Recibir un producto por el bus no borra las reseñas de comprador ni sus fotos.
+
+---
+
+## 6 ter. Recuperar la contraseña: enlace o código de 6 cifras (v204, 14-dic-2026)
+
+Sin sesión. Dos pasos; el segundo admite dos formas, para la web (enlace) y para la app móvil (código).
+
+**1. Pedir el correo** — `POST /api/auth/password-reset/request` `{ "email": "…" }` → `202`, exista o no la cuenta
+(sin enumeración). Lleva captcha como siempre. Cada petición invalida las anteriores del usuario (enlace **y** código).
+El correo (en el idioma de la cuenta, 8 idiomas) trae **ambas cosas**: el botón con el enlace
+`…/password-reset?token=…` y, bien visible, un **código numérico de 6 cifras**.
+
+| | Caduca |
+|---|---|
+| Enlace (`token`) | 30 minutos |
+| Código de 6 cifras | **15 minutos** desde que se pidió (el enlace sigue valiendo hasta los 30) |
+
+**2. Confirmar** — `POST /api/auth/password-reset/confirm` → `204`. Una de las dos formas del cuerpo:
+
+```json
+{ "token": "…del enlace…", "newPassword": "N3w-P@ssw0rd" }
+```
+```json
+{ "email": "ana@example.com", "code": "123456", "newPassword": "N3w-P@ssw0rd" }
+```
+
+- Si llega `token` se usa el enlace (comportamiento de siempre); si no, el par `email` + `code`. `newPassword`:
+  8 a 128 caracteres y la política de contraseñas de siempre (una débil se rechaza **sin gastar un intento**).
+- **Un solo error para todo fallo del código**: email inexistente, sin solicitud vigente, código malo, caducado,
+  agotado o con formato no válido → `422` (`BusinessException`, «Invalid or expired token»). No revela si la cuenta
+  existe.
+- **Cinco intentos por solicitud:** cada código erróneo suma un intento; al 5.º la solicitud queda consumida y hay
+  que pedir otra (el código bueno ya no sirve).
+- **Diez fallos al día por cuenta**, sumando todas sus solicitudes de las últimas 24 h: pedir otro código NO devuelve
+  intentos. Alcanzado el tope, ni el código bueno vale (mismo `422`) hasta que pasen; el **enlace** del correo sigue
+  funcionando. Auditoría `auth.password_reset.code_blocked`. Sin este tope se pedían códigos sin fin desde IP
+  distintas y se probaban 5 de cada uno.
+- El código se guarda solo como hash (`sha256(tokenHash:código)`), nunca en claro.
+- Al confirmar, por cualquiera de las dos vías: contraseña nueva, contador de fallos y bloqueo a cero, **todas las
+  sesiones revocadas** y auditoría `auth.password_reset.confirm` (los códigos erróneos, `auth.password_reset.code_failed`).
+- Límite por IP: `POST /api/auth/password-reset/confirm`, 5 por hora (`auth.reset.conf`); `request`, 20 por hora.
 
 ---
 

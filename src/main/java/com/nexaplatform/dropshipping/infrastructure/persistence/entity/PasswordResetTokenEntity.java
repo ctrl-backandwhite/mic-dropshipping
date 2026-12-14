@@ -45,6 +45,19 @@ public class PasswordResetTokenEntity {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /**
+     * sha256 hex de {@code tokenHash:código} del código de 6 cifras que viaja en el mismo correo (la app móvil no
+     * abre el enlace). Nunca el código en claro; se salpimenta con el hash del token para que dos filas con el mismo
+     * código no coincidan. {@code null} en los tokens anteriores a la v204: solo valen por enlace.
+     */
+    @Column(name = "code_hash", length = 128)
+    private String codeHash;
+
+    /** Intentos fallidos con el código. Al 5.º la fila se consume y hay que pedir otro. */
+    @Column(name = "code_attempts", nullable = false)
+    @Builder.Default
+    private int codeAttempts = 0;
+
     @Column(name = "consumed_at")
     private Instant consumedAt;
 

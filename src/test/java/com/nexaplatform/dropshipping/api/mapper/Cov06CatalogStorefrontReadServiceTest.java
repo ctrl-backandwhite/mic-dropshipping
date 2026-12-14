@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ProductViewHistoryService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
@@ -84,6 +85,10 @@ class Cov06CatalogStorefrontReadServiceTest {
     PricingService pricingService;
     @Mock
     PromotionService promotionService;
+
+    /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
+    @Mock
+    CategoriasOcultasEnLaApp ocultasEnLaApp;
 
     @InjectMocks
     CatalogStorefrontReadService service;

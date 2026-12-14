@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.cache;
 
 import com.github.benmanes.caffeine.cache.Caffeine;
+import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
 import com.nexaplatform.dropshipping.application.service.PricingChannelHolder;
 import com.nexaplatform.dropshipping.application.service.PricingCountryHolder;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
@@ -80,7 +81,8 @@ public class CacheConfig {
         // coste si otro había cacheado antes.
         return (target, method, params) -> method.getName() + ':' + CurrencyHolder.get() + ':'
                 + PricingChannelHolder.get() + ':' + PricingCountryHolder.get()
-                + (SecurityUtils.isAdmin() ? ":admin" : ":user") + ':' + Arrays.deepToString(params);
+                + (SecurityUtils.isAdmin() ? ":admin" : ":user") + ':' + CategoriasOcultasEnLaApp.claveDeCacheActual()
+                + ':' + Arrays.deepToString(params);
     }
 
     /**

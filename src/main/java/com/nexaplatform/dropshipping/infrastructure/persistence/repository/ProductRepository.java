@@ -92,6 +92,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
             """)
     Page<ProductEntity> findVisibleByStatus(@Param("status") ProductStatus status, Pageable pageable);
 
@@ -107,6 +108,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT count(p) FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
             """)
     long countVisibleByStatus(@Param("status") ProductStatus status);
 
@@ -143,6 +145,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             WHERE p.status = :status
               AND p.hasVideo = TRUE
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findVisibleWithVideo(@Param("status") ProductStatus status, Pageable pageable);
@@ -159,6 +162,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findTopByTrendScore(@Param("status") ProductStatus status, Pageable pageable);
@@ -167,6 +171,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status AND p.category.id = :categoryId
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
             ORDER BY p.trendScore DESC NULLS LAST, p.id ASC
             """)
     Page<ProductEntity> findByCategoryOrderByTrend(@Param("categoryId") UUID categoryId,
@@ -204,6 +209,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             SELECT p FROM ProductEntity p
             WHERE p.status = :status
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:supplierId IS NULL OR p.supplier.id = :supplierId)
               AND (:minPrice   IS NULL OR p.basePrice >= :minPrice)
@@ -284,6 +290,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             WHERE p.status = :status
               AND p.id IN :ids
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
               AND (:categoryId IS NULL OR p.category.id = :categoryId)
               AND (:supplierId IS NULL OR p.supplier.id = :supplierId)
               AND (CAST(:shipFrom AS string) IS NULL OR p.shipFrom = CAST(:shipFrom AS string))

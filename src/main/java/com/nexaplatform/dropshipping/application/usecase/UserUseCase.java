@@ -45,6 +45,13 @@ public interface UserUseCase extends BaseUseCase<User, User, UUID> {
     /** Confirm a password reset using a raw token and a new password. */
     void confirmPasswordReset(String token, String newPassword);
 
+    /**
+     * Confirma un reset con el código de 6 cifras del correo y el email de la cuenta (para quien no puede abrir
+     * el enlace, como la app móvil). Cualquier fallo —email inexistente, código malo, caducado o agotado— lanza
+     * el MISMO error, sin revelar si la cuenta existe.
+     */
+    void confirmPasswordResetWithCode(String email, String code, String newPassword);
+
     /** Replace a user's password after the caller has verified the current one. */
     void changePassword(User user, String newPassword);
 

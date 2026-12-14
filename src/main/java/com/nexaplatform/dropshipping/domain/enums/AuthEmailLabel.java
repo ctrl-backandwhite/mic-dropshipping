@@ -47,7 +47,26 @@ public enum AuthEmailLabel {
                                                     new Translations("Restablecer contraseña", "Reset password",
                                                             "Redefinir palavra-passe", "重置密码",
                                                             "Réinitialiser le mot de passe", "Passwort zurücksetzen",
-                                                            "Reimposta password", "Wachtwoord opnieuw instellen")),
+                                                            "Reimposta password",
+                                                            "Wachtwoord opnieuw instellen")), RESET_CODE_INTRO(
+                                                                    new Translations(
+                                                                            "¿Estás en la app móvil? Introduce este código de 6 cifras:",
+                                                                            "On the mobile app? Enter this 6-digit code:",
+                                                                            "Está na aplicação móvel? Introduza este código de 6 dígitos:",
+                                                                            "在手机应用中操作?请输入这个 6 位验证码:",
+                                                                            "Sur l'application mobile ? Saisissez ce code à 6 chiffres :",
+                                                                            "In der mobilen App? Gib diesen 6-stelligen Code ein:",
+                                                                            "Dall'app mobile? Inserisci questo codice di 6 cifre:",
+                                                                            "In de mobiele app? Voer deze 6-cijferige code in:")), RESET_CODE_EXPIRES(
+                                                                                    new Translations(
+                                                                                            "El código caduca en {minutes} minutos. No lo compartas con nadie.",
+                                                                                            "The code expires in {minutes} minutes. Don't share it with anyone.",
+                                                                                            "O código expira em {minutes} minutos. Não o partilhe com ninguém.",
+                                                                                            "验证码 {minutes} 分钟后失效。请勿告诉任何人。",
+                                                                                            "Le code expire dans {minutes} minutes. Ne le partagez avec personne.",
+                                                                                            "Der Code läuft in {minutes} Minuten ab. Gib ihn an niemanden weiter.",
+                                                                                            "Il codice scade tra {minutes} minuti. Non condividerlo con nessuno.",
+                                                                                            "De code verloopt over {minutes} minuten. Deel hem met niemand.")),
 
     INVITE_SUBJECT(new Translations("Te han invitado a NX036", "You've been invited to NX036",
             "Você foi convidado para a NX036", "您受邀加入 NX036", "Vous êtes invité sur NX036",

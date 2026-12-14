@@ -334,6 +334,16 @@ class Cov05AuthUseCaseImplTest {
         verify(userUseCase).confirmPasswordReset("tok", "N3w-P@ssw0rd");
     }
 
+    @Test
+    @DisplayName("confirmar sin token usa el par email + código de 6 cifras")
+    void confirmarSinTokenUsaElCodigo() {
+        useCase.confirmReset(PasswordResetConfirmDtoIn.builder().email("ana@x.com").code("123456")
+                .newPassword("N3w-P@ssw0rd").build());
+
+        verify(userUseCase).confirmPasswordResetWithCode("ana@x.com", "123456", "N3w-P@ssw0rd");
+        verify(userUseCase, never()).confirmPasswordReset(any(), any());
+    }
+
     /* ===================== baja de cuenta ===================== */
 
     @Test
