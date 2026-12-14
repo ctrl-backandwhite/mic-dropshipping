@@ -14,6 +14,11 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -137,5 +142,41 @@ class PasswordResetCodeIT extends BaseIntegration {
         userUseCase.requestPasswordReset(EMAIL);
 
         confirma(Map.of("email", EMAIL, "code", codigo, "newPassword", NUEVA)).expectStatus().isEqualTo(422);
+    }
+
+    /**
+     * Doce confirmaciones simultáneas con un código malo. Sin bloquear la fila, todas leían el mismo contador y lo
+     * subían a la vez: se comparaban doce códigos con una solicitud que solo admite cinco, y la fila ni siquiera
+     * quedaba consumida (revisión de seguridad, 14-dic-2026).
+     */
+    @Test
+    @DisplayName("las confirmaciones simultáneas no se saltan los 5 intentos: el contador llega a 5 y la solicitud muere")
+    void confirmacionesSimultaneasNoSeSaltanElTope() throws InterruptedException {
+        int hilos = 12;
+        ExecutorService pool = Executors.newFixedThreadPool(hilos);
+        CountDownLatch salida = new CountDownLatch(1);
+        AtomicInteger fallos = new AtomicInteger();
+        for (int i = 0; i < hilos; i++) {
+            pool.submit(() -> {
+                try {
+                    salida.await();
+                    userUseCase.confirmPasswordResetWithCode(EMAIL, otro(codigo), NUEVA);
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                } catch (RuntimeException e) {
+                    fallos.incrementAndGet();
+                }
+            });
+        }
+        salida.countDown();
+        pool.shutdown();
+        assertThat(pool.awaitTermination(60, TimeUnit.SECONDS)).isTrue();
+
+        assertThat(fallos.get()).isEqualTo(hilos);
+        Integer intentos = jdbcTemplate.queryForObject("SELECT code_attempts FROM password_reset_token", Integer.class);
+        Boolean consumida = jdbcTemplate.queryForObject("SELECT consumed_at IS NOT NULL FROM password_reset_token",
+                Boolean.class);
+        assertThat(intentos).isEqualTo(5);
+        assertThat(consumida).isTrue();
     }
 }

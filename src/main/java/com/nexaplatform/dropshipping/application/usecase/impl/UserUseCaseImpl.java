@@ -351,15 +351,17 @@ public class UserUseCaseImpl implements UserUseCase {
             throw new BusinessException(INVALID_RESET);
         }
         User user = userRepository.findByEmail(normalized).orElseThrow(() -> new BusinessException(INVALID_RESET));
+        PasswordResetTokenEntity prt = resetTokenRepository
+                .findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(user.getId())
+                .orElseThrow(() -> new BusinessException(INVALID_RESET));
+        // Con la fila ya bloqueada: las confirmaciones simultáneas de la misma cuenta esperan aquí y ven el
+        // contador que dejó la anterior, así que ni el tope por solicitud ni el diario se pueden adelantar.
         Instant haceUnDia = Instant.now().minus(1, ChronoUnit.DAYS);
         if (resetTokenRepository.sumCodeAttemptsSince(user.getId(), haceUnDia) >= RESET_CODE_MAX_FAILURES_PER_DAY) {
             // Ni el código bueno: el enlace del correo (48 bytes, no adivinable) sigue sirviendo a quien es el dueño.
             auditLogger.log("auth.password_reset.code_blocked", normalized, Map.of(USERID, user.getId()));
             throw new BusinessException(INVALID_RESET);
         }
-        PasswordResetTokenEntity prt = resetTokenRepository
-                .findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(user.getId())
-                .orElseThrow(() -> new BusinessException(INVALID_RESET));
         Instant created = prt.getCreatedAt() != null
                 ? prt.getCreatedAt()
                 : prt.getExpiresAt().minus(RESET_TTL_MINUTES, ChronoUnit.MINUTES);

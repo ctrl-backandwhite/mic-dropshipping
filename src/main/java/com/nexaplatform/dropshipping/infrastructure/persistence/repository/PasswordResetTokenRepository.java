@@ -1,7 +1,9 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -13,7 +15,13 @@ import java.util.UUID;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetTokenEntity, UUID> {
     Optional<PasswordResetTokenEntity> findByTokenHash(String tokenHash);
 
-    /** La solicitud más reciente del usuario que sigue sin consumir y lleva código (las anteriores a la v204 no). */
+    /**
+     * La solicitud más reciente del usuario que sigue sin consumir y lleva código (las anteriores a la v204 no),
+     * BLOQUEADA hasta el final de la transacción ({@code SELECT … FOR UPDATE}). Sin el bloqueo, varias
+     * confirmaciones simultáneas leían el mismo contador de intentos y lo subían a la vez: se probaban decenas de
+     * códigos con una solicitud que solo admite cinco.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
     Optional<PasswordResetTokenEntity> findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(
             UUID userId);
 
