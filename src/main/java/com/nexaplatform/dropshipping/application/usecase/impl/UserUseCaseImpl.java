@@ -42,6 +42,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Default implementation of {@link UserUseCase}: holds all the logic moved out
@@ -73,6 +74,12 @@ public class UserUseCaseImpl implements UserUseCase {
     public static final int LOCKOUT_MINUTES = 15;
     public static final int ACTIVATION_TTL_HOURS = 24;
     public static final int RESET_TTL_MINUTES = 30;
+    /** El código de 6 cifras caduca antes que el enlace: se teclea, no se pulsa, y solo tiene un millón de valores. */
+    public static final int RESET_CODE_TTL_MINUTES = 15;
+    /** Fallos con el código tras los cuales la solicitud se consume. */
+    public static final int RESET_CODE_MAX_ATTEMPTS = 5;
+    private static final String INVALID_RESET = "Invalid or expired token";
+    private static final Pattern SEIS_CIFRAS = Pattern.compile("\\d{6}");
     public static final int DELETION_CODE_TTL_MINUTES = 30;
 
     private static final SecureRandom RNG = new SecureRandom();
@@ -281,17 +288,26 @@ public class UserUseCaseImpl implements UserUseCase {
         userRepository.findByEmail(normalized).ifPresent(user -> {
             String raw = randomToken(48);
             String hash = sha256(raw);
+            // Código de 6 cifras para quien no puede abrir el enlace (app móvil). SecureRandom, y en la base solo
+            // su hash.
+            String code = String.format("%06d", RNG.nextInt(1_000_000));
             UserEntity managed = userJpaRepository.findById(user.getId())
                     .orElseThrow(() -> new NotFoundException("User not found"));
             // Al emitir un token nuevo, invalidamos los anteriores del usuario: no deben quedar varios
             // enlaces de reset válidos a la vez (reduce la ventana de un enlace filtrado).
             resetTokenRepository.consumeAllActiveForUser(managed.getId(), Instant.now());
-            resetTokenRepository.save(PasswordResetTokenEntity.builder().user(managed).tokenHash(hash)
-                    .expiresAt(Instant.now().plus(RESET_TTL_MINUTES, ChronoUnit.MINUTES)).build());
+            resetTokenRepository.save(
+                    PasswordResetTokenEntity.builder().user(managed).tokenHash(hash).codeHash(codeHash(hash, code))
+                            .expiresAt(Instant.now().plus(RESET_TTL_MINUTES, ChronoUnit.MINUTES)).build());
             String resetLang = InvoiceLabel.lang(user.getLanguage());
+            String bodyHtml = AuthEmailLabel.RESET_BODY.of(resetLang, user.getDisplayName())
+                    + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.RESET_CODE_INTRO.of(resetLang) + "</p>"
+                    + "<p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
+                    + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.RESET_CODE_EXPIRES.of(resetLang)
+                            .replace("{minutes}", String.valueOf(RESET_CODE_TTL_MINUTES))
+                    + "</p>";
             emailQueueService.enqueue(normalized, AuthEmailLabel.RESET_SUBJECT.of(resetLang), EMAILS_WELCOME,
-                    Map.of(TITLE, AuthEmailLabel.RESET_TITLE.of(resetLang), BODYHTML,
-                            AuthEmailLabel.RESET_BODY.of(resetLang, user.getDisplayName()), CTALABEL,
+                    Map.of(TITLE, AuthEmailLabel.RESET_TITLE.of(resetLang), BODYHTML, bodyHtml, CTALABEL,
                             AuthEmailLabel.RESET_CTA.of(resetLang), CTAURL,
                             storefrontBaseUrl + "/password-reset?token=" + raw, "icon", CIRCLE_CHECK, FOOTERNOTE,
                             OrderEmailLabel.AUTO_NOTE.of(resetLang), TAGLINE,
@@ -306,13 +322,60 @@ public class UserUseCaseImpl implements UserUseCase {
         passwordPolicy.validate(newPassword);
         String hash = sha256(token);
         PasswordResetTokenEntity prt = resetTokenRepository.findByTokenHash(hash)
-                .orElseThrow(() -> new BusinessException("Invalid or expired token"));
+                .orElseThrow(() -> new BusinessException(INVALID_RESET));
         if (prt.getConsumedAt() != null || prt.getExpiresAt().isBefore(Instant.now())) {
-            throw new BusinessException("Invalid or expired token");
+            throw new BusinessException(INVALID_RESET);
         }
+        completeReset(prt, newPassword);
+    }
+
+    /**
+     * {@code noRollbackFor}: un código malo lanza el error pero el intento TIENE que quedar anotado; con el
+     * rollback por defecto se deshacía el contador y el límite de 5 no limitaba nada (se podían probar los
+     * 1.000.000 de códigos).
+     */
+    @Override
+    @Transactional(noRollbackFor = BusinessException.class)
+    public void confirmPasswordResetWithCode(String email, String code, String newPassword) {
+        passwordPolicy.validate(newPassword);
+        String provided = code == null ? "" : code.trim();
+        String normalized = normalizeEmail(email);
+        // Todo fallo es el MISMO error (email inexistente, formato, sin solicitud, caducada, código malo): quien
+        // sondea no distingue una cuenta que existe de una que no.
+        if (normalized == null || !SEIS_CIFRAS.matcher(provided).matches()) {
+            throw new BusinessException(INVALID_RESET);
+        }
+        User user = userRepository.findByEmail(normalized).orElseThrow(() -> new BusinessException(INVALID_RESET));
+        PasswordResetTokenEntity prt = resetTokenRepository
+                .findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(user.getId())
+                .orElseThrow(() -> new BusinessException(INVALID_RESET));
+        Instant created = prt.getCreatedAt() != null
+                ? prt.getCreatedAt()
+                : prt.getExpiresAt().minus(RESET_TTL_MINUTES, ChronoUnit.MINUTES);
+        Instant now = Instant.now();
+        if (prt.getExpiresAt().isBefore(now)
+                || created.plus(RESET_CODE_TTL_MINUTES, ChronoUnit.MINUTES).isBefore(now)) {
+            throw new BusinessException(INVALID_RESET);
+        }
+        boolean ok = MessageDigest.isEqual(codeHash(prt.getTokenHash(), provided).getBytes(StandardCharsets.UTF_8),
+                prt.getCodeHash().getBytes(StandardCharsets.UTF_8));
+        if (!ok) {
+            prt.setCodeAttempts(prt.getCodeAttempts() + 1);
+            if (prt.getCodeAttempts() >= RESET_CODE_MAX_ATTEMPTS) {
+                prt.setConsumedAt(now);
+            }
+            resetTokenRepository.save(prt);
+            auditLogger.log("auth.password_reset.code_failed", normalized, Map.of(USERID, user.getId()));
+            throw new BusinessException(INVALID_RESET);
+        }
+        completeReset(prt, newPassword);
+    }
+
+    /** Lo que ocurre al confirmar, sea por enlace o por código: contraseña nueva, desbloqueo, sesiones y auditoría. */
+    private void completeReset(PasswordResetTokenEntity prt, String newPassword) {
         User user = userRepository.getById(prt.getUser().getId());
         if (Objects.isNull(user)) {
-            throw new BusinessException("Invalid or expired token");
+            throw new BusinessException(INVALID_RESET);
         }
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         user.setFailedLoginCount(0);
@@ -625,6 +688,11 @@ public class UserUseCaseImpl implements UserUseCase {
         byte[] buf = new byte[bytes];
         RNG.nextBytes(buf);
         return Base64.getUrlEncoder().withoutPadding().encodeToString(buf);
+    }
+
+    /** Hash del código: salpimentado con el hash del token de SU solicitud, así que no es una tabla de 1e6 reutilizable. */
+    private static String codeHash(String tokenHash, String code) {
+        return sha256(tokenHash + ":" + code);
     }
 
     private static String sha256(String s) {

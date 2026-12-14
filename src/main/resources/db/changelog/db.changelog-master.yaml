@@ -415,3 +415,5 @@ databaseChangeLog:
       file: db/changelog/schema-v202-denuncias-de-resenas.sql
   - include:
       file: db/changelog/schema-v203-categorias-ocultas-en-la-app.sql
+  - include:
+      file: db/changelog/schema-v204-codigo-de-recuperacion.sql

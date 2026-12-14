@@ -271,7 +271,13 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     @Override
     public void confirmReset(PasswordResetConfirmDtoIn req) {
-        userUseCase.confirmPasswordReset(req.getToken(), req.getNewPassword());
+        if (req.getToken() != null && !req.getToken().isBlank()) {
+            userUseCase.confirmPasswordReset(req.getToken(), req.getNewPassword());
+        } else {
+            // Sin token: el par email + código de 6 cifras (app móvil). Si falta alguno el caso de uso responde
+            // con el mismo error genérico que ante un código malo.
+            userUseCase.confirmPasswordResetWithCode(req.getEmail(), req.getCode(), req.getNewPassword());
+        }
     }
 
     @Override

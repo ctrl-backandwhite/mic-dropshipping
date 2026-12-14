@@ -13,6 +13,10 @@ import java.util.UUID;
 public interface PasswordResetTokenRepository extends JpaRepository<PasswordResetTokenEntity, UUID> {
     Optional<PasswordResetTokenEntity> findByTokenHash(String tokenHash);
 
+    /** La solicitud más reciente del usuario que sigue sin consumir y lleva código (las anteriores a la v204 no). */
+    Optional<PasswordResetTokenEntity> findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(
+            UUID userId);
+
     /** Consume (invalida) todos los tokens de reset AÚN vigentes de un usuario. Se llama al emitir uno nuevo. */
     @Modifying
     @Query("UPDATE PasswordResetTokenEntity t SET t.consumedAt = :now "

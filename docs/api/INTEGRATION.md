@@ -823,6 +823,43 @@ almacén. Recibir un producto por el bus no borra las reseñas de comprador ni s
 
 ---
 
+## 6 ter. Recuperar la contraseña: enlace o código de 6 cifras (v204, 14-dic-2026)
+
+Sin sesión. Dos pasos; el segundo admite dos formas, para la web (enlace) y para la app móvil (código).
+
+**1. Pedir el correo** — `POST /api/auth/password-reset/request` `{ "email": "…" }` → `202`, exista o no la cuenta
+(sin enumeración). Lleva captcha como siempre. Cada petición invalida las anteriores del usuario (enlace **y** código).
+El correo (en el idioma de la cuenta, 8 idiomas) trae **ambas cosas**: el botón con el enlace
+`…/password-reset?token=…` y, bien visible, un **código numérico de 6 cifras**.
+
+| | Caduca |
+|---|---|
+| Enlace (`token`) | 30 minutos |
+| Código de 6 cifras | **15 minutos** desde que se pidió (el enlace sigue valiendo hasta los 30) |
+
+**2. Confirmar** — `POST /api/auth/password-reset/confirm` → `204`. Una de las dos formas del cuerpo:
+
+```json
+{ "token": "…del enlace…", "newPassword": "N3w-P@ssw0rd" }
+```
+```json
+{ "email": "ana@example.com", "code": "123456", "newPassword": "N3w-P@ssw0rd" }
+```
+
+- Si llega `token` se usa el enlace (comportamiento de siempre); si no, el par `email` + `code`. `newPassword`:
+  8 a 128 caracteres y la política de contraseñas de siempre (una débil se rechaza **sin gastar un intento**).
+- **Un solo error para todo fallo del código**: email inexistente, sin solicitud vigente, código malo, caducado,
+  agotado o con formato no válido → `422` (`BusinessException`, «Invalid or expired token»). No revela si la cuenta
+  existe.
+- **Cinco intentos por solicitud:** cada código erróneo suma un intento; al 5.º la solicitud queda consumida y hay
+  que pedir otra (el código bueno ya no sirve).
+- El código se guarda solo como hash (`sha256(tokenHash:código)`), nunca en claro.
+- Al confirmar, por cualquiera de las dos vías: contraseña nueva, contador de fallos y bloqueo a cero, **todas las
+  sesiones revocadas** y auditoría `auth.password_reset.confirm` (los códigos erróneos, `auth.password_reset.code_failed`).
+- Límite por IP: `POST /api/auth/password-reset/confirm`, 5 por hora (`auth.reset.conf`); `request`, 20 por hora.
+
+---
+
 ## 7. Rate limits por plan
 
 Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):
