@@ -35,16 +35,25 @@ public class OpsAlertService {
 
     /** Qué está fallando. Define el asunto y agrupa los avisos. */
     public enum AlertKind {
-        FULFILLMENT("Envío"), PAYMENT("Pago");
+        FULFILLMENT("Envío", true), PAYMENT("Pago", true),
+        /** No es un fallo sino un aviso de que hay algo que moderar: el asunto no dice «Fallo de». */
+        MODERATION("Moderación", false);
 
         private final String label;
+        private final boolean failure;
 
-        AlertKind(String label) {
+        AlertKind(String label, boolean failure) {
             this.label = label;
+            this.failure = failure;
         }
 
         public String label() {
             return label;
+        }
+
+        /** Asunto del correo: «Fallo de envío: …» para un fallo, «Moderación: …» para un aviso. */
+        String subject(String title) {
+            return failure ? "Fallo de " + label.toLowerCase() + ": " + title : label + ": " + title;
         }
     }
 
@@ -95,13 +104,12 @@ public class OpsAlertService {
             Map<String, Object> vars = new LinkedHashMap<>();
             // OJO: la plantilla resuelve `icon` como "cid:<valor>" (imagen adjunta), así que un emoji
             // dejaría una imagen rota. El aviso no lleva icono; el asunto ya lo identifica.
-            vars.put("title", "Fallo de " + alert.kind().label().toLowerCase() + ": " + alert.title());
+            vars.put("title", alert.kind().subject(alert.title()));
             vars.put("preheader", alert.title());
             vars.put("body", alert.detail());
             vars.put("footerNote", "Aviso automático de la plataforma. No hace falta responder.");
-            emailQueue.enqueue(alertEmail,
-                    "[NX036] Fallo de " + alert.kind().label().toLowerCase() + ": " + alert.title(),
-                    "emails/notification", vars);
+            emailQueue.enqueue(alertEmail, "[NX036] " + alert.kind().subject(alert.title()), "emails/notification",
+                    vars);
             log.warn("::> [OPS-ALERT] Aviso enviado tipo={} clave={}", alert.kind(), alert.dedupeKey());
         } catch (RuntimeException e) {
             log.error("::> [OPS-ALERT] No se pudo encolar el aviso clave={} causa={}", alert.dedupeKey(),
@@ -147,6 +155,18 @@ public class OpsAlertService {
                 + " nota cuando esté resuelta. Una devolución NO reembolsa sola: lo decide el administrador.";
         notifyFailure(new Alert(AlertKind.FULFILLMENT, "incidencia de envío en el pedido " + orderNumber, detail,
                 "SHIPMENT_INCIDENT:" + orderNumber + ":" + code));
+    }
+
+    /**
+     * Aviso de que un usuario ha denunciado una reseña por primera vez. Se agrupa por reseña: las denuncias
+     * siguientes de la misma reseña no mandan otro correo (están en la bandeja del panel, con su contador).
+     */
+    public void reviewReported(String reviewId, String productRef, String reason, String excerpt) {
+        String detail = "Un usuario ha denunciado una reseña del producto " + productRef + ".\n\nMotivo: " + reason
+                + "\n\nTexto de la reseña: «" + excerpt + "»\n\nEstá en la bandeja de denuncias de reseñas del panel "
+                + "de administración, donde se oculta la reseña o se descarta la denuncia.";
+        notifyFailure(new Alert(AlertKind.MODERATION, "reseña denunciada (" + reason + ")", detail,
+                "REVIEW_REPORT:" + reviewId));
     }
 
     /** Aviso de que una pasarela de pago ha fallado. */

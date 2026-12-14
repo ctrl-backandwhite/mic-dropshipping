@@ -747,9 +747,56 @@ Al superarlo: `429` con `Retry-After: <segundos>` y
 | `PATCH /api/admin/catalog/reviews/{reviewId}` | `{ "approved": true \| false }` | `200` con el `ReviewItemDtoOut`. Recalcula `reviewCount` y `rating` del producto contando **solo las aprobadas** |
 | `DELETE /api/admin/catalog/reviews/{reviewId}/images/{imageId}` | — | `204`. Marca la foto `hidden = true`: la fila queda y **el objeto NO se borra del almacén** (lo nombra el hash del contenido y puede compartirlo otra fila) |
 
-Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. No hay listado de moderación: la
-ficha pública solo muestra las aprobadas, así que una reseña ocultada solo se puede volver a aprobar conociendo
-su id.
+Sin sesión `401`; con sesión no ADMIN `403`; reseña o foto inexistente `404`. La bandeja de **denuncias** (más abajo)
+es la vía para encontrar qué reseñas hay que moderar; una reseña ocultada solo se puede volver a aprobar
+conociendo su id.
+
+### Denunciar una reseña (v202, 14-dic-2026)
+
+Contenido generado por usuarios: Google Play exige poder denunciarlo. La reseña que se denuncia es **la misma `id`
+que entrega la lectura pública** (`ReviewItemDtoOut.id`): `product_review` tiene una fila POR IDIOMA y cada una es
+una reseña distinta.
+
+`POST /api/catalog/reviews/{id}/report` — **Bearer obligatorio** (sin él `401`).
+
+```json
+{ "reason": "OFFENSIVE", "comment": "Insulta a otros compradores" }
+```
+
+| Campo | Tipo | Notas |
+|---|---|---|
+| `reason` | enum, obligatorio | `SPAM`, `OFFENSIVE`, `NOT_RELATED`, `PERSONAL_DATA` u `OTHER` (se guarda por NOMBRE) |
+| `comment` | texto, opcional | máximo **500** caracteres; más es `400` |
+
+- `204 No Content` al denunciar **y también al repetir**: un usuario solo puede denunciar una reseña una vez
+  (`UNIQUE (review_id, user_id)`); la repetición no duplica ni cambia el motivo ni vuelve a avisar al equipo.
+- `404` si la reseña no existe **o está oculta** (no se confirma que existió). `400` si `reason` no es del enum.
+- Límite de ritmo, `429` con `Retry-After` y `code: REVIEW_REPORT_RATE_LIMITED`:
+
+| Política (`policy`) | Clave | Tope |
+|---|---|---|
+| `report.user.hour` | usuario (sujeto del JWT) | 10 por hora |
+| `report.user.day` | usuario | 30 por día |
+| `report.ip` | IP del cliente | 30 por hora |
+
+Al abrirse la **primera** denuncia de una reseña se avisa al equipo por correo (`OpsAlertService`, asunto
+«Moderación: reseña denunciada»); un fallo del correo no tumba la petición.
+
+### Bandeja de denuncias (solo rol `ADMIN`)
+
+| Método y ruta | Cuerpo | Respuesta |
+|---|---|---|
+| `GET /api/admin/reviews/reports?status=OPEN&page=0&size=25` | — | `200` `PageResponse<ReportView>` paginada **en servidor** (`items`, `page`, `size`, `totalElements`, `totalPages`; `size` máx. 200). `status`: `OPEN` (por defecto), `DISMISSED` o `ACTIONED`; otro valor `400`. Más recientes primero |
+| `POST /api/admin/reviews/reports/{id}/resolve` | `{ "action": "HIDE_REVIEW" \| "DISMISS", "note": "…"? }` (`note` máx. 500) | `200` con el `ReportView` ya resuelto; denuncia inexistente `404`; resolver una ya cerrada no cambia nada |
+
+`ReportView`: `id`, `reviewId`, `productId`, `productSlug`, `productTitle` (español, si no el título de origen),
+`reviewTitle`, `reviewBody`, `reviewLanguage`, `authorName`, `reviewHidden` (la reseña ya no está aprobada),
+`reason`, `comment`, `status`, `reportCount` (denuncias de ESA reseña, de cualquier estado), `createdAt`,
+`resolvedAt`, `resolvedBy`, `note`.
+
+- `HIDE_REVIEW` oculta la reseña con la moderación de siempre (`approved = false`; recalcula `reviewCount` y `rating`
+  del producto) y marca `ACTIONED` **todas** las denuncias abiertas de esa reseña.
+- `DISMISS` marca `DISMISSED` solo esa denuncia y deja la reseña visible.
 
 Las fotos de comprador **no viajan por el bus de catálogo** ni por el export masivo: cada entorno tiene su
 almacén. Recibir un producto por el bus no borra las reseñas de comprador ni sus fotos.
