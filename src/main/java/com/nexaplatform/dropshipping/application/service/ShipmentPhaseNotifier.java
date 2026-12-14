@@ -78,6 +78,47 @@ public class ShipmentPhaseNotifier {
         return true;
     }
 
+    /**
+     * Uno de los bultos de un pedido que viaja en varios ya está entregado y quedan otros en camino: correo y
+     * buzón con «Paquete 2 de 3». Se reserva con la fase {@code ENTREGADO} del bulto, que por la vía de las fases
+     * no se avisa nunca (el «entregado» es del pedido entero), así que no choca con ningún otro aviso.
+     *
+     * <p>Quien llama decide que NO es el último: con todos entregados sale el «entregado» del pedido y este
+     * diría que el resto sigue en camino.
+     *
+     * @return {@code true} si se acaba de reservar el aviso y se ha intentado enviarlo
+     */
+    @Transactional
+    public boolean avisaBultoEntregado(Order order, OrderShipmentEntity shipment, int totalParcels) {
+        if (totalParcels <= 1 || order.getUserId() == null) {
+            return false;
+        }
+        if (notices.reserve(shipment.getId(), ShipmentPhase.ENTREGADO.name()) == 0) {
+            return false;
+        }
+        User user = userRepository.getById(order.getUserId());
+        if (user == null) {
+            return false;
+        }
+        String parcel = ShipmentPhaseMessage.parcel(shortLang(user.getLanguage()), shipment.getSequenceNo(),
+                totalParcels);
+        try {
+            orderEmailService.parcelDelivered(order, user.getEmail(), user.getLanguage(), parcel,
+                    shipment.getTrackingNumber());
+        } catch (RuntimeException e) {
+            log.warn("No se pudo mandar el correo del paquete {} entregado del pedido {}: {}", shipment.getSequenceNo(),
+                    order.getOrderNumber(), e.getMessage());
+        }
+        try {
+            notificationUseCase.orderParcelDelivered(order.getUserId(), order.getId(), order.getOrderNumber(), parcel,
+                    user.getLanguage());
+        } catch (RuntimeException e) {
+            log.warn("No se pudo dejar en el buzón el paquete {} entregado del pedido {}: {}", shipment.getSequenceNo(),
+                    order.getOrderNumber(), e.getMessage());
+        }
+        return true;
+    }
+
     private static String shortLang(String locale) {
         return locale == null || locale.isBlank() ? "es" : locale.trim().toLowerCase().split("[-_]")[0];
     }

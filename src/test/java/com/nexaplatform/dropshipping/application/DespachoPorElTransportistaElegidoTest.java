@@ -2,7 +2,6 @@ package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
@@ -142,11 +141,10 @@ class DespachoPorElTransportistaElegidoTest {
     private FulfillmentService servicio() {
         FulfillmentProviderSelector selector = new FulfillmentProviderSelector(List.of(yunExpress, segundo));
         return new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class), selector,
-                mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
-                new ObjectMapper(), new YunExpressEventCipher(), mock(OpsAlertService.class),
-                mock(OrderShipmentRepository.class), mock(OrderShipmentItemRepository.class),
-                mock(TrackingViewMapper.class), comprasListas(), mock(ShipmentPhaseNotifier.class),
-                mock(ShipmentIncidentService.class));
+                mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
+                new YunExpressEventCipher(), mock(OpsAlertService.class), mock(OrderShipmentRepository.class),
+                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), comprasListas(),
+                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
     }
 
     private static FulfillmentProvider transportista(String nombre) {

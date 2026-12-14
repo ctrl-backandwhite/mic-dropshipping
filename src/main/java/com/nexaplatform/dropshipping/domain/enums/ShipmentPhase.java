@@ -10,15 +10,18 @@ import java.util.Collection;
  * <p>Se guarda y viaja <b>por nombre</b>: el nombre es el contrato con la web y la app, así que no se
  * renombra una constante sin migrar las filas.
  *
- * <p>Seis de las nueve dan lugar a un aviso al comprador ({@link #eventType()}); {@code EN_ALMACEN} no se
+ * <p>Cinco de las ocho dan lugar a un aviso al comprador ({@link #eventType()}); {@code EN_ALMACEN} no se
  * avisa nunca y {@code EN_TRANSITO} y {@code ENTREGADO} los cubren los avisos del pedido
  * ({@code ORDER_SHIPPED} / {@code ORDER_DELIVERED}, que salen al cambiar el estado del pedido).
+ *
+ * <p>No hay fase de «listo para recoger»: se retiró el 14-dic-2026 (v201). Entregamos siempre a domicilio y la
+ * única vía que llegaba a ella eran dos nodos de la terminal de carga aérea, que mandaban al comprador a un
+ * punto de recogida inexistente.
  */
 public enum ShipmentPhase {
 
     EN_ALMACEN(0, null), EN_TRANSITO(1, "ORDER_SHIPPED"), EN_ADUANA(2, "ORDER_IN_CUSTOMS"), EN_DESTINO(3,
-            "ORDER_IN_DESTINATION"), EN_REPARTO(4, "ORDER_OUT_FOR_DELIVERY"), LISTO_PARA_RECOGER(5,
-                    "ORDER_READY_FOR_PICKUP"), ENTREGADO(7, "ORDER_DELIVERED"),
+            "ORDER_IN_DESTINATION"), EN_REPARTO(4, "ORDER_OUT_FOR_DELIVERY"), ENTREGADO(7, "ORDER_DELIVERED"),
     /** Algo va mal y alguien tiene que mirarlo. Fuera de la escala de avance: puede llegar en cualquier punto. */
     INCIDENCIA(-1, "ORDER_SHIPMENT_INCIDENT"),
     /** El paquete vuelve al origen. Terminal, y NO reembolsa solo: lo decide el administrador. */

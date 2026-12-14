@@ -140,11 +140,6 @@ public class OrderEmailService {
                         OrderEmailLabel.CTA_VIEW_ORDER.of(lang), "box-open", lang));
     }
 
-    /** Reembolso procesado. Retrocompat: reembolso al método original, moneda del pedido. */
-    public void refunded(Order o, String email, String locale) {
-        refunded(o, email, locale, false, null, null);
-    }
-
     /**
      * Reembolso procesado, con un bloque de detalle profesional (nº de pedido, fecha, importe, artículos y
      * destino del reembolso) en el idioma del usuario.
@@ -239,8 +234,8 @@ public class OrderEmailService {
     }
 
     /**
-     * Aviso de que un bulto ha llegado a una fase del viaje (aduana, país de destino, reparto, punto de
-     * recogida, incidencia, devolución). <b>Uno por (bulto, fase)</b>, con el texto propio de la fase en el
+     * Aviso de que un bulto ha llegado a una fase del viaje (aduana, país de destino, reparto,
+     * incidencia, devolución). <b>Uno por (bulto, fase)</b>, con el texto propio de la fase en el
      * idioma del comprador: lo que dice el transportista no se usa nunca de asunto —llega sin traducir—.
      *
      * <p>Sustituye al aviso por cada hito del seguimiento ({@code trackingUpdate}), que mandaba decenas de
@@ -253,7 +248,26 @@ public class OrderEmailService {
     public void shipmentPhase(Order o, String email, String locale, ShipmentPhase phase, String trackingNumber,
             String parcel, boolean taxesOnDelivery) {
         ShipmentPhaseMessage message = ShipmentPhaseMessage.of(phase);
-        if (blank(email) || message == null) {
+        if (message == null) {
+            return;
+        }
+        travelNotice(o, email, locale, message, trackingNumber, parcel, taxesOnDelivery, iconOf(phase));
+    }
+
+    /**
+     * Uno de los bultos de un pedido que viaja en varios ya se entregó; el resto sigue en camino. El «entregado»
+     * del pedido sale aparte, cuando llega el último.
+     *
+     * @param parcel texto «Paquete 2 de 3»
+     */
+    public void parcelDelivered(Order o, String email, String locale, String parcel, String trackingNumber) {
+        travelNotice(o, email, locale, ShipmentPhaseMessage.PARCEL_DELIVERED, trackingNumber, parcel, false,
+                "box-open");
+    }
+
+    private void travelNotice(Order o, String email, String locale, ShipmentPhaseMessage message, String trackingNumber,
+            String parcel, boolean taxesOnDelivery, String icon) {
+        if (blank(email)) {
             return;
         }
         String lang = InvoiceLabel.lang(locale);
@@ -268,8 +282,8 @@ public class OrderEmailService {
             body.append(BR).append(OrderEmailLabel.TRACKING_NUMBER.of(lang)).append("<strong>").append(trackingNumber)
                     .append("</strong>");
         }
-        notify(email, o, new Notice(message.title(lang), body.toString(), OrderEmailLabel.CTA_TRACK.of(lang),
-                iconOf(phase), lang));
+        notify(email, o,
+                new Notice(message.title(lang), body.toString(), OrderEmailLabel.CTA_TRACK.of(lang), icon, lang));
     }
 
     /**
@@ -291,7 +305,6 @@ public class OrderEmailService {
         return switch (phase) {
             case INCIDENCIA -> "triangle-exclamation";
             case DEVUELTO -> "rotate-left";
-            case LISTO_PARA_RECOGER -> "box-open";
             default -> "truck-fast";
         };
     }

@@ -68,79 +68,79 @@ public enum ShipmentPhaseMessage {
                                                                     "Votre commande {order} est en cours de livraison : le livreur l'apporte à votre adresse aujourd'hui ou dans les prochains jours.",
                                                                     "Deine Bestellung {order} ist in Zustellung: der Zusteller bringt sie heute oder in den nächsten Tagen zu deiner Adresse.",
                                                                     "Il tuo ordine {order} è in consegna: il corriere lo porta al tuo indirizzo oggi o nei prossimi giorni.",
-                                                                    "Je bestelling {order} is onderweg voor bezorging: de bezorger brengt hem vandaag of de komende dagen naar je adres.")), READY_FOR_PICKUP(
+                                                                    "Je bestelling {order} is onderweg voor bezorging: de bezorger brengt hem vandaag of de komende dagen naar je adres.")), DELIVERED(
                                                                             new Translations(
-                                                                                    "Tu pedido está listo para recoger",
-                                                                                    "Your order is ready for pickup",
-                                                                                    "O seu pedido está pronto para levantar",
-                                                                                    "您的订单可以取件了",
-                                                                                    "Votre commande est prête à être retirée",
-                                                                                    "Deine Bestellung liegt zur Abholung bereit",
-                                                                                    "Il tuo ordine è pronto per il ritiro",
-                                                                                    "Je bestelling ligt klaar om op te halen"),
+                                                                                    "Tu pedido ha sido entregado",
+                                                                                    "Your order has been delivered",
+                                                                                    "O seu pedido foi entregue",
+                                                                                    "您的订单已送达",
+                                                                                    "Votre commande a été livrée",
+                                                                                    "Deine Bestellung wurde geliefert",
+                                                                                    "Il tuo ordine è stato consegnato",
+                                                                                    "Je bestelling is bezorgd"),
                                                                             new Translations(
-                                                                                    "Tu pedido {order} ya está disponible en el punto de recogida. Pásate a por él con tu documento de identidad.",
-                                                                                    "Your order {order} is now available at the pickup point. Pick it up with your ID.",
-                                                                                    "O seu pedido {order} já está disponível no ponto de recolha. Levante-o com o seu documento de identificação.",
-                                                                                    "您的订单 {order} 已到达取件点,请携带身份证件前往领取。",
-                                                                                    "Votre commande {order} est disponible au point de retrait. Venez la récupérer avec une pièce d'identité.",
-                                                                                    "Deine Bestellung {order} liegt in der Abholstation bereit. Hole sie mit deinem Ausweis ab.",
-                                                                                    "Il tuo ordine {order} è disponibile al punto di ritiro. Ritiralo con un documento d'identità.",
-                                                                                    "Je bestelling {order} ligt klaar op het afhaalpunt. Haal hem op met je identiteitsbewijs.")), DELIVERED(
+                                                                                    "Tu pedido {order} ha sido entregado. ¡Esperamos que lo disfrutes!",
+                                                                                    "Your order {order} has been delivered. We hope you enjoy it!",
+                                                                                    "O seu pedido {order} foi entregue. Esperamos que goste!",
+                                                                                    "您的订单 {order} 已送达。希望您满意!",
+                                                                                    "Votre commande {order} a été livrée. Nous espérons qu'elle vous plaira !",
+                                                                                    "Deine Bestellung {order} wurde geliefert. Wir hoffen, sie gefällt dir!",
+                                                                                    "Il tuo ordine {order} è stato consegnato. Ci auguriamo che ti piaccia!",
+                                                                                    "Je bestelling {order} is bezorgd. We hopen dat je ervan geniet!")), INCIDENT(
                                                                                             new Translations(
-                                                                                                    "Tu pedido ha sido entregado",
-                                                                                                    "Your order has been delivered",
-                                                                                                    "O seu pedido foi entregue",
-                                                                                                    "您的订单已送达",
-                                                                                                    "Votre commande a été livrée",
-                                                                                                    "Deine Bestellung wurde geliefert",
-                                                                                                    "Il tuo ordine è stato consegnato",
-                                                                                                    "Je bestelling is bezorgd"),
+                                                                                                    "Hay una incidencia con tu envío",
+                                                                                                    "There is an issue with your shipment",
+                                                                                                    "Há um problema com o seu envio",
+                                                                                                    "您的包裹出现了问题",
+                                                                                                    "Un problème est survenu avec votre colis",
+                                                                                                    "Es gibt ein Problem mit deiner Sendung",
+                                                                                                    "C'è un problema con la tua spedizione",
+                                                                                                    "Er is een probleem met je zending"),
                                                                                             new Translations(
-                                                                                                    "Tu pedido {order} ha sido entregado. ¡Esperamos que lo disfrutes!",
-                                                                                                    "Your order {order} has been delivered. We hope you enjoy it!",
-                                                                                                    "O seu pedido {order} foi entregue. Esperamos que goste!",
-                                                                                                    "您的订单 {order} 已送达。希望您满意!",
-                                                                                                    "Votre commande {order} a été livrée. Nous espérons qu'elle vous plaira !",
-                                                                                                    "Deine Bestellung {order} wurde geliefert. Wir hoffen, sie gefällt dir!",
-                                                                                                    "Il tuo ordine {order} è stato consegnato. Ci auguriamo che ti piaccia!",
-                                                                                                    "Je bestelling {order} is bezorgd. We hopen dat je ervan geniet!")), INCIDENT(
+                                                                                                    "Ha surgido una incidencia con el envío de tu pedido {order}. Nuestro equipo ya lo está revisando con el transportista y te avisaremos en cuanto se resuelva.",
+                                                                                                    "An issue has come up with the shipment of your order {order}. Our team is already looking into it with the carrier and we will let you know as soon as it is resolved.",
+                                                                                                    "Surgiu um problema com o envio do seu pedido {order}. A nossa equipa já está a analisá-lo com a transportadora e avisamos assim que ficar resolvido.",
+                                                                                                    "您的订单 {order} 的包裹出现了问题。我们的团队正在与承运商核实,问题解决后会立即通知您。",
+                                                                                                    "Un problème est survenu avec l'expédition de votre commande {order}. Notre équipe l'examine déjà avec le transporteur et vous préviendra dès sa résolution.",
+                                                                                                    "Bei der Sendung deiner Bestellung {order} ist ein Problem aufgetreten. Unser Team klärt es bereits mit dem Spediteur und meldet sich, sobald es gelöst ist.",
+                                                                                                    "È sorto un problema con la spedizione del tuo ordine {order}. Il nostro team lo sta già verificando con il corriere e ti avviseremo appena risolto.",
+                                                                                                    "Er is een probleem met de verzending van je bestelling {order}. Ons team bekijkt het al met de vervoerder en laat het je weten zodra het is opgelost.")), RETURNED(
                                                                                                             new Translations(
-                                                                                                                    "Hay una incidencia con tu envío",
-                                                                                                                    "There is an issue with your shipment",
-                                                                                                                    "Há um problema com o seu envio",
-                                                                                                                    "您的包裹出现了问题",
-                                                                                                                    "Un problème est survenu avec votre colis",
-                                                                                                                    "Es gibt ein Problem mit deiner Sendung",
-                                                                                                                    "C'è un problema con la tua spedizione",
-                                                                                                                    "Er is een probleem met je zending"),
+                                                                                                                    "Tu paquete vuelve al origen",
+                                                                                                                    "Your parcel is being returned",
+                                                                                                                    "A sua encomenda está a ser devolvida",
+                                                                                                                    "您的包裹正在退回",
+                                                                                                                    "Votre colis est en retour",
+                                                                                                                    "Dein Paket geht zurück",
+                                                                                                                    "Il tuo pacco sta tornando indietro",
+                                                                                                                    "Je pakket gaat terug naar de afzender"),
                                                                                                             new Translations(
-                                                                                                                    "Ha surgido una incidencia con el envío de tu pedido {order}. Nuestro equipo ya lo está revisando con el transportista y te avisaremos en cuanto se resuelva.",
-                                                                                                                    "An issue has come up with the shipment of your order {order}. Our team is already looking into it with the carrier and we will let you know as soon as it is resolved.",
-                                                                                                                    "Surgiu um problema com o envio do seu pedido {order}. A nossa equipa já está a analisá-lo com a transportadora e avisamos assim que ficar resolvido.",
-                                                                                                                    "您的订单 {order} 的包裹出现了问题。我们的团队正在与承运商核实,问题解决后会立即通知您。",
-                                                                                                                    "Un problème est survenu avec l'expédition de votre commande {order}. Notre équipe l'examine déjà avec le transporteur et vous préviendra dès sa résolution.",
-                                                                                                                    "Bei der Sendung deiner Bestellung {order} ist ein Problem aufgetreten. Unser Team klärt es bereits mit dem Spediteur und meldet sich, sobald es gelöst ist.",
-                                                                                                                    "È sorto un problema con la spedizione del tuo ordine {order}. Il nostro team lo sta già verificando con il corriere e ti avviseremo appena risolto.",
-                                                                                                                    "Er is een probleem met de verzending van je bestelling {order}. Ons team bekijkt het al met de vervoerder en laat het je weten zodra het is opgelost.")), RETURNED(
-                                                                                                                            new Translations(
-                                                                                                                                    "Tu paquete vuelve al origen",
-                                                                                                                                    "Your parcel is being returned",
-                                                                                                                                    "A sua encomenda está a ser devolvida",
-                                                                                                                                    "您的包裹正在退回",
-                                                                                                                                    "Votre colis est en retour",
-                                                                                                                                    "Dein Paket geht zurück",
-                                                                                                                                    "Il tuo pacco sta tornando indietro",
-                                                                                                                                    "Je pakket gaat terug naar de afzender"),
-                                                                                                                            new Translations(
-                                                                                                                                    "El paquete de tu pedido {order} no ha podido entregarse y vuelve al origen. Nos pondremos en contacto contigo para decidir juntos cómo seguir.",
-                                                                                                                                    "The parcel of your order {order} could not be delivered and is being returned. We will contact you to decide together how to proceed.",
-                                                                                                                                    "A encomenda do seu pedido {order} não pôde ser entregue e está a ser devolvida. Entraremos em contacto consigo para decidirmos como proceder.",
-                                                                                                                                    "您的订单 {order} 的包裹无法投递,正在退回。我们会与您联系,共同商定后续处理方式。",
-                                                                                                                                    "Le colis de votre commande {order} n'a pas pu être livré et retourne à l'expéditeur. Nous vous contacterons pour décider ensemble de la suite.",
-                                                                                                                                    "Das Paket deiner Bestellung {order} konnte nicht zugestellt werden und geht zurück. Wir melden uns bei dir, um gemeinsam das weitere Vorgehen zu klären.",
-                                                                                                                                    "Il pacco del tuo ordine {order} non ha potuto essere consegnato e sta tornando indietro. Ti contatteremo per decidere insieme come procedere.",
-                                                                                                                                    "Het pakket van je bestelling {order} kon niet worden bezorgd en gaat terug. We nemen contact met je op om samen te bepalen hoe we verdergaan."));
+                                                                                                                    "El paquete de tu pedido {order} no ha podido entregarse y vuelve al origen. Nos pondremos en contacto contigo para decidir juntos cómo seguir.",
+                                                                                                                    "The parcel of your order {order} could not be delivered and is being returned. We will contact you to decide together how to proceed.",
+                                                                                                                    "A encomenda do seu pedido {order} não pôde ser entregue e está a ser devolvida. Entraremos em contacto consigo para decidirmos como proceder.",
+                                                                                                                    "您的订单 {order} 的包裹无法投递,正在退回。我们会与您联系,共同商定后续处理方式。",
+                                                                                                                    "Le colis de votre commande {order} n'a pas pu être livré et retourne à l'expéditeur. Nous vous contacterons pour décider ensemble de la suite.",
+                                                                                                                    "Das Paket deiner Bestellung {order} konnte nicht zugestellt werden und geht zurück. Wir melden uns bei dir, um gemeinsam das weitere Vorgehen zu klären.",
+                                                                                                                    "Il pacco del tuo ordine {order} non ha potuto essere consegnato e sta tornando indietro. Ti contatteremo per decidere insieme come procedere.",
+                                                                                                                    "Het pakket van je bestelling {order} kon niet worden bezorgd en gaat terug. We nemen contact met je op om samen te bepalen hoe we verdergaan.")),
+    /**
+     * Uno de los bultos de un pedido que viaja en varios ya está en casa. No sale de una fase (el pedido entero
+     * sigue «en camino» hasta el último): sin él, quien recibe un paquete de tres cree que le falta el resto.
+     */
+    PARCEL_DELIVERED(
+            new Translations("Ha llegado uno de tus paquetes", "One of your parcels has arrived",
+                    "Chegou um dos seus volumes", "您的一个包裹已送达", "Un de vos colis est arrivé",
+                    "Eines deiner Pakete ist angekommen", "È arrivato uno dei tuoi pacchi",
+                    "Een van je pakketten is aangekomen"),
+            new Translations(
+                    "Ya tienes una parte de tu pedido {order}. El resto sigue en camino y te avisaremos cuando llegue.",
+                    "Part of your order {order} has been delivered. The rest is still on its way and we will let you know when it arrives.",
+                    "Já recebeu uma parte do seu pedido {order}. O resto continua a caminho e avisaremos quando chegar.",
+                    "您的订单 {order} 已有部分送达,其余包裹仍在途中,送达时我们会通知您。",
+                    "Une partie de votre commande {order} a été livrée. Le reste est encore en route et nous vous préviendrons à son arrivée.",
+                    "Ein Teil deiner Bestellung {order} wurde zugestellt. Der Rest ist noch unterwegs, wir sagen dir Bescheid, wenn er ankommt.",
+                    "Una parte del tuo ordine {order} è stata consegnata. Il resto è ancora in viaggio e ti avviseremo quando arriva.",
+                    "Een deel van je bestelling {order} is bezorgd. De rest is nog onderweg en we laten het je weten zodra het aankomt."));
 
     private static final Translations DDU = new Translations(
             "Recuerda: en tu país los impuestos de importación se pagan al recibir el paquete, y no están incluidos en lo que pagaste.",
@@ -170,7 +170,6 @@ public enum ShipmentPhaseMessage {
             case EN_ADUANA -> IN_CUSTOMS;
             case EN_DESTINO -> IN_DESTINATION;
             case EN_REPARTO -> OUT_FOR_DELIVERY;
-            case LISTO_PARA_RECOGER -> READY_FOR_PICKUP;
             case ENTREGADO -> DELIVERED;
             case INCIDENCIA -> INCIDENT;
             case DEVUELTO -> RETURNED;
@@ -197,7 +196,7 @@ public enum ShipmentPhaseMessage {
      * del comprador: antes no sirve de nada y después ya lo pagó.
      */
     public boolean recuerdaElImpuesto() {
-        return this == IN_CUSTOMS || this == IN_DESTINATION || this == OUT_FOR_DELIVERY || this == READY_FOR_PICKUP;
+        return this == IN_CUSTOMS || this == IN_DESTINATION || this == OUT_FOR_DELIVERY;
     }
 
     /** La frase del impuesto en destino. */

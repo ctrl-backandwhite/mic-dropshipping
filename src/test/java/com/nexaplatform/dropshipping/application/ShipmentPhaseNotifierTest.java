@@ -82,6 +82,32 @@ class ShipmentPhaseNotifierTest {
     }
 
     @Test
+    void unPaqueteEntregadoDeVariosAvisaPorCorreoYEnElBuzonConSuNumero() {
+        assertThat(notifier.avisaBultoEntregado(order, bulto, 3)).isTrue();
+
+        verify(notices).reserve(bulto.getId(), "ENTREGADO");
+        verify(email).parcelDelivered(order, "a@b.c", "fr", "Colis 2 sur 3", "TRK-2");
+        verify(inApp).orderParcelDelivered(order.getUserId(), order.getId(), "NX-1", "Colis 2 sur 3", "fr");
+    }
+
+    /** Dos réplicas o el botón del panel: el registro de la base impide el segundo correo del mismo paquete. */
+    @Test
+    void unPaqueteEntregadoYaAvisadoNoSeAvisaOtraVez() {
+        when(notices.reserve(bulto.getId(), "ENTREGADO")).thenReturn(0);
+
+        assertThat(notifier.avisaBultoEntregado(order, bulto, 3)).isFalse();
+
+        verifyNoInteractions(email, inApp);
+    }
+
+    @Test
+    void conUnSoloPaqueteNoHayAvisoPorPaquete() {
+        assertThat(notifier.avisaBultoEntregado(order, bulto, 1)).isFalse();
+
+        verifyNoInteractions(notices, email, inApp);
+    }
+
+    @Test
     void conUnSoloBultoElAvisoNoDiceElNumeroDePaquete() {
         notifier.avisa(order, bulto, ShipmentPhase.EN_ADUANA, 1, false);
 

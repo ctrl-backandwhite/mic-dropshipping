@@ -237,7 +237,7 @@ class OrderEmailServiceTest {
     void refunded_enqueuesEnglishRefundNotification() {
         Order o = order("NX-400", null, null, "USD");
 
-        service.refunded(o, "buyer@x.com", "en");
+        service.refunded(o, "buyer@x.com", "en", false, null, null);
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> varsCap = ArgumentCaptor.forClass(Map.class);

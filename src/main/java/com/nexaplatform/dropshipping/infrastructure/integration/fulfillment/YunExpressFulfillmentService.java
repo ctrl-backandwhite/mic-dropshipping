@@ -1634,6 +1634,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 description = node != null ? node.description() : nodeCode;
             }
             ShipmentPhase phase = node != null ? node.phase() : null;
+            if (node == YunExpressTrackNode.TAXES_PAYABLE && impuestoYaPagado(countryCode)) {
+                // En DDP el impuesto ya lo hemos pagado: si la aduana lo reclama es cosa del equipo, y al comprador
+                // no se le cuenta «está en la aduana, no tienes que hacer nada» por un hito que es una anomalía.
+                phase = null;
+            }
             steps.add(new TrackingStep(status, description, location(event, countryCode), parseInstant(event), phase,
                     nodeCode));
         }
@@ -1644,6 +1649,13 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         ShipmentPhase phase = null;
         List<TrackingIncident> incidents = new ArrayList<>();
         for (TrackingStep step : steps) {
+            if (YunExpressTrackNode.TAXES_PAYABLE.name().equals(step.code()) && step.phase() == null) {
+                // «De nuestros datos»: abre la incidencia y avisa al equipo, pero el comprador no recibe nada.
+                incidents.add(new TrackingIncident(step.code(),
+                        "La aduana reclama impuestos de un envío DDP, que ya se pagaron: revisar con YunExpress", true,
+                        step.description(), step.occurredAt()));
+                continue;
+            }
             if (step.phase() == null) {
                 continue;
             }
@@ -1654,6 +1666,11 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             }
         }
         return new TrackingSnapshot(current, steps, false, phase, List.copyOf(incidents));
+    }
+
+    /** ¿El impuesto de importación de ese destino lo pagamos nosotros (DDP)? Colombia va en DDU. */
+    private boolean impuestoYaPagado(String countryCode) {
+        return taxModeFor(countryCode) != TaxMode.DDU;
     }
 
     /** Ubicación legible del evento: la más específica que informe YunExpress. */

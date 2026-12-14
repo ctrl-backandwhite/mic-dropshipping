@@ -3,7 +3,6 @@ package com.nexaplatform.dropshipping.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -86,10 +85,9 @@ class Cov08FulfillmentPushTest {
 
     private FulfillmentService build(FulfillmentProvider activeProvider) {
         return new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(activeProvider),
-                userRepository, mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(), cipher,
-                mock(OpsAlertService.class), shipmentRepository, mock(OrderShipmentItemRepository.class),
-                mock(TrackingViewMapper.class), readyPurchases(), mock(ShipmentPhaseNotifier.class),
-                mock(ShipmentIncidentService.class));
+                userRepository, orderEmailService, new ObjectMapper(), cipher, mock(OpsAlertService.class),
+                shipmentRepository, mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class),
+                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
     }
 
     private void providerReturns(TrackingStep... steps) {

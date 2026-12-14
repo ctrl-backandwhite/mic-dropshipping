@@ -55,8 +55,8 @@ class ShipmentPhaseTest {
     @Test
     void soloSeAvisaAlCompradorDeLasFasesQueNoCubreElAvisoDelPedido() {
         assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::avisaAlComprador)).containsExactly(
-                ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_DESTINO, ShipmentPhase.EN_REPARTO,
-                ShipmentPhase.LISTO_PARA_RECOGER, ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO);
+                ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_DESTINO, ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA,
+                ShipmentPhase.DEVUELTO);
         assertThat(ShipmentPhase.ENTREGADO.eventType()).isEqualTo("ORDER_DELIVERED");
         assertThat(ShipmentPhase.EN_TRANSITO.eventType()).isEqualTo("ORDER_SHIPPED");
         assertThat(ShipmentPhase.EN_ALMACEN.eventType()).isNull();
