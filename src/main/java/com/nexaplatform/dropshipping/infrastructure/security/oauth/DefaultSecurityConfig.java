@@ -18,6 +18,8 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
+import java.time.Duration;
+
 @Configuration
 // Los @PreAuthorize de los controladores de administración NO se ejecutaban: sin esto Spring no crea los
 // proxies de seguridad de método y la anotación es texto. Las tres que hay expresan lo mismo que ya impone
@@ -84,6 +86,16 @@ public class DefaultSecurityConfig {
     @Bean
     public JwtDecoderFactory<ClientRegistration> idTokenDecoderFactory() {
         return new ResilientOidcIdTokenDecoderFactory();
+    }
+
+    /**
+     * Verificador del ID token que la app móvil obtiene del selector nativo de Android. La audiencia es el
+     * MISMO cliente web que usa el flujo OAuth: es el {@code serverClientId} que la app le pasa a Android.
+     */
+    @Bean
+    public VerificadorIdTokenGoogle verificadorIdTokenGoogle(
+            @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId) {
+        return VerificadorIdTokenGoogle.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5));
     }
 
     @Bean

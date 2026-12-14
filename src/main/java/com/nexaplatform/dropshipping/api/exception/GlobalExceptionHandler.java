@@ -213,6 +213,17 @@ public class GlobalExceptionHandler {
                 HttpStatus.UNAUTHORIZED);
     }
 
+    /**
+     * Acceso con Google desde la app: aquí el motivo SÍ se dice (segundo factor, cuenta por vincular…),
+     * porque solo se llega con un token que Google firmó para esa persona. Ver
+     * {@link AccesoConGoogleRechazadoException}.
+     */
+    @ExceptionHandler(AccesoConGoogleRechazadoException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleAccesoConGoogleRechazado(AccesoConGoogleRechazadoException ex) {
+        String code = ex.getCodigo().name();
+        return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.UNAUTHORIZED);
+    }
+
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleUnauthorized(AuthenticationException ex) {
         // Respuesta UNIFORME: nunca se expone el motivo real (credenciales malas, cuenta no

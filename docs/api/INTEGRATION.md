@@ -864,6 +864,46 @@ El correo (en el idioma de la cuenta, 8 idiomas) trae **ambas cosas**: el botón
 
 ---
 
+## 6 quater. Acceso con Google desde la app: selector nativo de Android (15-dic-2026)
+
+La app móvil **no abre ninguna página web** para entrar con Google. Le pide la cuenta a Android (Credential
+Manager), recibe un **ID token** firmado por Google y lo canjea aquí por el mismo par de tokens que el acceso
+con contraseña. Antes abría `accounts.google.com` en la vista de navegador, y en un teléfono real el navegador
+convirtió la dirección de correo de la cuenta en un atajo de «Enviar correo»: al tocarla se abría Gmail.
+
+```http
+POST /api/auth/google/id-token
+Content-Type: application/json
+
+{ "idToken": "<JWT de Google>", "nonce": "<testigo de este intento>" }
+```
+
+Pública (aún no hay token) y limitada a **10 por minuto e IP** (`auth.google.api`). Responde `200` con el mismo
+cuerpo que `POST /api/auth/login`: `token`, `refreshToken`, `tokenType`, `expiresIn`, `user`.
+
+El backend comprueba la firma con las claves de Google, el emisor (`accounts.google.com`), la **audiencia** —el
+cliente OAuth **web** de NX036, que es el `serverClientId` que la app pasa a Android—, la caducidad, que el
+`nonce` del token sea el que viene en el cuerpo y que el correo esté verificado. Las reglas de la cuenta son las
+MISMAS que en el acceso web (`AccesoConGoogle`).
+
+Errores, todos `401` con su código traducido por `X-Lang`. Aquí el motivo SÍ se dice: solo se llega con un
+token que Google firmó para esa persona.
+
+| `code` | Cuándo |
+|---|---|
+| `GOOGLE_TOKEN_INVALID` | Firma, emisor, audiencia, caducidad o `nonce` que no cuadran |
+| `GOOGLE_EMAIL_UNVERIFIED` | El token no trae un correo verificado |
+| `SOCIAL_LINK_REQUIRED` | El correo es de una cuenta con contraseña aún no vinculada a Google |
+| `SOCIAL_MFA_REQUIRED` | La cuenta tiene verificación en dos pasos: hay que entrar con contraseña y código |
+| `SOCIAL_ACCOUNT_DISABLED` | Cuenta desactivada, dada de baja o bloqueada |
+
+Para que Android entregue el token hace falta un cliente OAuth de tipo **Android** en Google Cloud, en el mismo
+proyecto que el cliente web: paquete `com.nx036.app` más el SHA-1 de la clave de firma de Play y, para los
+paquetes firmados en local, el de la clave de subida. En el backend no cambia nada de configuración: la
+audiencia es `GOOGLE_CLIENT_ID`.
+
+---
+
 ## 7. Rate limits por plan
 
 Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):

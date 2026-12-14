@@ -320,6 +320,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
         // pasaba sin freno.
         if (path.equals("/api/auth/login"))
             return new RateRule("auth.login.api", Scope.IP, 10, Duration.ofMinutes(1));
+        // El acceso con Google de la app: el token ya lo firma Google, pero cada intento consulta la base y
+        // puede crear una cuenta. Mismo techo que el acceso por contraseña.
+        if (path.equals("/api/auth/google/id-token"))
+            return new RateRule("auth.google.api", Scope.IP, 10, Duration.ofMinutes(1));
         if (path.equals("/api/auth/refresh"))
             return new RateRule("auth.refresh", Scope.IP, 30, Duration.ofMinutes(1));
         if (path.equals("/api/auth/register"))

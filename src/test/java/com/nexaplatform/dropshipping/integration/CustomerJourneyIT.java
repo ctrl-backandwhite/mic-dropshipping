@@ -262,6 +262,15 @@ class CustomerJourneyIT extends BaseIntegration {
                         () -> assertThat(llamar(HttpMethod.POST, "/api/auth/login", null,
                                 Map.of("email", emailCliente, "password", "NoEsLaMia1!")).status()).isEqualTo(401)),
 
+                paso("Un token de Google falso no abre sesión, y el motivo viene con su código", () -> {
+                    // La ruta es pública (aún no hay token) y la firma la comprueba el verificador: si la regla
+                    // de seguridad la cerrara, el código sería el genérico SE002 y la app no sabría qué decir.
+                    Respuesta r = llamar(HttpMethod.POST, "/api/auth/google/id-token", null,
+                            Map.of("idToken", "esto.no.es-un-jwt", "nonce", "testigo"));
+                    assertThat(r.status()).isEqualTo(401);
+                    assertThat(r.cuerpo().get("code").asText()).isEqualTo("GOOGLE_TOKEN_INVALID");
+                }),
+
                 paso("Con las credenciales correctas entra y recibe su par de tokens", () -> {
                     Respuesta r = llamar(HttpMethod.POST, "/api/auth/login", null,
                             Map.of("email", emailCliente, "password", CONTRASENA));

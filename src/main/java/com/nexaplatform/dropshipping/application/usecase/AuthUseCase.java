@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.usecase;
 import com.nexaplatform.dropshipping.api.dto.in.ActivateDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ChangePasswordDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.DeleteAccountConfirmDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.GoogleIdTokenDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.LoginDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetConfirmDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetRequestDtoIn;
@@ -29,6 +30,13 @@ public interface AuthUseCase {
 
     /** Authenticate and return the Bearer token pair plus the user's profile. */
     LoginDtoOut login(LoginDtoIn req, HttpServletRequest httpRequest, HttpServletResponse httpResponse);
+
+    /**
+     * Acceso con el ID token que la app obtiene del selector de cuentas nativo de Android. Mismas reglas que
+     * el acceso con Google de la web; el motivo de un rechazo viaja en el código de error.
+     */
+    LoginDtoOut loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse);
 
     /** Exchange a valid refresh token for a fresh token pair. */
     LoginDtoOut refresh(RefreshTokenDtoIn req);
