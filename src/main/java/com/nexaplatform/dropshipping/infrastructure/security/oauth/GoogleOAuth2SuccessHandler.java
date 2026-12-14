@@ -1,7 +1,8 @@
 package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 
+import com.nexaplatform.dropshipping.application.service.AccesoConGoogle;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
-import com.nexaplatform.dropshipping.application.usecase.GoogleLoginOutcome;
+import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
@@ -15,7 +16,6 @@ import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 
 import java.io.IOException;
-import java.time.Instant;
 import java.util.Set;
 
 /**
@@ -39,22 +39,20 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     private final UserUseCase userUseCase;
     private final UserTokenService userTokenService;
     private final DeviceSessionService deviceSessionService;
-    private final com.nexaplatform.dropshipping.application.service.TotpService totpService;
+    private final TotpService totpService;
     private final OAuthRedirectResolver redirects;
     /** Decide si puede creerse la geolocalización del CDN. Ver {@link GeolocalizacionDelCdn}. */
     private final GeolocalizacionDelCdn cdn;
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService,
-            com.nexaplatform.dropshipping.application.service.TotpService totpService, String frontBaseUrl,
+            DeviceSessionService deviceSessionService, TotpService totpService, String frontBaseUrl,
             GeolocalizacionDelCdn cdn) {
         this(userUseCase, userTokenService, deviceSessionService, totpService,
                 new OAuthRedirectResolver(frontBaseUrl, ""), cdn);
     }
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService,
-            com.nexaplatform.dropshipping.application.service.TotpService totpService, OAuthRedirectResolver redirects,
+            DeviceSessionService deviceSessionService, TotpService totpService, OAuthRedirectResolver redirects,
             GeolocalizacionDelCdn cdn) {
         this.cdn = cdn;
         this.userUseCase = userUseCase;
@@ -102,39 +100,35 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         // Pasa por `GeolocalizacionDelCdn` y no se lee la cabecera a pelo porque AQUÍ el país queda
         // GRABADO en la ficha, y la ficha es la fuente en la que más se confía luego para el precio.
         // Sin CDN de por medio, quien alcance el origen elegiría el país con el que se registra.
-        GoogleLoginOutcome outcome = userUseCase.resolveGoogleLogin(email, firstName, lastName,
-                cdn.paisDeConfianza(request));
+        AccesoConGoogle.Decision decision = new AccesoConGoogle(userUseCase, totpService).decide(email, firstName,
+                lastName, cdn.paisDeConfianza(request));
 
-        if (outcome.isLinkRequired()) {
-            // Existing local account: stash the verified email and ask for password confirmation
-            // instead of signing in. The link is completed on the next successful password login.
-            request.getSession(true).setAttribute(PENDING_GOOGLE_LINK_EMAIL, outcome.getEmail());
-            log.info("::> [OAUTH2 {}] Link confirmation required, redirecting to login", provider);
-            response.sendRedirect(redirects.linkRequired(target));
-            return;
+        switch (decision.veredicto()) {
+            case VINCULAR -> {
+                // Existing local account: stash the verified email and ask for password confirmation
+                // instead of signing in. The link is completed on the next successful password login.
+                request.getSession(true).setAttribute(PENDING_GOOGLE_LINK_EMAIL, decision.email());
+                log.info("::> [OAUTH2 {}] Link confirmation required, redirecting to login", provider);
+                response.sendRedirect(redirects.linkRequired(target));
+                return;
+            }
+            case CUENTA_NO_OPERATIVA -> {
+                // Un único código para desactivada, dada de baja o bloqueada: cuál de ellos es no es asunto de
+                // quien llama a la puerta.
+                log.info("::> [OAUTH2 {}] Login social rechazado: la cuenta no está operativa", provider);
+                response.sendRedirect(redirects.error(target, "account_disabled"));
+                return;
+            }
+            case SEGUNDO_FACTOR -> {
+                log.info("::> [OAUTH2 {}] Login social rechazado: la cuenta tiene 2FA activo, se exige OTP", provider);
+                response.sendRedirect(redirects.error(target, "2fa_required"));
+                return;
+            }
+            case CONCEDIDO -> {
+                // Sigue abajo.
+            }
         }
-
-        User user = outcome.getUser();
-        // Estado de la cuenta ANTES que nada: este camino no pasa por AuthenticationManager ni por
-        // DropshippingUserDetailsService, que es donde se evalúan «desactivada» y «bloqueada», así que sin
-        // esta comprobación el bloqueo y la baja solo mordían en el acceso por contraseña. Quien se daba de
-        // baja conservaba el vínculo con Google y volvía a entrar con un clic —y su cuenta ya no sale en el
-        // panel, así que nadie podía cerrarla otra vez—; y a un usuario bloqueado le bastaba con entrar por
-        // aquí para seguir operando. Un único código de error para los tres casos: cuál de ellos es no es
-        // asunto de quien llama a la puerta.
-        boolean bloqueada = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
-        if (!user.isActive() || user.getDeletedAt() != null || bloqueada) {
-            log.info("::> [OAUTH2 {}] Login social rechazado: la cuenta no está operativa", provider);
-            response.sendRedirect(redirects.error(target, "account_disabled"));
-            return;
-        }
-        // 2FA: si la cuenta tiene segundo factor activo, el login social NO puede emitir tokens (saltaría el
-        // OTP que sí exige el login por contraseña). Se rechaza y se pide entrar con contraseña + OTP.
-        if (totpService.isEnabled(user.getId())) {
-            log.info("::> [OAUTH2 {}] Login social rechazado: la cuenta tiene 2FA activo, se exige OTP", provider);
-            response.sendRedirect(redirects.error(target, "2fa_required"));
-            return;
-        }
+        User user = decision.user();
         UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
                 Set.of(user.getRole().authority()));
         log.info("::> [OAUTH2 {}] Login success userId={}", provider, user.getId());

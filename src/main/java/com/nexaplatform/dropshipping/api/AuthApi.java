@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.in.ActivateDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.GoogleIdTokenDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.LoginDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetConfirmDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetRequestDtoIn;
@@ -35,6 +36,11 @@ public interface AuthApi {
     @PostMapping("/login")
     ResponseEntity<LoginDtoOut> login(@Valid @RequestBody LoginDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse);
+
+    @Operation(summary = "Sign in with the Google ID token from the native Android account picker")
+    @PostMapping("/google/id-token")
+    ResponseEntity<LoginDtoOut> loginWithGoogle(@Valid @RequestBody GoogleIdTokenDtoIn req,
+            HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
     @Operation(summary = "Exchange a refresh token for a fresh token pair")
     @PostMapping("/refresh")

@@ -100,6 +100,47 @@ public enum ErrorCode {
                                     "Il codice di verifica non è corretto o è scaduto.",
                                     "De verificatiecode is onjuist of verlopen."),
 
+    // ---------- acceso con Google desde la app (selector nativo de Android) ----------
+    GOOGLE_TOKEN_INVALID("No se ha podido comprobar tu cuenta de Google. Inténtalo de nuevo.",
+            "We couldn't verify your Google account. Please try again.",
+            "Não foi possível verificar a tua conta Google. Tenta novamente.", "无法验证您的 Google 账号，请重试。",
+            "Impossible de vérifier votre compte Google. Veuillez réessayer.",
+            "Dein Google-Konto konnte nicht überprüft werden. Bitte versuche es erneut.",
+            "Non è stato possibile verificare il tuo account Google. Riprova.",
+            "We konden je Google-account niet verifiëren. Probeer het opnieuw."), GOOGLE_EMAIL_UNVERIFIED(
+                    "Tu correo de Google no está verificado. Verifícalo en Google y vuelve a intentarlo.",
+                    "Your Google email isn't verified. Verify it with Google and try again.",
+                    "O teu e-mail do Google não está verificado. Verifica-o no Google e tenta novamente.",
+                    "您的 Google 邮箱尚未验证。请在 Google 中验证后重试。",
+                    "Votre adresse e-mail Google n'est pas vérifiée. Vérifiez-la auprès de Google et réessayez.",
+                    "Deine Google-E-Mail-Adresse ist nicht bestätigt. Bestätige sie bei Google und versuche es erneut.",
+                    "La tua email di Google non è verificata. Verificala su Google e riprova.",
+                    "Je Google-e-mailadres is niet geverifieerd. Verifieer het bij Google en probeer het opnieuw."), SOCIAL_LINK_REQUIRED(
+                            "Ese correo ya tiene una cuenta con contraseña. Entra con ella una vez para vincular Google.",
+                            "That email already has an account with a password. Sign in with it once to link Google.",
+                            "Esse e-mail já tem uma conta com palavra-passe. Entra com ela uma vez para associar o Google.",
+                            "该邮箱已有设置密码的账号。请先用密码登录一次以关联 Google。",
+                            "Cette adresse e-mail a déjà un compte avec mot de passe. Connectez-vous une fois avec celui-ci pour associer Google.",
+                            "Für diese E-Mail-Adresse gibt es bereits ein Konto mit Passwort. Melde dich einmal damit an, um Google zu verknüpfen.",
+                            "Questa email ha già un account con password. Accedi una volta con quello per collegare Google.",
+                            "Dit e-mailadres heeft al een account met wachtwoord. Log er één keer mee in om Google te koppelen."), SOCIAL_MFA_REQUIRED(
+                                    "Tu cuenta tiene verificación en dos pasos. Entra con tu correo y contraseña.",
+                                    "Your account has two-step verification. Sign in with your email and password.",
+                                    "A tua conta tem verificação em dois passos. Entra com o teu e-mail e palavra-passe.",
+                                    "您的账号已开启两步验证。请使用邮箱和密码登录。",
+                                    "Votre compte utilise la validation en deux étapes. Connectez-vous avec votre e-mail et votre mot de passe.",
+                                    "Dein Konto hat die Bestätigung in zwei Schritten. Melde dich mit E-Mail und Passwort an.",
+                                    "Il tuo account ha la verifica in due passaggi. Accedi con email e password.",
+                                    "Je account heeft verificatie in twee stappen. Log in met je e-mailadres en wachtwoord."), SOCIAL_ACCOUNT_DISABLED(
+                                            "Esta cuenta no está activa. Escríbenos si crees que es un error.",
+                                            "This account is not active. Contact us if you think this is a mistake.",
+                                            "Esta conta não está ativa. Contacta-nos se achas que é um erro.",
+                                            "此账号未处于激活状态。如认为有误，请联系我们。",
+                                            "Ce compte n'est pas actif. Contactez-nous si vous pensez qu'il s'agit d'une erreur.",
+                                            "Dieses Konto ist nicht aktiv. Schreib uns, wenn du glaubst, dass es ein Fehler ist.",
+                                            "Questo account non è attivo. Scrivici se pensi che sia un errore.",
+                                            "Dit account is niet actief. Neem contact met ons op als je denkt dat dit een vergissing is."),
+
     // ---------- específicos ----------
     REVIEW_TOO_MANY_IMAGES("Puedes adjuntar como máximo 4 fotos a una reseña.",
             "You can attach up to 4 photos to a review.", "Pode anexar no máximo 4 fotos a uma avaliação.",

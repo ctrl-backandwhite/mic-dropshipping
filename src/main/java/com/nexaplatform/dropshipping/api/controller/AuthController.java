@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.AuthApi;
 import com.nexaplatform.dropshipping.api.dto.in.ActivateDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.GoogleIdTokenDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.LoginDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetConfirmDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetRequestDtoIn;
@@ -41,6 +42,12 @@ public class AuthController implements AuthApi {
     public ResponseEntity<LoginDtoOut> login(LoginDtoIn req, HttpServletRequest httpRequest,
             HttpServletResponse httpResponse) {
         return new ResponseEntity<>(authUseCase.login(req, httpRequest, httpResponse), HttpStatus.OK);
+    }
+
+    @Override
+    public ResponseEntity<LoginDtoOut> loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        return new ResponseEntity<>(authUseCase.loginWithGoogle(req, httpRequest, httpResponse), HttpStatus.OK);
     }
 
     @Override

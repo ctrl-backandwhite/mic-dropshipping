@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 import com.nexaplatform.dropshipping.api.dto.in.ActivateDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.ChangePasswordDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.DeleteAccountConfirmDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.GoogleIdTokenDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.LoginDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetConfirmDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.PasswordResetRequestDtoIn;
@@ -13,10 +14,13 @@ import com.nexaplatform.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.LoginDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MeDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.RegisterDtoOut;
+import com.nexaplatform.dropshipping.api.exception.AccesoConGoogleRechazadoException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nexaplatform.dropshipping.api.exception.TwoFactorRequiredException;
 import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
+import com.nexaplatform.dropshipping.application.service.AccesoConGoogle;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
@@ -24,8 +28,10 @@ import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.User;
+import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nexaplatform.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
+import com.nexaplatform.dropshipping.infrastructure.security.oauth.VerificadorIdTokenGoogle;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -65,6 +71,9 @@ public class AuthUseCaseImpl implements AuthUseCase {
     private final UserTokenService userTokenService;
     private final TotpService totpService;
     private final CountryCurrencyService countryCurrencyService;
+    private final VerificadorIdTokenGoogle verificadorIdTokenGoogle;
+    /** Decide si puede creerse la geolocalización del CDN para el país de un alta nueva. */
+    private final GeolocalizacionDelCdn cdn;
 
     /**
      * El perfil, con la divisa que le toca por su PAÍS DE REGISTRO.
@@ -152,6 +161,34 @@ public class AuthUseCaseImpl implements AuthUseCase {
             // notificación best-effort
         }
         return buildLogin(user, authorities(auth));
+    }
+
+    @Override
+    public LoginDtoOut loginWithGoogle(GoogleIdTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        VerificadorIdTokenGoogle.IdentidadGoogle google = verificadorIdTokenGoogle.verifica(req.getIdToken(),
+                req.getNonce());
+        AccesoConGoogle.Decision decision = new AccesoConGoogle(userUseCase, totpService).decide(google.email(),
+                google.nombre(), google.apellido(), cdn.paisDeConfianza(httpRequest));
+        switch (decision.veredicto()) {
+            // La app no tiene la sesión del servidor en la que la web aparca el correo pendiente: quien vea este
+            // aviso entra con su contraseña y el vínculo se confirma desde ahí.
+            case VINCULAR -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_LINK_REQUIRED);
+            case CUENTA_NO_OPERATIVA -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
+            case SEGUNDO_FACTOR -> throw new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_MFA_REQUIRED);
+            case CONCEDIDO -> {
+                // Sigue abajo.
+            }
+        }
+        User user = decision.user();
+        deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+        userUseCase.recordSuccessfulLogin(user.getEmail());
+        try {
+            userUseCase.notifyLoginDetected(user.getEmail());
+        } catch (RuntimeException ignored) {
+            // notificación best-effort: nunca bloquea el acceso
+        }
+        return buildLogin(user, Set.of(user.getRole().authority()));
     }
 
     @Override
