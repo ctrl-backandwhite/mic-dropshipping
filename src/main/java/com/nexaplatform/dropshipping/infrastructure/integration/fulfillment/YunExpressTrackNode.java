@@ -170,8 +170,11 @@ public enum YunExpressTrackNode {
             case ARRIVAL_WAREHOUSE, ARRIVE_AT_DESTINATION, CONTAINER_UNLOADED, IN_TRANSIT_CARRIER, MAIN_LINE_ARRIVE,
                     TRANSITHUB_ARRIVE ->
                 ShipmentPhase.EN_DESTINO;
+            // PICKUP_CARGO_TERMINAL y READY_FOR_PICKUP son de la CARGA AÉREA: la terminal del aeropuerto de destino
+            // recoge el bulto de la aerolínea. No hay nada que recoger por el comprador (entregamos a domicilio):
+            // como «listo para recoger» le mandaban ir con su documento a un punto que no existe (14-dic-2026).
+            case PICKUP_CARGO_TERMINAL, READY_FOR_PICKUP -> ShipmentPhase.EN_DESTINO;
             case DELIVERY_ATTEMPT, REDELIVERY, SCHEDULE_DELIVERY -> ShipmentPhase.EN_REPARTO;
-            case PICKUP_CARGO_TERMINAL, READY_FOR_PICKUP -> ShipmentPhase.LISTO_PARA_RECOGER;
             case DELIVERED -> ShipmentPhase.ENTREGADO;
             case AIRPORT_HOLD, CUSTOMS_DELAY, CUSTOMS_HOLD, DELIVERY_FAILURE, DISCARDED_PARCEL, PACKAGE_EXCEPTION,
                     PACKAGE_LOST ->

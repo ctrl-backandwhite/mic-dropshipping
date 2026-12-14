@@ -1,13 +1,16 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
+import com.nexaplatform.dropshipping.application.service.FulfillmentService.AvisoPendiente;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingProgress;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -16,6 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -64,6 +68,39 @@ class SeguirGuiasSinCrearlasTest {
         verify(fulfillmentService).pollEvents(PEDIDO);
         verify(orderUseCase).shipOrder(PEDIDO);
         verify(fulfillmentService, never()).createShipment(any());
+    }
+
+    /**
+     * El primer sondeo de un pedido puede traer de golpe la salida y la aduana. El aviso de aduana salía en el
+     * sondeo y el «va en camino» después, en {@code shipOrder}: el comprador leía «está en la aduana» antes que
+     * «ha salido».
+     */
+    @Test
+    void losAvisosDeFaseDeUnPedidoQueAcabaDeSalirVanDespuesDelVaEnCamino() {
+        banderas(false, true);
+        List<AvisoPendiente> avisos = List
+                .of(new AvisoPendiente(UUID.randomUUID(), ShipmentPhase.EN_ADUANA, 1, false, false));
+        when(fulfillmentService.activeOrderIds()).thenReturn(List.of(PEDIDO));
+        when(fulfillmentService.pollEvents(PEDIDO))
+                .thenReturn(new TrackingProgress(OrderStatus.FORWARDED, OrderStatus.SHIPPED, avisos));
+
+        programador.run();
+
+        InOrder orden = inOrder(orderUseCase, fulfillmentService);
+        orden.verify(orderUseCase).shipOrder(PEDIDO);
+        orden.verify(fulfillmentService).avisaPendientes(PEDIDO, avisos);
+    }
+
+    @Test
+    void sinAvisosPendientesNoSeLlamaANada() {
+        banderas(false, true);
+        when(fulfillmentService.activeOrderIds()).thenReturn(List.of(PEDIDO));
+        when(fulfillmentService.pollEvents(PEDIDO))
+                .thenReturn(new TrackingProgress(OrderStatus.SHIPPED, OrderStatus.SHIPPED));
+
+        programador.run();
+
+        verify(fulfillmentService, never()).avisaPendientes(any(), any());
     }
 
     @Test

@@ -1455,7 +1455,6 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
                     avisoEnLaApp(o, ShipmentPhase.ENTREGADO, u.getLanguage());
                 }
-                case "refunded" -> orderEmailService.refunded(o, u.getEmail(), u.getLanguage());
                 default -> {
                     /* sin email para otros estados */ }
             }

@@ -15,11 +15,22 @@ class YunExpressTrackNodePhaseTest {
         assertThat(YunExpressTrackNode.CUSTOMS_PROCESSING.phase()).isEqualTo(ShipmentPhase.EN_ADUANA);
         assertThat(YunExpressTrackNode.MAIN_LINE_ARRIVE.phase()).isEqualTo(ShipmentPhase.EN_DESTINO);
         assertThat(YunExpressTrackNode.DELIVERY_ATTEMPT.phase()).isEqualTo(ShipmentPhase.EN_REPARTO);
-        assertThat(YunExpressTrackNode.READY_FOR_PICKUP.phase()).isEqualTo(ShipmentPhase.LISTO_PARA_RECOGER);
         assertThat(YunExpressTrackNode.DELIVERED.phase()).isEqualTo(ShipmentPhase.ENTREGADO);
         assertThat(YunExpressTrackNode.PACKAGE_LOST.phase()).isEqualTo(ShipmentPhase.INCIDENCIA);
         assertThat(YunExpressTrackNode.CUSTOMS_HOLD.phase()).isEqualTo(ShipmentPhase.INCIDENCIA);
         assertThat(YunExpressTrackNode.RETURNED_TO_SENDER.phase()).isEqualTo(ShipmentPhase.DEVUELTO);
+    }
+
+    /**
+     * Los dos nodos de la terminal de carga son de la CARGA AÉREA: la terminal del aeropuerto de destino recoge el
+     * bulto de la aerolínea («Collected at Cargo Terminal»). Hasta el 14-dic-2026 daban «listo para recoger» y al
+     * comprador le llegó «Pásate a por él con tu documento de identidad» con el paquete aún en el aeropuerto, y
+     * el bulto quedaba congelado ahí: «ha llegado a tu país» y «en reparto» ya no salían.
+     */
+    @Test
+    void laTerminalDeCargaEsQueHaLlegadoAlPaisNoQueHayaQueRecogerlo() {
+        assertThat(YunExpressTrackNode.PICKUP_CARGO_TERMINAL.phase()).isEqualTo(ShipmentPhase.EN_DESTINO);
+        assertThat(YunExpressTrackNode.READY_FOR_PICKUP.phase()).isEqualTo(ShipmentPhase.EN_DESTINO);
     }
 
     @Test

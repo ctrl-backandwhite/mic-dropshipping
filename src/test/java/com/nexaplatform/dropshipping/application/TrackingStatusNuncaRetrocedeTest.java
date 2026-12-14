@@ -3,7 +3,6 @@ package com.nexaplatform.dropshipping.application;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -63,11 +62,11 @@ class TrackingStatusNuncaRetrocedeTest {
         orderRepository = mock(OrderRepository.class);
         provider = mock(YunExpressFulfillmentService.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
-                unSoloTransportista(provider), mock(UserRepository.class), mock(NotificationsPublisher.class),
-                mock(OrderEmailService.class), new ObjectMapper(), mock(YunExpressEventCipher.class),
-                mock(OpsAlertService.class), mock(OrderShipmentRepository.class),
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
-                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                unSoloTransportista(provider), mock(UserRepository.class), mock(OrderEmailService.class),
+                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class),
+                mock(OrderShipmentRepository.class), mock(OrderShipmentItemRepository.class),
+                mock(TrackingViewMapper.class), readyPurchases(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
 
         order = new Order();
         order.setId(UUID.randomUUID());

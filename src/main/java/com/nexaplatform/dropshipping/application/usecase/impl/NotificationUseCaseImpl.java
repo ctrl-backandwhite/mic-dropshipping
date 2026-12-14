@@ -270,6 +270,20 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     @Override
     @Transactional
+    public void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, String parcel, String lang) {
+        if (userId == null || orderId == null) {
+            return;
+        }
+        ShipmentPhaseMessage message = ShipmentPhaseMessage.PARCEL_DELIVERED;
+        String body = message.body(lang, orderNumber) + (parcel == null || parcel.isBlank() ? "" : " " + parcel);
+        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(lang)).body(body)
+                .eventType("ORDER_PARCEL_DELIVERED").channel("IN_APP")
+                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
+                .build());
+    }
+
+    @Override
+    @Transactional
     public void orderSourcingStage(UUID userId, UUID orderId, String orderNumber, SourcingStage stage, String lang) {
         SourcingStageMessage message = SourcingStageMessage.of(stage);
         if (userId == null || orderId == null || message == null) {

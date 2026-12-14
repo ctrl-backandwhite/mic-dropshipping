@@ -2,7 +2,6 @@ package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -66,10 +65,10 @@ class FulfillmentRetryTest {
         opsAlertService = mock(OpsAlertService.class);
         shipmentRepository = mock(OrderShipmentRepository.class);
         service = new FulfillmentService(orderRepository, mock(OrderTrackingEventRepository.class),
-                unSoloTransportista(provider), mock(UserRepository.class), mock(NotificationsPublisher.class),
-                mock(OrderEmailService.class), new ObjectMapper(), new YunExpressEventCipher(), opsAlertService,
-                shipmentRepository, mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class),
-                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                unSoloTransportista(provider), mock(UserRepository.class), mock(OrderEmailService.class),
+                new ObjectMapper(), new YunExpressEventCipher(), opsAlertService, shipmentRepository,
+                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), readyPurchases(),
+                mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
 
         order = new Order();
         order.setId(UUID.randomUUID());

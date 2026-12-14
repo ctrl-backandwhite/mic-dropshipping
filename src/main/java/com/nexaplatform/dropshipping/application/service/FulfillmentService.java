@@ -8,7 +8,6 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.ConflictException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
@@ -108,7 +107,6 @@ public class FulfillmentService {
      */
     private final FulfillmentProviderSelector transportistas;
     private final UserRepository userRepository;
-    private final NotificationsPublisher notificationsPublisher;
     private final OrderEmailService orderEmailService;
     private final ObjectMapper objectMapper;
     /** Verificación de firma y descifrado de los pushes de YunExpress (事件管理). */
@@ -129,7 +127,22 @@ public class FulfillmentService {
     private final ShipmentIncidentService incidentService;
 
     /** Estado actual del pedido + estado objetivo del envío tras sondear el tracking. */
-    public record TrackingProgress(OrderStatus current, OrderStatus target) {
+    public record TrackingProgress(OrderStatus current, OrderStatus target, List<AvisoPendiente> avisos) {
+
+        public TrackingProgress(OrderStatus current, OrderStatus target) {
+            this(current, target, List.of());
+        }
+    }
+
+    /**
+     * Un aviso al comprador que el sondeo ha decidido y todavía no ha mandado: la fase nueva de un bulto, o
+     * ({@code bultoEntregado}) que uno de varios paquetes ya está en casa.
+     *
+     * <p>Existe por el ORDEN: con el pedido aún sin salir, el «va en camino» lo manda {@code shipOrder} DESPUÉS del
+     * sondeo, y un primer sondeo que ya trae la aduana contaba «está en la aduana» antes que «ha salido».
+     */
+    public record AvisoPendiente(UUID shipmentId, ShipmentPhase fase, int totalBultos, boolean ddu,
+            boolean bultoEntregado) {
     }
 
     /** Ids de pedidos con envío activo (FORWARDED/SHIPPED) — leído en transacción para no perder la sesión. */
@@ -437,9 +450,18 @@ public class FulfillmentService {
             return new TrackingProgress(o.getStatus(), o.getStatus());
         }
         List<OrderShipmentEntity> shipments = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId());
-        TrackingSnapshot snap = pollShipments(o, shipments, sinFreno);
+        List<AvisoPendiente> avisos = new ArrayList<>();
+        TrackingSnapshot snap = pollShipments(o, shipments, sinFreno, avisos);
+        // Pedido que aún no ha salido: sus avisos esperan al «va en camino» (los manda el programador tras
+        // shipOrder). Si ya había salido, se mandan ya.
+        List<AvisoPendiente> pendientes = List.of();
+        if (o.getStatus() == OrderStatus.FORWARDED) {
+            pendientes = List.copyOf(avisos);
+        } else {
+            manda(o, shipments, avisos);
+        }
         if (snap.sinDatos()) {
-            return new TrackingProgress(o.getStatus(), o.getStatus());
+            return new TrackingProgress(o.getStatus(), o.getStatus(), pendientes);
         }
         // Con bultos, los eventos ya se guardaron etiquetados por guía en pollShipments. Sin bultos
         // (pedidos anteriores al reparto) hay que guardarlos aquí.
@@ -450,7 +472,35 @@ public class FulfillmentService {
         advanceTrackingStatus(o, snap.currentStatus());
         OrderStatus current = o.getStatus();
         orderRepository.save(o);
-        return new TrackingProgress(current, snap.currentStatus());
+        return new TrackingProgress(current, snap.currentStatus(), pendientes);
+    }
+
+    /**
+     * Manda los avisos que un sondeo dejó pendientes (ver {@link AvisoPendiente}). Lo llama el programador
+     * después de {@code shipOrder}; la reserva de cada aviso en la base impide que salga dos veces.
+     */
+    @Transactional
+    public void avisaPendientes(UUID orderId, List<AvisoPendiente> avisos) {
+        if (avisos == null || avisos.isEmpty()) {
+            return;
+        }
+        orderRepository.findById(orderId)
+                .ifPresent(o -> manda(o, shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId()), avisos));
+    }
+
+    private void manda(Order o, List<OrderShipmentEntity> shipments, List<AvisoPendiente> avisos) {
+        for (AvisoPendiente aviso : avisos) {
+            OrderShipmentEntity shipment = shipments.stream().filter(s -> aviso.shipmentId().equals(s.getId()))
+                    .findFirst().orElse(null);
+            if (shipment == null) {
+                continue;
+            }
+            if (aviso.bultoEntregado()) {
+                phaseNotifier.avisaBultoEntregado(o, shipment, aviso.totalBultos());
+            } else {
+                phaseNotifier.avisa(o, shipment, aviso.fase(), aviso.totalBultos(), aviso.ddu());
+            }
+        }
     }
 
     /** Guarda los pasos nuevos de un pedido sin bultos. Ya no avisa por cada uno: avisa la fase del bulto. */
@@ -474,39 +524,8 @@ public class FulfillmentService {
      * cliente aún espera algo. Los eventos de cada guía se etiquetan con su bulto para poder enseñarlos
      * por separado.
      */
-    /**
-     * Avisa de la entrega de UN bulto cuando el pedido viaja en varios.
-     *
-     * <p>El aviso de «entregado» es del pedido entero y solo salta cuando ha llegado el último. Con dos
-     * paquetes que llegan con días de diferencia, quien compró recibe uno y no le llega nada: cree que
-     * falta y escribe. Este aviso es por bulto y solo existe si hay más de uno; con un único paquete
-     * sería el mismo mensaje dos veces.
-     *
-     * <p>Un fallo al avisar no interrumpe el sondeo del resto de bultos.
-     */
-    private void avisarBultoEntregado(Order o, OrderShipmentEntity shipment, String anterior, OrderStatus ahora,
-            int totalBultos) {
-        if (totalBultos <= 1 || ahora != OrderStatus.DELIVERED || o.getUserId() == null
-                || OrderStatus.DELIVERED.name().equals(anterior)) {
-            return;
-        }
-        try {
-            User u = userRepository.getById(o.getUserId());
-            if (u == null) {
-                return;
-            }
-            notificationsPublisher.dispatch("ORDER_PARCEL_DELIVERED", o.getUserId(), u.getEmail(),
-                    Map.of("orderNumber", o.getOrderNumber(), "parcel", shipment.getSequenceNo(), "parcels",
-                            totalBultos, "trackingNumber",
-                            shipment.getTrackingNumber() != null ? shipment.getTrackingNumber() : ""),
-                    u.getLanguage());
-        } catch (RuntimeException e) {
-            log.warn("No se pudo avisar de la entrega del bulto {} del pedido {}: {}", shipment.getSequenceNo(),
-                    o.getOrderNumber(), e.getMessage());
-        }
-    }
-
-    private TrackingSnapshot pollShipments(Order o, List<OrderShipmentEntity> shipments, boolean sinFreno) {
+    private TrackingSnapshot pollShipments(Order o, List<OrderShipmentEntity> shipments, boolean sinFreno,
+            List<AvisoPendiente> avisos) {
         // Al transportista del pedido, no al primario: preguntarle a YunExpress por una guía de otro no da
         // error, devuelve «no sé nada» —y el cliente se queda mirando un seguimiento que nunca avanza—.
         FulfillmentProvider transportista = transportistas.para(o).orElse(null);
@@ -524,6 +543,7 @@ public class FulfillmentService {
         OrderStatus aggregated = OrderStatus.DELIVERED;
         boolean conDatos = false;
         boolean ddu = transportista.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
+        List<OrderShipmentEntity> recienEntregados = new ArrayList<>();
         for (OrderShipmentEntity shipment : shipments) {
             String reference = shipment.getWaybillNumber() != null
                     ? shipment.getWaybillNumber()
@@ -537,14 +557,24 @@ public class FulfillmentService {
             OrderStatus efectivo = anterior != null ? anterior : OrderStatus.FORWARDED;
             if (!own.sinDatos()) {
                 conDatos = true;
-                efectivo = aplicaAlBulto(o, shipment, own, anterior, shipments.size(), ddu);
+                efectivo = aplicaAlBulto(o, shipment, own, anterior, shipments.size(), ddu, avisos);
                 all.addAll(own.steps());
+                if (efectivo == OrderStatus.DELIVERED && anterior != OrderStatus.DELIVERED) {
+                    recienEntregados.add(shipment);
+                }
             }
             // El pedido va tan atrasado como su bulto más atrasado. Se compara por progress() y no por
             // ordinal(): CANCELLED y REFUNDED están declarados DETRÁS de DELIVERED, así que por posición
             // un bulto devuelto contaba como el más avanzado y dejaba el pedido entero como entregado.
             if (efectivo.progress() < aggregated.progress()) {
                 aggregated = efectivo;
+            }
+        }
+        // «Paquete 2 de 3 entregado» solo mientras quede alguno en camino: con el último sale el «entregado» del
+        // pedido, y este aviso diría que el resto aún viaja.
+        if (shipments.size() > 1 && aggregated != OrderStatus.DELIVERED) {
+            for (OrderShipmentEntity shipment : recienEntregados) {
+                avisos.add(new AvisoPendiente(shipment.getId(), ShipmentPhase.ENTREGADO, shipments.size(), ddu, true));
             }
         }
         return conDatos ? new TrackingSnapshot(aggregated, all) : TrackingSnapshot.sinRespuesta();
@@ -565,7 +595,7 @@ public class FulfillmentService {
      * esos ya salió, hito a hito, el correo antiguo, y avisar ahora sería repetirse al desplegar.
      */
     private OrderStatus aplicaAlBulto(Order o, OrderShipmentEntity shipment, TrackingSnapshot own, OrderStatus anterior,
-            int totalBultos, boolean ddu) {
+            int totalBultos, boolean ddu, List<AvisoPendiente> avisos) {
         OrderStatus nuevo = avanzaEstado(anterior, own.currentStatus());
         ShipmentPhase faseAnterior = ShipmentPhase.deNombre(shipment.getPhase());
         ShipmentPhase faseNueva = ShipmentPhase.avanza(faseAnterior, own.phase());
@@ -581,9 +611,8 @@ public class FulfillmentService {
         if (!own.incidents().isEmpty()) {
             incidentService.registra(o.getOrderNumber(), shipment, origenDelHito(o), own.incidents());
         }
-        avisarBultoEntregado(o, shipment, anterior != null ? anterior.name() : null, nuevo, totalBultos);
         if (faseNueva != null && faseNueva != faseAnterior && !anteriorALasFases) {
-            phaseNotifier.avisa(o, shipment, faseNueva, totalBultos, ddu);
+            avisos.add(new AvisoPendiente(shipment.getId(), faseNueva, totalBultos, ddu, false));
         }
         return nuevo;
     }

@@ -3,7 +3,6 @@ package com.nexaplatform.dropshipping.application;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.ShipmentTrackingView;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingProgress;
@@ -92,8 +91,8 @@ class Cov08FulfillmentShipmentsTest {
         shipmentItemRepository = mock(OrderShipmentItemRepository.class);
         trackingViewMapper = mock(TrackingViewMapper.class);
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
-                mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
-                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
+                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
                 shipmentItemRepository, trackingViewMapper, readyPurchases(), mock(ShipmentPhaseNotifier.class),
                 mock(ShipmentIncidentService.class));
 
@@ -171,10 +170,10 @@ class Cov08FulfillmentShipmentsTest {
         comprador.setEmail("cuenta@x.com");
         when(usuarios.getById(compradorId)).thenReturn(comprador);
         FulfillmentService conUsuarios = new FulfillmentService(orderRepository, trackingRepository,
-                unSoloTransportista(provider), usuarios, mock(NotificationsPublisher.class),
-                mock(OrderEmailService.class), new ObjectMapper(), mock(YunExpressEventCipher.class),
-                mock(OpsAlertService.class), shipmentRepository, shipmentItemRepository, trackingViewMapper,
-                readyPurchases(), mock(ShipmentPhaseNotifier.class), mock(ShipmentIncidentService.class));
+                unSoloTransportista(provider), usuarios, mock(OrderEmailService.class), new ObjectMapper(),
+                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                shipmentItemRepository, trackingViewMapper, readyPurchases(), mock(ShipmentPhaseNotifier.class),
+                mock(ShipmentIncidentService.class));
         List<String> emailVisto = new ArrayList<>();
         when(provider.createShipments(order)).thenAnswer(inv -> {
             emailVisto.add(((Order) inv.getArgument(0)).getShippingEmail());

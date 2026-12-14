@@ -2,7 +2,6 @@ package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -93,9 +92,9 @@ class FulfillmentAvisoPorFaseTest {
         lenient().when(compras.readyForInternationalShipment(any())).thenReturn(true);
 
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
-                mock(UserRepository.class), mock(NotificationsPublisher.class), orderEmailService, new ObjectMapper(),
-                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
-                mock(OrderShipmentItemRepository.class), mock(TrackingViewMapper.class), compras, notifier, incidents);
+                mock(UserRepository.class), orderEmailService, new ObjectMapper(), mock(YunExpressEventCipher.class),
+                mock(OpsAlertService.class), shipmentRepository, mock(OrderShipmentItemRepository.class),
+                mock(TrackingViewMapper.class), compras, notifier, incidents);
 
         order = new Order();
         order.setId(UUID.randomUUID());
@@ -220,6 +219,34 @@ class FulfillmentAvisoPorFaseTest {
 
         verify(provider).trackSinFreno(eq(GUIA), any(), eq(PAIS));
         verify(provider, never()).track(any(), any(), any());
+    }
+
+    @Test
+    @DisplayName("si el pedido aún no ha salido, el aviso de fase espera a que salga «va en camino»")
+    void elAvisoDeFaseDeUnPedidoQueNoHaSalidoSeDevuelveYNoSeManda() {
+        order.setStatus(OrderStatus.FORWARDED);
+        cuandoElTransportistaCuenta(paso("a", ShipmentPhase.EN_TRANSITO, 0), paso("c", ShipmentPhase.EN_ADUANA, 2));
+
+        FulfillmentService.TrackingProgress progreso = service.pollEvents(order.getId());
+
+        verifyNoInteractions(notifier);
+        assertThat(progreso.avisos()).containsExactly(
+                new FulfillmentService.AvisoPendiente(bulto.getId(), ShipmentPhase.EN_ADUANA, 1, false, false));
+
+        service.avisaPendientes(order.getId(), progreso.avisos());
+
+        verify(notifier).avisa(eq(order), eq(bulto), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+    }
+
+    @Test
+    @DisplayName("un pedido que ya había salido avisa en el mismo sondeo y no deja nada pendiente")
+    void unPedidoYaEnviadoAvisaEnElSondeo() {
+        cuandoElTransportistaCuenta(paso("c", ShipmentPhase.EN_ADUANA, 2));
+
+        FulfillmentService.TrackingProgress progreso = service.pollEvents(order.getId());
+
+        verify(notifier).avisa(eq(order), eq(bulto), eq(ShipmentPhase.EN_ADUANA), eq(1), eq(false));
+        assertThat(progreso.avisos()).isEmpty();
     }
 
     private TrackingStep paso(String descripcion, ShipmentPhase fase, int hora) {

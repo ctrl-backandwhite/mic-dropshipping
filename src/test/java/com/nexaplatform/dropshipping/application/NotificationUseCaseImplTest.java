@@ -167,6 +167,29 @@ class NotificationUseCaseImplTest {
     }
 
     @Test
+    void orderParcelDelivered_dejaElAvisoDelPaqueteConSuNumeroYElPedido() {
+        UUID orderId = UUID.randomUUID();
+
+        useCase.orderParcelDelivered(UUID.randomUUID(), orderId, "NX-9", "Paquete 2 de 3", "es");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("ORDER_PARCEL_DELIVERED");
+        assertThat(aviso.getTitle()).isEqualTo("Ha llegado uno de tus paquetes");
+        assertThat(aviso.getBody()).contains("NX-9").contains("El resto sigue en camino").endsWith("Paquete 2 de 3");
+        assertThat(aviso.getPayload()).containsEntry("orderId", orderId.toString());
+    }
+
+    @Test
+    void orderParcelDelivered_sinDestinatarioOPedidoNoGuardaNada() {
+        useCase.orderParcelDelivered(null, UUID.randomUUID(), "NX-9", "Paquete 1 de 2", "es");
+        useCase.orderParcelDelivered(UUID.randomUUID(), null, "NX-9", "Paquete 1 de 2", "es");
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
     void orderSourcingStage_dejaElAvisoConElTipoDeEventoYElPedidoEnElPayload() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();

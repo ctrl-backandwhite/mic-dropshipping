@@ -528,10 +528,13 @@ Contrato único con la web y la app: `docs/cainiao/CONTRATO-SEGUIMIENTO-2026-11-
 **opcional** para el cliente.
 
 **Fase del envío (`ShipmentPhase`)**, por nombre: `EN_ALMACEN`, `EN_TRANSITO`, `EN_ADUANA`, `EN_DESTINO`,
-`EN_REPARTO`, `LISTO_PARA_RECOGER`, `ENTREGADO`, `INCIDENCIA`, `DEVUELTO`; puede venir `null` (pedido anterior a
-las fases o hito sin clasificar). `OrderStatus` no cambia. La fase **solo avanza** (salvo `INCIDENCIA`, que se cierra
+`EN_REPARTO`, `ENTREGADO`, `INCIDENCIA`, `DEVUELTO`; puede venir `null` (pedido anterior a
+las fases o hito sin clasificar). **`LISTO_PARA_RECOGER` se retiró el 14-dic-2026** (v201): entregamos siempre a
+domicilio y solo la producían dos nodos de la terminal de carga aérea de YunExpress (`PICKUP_CARGO_TERMINAL`,
+`READY_FOR_PICKUP`), que ahora son `EN_DESTINO`; las filas guardadas pasaron a `EN_DESTINO`.
+`OrderStatus` no cambia. La fase **solo avanza** (salvo `INCIDENCIA`, que se cierra
 al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (135 códigos) cuenta entero como
-`EN_REPARTO` y no hay `EN_DESTINO` ni `LISTO_PARA_RECOGER`: sin respuestas reales no se distingue por código.
+`EN_REPARTO` y no hay `EN_DESTINO`: sin respuestas reales no se distingue por código.
 
 `GET /api/me/orders/{id}/tracking` y `GET /api/admin/orders/{id}/tracking`, campos nuevos:
 
@@ -550,12 +553,16 @@ al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (13
 **Avisos.** Un aviso por (bulto, fase), nunca por hito, persistido en `shipment_phase_notice` (clave
 `(shipment_id, phase)`). Correo (texto propio de la fase en los 8 idiomas, nunca el texto del transportista),
 buzón de la app y push con el mismo disparador. `eventType`: `ORDER_SHIPPED`, `ORDER_IN_CUSTOMS`,
-`ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_READY_FOR_PICKUP`, `ORDER_DELIVERED`,
+`ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERED`, `ORDER_PARCEL_DELIVERED`,
 `ORDER_SHIPMENT_INCIDENT`, `ORDER_RETURNED`, y los dos del tramo previo al almacén (5.8): `ORDER_TO_WAREHOUSE`,
 `ORDER_AT_WAREHOUSE`. **`orderId` va en `payload.orderId` del aviso del buzón
 (`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push de Expo.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
-salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto. En DDU
-los avisos de aduana, destino, reparto y recogida añaden que el impuesto se paga al recibir. Una incidencia que
+salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto.
+`ORDER_PARCEL_DELIVERED` (14-dic-2026) es el correo y el aviso «Paquete N de M entregado» de un pedido que viaja en
+varios bultos, uno por bulto y solo mientras quede alguno en camino (con el último sale `ORDER_DELIVERED`). Si el
+pedido aún no ha salido, los avisos de fase del sondeo se mandan DESPUÉS de «va en camino». En DDU los avisos de
+aduana, destino y reparto añaden que el impuesto se paga al recibir. En DDP, el hito «impuestos pendientes»
+(`TAXES_PAYABLE`) no se le cuenta al comprador: abre una incidencia de nuestros datos y avisa al equipo. Una incidencia que
 solo es de nuestros datos (marca ajena, partida incompleta) **no** se le cuenta al comprador: la ve el equipo. El
 push lo reparte el emisor de Expo que ya existía (`nexadrop.push.enabled`, apagado por defecto).
 

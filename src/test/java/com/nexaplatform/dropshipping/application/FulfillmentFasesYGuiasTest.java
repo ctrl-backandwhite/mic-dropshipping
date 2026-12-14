@@ -5,7 +5,6 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.ConflictException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
-import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingView;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
@@ -66,8 +65,8 @@ class FulfillmentFasesYGuiasTest {
         provider = mock(FulfillmentProvider.class);
         SupplierPurchaseService compras = mock(SupplierPurchaseService.class);
         service = new FulfillmentService(orderRepository, trackingRepository, unSoloTransportista(provider),
-                mock(UserRepository.class), mock(NotificationsPublisher.class), mock(OrderEmailService.class),
-                new ObjectMapper(), mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
+                mock(UserRepository.class), mock(OrderEmailService.class), new ObjectMapper(),
+                mock(YunExpressEventCipher.class), mock(OpsAlertService.class), shipmentRepository,
                 mock(OrderShipmentItemRepository.class), mapper, compras, mock(ShipmentPhaseNotifier.class),
                 mock(ShipmentIncidentService.class));
         order = new Order();

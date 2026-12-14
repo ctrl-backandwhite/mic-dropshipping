@@ -106,12 +106,20 @@ public class FulfillmentSyncScheduler {
                 : fulfillmentService.pollEvents(orderId);
         OrderStatus cur = p.current();
         OrderStatus target = p.target();
-        if (cur == OrderStatus.FORWARDED && (target == OrderStatus.SHIPPED || target == OrderStatus.DELIVERED)) {
-            orderUseCase.shipOrder(orderId);
-            cur = OrderStatus.SHIPPED;
-        }
-        if (cur == OrderStatus.SHIPPED && target == OrderStatus.DELIVERED) {
-            orderUseCase.deliverOrder(orderId);
+        try {
+            if (cur == OrderStatus.FORWARDED && (target == OrderStatus.SHIPPED || target == OrderStatus.DELIVERED)) {
+                orderUseCase.shipOrder(orderId);
+                cur = OrderStatus.SHIPPED;
+            }
+            if (cur == OrderStatus.SHIPPED && target == OrderStatus.DELIVERED) {
+                orderUseCase.deliverOrder(orderId);
+            }
+        } finally {
+            // Los avisos de fase de un pedido que acaba de salir van DESPUÉS del «va en camino» que manda
+            // shipOrder. Y salen aunque shipOrder falle: el bulto ya está en esa fase y no se volverían a decidir.
+            if (!p.avisos().isEmpty()) {
+                fulfillmentService.avisaPendientes(orderId, p.avisos());
+            }
         }
     }
 }
