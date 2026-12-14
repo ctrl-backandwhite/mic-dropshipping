@@ -164,6 +164,33 @@ class PasswordResetCodeTest {
         assertThat(user.getPasswordHash()).isNull();
     }
 
+    /**
+     * Pedir otro reset da un código nuevo con sus 5 intentos. Sin un tope POR CUENTA, quien ataca pedía códigos
+     * sin fin desde IP distintas y probaba 5 cada vez hasta acertar uno de 1e6 (revisión de seguridad,
+     * 14-dic-2026). Con 10 fallos al día entre todas las solicitudes, acertar cuesta de media decenas de miles de días.
+     */
+    @Test
+    @DisplayName("con 10 fallos en 24 h entre todas las solicitudes, ni el código bueno vale hasta el día siguiente")
+    void topeDeFallosPorCuenta() {
+        when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(10L);
+
+        assertThatThrownBy(() -> useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD))
+                .isInstanceOf(BusinessException.class).hasMessage("Invalid or expired token");
+        assertThat(user.getPasswordHash()).isNull();
+        // No gasta intento: el tope no se alimenta de sí mismo.
+        assertThat(fila.getCodeAttempts()).isZero();
+    }
+
+    @Test
+    @DisplayName("por debajo del tope diario el código bueno sigue valiendo")
+    void bajoElTopeDeFallos() {
+        when(tokens.sumCodeAttemptsSince(eq(userId), any(Instant.class))).thenReturn(9L);
+
+        useCase.confirmPasswordResetWithCode(EMAIL, codigo, NEW_PASSWORD);
+
+        assertThat(fila.getConsumedAt()).isNotNull();
+    }
+
     @Test
     @DisplayName("el código caduca a los 15 minutos aunque el enlace dure 30")
     void codigoCaducado() {

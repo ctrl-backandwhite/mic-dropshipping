@@ -853,6 +853,10 @@ El correo (en el idioma de la cuenta, 8 idiomas) trae **ambas cosas**: el botón
   existe.
 - **Cinco intentos por solicitud:** cada código erróneo suma un intento; al 5.º la solicitud queda consumida y hay
   que pedir otra (el código bueno ya no sirve).
+- **Diez fallos al día por cuenta**, sumando todas sus solicitudes de las últimas 24 h: pedir otro código NO devuelve
+  intentos. Alcanzado el tope, ni el código bueno vale (mismo `422`) hasta que pasen; el **enlace** del correo sigue
+  funcionando. Auditoría `auth.password_reset.code_blocked`. Sin este tope se pedían códigos sin fin desde IP
+  distintas y se probaban 5 de cada uno.
 - El código se guarda solo como hash (`sha256(tokenHash:código)`), nunca en claro.
 - Al confirmar, por cualquiera de las dos vías: contraseña nueva, contador de fallos y bloqueo a cero, **todas las
   sesiones revocadas** y auditoría `auth.password_reset.confirm` (los códigos erróneos, `auth.password_reset.code_failed`).

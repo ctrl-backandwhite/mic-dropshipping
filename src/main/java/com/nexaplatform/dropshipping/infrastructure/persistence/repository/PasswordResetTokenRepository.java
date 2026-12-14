@@ -17,6 +17,14 @@ public interface PasswordResetTokenRepository extends JpaRepository<PasswordRese
     Optional<PasswordResetTokenEntity> findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(
             UUID userId);
 
+    /**
+     * Intentos fallidos con código de TODAS las solicitudes del usuario creadas desde {@code since}. Es el tope
+     * por cuenta: pedir otro código no devuelve intentos.
+     */
+    @Query("SELECT COALESCE(SUM(t.codeAttempts), 0) FROM PasswordResetTokenEntity t "
+            + "WHERE t.user.id = :userId AND t.createdAt > :since")
+    long sumCodeAttemptsSince(@Param("userId") UUID userId, @Param("since") Instant since);
+
     /** Consume (invalida) todos los tokens de reset AÚN vigentes de un usuario. Se llama al emitir uno nuevo. */
     @Modifying
     @Query("UPDATE PasswordResetTokenEntity t SET t.consumedAt = :now "

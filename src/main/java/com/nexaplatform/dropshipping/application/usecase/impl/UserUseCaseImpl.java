@@ -78,6 +78,11 @@ public class UserUseCaseImpl implements UserUseCase {
     public static final int RESET_CODE_TTL_MINUTES = 15;
     /** Fallos con el código tras los cuales la solicitud se consume. */
     public static final int RESET_CODE_MAX_ATTEMPTS = 5;
+    /**
+     * Fallos con código que admite una CUENTA en 24 h, sumando todas sus solicitudes. Sin esto, pedir otro reset
+     * devolvía 5 intentos nuevos y desde IP distintas se probaba sin fin un espacio de 1e6.
+     */
+    public static final int RESET_CODE_MAX_FAILURES_PER_DAY = 10;
     private static final String INVALID_RESET = "Invalid or expired token";
     private static final Pattern SEIS_CIFRAS = Pattern.compile("\\d{6}");
     public static final int DELETION_CODE_TTL_MINUTES = 30;
@@ -346,6 +351,12 @@ public class UserUseCaseImpl implements UserUseCase {
             throw new BusinessException(INVALID_RESET);
         }
         User user = userRepository.findByEmail(normalized).orElseThrow(() -> new BusinessException(INVALID_RESET));
+        Instant haceUnDia = Instant.now().minus(1, ChronoUnit.DAYS);
+        if (resetTokenRepository.sumCodeAttemptsSince(user.getId(), haceUnDia) >= RESET_CODE_MAX_FAILURES_PER_DAY) {
+            // Ni el código bueno: el enlace del correo (48 bytes, no adivinable) sigue sirviendo a quien es el dueño.
+            auditLogger.log("auth.password_reset.code_blocked", normalized, Map.of(USERID, user.getId()));
+            throw new BusinessException(INVALID_RESET);
+        }
         PasswordResetTokenEntity prt = resetTokenRepository
                 .findFirstByUser_IdAndConsumedAtIsNullAndCodeHashIsNotNullOrderByCreatedAtDesc(user.getId())
                 .orElseThrow(() -> new BusinessException(INVALID_RESET));
