@@ -221,6 +221,9 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(AccesoConGoogleRechazadoException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleAccesoConGoogleRechazado(AccesoConGoogleRechazadoException ex) {
         String code = ex.getCodigo().name();
+        // Se registra (sin el token): un fallo de configuración en Google o un ataque solo se ven aquí, porque la
+        // app enseña el aviso al usuario y nadie más se entera.
+        log.info("::> [GOOGLE] Acceso con Google desde la app rechazado: {}", code);
         return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.UNAUTHORIZED);
     }
 

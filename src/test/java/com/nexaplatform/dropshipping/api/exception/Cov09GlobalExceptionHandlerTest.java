@@ -83,6 +83,21 @@ class Cov09GlobalExceptionHandlerTest {
     }
 
     @Test
+    void elRechazoDelAccesoConGoogleDiceElMotivoTraducidoConUn401() {
+        // A diferencia del 401 genérico, aquí el motivo SÍ viaja: la app no puede contestar «inténtalo de nuevo» a
+        // un segundo factor que reintentar no arregla.
+        LocaleHolder.set("en");
+
+        ResponseEntity<ApiResponseDtoOut<?>> respuesta = subject
+                .handleAccesoConGoogleRechazado(new AccesoConGoogleRechazadoException(ErrorCode.SOCIAL_MFA_REQUIRED));
+
+        assertThat(respuesta.getStatusCode()).isEqualTo(HttpStatus.UNAUTHORIZED);
+        assertThat(respuesta.getBody().getCode()).isEqualTo("SOCIAL_MFA_REQUIRED");
+        assertThat(respuesta.getBody().getMessage())
+                .isEqualTo("Your account has two-step verification. Sign in with your email and password.");
+    }
+
+    @Test
     void unCodigoSinCatalogarConservaElMensajeDeLaExcepcion() {
         // Si no, un error específico (p.ej. "confirma en la pasarela real") se perdería tras un genérico.
         ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("PAYMENT_REQUIRES_REAL_CONFIRMATION",
