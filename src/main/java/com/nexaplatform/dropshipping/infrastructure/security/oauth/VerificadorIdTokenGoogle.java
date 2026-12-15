@@ -113,9 +113,23 @@ public class VerificadorIdTokenGoogle {
             throw new AccesoConGoogleRechazadoException(ErrorCode.GOOGLE_EMAIL_UNVERIFIED);
         }
         // Lo último, cuando ya se sabe que el token es bueno: si no, cualquiera llenaría el registro de basura.
-        if (!consumidos.primerUso(idToken, jwt.getExpiresAt())) {
+        if (!consumidos.primerUso(identificador(jwt), jwt.getExpiresAt())) {
             throw new AccesoConGoogleRechazadoException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
         return new IdentidadGoogle(email, jwt.getClaimAsString("given_name"), jwt.getClaimAsString("family_name"));
+    }
+
+    /**
+     * Qué token es, sacado de su CONTENIDO verificado y no de su texto: la firma en base64url admite varias
+     * escrituras que decodifican igual, y la misma credencial reescrita pasaría por otra distinta. Google pone
+     * {@code jti}; si faltara, el emisor, la cuenta, el momento de emisión y el testigo la identifican igual.
+     */
+    private static String identificador(Jwt jwt) {
+        String jti = jwt.getId();
+        if (StringUtils.hasText(jti)) {
+            return "jti:" + jti;
+        }
+        return "iss:" + jwt.getClaimAsString(JwtClaimNames.ISS) + "|sub:" + jwt.getSubject() + "|iat:"
+                + jwt.getIssuedAt() + "|nonce:" + jwt.getClaimAsString("nonce");
     }
 }
