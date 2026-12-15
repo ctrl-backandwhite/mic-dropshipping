@@ -19,7 +19,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>El testigo ({@code nonce}) lo genera la app, así que no basta contra la repetición: quien se hiciera con un
  * token lo tendría también, porque va dentro. Lo que sí la impide es no aceptar el mismo token dos veces. Se
  * anota su huella (SHA-256, nunca el token) hasta que caduca; pasado ese momento ya no lo aceptaría la
- * comprobación de caducidad.
+ * comprobación de caducidad. Lo que se anota es el IDENTIFICADOR del token verificado ({@code jti}, o emisor,
+ * cuenta, emisión y testigo), no su texto, que admite varias escrituras para la misma credencial.
  *
  * <p>Va en Redis para que valga entre réplicas. Si Redis no responde se anota en memoria —sirve para la réplica
  * que atiende— en vez de dejar a todo el mundo sin acceso con Google, el mismo criterio que
@@ -40,9 +41,9 @@ public class IdTokensDeGoogleConsumidos {
         this.redis = redis;
     }
 
-    /** {@code true} solo la PRIMERA vez que se presenta este token. Atómico. */
-    public boolean primerUso(String idToken, Instant caduca) {
-        String huella = huella(idToken);
+    /** {@code true} solo la PRIMERA vez que se presenta este identificador de token. Atómico. */
+    public boolean primerUso(String identificador, Instant caduca) {
+        String huella = huella(identificador);
         Instant hasta = (caduca == null ? Instant.now().plus(Duration.ofHours(1)) : caduca).plus(HOLGURA);
         Duration vida = Duration.between(Instant.now(), hasta);
         if (vida.isNegative() || vida.isZero()) {
@@ -62,10 +63,10 @@ public class IdTokensDeGoogleConsumidos {
         return enMemoria.putIfAbsent(huella, ahora.plus(vida)) == null;
     }
 
-    private static String huella(String idToken) {
+    private static String huella(String identificador) {
         try {
-            return HexFormat.of()
-                    .formatHex(MessageDigest.getInstance("SHA-256").digest(idToken.getBytes(StandardCharsets.UTF_8)));
+            return HexFormat.of().formatHex(
+                    MessageDigest.getInstance("SHA-256").digest(identificador.getBytes(StandardCharsets.UTF_8)));
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 no disponible", e);
         }

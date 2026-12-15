@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 import com.nexaplatform.dropshipping.api.exception.AccesoConGoogleRechazadoException;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nimbusds.jose.JOSEException;
+import com.nimbusds.jose.JOSEObjectType;
 import com.nimbusds.jose.JWSAlgorithm;
 import com.nimbusds.jose.JWSHeader;
 import com.nimbusds.jose.crypto.RSASSASigner;
@@ -49,21 +50,32 @@ class VerificadorIdTokenGoogleTest {
         }
     }
 
-    private static String token(KeyPair clave, Consumer<JWTClaimsSet.Builder> cambios) {
+    private static JWTClaimsSet.Builder base() {
         Instant ahora = Instant.now();
-        JWTClaimsSet.Builder claims = new JWTClaimsSet.Builder().issuer("https://accounts.google.com")
-                .audience(CLIENTE_WEB).subject("1098765").issueTime(Date.from(ahora))
-                .expirationTime(Date.from(ahora.plusSeconds(3600))).claim("nonce", TESTIGO)
+        return new JWTClaimsSet.Builder().issuer("https://accounts.google.com").audience(CLIENTE_WEB).subject("1098765")
+                .issueTime(Date.from(ahora)).expirationTime(Date.from(ahora.plusSeconds(3600))).claim("nonce", TESTIGO)
                 .claim("email", "ana@example.com").claim("email_verified", true).claim("given_name", "Ana")
                 .claim("family_name", "López");
+    }
+
+    private static String firmar(KeyPair clave, JWSHeader cabecera, Consumer<JWTClaimsSet.Builder> cambios) {
+        JWTClaimsSet.Builder claims = base();
         cambios.accept(claims);
         try {
-            SignedJWT jwt = new SignedJWT(new JWSHeader(JWSAlgorithm.RS256), claims.build());
+            SignedJWT jwt = new SignedJWT(cabecera, claims.build());
             jwt.sign(new RSASSASigner(clave.getPrivate()));
             return jwt.serialize();
         } catch (JOSEException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String firmar(JWSHeader cabecera, Consumer<JWTClaimsSet.Builder> cambios) {
+        return firmar(DE_GOOGLE, cabecera, cambios);
+    }
+
+    private static String token(KeyPair clave, Consumer<JWTClaimsSet.Builder> cambios) {
+        return firmar(clave, new JWSHeader(JWSAlgorithm.RS256), cambios);
     }
 
     private static String token(Consumer<JWTClaimsSet.Builder> cambios) {
@@ -133,6 +145,29 @@ class VerificadorIdTokenGoogleTest {
         verificador.verifica(idToken, TESTIGO);
 
         rechaza(idToken, TESTIGO, ErrorCode.GOOGLE_TOKEN_INVALID);
+    }
+
+    @Test
+    void el_mismo_token_escrito_de_otra_forma_tampoco_abre_otra_sesion() {
+        // Mismo contenido con otra cabecera: el texto cambia, la credencial es la misma. Si el registro mirara el
+        // texto, bastaría con reescribirlo para repetir el acceso.
+        Instant ahora = Instant.now();
+        String primero = token(c -> c.issueTime(Date.from(ahora)).jwtID("jti-1"));
+        verificador.verifica(primero, TESTIGO);
+
+        String reescrito = firmar(new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT).build(),
+                c -> c.issueTime(Date.from(ahora)).jwtID("jti-1"));
+        assertThat(reescrito).isNotEqualTo(primero);
+        rechaza(reescrito, TESTIGO, ErrorCode.GOOGLE_TOKEN_INVALID);
+    }
+
+    @Test
+    void sin_jti_lo_identifican_la_cuenta_la_emision_y_el_testigo() {
+        Instant ahora = Instant.now();
+        verificador.verifica(token(c -> c.issueTime(Date.from(ahora))), TESTIGO);
+
+        rechaza(firmar(new JWSHeader.Builder(JWSAlgorithm.RS256).type(JOSEObjectType.JWT).build(),
+                c -> c.issueTime(Date.from(ahora))), TESTIGO, ErrorCode.GOOGLE_TOKEN_INVALID);
     }
 
     @Test
