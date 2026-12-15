@@ -33,8 +33,9 @@ import java.util.Set;
  * esta comprobación valdría un token que Google emitió para cualquier otra aplicación del mundo, y quien lo
  * tuviera entraría en la cuenta de su dueño;</li>
  * <li>la caducidad;</li>
- * <li>el testigo ({@code nonce}) que la app generó para ESTE intento, para que un token interceptado no
- * pueda reutilizarse;</li>
+ * <li>el testigo ({@code nonce}) que la app generó para ESTE intento;</li>
+ * <li>que el token no se haya usado ya: el testigo lo genera la app y viaja dentro del token, así que por sí
+ * solo no impide repetirlo ({@link IdTokensDeGoogleConsumidos});</li>
  * <li>que Google afirme el correo verificado, porque las cuentas se casan por correo.</li>
  * </ul>
  */
@@ -51,14 +52,16 @@ public class VerificadorIdTokenGoogle {
     }
 
     private final NimbusJwtDecoder decoder;
+    private final IdTokensDeGoogleConsumidos consumidos;
 
     /** Para las pruebas: el decodificador trae su clave; aquí se le ponen las reglas. */
-    VerificadorIdTokenGoogle(NimbusJwtDecoder decoder, String clientId) {
+    VerificadorIdTokenGoogle(NimbusJwtDecoder decoder, String clientId, IdTokensDeGoogleConsumidos consumidos) {
         if (!StringUtils.hasText(clientId)) {
             throw new IllegalArgumentException("Falta el identificador del cliente web de Google");
         }
         decoder.setJwtValidator(reglas(clientId));
         this.decoder = decoder;
+        this.consumidos = consumidos;
     }
 
     /**
@@ -66,13 +69,14 @@ public class VerificadorIdTokenGoogle {
      * que los de la web (ver {@link ResilientOidcIdTokenDecoderFactory}), que con medio segundo fallaba de
      * forma intermitente.
      */
-    public static VerificadorIdTokenGoogle contraGoogle(String clientId, Duration conexion, Duration lectura) {
+    public static VerificadorIdTokenGoogle contraGoogle(String clientId, Duration conexion, Duration lectura,
+            IdTokensDeGoogleConsumidos consumidos) {
         SimpleClientHttpRequestFactory peticiones = new SimpleClientHttpRequestFactory();
         peticiones.setConnectTimeout(conexion);
         peticiones.setReadTimeout(lectura);
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withJwkSetUri(CLAVES_DE_GOOGLE)
                 .jwsAlgorithm(SignatureAlgorithm.RS256).restOperations(new RestTemplate(peticiones)).build();
-        return new VerificadorIdTokenGoogle(decoder, clientId);
+        return new VerificadorIdTokenGoogle(decoder, clientId, consumidos);
     }
 
     private static OAuth2TokenValidator<Jwt> reglas(String clientId) {
@@ -107,6 +111,10 @@ public class VerificadorIdTokenGoogle {
         boolean correoVerificado = Boolean.TRUE.equals(verificado) || "true".equals(verificado);
         if (!StringUtils.hasText(email) || !correoVerificado) {
             throw new AccesoConGoogleRechazadoException(ErrorCode.GOOGLE_EMAIL_UNVERIFIED);
+        }
+        // Lo último, cuando ya se sabe que el token es bueno: si no, cualquiera llenaría el registro de basura.
+        if (!consumidos.primerUso(idToken, jwt.getExpiresAt())) {
+            throw new AccesoConGoogleRechazadoException(ErrorCode.GOOGLE_TOKEN_INVALID);
         }
         return new IdentidadGoogle(email, jwt.getClaimAsString("given_name"), jwt.getClaimAsString("family_name"));
     }

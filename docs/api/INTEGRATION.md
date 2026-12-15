@@ -883,7 +883,7 @@ cuerpo que `POST /api/auth/login`: `token`, `refreshToken`, `tokenType`, `expire
 
 El backend comprueba la firma con las claves de Google, el emisor (`accounts.google.com`), la **audiencia** —el
 cliente OAuth **web** de NX036, que es el `serverClientId` que la app pasa a Android—, la caducidad, que el
-`nonce` del token sea el que viene en el cuerpo y que el correo esté verificado. Las reglas de la cuenta son las
+`nonce` del token sea el que viene en el cuerpo, que el correo esté verificado y que el token no se haya usado ya: cada ID token abre UNA sesión (se anota su SHA-256 en Redis hasta que caduca), porque el `nonce` lo genera la app y viaja dentro del token, así que por sí solo no impide repetirlo. Las reglas de la cuenta son las
 MISMAS que en el acceso web (`AccesoConGoogle`).
 
 Errores, todos `401` con su código traducido por `X-Lang`. Aquí el motivo SÍ se dice: solo se llega con un
