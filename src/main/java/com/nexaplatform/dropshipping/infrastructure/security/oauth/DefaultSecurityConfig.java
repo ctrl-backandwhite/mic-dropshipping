@@ -94,8 +94,10 @@ public class DefaultSecurityConfig {
      */
     @Bean
     public VerificadorIdTokenGoogle verificadorIdTokenGoogle(
-            @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId) {
-        return VerificadorIdTokenGoogle.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5));
+            @Value("${spring.security.oauth2.client.registration.google.client-id}") String clientId,
+            IdTokensDeGoogleConsumidos consumidos) {
+        return VerificadorIdTokenGoogle.contraGoogle(clientId, Duration.ofSeconds(3), Duration.ofSeconds(5),
+                consumidos);
     }
 
     @Bean

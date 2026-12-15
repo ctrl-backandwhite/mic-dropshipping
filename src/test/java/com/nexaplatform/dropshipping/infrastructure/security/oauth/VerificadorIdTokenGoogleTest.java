@@ -36,7 +36,8 @@ class VerificadorIdTokenGoogleTest {
     private static final KeyPair AJENA = par();
 
     private final VerificadorIdTokenGoogle verificador = new VerificadorIdTokenGoogle(
-            NimbusJwtDecoder.withPublicKey((RSAPublicKey) DE_GOOGLE.getPublic()).build(), CLIENTE_WEB);
+            NimbusJwtDecoder.withPublicKey((RSAPublicKey) DE_GOOGLE.getPublic()).build(), CLIENTE_WEB,
+            new IdTokensDeGoogleConsumidos(null));
 
     private static KeyPair par() {
         try {
@@ -124,6 +125,27 @@ class VerificadorIdTokenGoogleTest {
     }
 
     @Test
+    void el_mismo_token_no_abre_una_segunda_sesion() {
+        // El testigo viaja dentro del token: quien se hiciera con uno lo tendría también. Lo que impide
+        // repetirlo es no aceptarlo dos veces.
+        String idToken = token(c -> {
+        });
+        verificador.verifica(idToken, TESTIGO);
+
+        rechaza(idToken, TESTIGO, ErrorCode.GOOGLE_TOKEN_INVALID);
+    }
+
+    @Test
+    void un_token_rechazado_no_gasta_su_uso() {
+        // Si el primer intento falla (otro testigo), el token bueno con su testigo sigue entrando.
+        String idToken = token(c -> {
+        });
+        rechaza(idToken, "otro-testigo", ErrorCode.GOOGLE_TOKEN_INVALID);
+
+        assertThat(verificador.verifica(idToken, TESTIGO).email()).isEqualTo("ana@example.com");
+    }
+
+    @Test
     void un_token_de_otro_intento_no_entra() {
         // Un token interceptado lleva el testigo de SU intento; reenviarlo en otro no sirve.
         rechaza(token(c -> {
@@ -154,7 +176,7 @@ class VerificadorIdTokenGoogleTest {
     @Test
     void sin_cliente_web_configurado_no_arranca() {
         NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) DE_GOOGLE.getPublic()).build();
-        assertThatThrownBy(() -> new VerificadorIdTokenGoogle(decoder, " "))
+        assertThatThrownBy(() -> new VerificadorIdTokenGoogle(decoder, " ", new IdTokensDeGoogleConsumidos(null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }
