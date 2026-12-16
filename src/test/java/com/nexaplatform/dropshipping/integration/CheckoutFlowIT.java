@@ -1400,10 +1400,9 @@ class CheckoutFlowIT extends BaseIntegration {
 
     /** Rebaja AUTOMÁTICA (sin código): la que se anuncia en el escaparate y compite contra el cupón. */
     private void insertarRebajaAutomatica(String nombre, String porcentaje) {
-        jdbcTemplate.update(
-                "INSERT INTO promotion (id, name, code, kind, scope, percent_off, active,"
-                        + " priority, used_count, created_at)"
-                        + " VALUES (gen_random_uuid(), ?, NULL, 'SEASONAL', 'ALL', ?::numeric, true, 0, 0, now())",
+        jdbcTemplate.update("INSERT INTO promotion (id, name, code, kind, scope, audience, percent_off, active,"
+                + " priority, used_count, created_at)"
+                + " VALUES (gen_random_uuid(), ?, NULL, 'SEASONAL', 'ALL', 'BOTH', ?::numeric, true, 0, 0," + " now())",
                 nombre, porcentaje);
     }
 
@@ -1417,10 +1416,10 @@ class CheckoutFlowIT extends BaseIntegration {
     private void insertarCupon(String codigo, String porcentaje, Integer importeCents, Instant desde, Instant hasta,
             boolean activo, Integer maxUsos, int usosHechos, Integer pedidoMinimoCents) {
         jdbcTemplate.update(
-                "INSERT INTO promotion (id, name, code, kind, scope, percent_off,"
+                "INSERT INTO promotion (id, name, code, kind, scope, audience, percent_off,"
                         + " amount_off_cents, starts_at, ends_at, active, priority, max_uses, used_count,"
                         + " min_order_cents, created_at)"
-                        + " VALUES (gen_random_uuid(), ?, ?, 'COUPON', 'ALL', ?::numeric, ?::integer,"
+                        + " VALUES (gen_random_uuid(), ?, ?, 'COUPON', 'ALL', 'BOTH', ?::numeric, ?::integer,"
                         + " ?::timestamptz, ?::timestamptz, ?, 0, ?::integer, ?, ?::integer, now())",
                 "Cupón " + codigo, codigo, porcentaje, comoTexto(importeCents), comoTexto(desde), comoTexto(hasta),
                 activo, comoTexto(maxUsos), usosHechos, comoTexto(pedidoMinimoCents));

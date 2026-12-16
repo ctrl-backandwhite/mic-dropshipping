@@ -20,7 +20,6 @@ import org.springframework.web.context.request.RequestContextHolder;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -110,23 +109,6 @@ public class PromotionService {
         return applyBest(product, price, floor, live);
     }
 
-    /**
-     * Aplica la mejor entre las automáticas y un cupón concreto.
-     *
-     * <p>Aquí es donde se materializa el «no se acumulan»: el cupón entra como un candidato más y gana
-     * el que más descuente. Si el cupón es peor que la rebaja que ya tenía el producto, el cliente se
-     * queda con la rebaja —nunca sale perdiendo por canjear un código.
-     */
-    @Transactional(readOnly = true)
-    public Discounted applyWithCoupon(ProductEntity product, BigDecimal price, BigDecimal floor,
-            PromotionEntity coupon) {
-        List<PromotionEntity> candidates = new ArrayList<>(automaticasVivas());
-        if (coupon != null) {
-            candidates.add(coupon);
-        }
-        return applyBest(product, price, floor, candidates);
-    }
-
     /** Resuelve un cupón por código; vacío si no existe o no está vigente. */
     @Transactional(readOnly = true)
     public Optional<PromotionEntity> findLiveCoupon(String code) {
@@ -167,6 +149,13 @@ public class PromotionService {
             return new CouponCheck(false, "Ese cupón se ha agotado", p);
         }
         // Cupón nominativo: comprobarlo evita que se comparta y lo canjee cualquiera.
+        if (!p.getAudience().alcanza(ClienteDeLaPeticion.esApp())) {
+            return new CouponCheck(false,
+                    ClienteDeLaPeticion.esApp()
+                            ? "Este cupón no es válido en la app"
+                            : "Este cupón no es válido en la web",
+                    p);
+        }
         if (p.getUserId() != null && !p.getUserId().equals(userId)) {
             return new CouponCheck(false, "Ese cupón no está disponible para tu cuenta", p);
         }
@@ -216,9 +205,10 @@ public class PromotionService {
         BigDecimal bestPrice = price;
         for (PromotionEntity p : aplicables) {
             BigDecimal candidate = priceAfter(price, floor, p);
-            // Mayor descuento = precio más bajo. Empate: manda la prioridad configurada.
+            // Mayor descuento = precio más bajo. Empate: manda la prioridad y, si también empata, el id menor, para
+            // que la elegida no dependa del orden en que la base devuelva las filas.
             int cmp = candidate.compareTo(bestPrice);
-            if (cmp < 0 || (cmp == 0 && best != null && p.getPriority() > best.getPriority())) {
+            if (cmp < 0 || (cmp == 0 && best != null && gana(p, best))) {
                 best = p;
                 bestPrice = candidate;
             }
@@ -252,6 +242,14 @@ public class PromotionService {
         BigDecimal percent = price.subtract(bestPrice).multiply(BigDecimal.valueOf(100)).divide(price, 0,
                 RoundingMode.DOWN);
         return new Discounted(price, bestPrice, percent, best.getName(), best.getId());
+    }
+
+    /** Desempate entre dos promociones que dejan el mismo precio: más prioridad y, a igualdad, el id menor. */
+    private static boolean gana(PromotionEntity candidata, PromotionEntity actual) {
+        if (candidata.getPriority() != actual.getPriority()) {
+            return candidata.getPriority() > actual.getPriority();
+        }
+        return candidata.getId() != null && actual.getId() != null && candidata.getId().compareTo(actual.getId()) < 0;
     }
 
     /**
@@ -359,7 +357,8 @@ public class PromotionService {
             return Optional.empty();
         }
         Optional<PromotionEntity> found = promotionRepository.findById(promotionId)
-                .filter(p -> p.isLiveAt(Instant.now()));
+                .filter(p -> p.isLiveAt(Instant.now()))
+                .filter(p -> p.getAudience().alcanza(ClienteDeLaPeticion.esApp()));
         // Promoción global: alcanza a TODO el catálogo, así que no hay nada que filtrar y se evita el
         // barrido en memoria. Devolver un predicado «siempre true» funcionaría, pero pagaría el scan.
         if (found.isEmpty() || found.get().getScope() == PromotionScope.ALL) {
@@ -425,7 +424,10 @@ public class PromotionService {
     }
 
     private List<PromotionEntity> consultaAutomaticasVivas() {
-        return promotionRepository.findLive(Instant.now()).stream().filter(p -> p.getKind().isAutomatic()).toList();
+        boolean app = ClienteDeLaPeticion.esApp();
+        // Con código es un cupón aunque su kind diga otra cosa: rebajaría el catálogo sin teclearlo.
+        return promotionRepository.findLive(Instant.now()).stream()
+                .filter(p -> p.getCode() == null && p.getKind().isAutomatic() && p.getAudience().alcanza(app)).toList();
     }
 
     /** Los destinos de una promoción (productos o categorías), preguntados una vez por petición. */
@@ -455,12 +457,5 @@ public class PromotionService {
             peticion.setAttribute(clave, guardado, RequestAttributes.SCOPE_REQUEST);
         }
         return guardado;
-    }
-
-    /** Promociones automáticas vivas, para que el admin vea de un vistazo qué está corriendo. */
-    @Transactional(readOnly = true)
-    public Map<UUID, PromotionEntity> liveById() {
-        return promotionRepository.findLive(Instant.now()).stream()
-                .collect(Collectors.toMap(PromotionEntity::getId, p -> p));
     }
 }

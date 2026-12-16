@@ -180,6 +180,26 @@ titular del 14-dic-2026: **solo en la app**; la web y los partners no cambian.
 - **Cachés:** las respuestas con y sin `X-Client: mobile` no comparten entrada. La cabecera `Vary` de las respuestas
   de `/api/catalog/**` incluye ahora `X-Client`: un CDN o proxy debe variar por ella.
 
+### Promociones por canal (v205, 16-dic-2026)
+
+Cada promoción (rebaja automática **y** cupón) se dirige a la **web**, a la **app** o a **ambas**. La app se
+identifica con `X-Client: mobile`, igual que en las categorías ocultas; sin cabecera es la web.
+
+- **Admin** `GET/POST/PUT /api/admin/promotions`: campo nuevo `audience` (`"WEB" | "APP" | "BOTH"`) en entrada y salida.
+  En blanco o ausente = `BOTH`; un valor desconocido responde 422 (`BR001`, «Canal no válido»). Lo existente quedó en `BOTH`.
+- **`kind` sigue a `code`.** Con código, el servidor guarda `COUPON` (o `REFERRAL` si se pidió) aunque llegue
+  `SEASONAL`; sin código, `kind` tiene que ser `SEASONAL`, `FLASH` o `CLEARANCE` o responde 422 (`BR001`). El front manda
+  `COUPON` si hay código y `SEASONAL` si no. La migración v205 corrigió las filas antiguas con código y kind automático.
+- **Precio de escaparate** (listado, ficha, portada): solo cuentan las rebajas automáticas sin código cuya `audience` alcanza
+  al cliente. La combinación no cambia: entre las automáticas gana la que más descuenta (sea cual sea su ámbito), nunca se
+  suman, el % de campaña son puntos de margen y el precio no baja del precio base. En un empate de precio manda la
+  `priority` y, si también empata, el id menor.
+- **Cupón** de otro canal: el checkout lo rechaza con «Este cupón no es válido en la app» / «Este cupón no es válido en la web».
+- **Cartel** `GET /api/catalog/promotions/live`: solo rebajas automáticas, sin código y del canal del cliente (un cupón no se
+  anuncia nunca). Varía por `X-Client`.
+- **Cachés:** el precio cacheado y la ficha incluyen app/web en la clave. Crear, editar, pausar o borrar una promoción vacía
+  también `home-sections` y avisa a las demás réplicas.
+
 ---
 
 ## 5. Conectar tu shop + sync inverso (HMAC)

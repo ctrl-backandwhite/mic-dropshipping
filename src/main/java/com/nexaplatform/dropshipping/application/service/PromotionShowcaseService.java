@@ -47,8 +47,13 @@ public class PromotionShowcaseService {
     @Transactional(readOnly = true)
     public List<LivePromotionView> live(String lang) {
         Instant now = Instant.now();
+        boolean app = ClienteDeLaPeticion.esApp();
+        // Solo las automáticas, y por kind además de por código: una fila con código es un cupón aunque su kind
+        // diga otra cosa. Y solo las que alcanzan al canal de quien mira, o el cartel anunciaría en la web una
+        // rebaja que solo existe en la app.
         List<PromotionEntity> vivas = promotionRepository.findAll().stream()
-                .filter(p -> p.getCode() == null || p.getCode().isBlank()).filter(p -> p.isLiveAt(now))
+                .filter(p -> p.getCode() == null || p.getCode().isBlank()).filter(p -> p.getKind().isAutomatic())
+                .filter(p -> p.getAudience().alcanza(app)).filter(p -> p.isLiveAt(now))
                 .sorted(Comparator.comparing(this::descuentoAparente).reversed()).toList();
 
         List<LivePromotionView> out = new ArrayList<>();

@@ -118,29 +118,6 @@ class PromotionServiceTest {
         assertThat(d.promotionName()).isEqualTo("Liquidación");
     }
 
-    @Test
-    void elCuponCompiteConLaRebajaYGanaElMejorParaElCliente() {
-        live(promo("Invierno", "40", PromotionScope.ALL, PromotionKind.SEASONAL));
-        PromotionEntity cupon = promo("CUPON10", "10", PromotionScope.ALL, PromotionKind.COUPON);
-
-        Discounted d = service.applyWithCoupon(producto(null), PRECIO, null, cupon);
-
-        // El cupón es PEOR que la rebaja: el cliente se queda con la rebaja, no pierde por canjearlo.
-        assertThat(d.finalAmount()).isEqualByComparingTo("60.00");
-        assertThat(d.promotionName()).isEqualTo("Invierno");
-    }
-
-    @Test
-    void unCuponMejorQueLaRebajaSustituyeALaRebaja() {
-        live(promo("Invierno", "10", PromotionScope.ALL, PromotionKind.SEASONAL));
-        PromotionEntity cupon = promo("VIP50", "50", PromotionScope.ALL, PromotionKind.COUPON);
-
-        Discounted d = service.applyWithCoupon(producto(null), PRECIO, null, cupon);
-
-        assertThat(d.finalAmount()).isEqualByComparingTo("50.00");
-        assertThat(d.promotionName()).isEqualTo("VIP50");
-    }
-
     // ─────────────────────── regla 2: nunca por debajo de coste ───────────────────────
 
     @Test
