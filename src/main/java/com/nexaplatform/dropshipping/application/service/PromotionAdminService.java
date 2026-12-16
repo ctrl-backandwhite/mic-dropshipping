@@ -4,8 +4,10 @@ import com.nexaplatform.dropshipping.api.dto.in.AdminPromotionDtoIn;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
+import com.nexaplatform.dropshipping.domain.enums.PromotionAudience;
 import com.nexaplatform.dropshipping.domain.enums.PromotionKind;
 import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
@@ -25,6 +27,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
 
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
@@ -49,6 +52,7 @@ public class PromotionAdminService {
     private final PromotionTargetRepository targetRepository;
     private final CategoryRepository categoryRepository;
     private final NotificationUseCase notificationUseCase;
+    private final InvalidacionDePreciosEntreReplicas invalidacionEntreReplicas;
 
     @Transactional(readOnly = true)
     public List<PromotionEntity> list() {
@@ -73,11 +77,14 @@ public class PromotionAdminService {
             @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_SEARCH, allEntries = true)})
+            @CacheEvict(value = CACHE_SEARCH, allEntries = true),
+            @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public PromotionEntity create(AdminPromotionDtoIn req) {
         validate(req, null);
-        PromotionEntity p = PromotionEntity.builder().name(req.getName().trim()).code(normalizeCode(req.getCode()))
-                .kind(parseKind(req.getKind())).scope(parseScope(req.getScope())).percentOff(req.getPercentOff())
+        String code = normalizeCode(req.getCode());
+        PromotionEntity p = PromotionEntity.builder().name(req.getName().trim()).code(code)
+                .kind(kindFor(code, req.getKind())).audience(parseAudience(req.getAudience()))
+                .scope(parseScope(req.getScope())).percentOff(req.getPercentOff())
                 .amountOffCents(req.getAmountOffCents()).startsAt(req.getStartsAt()).endsAt(req.getEndsAt())
                 .active(req.getActive() == null || req.getActive())
                 .priority(req.getPriority() == null ? 0 : req.getPriority()).maxUses(req.getMaxUses()).usedCount(0)
@@ -85,6 +92,7 @@ public class PromotionAdminService {
                 .createdAt(Instant.now()).build();
         p = promotionRepository.save(p);
         replaceTargets(p, req);
+        invalidacionEntreReplicas.publicarTrasCommit();
         if (Boolean.TRUE.equals(req.getNotifyUsers())) {
             announce(p);
         }
@@ -105,13 +113,15 @@ public class PromotionAdminService {
             @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_SEARCH, allEntries = true)})
+            @CacheEvict(value = CACHE_SEARCH, allEntries = true),
+            @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public PromotionEntity update(UUID id, AdminPromotionDtoIn req) {
         PromotionEntity p = require(id);
         validate(req, p);
         p.setName(req.getName().trim());
         p.setCode(normalizeCode(req.getCode()));
-        p.setKind(parseKind(req.getKind()));
+        p.setKind(kindFor(p.getCode(), req.getKind()));
+        p.setAudience(parseAudience(req.getAudience()));
         p.setScope(parseScope(req.getScope()));
         p.setPercentOff(req.getPercentOff());
         p.setAmountOffCents(req.getAmountOffCents());
@@ -130,6 +140,7 @@ public class PromotionAdminService {
         p.setUpdatedAt(Instant.now());
         p = promotionRepository.save(p);
         replaceTargets(p, req);
+        invalidacionEntreReplicas.publicarTrasCommit();
         if (Boolean.TRUE.equals(req.getNotifyUsers())) {
             announce(p);
         }
@@ -150,11 +161,13 @@ public class PromotionAdminService {
             @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_SEARCH, allEntries = true)})
+            @CacheEvict(value = CACHE_SEARCH, allEntries = true),
+            @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public PromotionEntity toggle(UUID id) {
         PromotionEntity p = require(id);
         p.setActive(!p.isActive());
         p.setUpdatedAt(Instant.now());
+        invalidacionEntreReplicas.publicarTrasCommit();
         return promotionRepository.save(p);
     }
 
@@ -171,10 +184,12 @@ public class PromotionAdminService {
             @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_SEARCH, allEntries = true)})
+            @CacheEvict(value = CACHE_SEARCH, allEntries = true),
+            @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public void delete(UUID id) {
         targetRepository.deleteByPromotionId(id);
         promotionRepository.deleteById(id);
+        invalidacionEntreReplicas.publicarTrasCommit();
     }
 
     /**
@@ -246,6 +261,8 @@ public class PromotionAdminService {
             throw new BusinessException(BR, List.of("Elige al menos un producto"));
         }
         String code = normalizeCode(req.getCode());
+        kindFor(code, req.getKind());
+        parseAudience(req.getAudience());
         if (code != null) {
             promotionRepository.findByCodeIgnoreCase(code)
                     .filter(other -> existing == null || !other.getId().equals(existing.getId())).ifPresent(other -> {
@@ -257,6 +274,33 @@ public class PromotionAdminService {
     /** En mayúsculas para que «verano25» y «VERANO25» sean el mismo cupón. */
     private static String normalizeCode(String code) {
         return code == null || code.isBlank() ? null : code.trim().toUpperCase(Locale.ROOT);
+    }
+
+    /**
+     * El tipo que se guarda. Con código es un cupón: COUPON, o REFERRAL si así se pidió. Un SEASONAL con código
+     * rebajaba el catálogo entero sin teclearlo, así que se normaliza. Sin código tiene que ser automático: un
+     * COUPON sin código no se podría canjear ni se anunciaría, y se rechaza en vez de guardarlo muerto.
+     */
+    private static PromotionKind kindFor(String code, String kindPedido) {
+        PromotionKind kind = parseKind(kindPedido);
+        if (code != null) {
+            return kind == PromotionKind.REFERRAL ? kind : PromotionKind.COUPON;
+        }
+        if (!kind.isAutomatic()) {
+            throw new BusinessException(BR, List.of("Una promoción sin código tiene que ser una rebaja automática"
+                    + " (SEASONAL, FLASH o CLEARANCE); para un cupón indica su código"));
+        }
+        return kind;
+    }
+
+    private static PromotionAudience parseAudience(String v) {
+        try {
+            return v == null || v.isBlank()
+                    ? PromotionAudience.BOTH
+                    : PromotionAudience.valueOf(v.trim().toUpperCase(Locale.ROOT));
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(BR, List.of("Canal no válido: " + v));
+        }
     }
 
     private static PromotionKind parseKind(String v) {

@@ -128,6 +128,9 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   el 30 %. La cuenta sale de que **el margen es exactamente `precio − suelo`**. De aquí salen dos
   garantías sin validar nada en el formulario: un producto sin margen no admite campaña, y ninguna
   promoción puede vender a pérdida.
+- **Cada promoción va a la web, a la app o a ambas** (`promotion.audience`, 16-dic-2026). La combinación no cambia: entre las
+  automáticas gana la que más descuenta y nunca se suman. Un cupón con código nunca rebaja el catálogo sin teclearlo (el
+  `kind` se normaliza a `COUPON`). Contrato en `docs/api/INTEGRATION.md`.
 - La **etiqueta del escaparate anuncia el ahorro REAL**, no los puntos: treinta puntos sobre un 30 %
   de margen bajan el precio un 23 %.
 - La **rebaja del escaparate alcanza a todos los tramos**, también al mayoreo (27-sep-2026). Los

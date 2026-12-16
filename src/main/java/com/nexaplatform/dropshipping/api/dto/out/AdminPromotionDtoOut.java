@@ -18,6 +18,8 @@ public class AdminPromotionDtoOut {
     String code;
     String kind;
     String scope;
+    /** WEB, APP o BOTH. */
+    String audience;
     BigDecimal percentOff;
     Integer amountOffCents;
     Instant startsAt;

@@ -853,6 +853,20 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(anunciadas).doesNotContain("Cupón de certificación");
                 }),
 
+                paso("Una rebaja solo para la app no se anuncia en la web y la audiencia se devuelve", () -> {
+                    Map<String, Object> soloApp = promocion("Solo en la app", null, new BigDecimal("5"), null);
+                    soloApp.put("audience", "APP");
+                    Respuesta creada = llamar(HttpMethod.POST, "/api/admin/promotions", tokenAdmin, soloApp);
+                    assertThat(creada.status()).isEqualTo(200);
+                    assertThat(creada.cuerpo().get("audience").asText()).isEqualTo("APP");
+                    Respuesta r = llamar(HttpMethod.GET, "/api/catalog/promotions/live?lang=es", null, null);
+                    List<String> anunciadas = new ArrayList<>();
+                    r.cuerpo().forEach(n -> anunciadas.add(n.get("name").asText()));
+                    assertThat(anunciadas).doesNotContain("Solo en la app");
+                    llamar(HttpMethod.DELETE, "/api/admin/promotions/" + creada.cuerpo().get("id").asText(), tokenAdmin,
+                            null);
+                }),
+
                 paso("Repetir el código de un cupón se rechaza",
                         () -> assertThat(llamar(HttpMethod.POST, "/api/admin/promotions", tokenAdmin,
                                 promocion("Otro", "ADMINCERT", new BigDecimal("20"), null)).status()).isEqualTo(422)),
@@ -1757,6 +1771,7 @@ class AdminJourneyIT extends BaseIntegration {
         cuerpo.put("code", codigo);
         cuerpo.put("kind", codigo == null ? "SEASONAL" : "COUPON");
         cuerpo.put("scope", "ALL");
+        cuerpo.put("audience", "BOTH");
         cuerpo.put("percentOff", porcentaje);
         cuerpo.put("amountOffCents", importeCentimos);
         cuerpo.put("active", true);

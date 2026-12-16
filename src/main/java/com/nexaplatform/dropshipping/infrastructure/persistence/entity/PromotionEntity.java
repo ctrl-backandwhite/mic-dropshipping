@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 
+import com.nexaplatform.dropshipping.domain.enums.PromotionAudience;
 import com.nexaplatform.dropshipping.domain.enums.PromotionKind;
 import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
 import jakarta.persistence.Column;
@@ -55,6 +56,12 @@ public class PromotionEntity {
     private PromotionScope scope;
 
     /** Porcentaje de descuento (1..99). Excluyente con {@link #amountOffCents}. */
+    /** Canal al que va: web, app o ambos. Los que no traen valor (tests, SQL a mano) son para ambos. */
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 8)
+    @Builder.Default
+    private PromotionAudience audience = PromotionAudience.BOTH;
+
     @Column(name = "percent_off", precision = 5, scale = 2)
     private BigDecimal percentOff;
 

@@ -1,8 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
-import com.nexaplatform.dropshipping.domain.enums.PaymentClientTarget;
-import com.nexaplatform.dropshipping.infrastructure.integration.payment.PaymentClientHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import lombok.RequiredArgsConstructor;
@@ -18,7 +16,7 @@ import java.util.UUID;
  * políticas de Google Play: se ocultan SOLO en la app; la web sigue igual.
  *
  * <p><b>Cuándo se aplica.</b> Cuando la petición trae la cabecera {@code X-Client: mobile}, que la app manda en
- * TODAS sus peticiones y que lee {@code PaymentClientFilter} → {@link PaymentClientHolder}. Sin cabecera (o con
+ * TODAS sus peticiones y que resuelve {@link ClienteDeLaPeticion}. Sin cabecera (o con
  * una desconocida) todo es como siempre. Falsificarla no da nada: solo recorta el catálogo a quien la pone.
  *
  * <p><b>Qué es «oculta».</b> Las categorías con {@code category.oculta_en_app = true} y TODAS sus descendientes
@@ -62,11 +60,7 @@ public class CategoriasOcultasEnLaApp {
 
     /** ¿La petición en curso viene de la app móvil? */
     public boolean activa() {
-        return deLaApp();
-    }
-
-    private static boolean deLaApp() {
-        return PaymentClientHolder.get() == PaymentClientTarget.MOBILE;
+        return ClienteDeLaPeticion.esApp();
     }
 
     /** Las categorías ocultas para ESTA petición: vacío para la web. */
@@ -101,7 +95,7 @@ public class CategoriasOcultasEnLaApp {
      * que no tienen (ni deben tener) una instancia a mano.
      */
     public static String claveDeCacheActual() {
-        return deLaApp() ? "app" : "web";
+        return ClienteDeLaPeticion.clave();
     }
 
     /** Lo mismo que {@link #claveDeCacheActual()}, para quien ya tiene la instancia. */

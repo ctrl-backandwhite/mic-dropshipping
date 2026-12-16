@@ -663,8 +663,8 @@ public class PricingService {
      * precio ya encuentra tarificados los mismos productos que calculo el primero.
      *
      * <p>Lleva en la clave todo lo que cambia el numero: la divisa que se muestra, el PAIS —de el
-     * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica.
-     * Dejarse cualquiera de los tres serviria el precio de un contexto en otro.
+     * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica, y el cliente (app o web), que tambien la decide.
+     * Dejarse cualquiera de ellos serviria el precio de un contexto en otro.
      */
     @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = CLAVE_DE_PRECIO, condition = CON_PRODUCTO)
     public PricedAmount priceFor(ProductEntity product) {
@@ -672,14 +672,15 @@ public class PricingService {
     }
 
     /**
-     * La clave de la caché de precios: producto, divisa, país y canal. UNA sola, compartida por quien
+     * La clave de la caché de precios: producto, divisa, país, canal y cliente (app o web, porque una promoción puede ir solo a uno). UNA sola, compartida por quien
      * lee y por quien reescribe — si divergieran, el precalentado escribiría entradas que no lee nadie,
      * que es justo lo que pasó dos veces el 22-oct-2026 por motivos distintos.
      */
     static final String CLAVE_DE_PRECIO = "#product.id + ':' + T(com.nexaplatform.dropshipping.infrastructure"
             + ".integration.currency.CurrencyHolder).get() + ':' + T(com.nexaplatform.dropshipping.application"
             + ".service.PricingCountryHolder).get() + ':' + T(com.nexaplatform.dropshipping.application.service"
-            + ".PricingChannelHolder).get()";
+            + ".PricingChannelHolder).get() + ':' + T(com.nexaplatform.dropshipping.application.service"
+            + ".ClienteDeLaPeticion).clave()";
     static final String CON_PRODUCTO = "#product != null && #product.id != null";
 
     /**

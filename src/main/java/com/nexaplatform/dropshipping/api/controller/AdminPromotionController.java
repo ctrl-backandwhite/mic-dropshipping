@@ -65,7 +65,8 @@ public class AdminPromotionController implements AdminPromotionApi {
         List<PromotionTargetEntity> targets = promotionAdminService.targetsOf(p.getId());
         return AdminPromotionDtoOut.builder().id(p.getId()).name(p.getName()).code(p.getCode())
                 .kind(p.getKind() != null ? p.getKind().name() : null)
-                .scope(p.getScope() != null ? p.getScope().name() : null).percentOff(p.getPercentOff())
+                .scope(p.getScope() != null ? p.getScope().name() : null)
+                .audience(p.getAudience() != null ? p.getAudience().name() : null).percentOff(p.getPercentOff())
                 .amountOffCents(p.getAmountOffCents()).startsAt(p.getStartsAt()).endsAt(p.getEndsAt())
                 .active(p.isActive())
                 // `active` es lo que marcó el admin; `live` es si rebaja AHORA. Se distinguen porque una

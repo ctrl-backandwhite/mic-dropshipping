@@ -29,6 +29,9 @@ public class AdminPromotionDtoIn {
     @Schema(description = "SEASONAL, FLASH, CLEARANCE, COUPON o REFERRAL")
     private String kind;
 
+    @Schema(description = "WEB, APP o BOTH. Vacío = BOTH")
+    private String audience;
+
     @Schema(description = "ALL, CATEGORY o PRODUCT")
     private String scope;
 
