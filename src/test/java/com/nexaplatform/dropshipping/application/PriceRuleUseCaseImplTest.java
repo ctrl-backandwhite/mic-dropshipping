@@ -2,11 +2,11 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.mapper.PriceRuleUpdateMapper;
-import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.usecase.impl.PriceRuleUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.MarginType;
 import com.nexaplatform.dropshipping.domain.model.PriceRule;
 import com.nexaplatform.dropshipping.domain.repository.PriceRuleRepository;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -27,8 +27,9 @@ class PriceRuleUseCaseImplTest {
     PriceRuleRepository priceRuleRepository;
     @Mock
     PriceRuleUpdateMapper priceRuleUpdateMapper;
+    /** Una regla de margen cambia el precio en TODAS las réplicas, no solo en la que atendió el PUT. */
     @Mock
-    MarginService marginService;
+    InvalidacionDePreciosEntreReplicas invalidacion;
     @InjectMocks
     PriceRuleUseCaseImpl useCase;
 
@@ -41,7 +42,7 @@ class PriceRuleUseCaseImplTest {
 
         assertThat(saved.getId()).isNotNull();
         verify(priceRuleRepository).save(model);
-        verify(marginService).invalidateCache();
+        verify(invalidacion).invalidarEnTodasTrasCommit();
     }
 
     @Test
@@ -64,6 +65,21 @@ class PriceRuleUseCaseImplTest {
 
         verify(priceRuleUpdateMapper).updateFromModel(incoming, existing);
         verify(priceRuleRepository).update(existing);
-        verify(marginService).invalidateCache();
+        verify(invalidacion).invalidarEnTodasTrasCommit();
+    }
+
+    @Test
+    void toggle_setActive_delete_avisanATodasLasReplicas() {
+        UUID id = UUID.randomUUID();
+        PriceRule existing = PriceRule.builder().id(id).active(true).build();
+        when(priceRuleRepository.getById(id)).thenReturn(existing);
+        when(priceRuleRepository.update(existing)).thenReturn(existing);
+
+        useCase.toggle(id);
+        useCase.setActive(id, true);
+        useCase.delete(id);
+
+        verify(priceRuleRepository).delete(id);
+        verify(invalidacion, org.mockito.Mockito.times(3)).invalidarEnTodasTrasCommit();
     }
 }

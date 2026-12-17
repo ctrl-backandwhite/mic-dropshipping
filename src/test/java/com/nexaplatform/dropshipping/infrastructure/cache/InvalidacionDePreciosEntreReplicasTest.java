@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.cache;
 
+import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -34,6 +35,7 @@ class InvalidacionDePreciosEntreReplicasTest {
     private StringRedisTemplate redis;
     private CacheManager cacheManager;
     private WarehouseServiceSettingService servicio;
+    private MarginService margen;
     private InvalidacionDePreciosEntreReplicas invalidacion;
 
     @BeforeEach
@@ -46,7 +48,10 @@ class InvalidacionDePreciosEntreReplicasTest {
         ObjectProvider<RedisConnectionFactory> conexiones = mock(ObjectProvider.class);
         ObjectProvider<WarehouseServiceSettingService> srv = mock(ObjectProvider.class);
         when(srv.getIfAvailable()).thenReturn(servicio);
-        invalidacion = new InvalidacionDePreciosEntreReplicas(plantilla, conexiones, cacheManager, srv);
+        margen = mock(MarginService.class);
+        ObjectProvider<MarginService> margenes = mock(ObjectProvider.class);
+        when(margenes.getIfAvailable()).thenReturn(margen);
+        invalidacion = new InvalidacionDePreciosEntreReplicas(plantilla, conexiones, cacheManager, srv, margenes);
     }
 
     @Test
@@ -106,6 +111,45 @@ class InvalidacionDePreciosEntreReplicasTest {
         verify(lista).clear();
         verify(portada).clear();
         verify(servicio).olvidarLoLeido();
+    }
+
+    @Test
+    @DisplayName("al recibir el aviso olvida también las reglas de margen: antes tardaban 5 minutos en llegar")
+    void recibeYOlvidaLasReglasDeMargen() {
+        invalidacion.recibir("otra-replica");
+
+        verify(margen).invalidateCache();
+    }
+
+    @Test
+    @DisplayName("invalidarEnTodasTrasCommit espera al commit y entonces limpia lo propio, el margen y avisa")
+    void invalidarEnTodasTrasCommitEsperaAlCommit() {
+        Cache pricing = mock(Cache.class);
+        when(cacheManager.getCache("pricing")).thenReturn(pricing);
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            invalidacion.invalidarEnTodasTrasCommit();
+            verify(pricing, never()).clear();
+            verify(margen, never()).invalidateCache();
+            verify(redis, never()).convertAndSend(anyString(), anyString());
+
+            TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
+
+            verify(pricing).clear();
+            verify(margen).invalidateCache();
+            verify(redis).convertAndSend(org.mockito.ArgumentMatchers.eq("nexadrop:precio:invalidado"), anyString());
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("invalidarEnTodasTrasCommit sin transacción actúa en el acto")
+    void invalidarEnTodasTrasCommitSinTransaccion() {
+        invalidacion.invalidarEnTodasTrasCommit();
+
+        verify(margen).invalidateCache();
+        verify(redis).convertAndSend(org.mockito.ArgumentMatchers.eq("nexadrop:precio:invalidado"), anyString());
     }
 
     @Test

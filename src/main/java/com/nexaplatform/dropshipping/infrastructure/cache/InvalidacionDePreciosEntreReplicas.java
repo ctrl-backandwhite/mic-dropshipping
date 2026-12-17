@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.cache;
 
+import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
@@ -45,6 +46,10 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
  * si saliera antes la otra réplica recargaría el valor viejo y lo volvería a cachear. Cada réplica que lo
  * recibe vacía sus cachés de precio y recarga el importe global de almacén. Si Redis falla, el cambio se
  * guarda igual y las otras réplicas caen en la caducidad de siempre.
+ *
+ * <p>Las REGLAS DE MARGEN viven en otra caché de cada réplica, la de {@link MarginService} (5 minutos). Hasta el
+ * 17-dic-2026 el aviso no la tocaba: una regla creada en el panel tardó unos 7 minutos en llegar a la otra
+ * réplica de PRE. Ahora quien recibe el aviso la olvida también.
  */
 @Slf4j
 @Component
@@ -65,16 +70,19 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
     private final CacheManager cacheManager;
     /** Perezoso: el servicio del global depende de esta clase para publicar. */
     private final ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen;
+    /** Perezoso por lo mismo: el ajuste MOQ de {@link MarginService} publica por aquí. */
+    private final ObjectProvider<MarginService> margenes;
 
     private RedisMessageListenerContainer contenedor;
 
     public InvalidacionDePreciosEntreReplicas(ObjectProvider<StringRedisTemplate> redis,
             ObjectProvider<RedisConnectionFactory> conexiones, CacheManager cacheManager,
-            ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen) {
+            ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen, ObjectProvider<MarginService> margenes) {
         this.redis = redis;
         this.conexiones = conexiones;
         this.cacheManager = cacheManager;
         this.servicioDeAlmacen = servicioDeAlmacen;
+        this.margenes = margenes;
     }
 
     /** Se suscribe al canal. Sin Redis no hace nada: la caducidad sigue valiendo. */
@@ -134,6 +142,24 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         publicar();
     }
 
+    /**
+     * Para quien cambia el MARGEN (reglas o ajuste MOQ): tras el commit vacía las cachés con precio de ESTE proceso,
+     * olvida las reglas de margen y avisa a los demás. Tras el commit y no antes: si esta réplica recargase las
+     * reglas entre el cambio y el commit, leería las viejas y las daría por buenas cinco minutos más.
+     */
+    public void invalidarEnTodasTrasCommit() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    invalidarEnTodas();
+                }
+            });
+        } else {
+            invalidarEnTodas();
+        }
+    }
+
     void publicar() {
         StringRedisTemplate plantilla = redis.getIfAvailable();
         if (plantilla == null) {
@@ -151,7 +177,7 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         recibir(new String(message.getBody(), StandardCharsets.UTF_8));
     }
 
-    /** Vacía las cachés de precio de ESTA réplica y recarga el global. Ignora el aviso propio. */
+    /** Vacía las cachés de precio y las reglas de margen de ESTA réplica y recarga el global. Ignora el aviso propio. */
     void recibir(String origen) {
         if (instancia.equals(origen)) {
             return;
@@ -170,6 +196,10 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
             if (cache != null) {
                 cache.clear();
             }
+        }
+        MarginService margen = margenes.getIfAvailable();
+        if (margen != null) {
+            margen.invalidateCache();
         }
     }
 }
