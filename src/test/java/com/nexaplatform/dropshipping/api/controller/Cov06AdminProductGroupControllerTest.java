@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api.controller;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.MarginService;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductGroupMemberEntity;
@@ -46,6 +47,8 @@ class Cov06AdminProductGroupControllerTest {
     ProductRepository productRepository;
     @Mock
     MarginService marginService;
+    @Mock
+    InvalidacionDePreciosEntreReplicas invalidacion;
 
     @InjectMocks
     AdminProductGroupController controller;
@@ -195,6 +198,8 @@ class Cov06AdminProductGroupControllerTest {
         assertThat(resp.getStatusCode().value()).isEqualTo(204);
         verify(memberRepository).deleteByIdGroupIdAndIdProductId(id, productId);
         verify(marginService).invalidateCache();
+        // Sin el aviso entre réplicas, el cambio de grupo tardaba hasta 20 min en verse en la otra réplica.
+        verify(invalidacion).invalidarEnTodasTrasCommit();
     }
 
     /** En la lista de miembros el producto se identifica por su título chino; sin él, por el slug. */

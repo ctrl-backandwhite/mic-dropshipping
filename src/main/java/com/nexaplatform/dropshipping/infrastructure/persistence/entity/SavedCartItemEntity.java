@@ -16,8 +16,8 @@ import java.util.UUID;
 /**
  * Una línea "guardada para más tarde" por un usuario. Guarda las referencias (product/variant) y un
  * snapshot de lo que se ve (título, imagen, variante, precio) para poder pintarla y devolverla al
- * carrito aunque la variante haya cambiado tras un re-import. El carrito activo NO se persiste aquí:
- * vive en el navegador; esto es solo la lista apartada, ligada al usuario.
+ * carrito aunque la variante haya cambiado tras un re-import. El carrito activo NO se persiste aquí
+ * (tiene su propia tabla, ligada al usuario); esto es solo la lista apartada.
  */
 @Entity
 @Table(name = "saved_cart_item", uniqueConstraints = @UniqueConstraint(columnNames = {"user_id", "product_id",
