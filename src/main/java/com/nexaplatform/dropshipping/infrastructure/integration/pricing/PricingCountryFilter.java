@@ -17,7 +17,9 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Locale;
 import java.util.UUID;
+import java.util.regex.Pattern;
 
 /**
  * Puebla {@link PricingCountryHolder} con el país efectivo del comprador, que es el que decide el margen,
@@ -33,6 +35,8 @@ import java.util.UUID;
  *
  * <p>La regla ahora, de más fiable a menos:
  * <ol>
+ *   <li><b>Excepción del ADMIN:</b> si es administrador y manda un {@code X-Country} ISO-2 válido, ese país
+ *       (para ver los precios reales de otro país desde el selector). Para cualquier otro rol, no aplica.</li>
  *   <li><b>El país de registro del usuario identificado.</b> Vive en el servidor y el cliente no lo toca.</li>
  *   <li><b>La cabecera de geolocalización del CDN</b> ({@code CF-IPCountry} y equivalentes). La pone la
  *       infraestructura por IP; el navegador no puede falsearla porque el CDN la sobrescribe.</li>
@@ -58,6 +62,8 @@ public class PricingCountryFilter extends OncePerRequestFilter {
 
     public static final String HEADER_COUNTRY = "X-Country";
 
+    private static final Pattern ISO2 = Pattern.compile("[A-Z]{2}");
+
     private final UserRepository userRepository;
     private final GeolocalizacionDelCdn cdn;
 
@@ -73,6 +79,10 @@ public class PricingCountryFilter extends OncePerRequestFilter {
     }
 
     private String resolveCountry(HttpServletRequest req) {
+        String delAdmin = paisElegidoPorElAdmin(req);
+        if (delAdmin != null) {
+            return delAdmin;
+        }
         String delUsuario = paisDelUsuarioIdentificado();
         if (delUsuario != null) {
             return delUsuario;
@@ -83,6 +93,29 @@ public class PricingCountryFilter extends OncePerRequestFilter {
         }
         String delCliente = req.getHeader(HEADER_COUNTRY);
         return delCliente != null && !delCliente.isBlank() ? delCliente : null;
+    }
+
+    /**
+     * Excepción del ADMIN (17-dic-2026): si quien pide es administrador y manda un {@code X-Country} que sea
+     * un ISO-2 válido (dos letras A-Z, normalizado a mayúsculas), se usa ese país. Es lo que le permite ver en
+     * el selector del escaparate los precios REALES de otro país, con su margen. Cualquier otro rol, o una
+     * cabecera inválida, deja el comportamiento de siempre: manda la ficha del usuario.
+     */
+    private String paisElegidoPorElAdmin(HttpServletRequest req) {
+        String cabecera = req.getHeader(HEADER_COUNTRY);
+        if (cabecera == null) {
+            return null;
+        }
+        String iso = cabecera.trim().toUpperCase(Locale.ROOT);
+        if (!ISO2.matcher(iso).matches()) {
+            return null;
+        }
+        Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+        if (auth == null || !auth.isAuthenticated()) {
+            return null;
+        }
+        boolean admin = auth.getAuthorities().stream().anyMatch(a -> "ROLE_ADMIN".equals(a.getAuthority()));
+        return admin ? iso : null;
     }
 
     /**
