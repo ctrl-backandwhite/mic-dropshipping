@@ -233,13 +233,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // cobrara otro (23,19 $ enseñados contra 22,66 $ cobrados, visto certificando en local).
         //
         // Antes esto pisaba el holder con `order.getShippingCountry()`. Se hizo por seguridad, y el
-        // riesgo que describía es REAL y sigue vivo: `X-Country` la manda el navegador, así que un
-        // comprador puede declarar el país de menor margen y pagar de menos. Se acepta a propósito,
-        // porque la alternativa —cobrar por el destino— rompe la regla de negocio de arriba y deja al
-        // cliente pagando algo distinto de lo que se le enseñó, que es peor. Si algún día pesa más el
-        // abuso que la coherencia, la solución NO es volver al país de envío: es leer el país de
-        // registro de `users.country` (dato de la base, no manipulable) y usarlo en los TRES sitios
-        // —ficha, vista previa y cobro— a la vez.
+        // riesgo era real: `X-Country` la manda el navegador, así que un comprador podía declarar el
+        // país de menor margen y pagar de menos. YA NO es así (PricingCountryFilter): a quien tiene
+        // sesión se le cobra por `users.country` (dato de la base, no manipulable) y la cabecera solo
+        // cuenta para invitados, tras la geolocalización del CDN. Ficha, vista previa y cobro leen el
+        // mismo holder, así que coinciden. Única excepción, a propósito: un ADMIN que manda un
+        // `X-Country` ISO-2 válido ve y cobra por ESE país (selector del escaparate, 17-dic-2026);
+        // no es una vía de abuso porque exige el rol de administrador.
         //
         // El IVA y el arancel son otra cosa y NO dependen de esto: los fija la aduana del destino y se
         // calculan con `order.getShippingCountry()` explícito, más abajo, en checkoutTotalsService.

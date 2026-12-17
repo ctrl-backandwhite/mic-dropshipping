@@ -18,6 +18,12 @@ cambió la regla, no que haya un fallo.
   (18-ago-2026). Quien se registra en México paga precio de México aunque envíe a España. El IVA y
   el arancel sí van por el país de ENTREGA, porque los fija la aduana del destino. El país llega en
   la cabecera `X-Country`.
+- **Quién decide ese país** (`PricingCountryFilter`): para un usuario con sesión, `users.country`; si no,
+  la cabecera de geolocalización del CDN (solo con el secreto `X-Nexadrop-Edge`); y por último `X-Country`,
+  que por tanto solo vale para invitados. **Excepción del ADMIN (17-dic-2026):** con `ROLE_ADMIN` y un
+  `X-Country` ISO-2 válido (`[A-Z]{2}`, normalizado a mayúsculas) manda ESE país sobre su ficha, para que el
+  selector del escaparate le enseñe los precios reales de otro país. Cabecera inválida → se ignora. La
+  clave de la caché `pricing` ya incluye el país (`CacheConfig`).
 - **Con MOQ > 1 se aplica un porcentaje configurable del margen** (por defecto, la mitad).
 
 ## El porcentaje más inmediato MANDA, no se suma

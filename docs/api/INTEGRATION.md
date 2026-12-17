@@ -150,6 +150,11 @@ si existe una regla de margen con `country_code` para ese país, gana sobre la r
   identificado, (2) la cabecera del CDN (`CF-IPCountry`), y (3) `X-Country`, **solo para invitados y solo
   si el CDN no dijo nada**. En producción, detrás de Cloudflare, el CDN manda y tu `X-Country` se
   descarta.
+- **Excepción del administrador (17-dic-2026).** Si quien llama es un ADMIN (`ROLE_ADMIN`) y manda
+  `X-Country` con un ISO-2 válido (dos letras A-Z; se normaliza a mayúsculas), ese país GANA incluso sobre
+  su ficha: es lo que permite al selector de país del escaparate enseñar los precios reales (con el margen
+  de ese país) y no solo otra moneda. Una cabecera inválida (`c0l`, `COL`, vacía…) se ignora y manda la
+  ficha. Para cualquier otro rol no cambia nada. La caché de precios ya incluye el país en su clave.
 - Consecuencia práctica para un integrador: el precio **no es determinista** por mucho que mandes la
   cabecera, porque la geolocalización del CDN gana. Si necesitas un mercado fijo, píde­lo al abrir la
   cuenta en vez de confiar en `X-Country`.

@@ -70,8 +70,12 @@ class PricingCountryFilterTest {
 
     /** Deja al usuario autenticado con el país que tenga grabado en su ficha. */
     private void usuarioAutenticadoCon(String pais) {
+        usuarioAutenticadoCon(pais, "ROLE_USER");
+    }
+
+    private void usuarioAutenticadoCon(String pais, String rol) {
         SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(USER_ID.toString(),
-                null, AuthorityUtils.createAuthorityList("ROLE_USER")));
+                null, AuthorityUtils.createAuthorityList(rol)));
         UserEntity u = new UserEntity();
         u.setId(USER_ID);
         u.setCountry(pais);
@@ -178,5 +182,58 @@ class PricingCountryFilterTest {
         req.addHeader("CF-IPCountry", "NL");
 
         assertThat(paisResuelto(req)).isEqualTo("NL");
+    }
+
+    /** Un USER con ficha ES que manda X-Country: CO sigue pagando por ES: el cliente no manda sobre su ficha. */
+    @Test
+    void unUsuarioCorrienteNoCambiaDePaisConLaCabecera() throws Exception {
+        usuarioAutenticadoCon("ES", "ROLE_USER");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-Country", "CO");
+
+        assertThat(paisResuelto(req)).isEqualTo("ES");
+    }
+
+    /** Excepcion del admin (17-dic-2026): ve los precios reales del pais que elige en el selector. */
+    @Test
+    void elAdminVeElPaisQueEligeAunqueSuFichaDigaOtro() throws Exception {
+        usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-Country", "CO");
+
+        assertThat(paisResuelto(req)).isEqualTo("CO");
+    }
+
+    @Test
+    void elAdminNormalizaLaCabeceraAMayusculas() throws Exception {
+        usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+        MockHttpServletRequest req = new MockHttpServletRequest();
+        req.addHeader("X-Country", " co ");
+
+        assertThat(paisResuelto(req)).isEqualTo("CO");
+    }
+
+    @Test
+    void laCabeceraInvalidaDelAdminSeIgnora() throws Exception {
+        for (String mala : new String[]{"c0l", "", "COL", "C", "1A", "C-"}) {
+            usuarioAutenticadoCon("ES", "ROLE_ADMIN");
+            MockHttpServletRequest req = new MockHttpServletRequest();
+            req.addHeader("X-Country", mala);
+
+            assertThat(paisResuelto(req)).as("X-Country=" + mala).isEqualTo("ES");
+        }
+    }
+
+    /** Un invitado sigue como siempre: CDN primero y luego X-Country. */
+    @Test
+    void elInvitadoSigueIgualConCdnYLuegoCabecera() throws Exception {
+        MockHttpServletRequest conCdn = new MockHttpServletRequest();
+        conCdn.addHeader("X-Country", "CO");
+        conCdn.addHeader("CF-IPCountry", "FR");
+        assertThat(paisResuelto(conCdn)).isEqualTo("FR");
+
+        MockHttpServletRequest sinCdn = new MockHttpServletRequest();
+        sinCdn.addHeader("X-Country", "CO");
+        assertThat(paisResuelto(sinCdn)).isEqualTo("CO");
     }
 }
