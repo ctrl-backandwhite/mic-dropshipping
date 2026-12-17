@@ -170,11 +170,18 @@ class Cov08LegalDocumentServiceTest {
 
         LegalDocumentEntity creado = service.guardar("withdrawal", "de", "Widerruf", "{\"intro\":\"x\"}", "admin");
 
-        // Nace SIN publicar contenido: hasta que alguien pulse Publicar, el escaparate sigue cayendo al
-        // español por la reserva de idioma en vez de enseñar una traducción a medias.
+        // Nace SIN PUBLICAR: hasta que alguien pulse Publicar, el escaparate sigue cayendo al español por
+        // la reserva de idioma (solo sirve filas con published=true) en vez de enseñar una traducción a medias.
         assertThat(creado.getDocType()).isEqualTo("withdrawal");
         assertThat(creado.getLang()).isEqualTo("de");
+        assertThat(creado.isPublished()).isFalse();
         assertThat(creado.getDraftTitle()).isEqualTo("Widerruf");
-        assertThat(creado.getBody()).isNull();
+        assertThat(creado.getDraftBody()).isEqualTo("{\"intro\":\"x\"}");
+        // title y body son NOT NULL en la tabla. Con ellos a nulo, el panel no podía dar de alta un idioma
+        // nuevo: el guardado reventaba con DB001 «Falta un valor obligatorio en el campo 'title'» (PRE,
+        // 18-dic-2026, al subir la política de cookies en pt, fr, it, de, nl y zh). El simulacro del
+        // repositorio no lo veía: lo exige la base.
+        assertThat(creado.getTitle()).isEqualTo("Widerruf");
+        assertThat(creado.getBody()).isEqualTo("{\"intro\":\"x\"}");
     }
 }
