@@ -21,6 +21,7 @@ import com.nexaplatform.dropshipping.application.usecase.impl.CatalogUseCaseImpl
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.ReviewSource;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -156,6 +157,9 @@ class Cov01CatalogBulkImportTest {
      */
     @Mock
     private ObjectProvider<CatalogoBusService> busCatalogo;
+
+    @Mock
+    private InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
 
     @InjectMocks
     CatalogUseCaseImpl useCase;
@@ -537,6 +541,21 @@ class Cov01CatalogBulkImportTest {
 
         verifyNoInteractions(imageMirrorService);
         verify(productIndexer, never()).indexProduct(any());
+    }
+
+    @Test
+    void unaCargaMasivaAnotaElCambioDePrecioParaLasDemasReplicas() {
+        // Sin la nota, los costes nuevos del lote no llegaban a la otra réplica hasta 20 min después.
+        useCase.bulkCreateProducts(List.of(validRow()));
+
+        verify(invalidacionDePrecios).anotaCambioDePrecio();
+    }
+
+    @Test
+    void elAltaIndividualAvisaATodasLasReplicasTrasElCommit() {
+        useCase.createProductManual(validRow());
+
+        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
     }
 
     @Test

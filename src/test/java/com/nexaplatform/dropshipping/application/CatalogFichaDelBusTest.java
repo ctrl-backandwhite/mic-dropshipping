@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.application.service.FichaRechazadaException
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.EventoBus;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.CategoryIndexer;
@@ -136,6 +137,9 @@ class CatalogFichaDelBusTest {
     @Mock
     private ObjectProvider<CatalogoBusService> busCatalogo;
 
+    @Mock
+    private InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
+
     @InjectMocks
     CatalogUseCaseImpl useCase;
 
@@ -209,6 +213,19 @@ class CatalogFichaDelBusTest {
         ProductEntity existing = ProductEntity.builder().externalId("OFFER-1").build();
         existing.setId(PRODUCT_ID);
         when(productJpaRepository.findFirstByExternalId("OFFER-1")).thenReturn(Optional.of(existing));
+    }
+
+    /**
+     * Qué se rompía: un coste nuevo que llegaba por el bus se veía en la réplica que lo recibió, pero la otra
+     * servía el precio viejo en favoritos y listados hasta 20 minutos. Se anota (no se publica por ficha).
+     */
+    @Test
+    void porElBusSeAnotaElCambioDePrecioParaLasDemasReplicas() {
+        productoYaExistenteEnDestino();
+
+        useCase.aplicarFichaDelBus(ficha(), EventoBus.VERSION);
+
+        verify(invalidacionDePrecios).anotaCambioDePrecio();
     }
 
     /**

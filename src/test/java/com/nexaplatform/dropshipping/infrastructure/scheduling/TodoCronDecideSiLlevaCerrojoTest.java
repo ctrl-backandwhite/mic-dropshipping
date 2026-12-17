@@ -65,7 +65,13 @@ class TodoCronDecideSiLlevaCerrojoTest {
             "EmailQueueService.java",
             new Exento(1, "reclama cada correo con un UPDATE condicional (reclamarParaEnvio) antes de enviarlo"),
             "PrecalentadorDeCatalogo.java",
-            new Exento(1, "precalientaElPrecio calienta una caché EN MEMORIA: con cerrojo solo se calentaría un JVM"));
+            new Exento(1, "precalientaElPrecio calienta una caché EN MEMORIA: con cerrojo solo se calentaría un JVM"),
+            "InvalidacionDePreciosEntreReplicas.java",
+            new Exento(1, "la marca de «precio cambiado» vive en la memoria de la réplica que recibió el lote: "
+                    + "con cerrojo, otra réplica la volcaría sin nada anotado y la nota se quedaría sin avisar"),
+            "VigilanteDeRebajas.java",
+            new Exento(1, "vacía la caché EN MEMORIA de cada réplica cuando una rebaja cruza su hora: con cerrojo "
+                    + "solo la limpiaría una"));
 
     @Test
     @DisplayName("ningún cron se queda sin decidir si corre en una réplica o en todas")

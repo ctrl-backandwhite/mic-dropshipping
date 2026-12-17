@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ReanuncioView;
 import com.nexaplatform.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -57,6 +58,8 @@ class CatalogAnuncioAlBusTest {
     ProductMapper productMapper;
     @Mock
     ObjectProvider<CatalogoBusService> busCatalogo;
+    @Mock
+    InvalidacionDePreciosEntreReplicas invalidacionDePrecios;
 
     @InjectMocks
     CatalogUseCaseImpl useCase;

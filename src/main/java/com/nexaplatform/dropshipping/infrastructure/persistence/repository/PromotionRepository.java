@@ -32,6 +32,18 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
             """)
     List<PromotionEntity> findLive(@Param("now") Instant now);
 
+    /**
+     * Cuántas promociones activas empiezan o acaban en {@code (desde, hasta]}. Si alguna lo hace, lo que estaba
+     * vivo ha cambiado sin que nadie editara nada y los precios cacheados ya no valen.
+     */
+    @Query("""
+            select count(p) from PromotionEntity p
+             where p.active = true
+               and ((p.startsAt > :desde and p.startsAt <= :hasta)
+                 or (p.endsAt > :desde and p.endsAt <= :hasta))
+            """)
+    long countConCambioDeVigencia(@Param("desde") Instant desde, @Param("hasta") Instant hasta);
+
     /** Resuelve un cupón por su código, sin distinguir mayúsculas. */
     @Query("select p from PromotionEntity p where upper(p.code) = upper(:code)")
     Optional<PromotionEntity> findByCodeIgnoreCase(@Param("code") String code);

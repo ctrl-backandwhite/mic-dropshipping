@@ -14,6 +14,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.listener.ChannelTopic;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -21,6 +22,7 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
@@ -72,6 +74,9 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
     private final ObjectProvider<WarehouseServiceSettingService> servicioDeAlmacen;
     /** Perezoso por lo mismo: el ajuste MOQ de {@link MarginService} publica por aquí. */
     private final ObjectProvider<MarginService> margenes;
+
+    /** Hay un precio cambiado por un lote (bus o carga masiva) que las demás réplicas aún no saben. */
+    private final AtomicBoolean cambioDePrecioPendiente = new AtomicBoolean();
 
     private RedisMessageListenerContainer contenedor;
 
@@ -158,6 +163,42 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         } else {
             invalidarEnTodas();
         }
+    }
+
+    /**
+     * Para los LOTES (bus, carga masiva): solo anota que el precio cambió. Un lote trae miles de fichas y avisar a
+     * las réplicas por cada una las dejaría vaciando la caché sin parar; el aviso sale en
+     * {@link #vuelcaLosCambiosDePrecio()}, como mucho cada 15 s (mismo patrón que el espejado de imágenes).
+     * Con una transacción en curso la nota espera a su commit: si el volcado corriese antes, las réplicas
+     * recargarían el precio viejo y lo volverían a cachear.
+     */
+    public void anotaCambioDePrecio() {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cambioDePrecioPendiente.set(true);
+                }
+            });
+        } else {
+            cambioDePrecioPendiente.set(true);
+        }
+    }
+
+    /** Si hay algo anotado, lo olvida y vacía las cachés de todas las réplicas UNA vez, sea cual sea el número de notas. */
+    @Scheduled(fixedDelay = 15_000)
+    public void vuelcaLosCambiosDePrecio() {
+        if (cambioDePrecioPendiente.getAndSet(false)) {
+            invalidarEnTodas();
+        }
+    }
+
+    /**
+     * Vacía solo las cachés de ESTE proceso, sin avisar a nadie. Para lo que cada réplica puede decidir sola, como
+     * una rebaja que llega a su hora de inicio o de fin.
+     */
+    public void vaciaSoloLasDeAqui() {
+        vaciaLasDeAqui();
     }
 
     void publicar() {

@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.MarginService;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductGroupMemberEntity;
@@ -52,6 +53,8 @@ public class AdminProductGroupController {
     private final ProductGroupMemberRepository memberRepository;
     private final ProductRepository productRepository;
     private final MarginService marginService;
+    /** Un grupo cambia qué regla de margen aplica: las demás réplicas deben enterarse tras el commit. */
+    private final InvalidacionDePreciosEntreReplicas invalidacion;
 
     @GetMapping
     @Transactional(readOnly = true)
@@ -72,6 +75,7 @@ public class AdminProductGroupController {
             throw new BusinessException("El nombre del grupo es obligatorio.");
         }
         marginService.invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return ResponseEntity.ok(toMap(groupRepository.save(e)));
     }
 
@@ -85,6 +89,7 @@ public class AdminProductGroupController {
         ProductGroupEntity e = groupRepository.findById(id).orElseThrow(() -> new NotFoundException("Product group"));
         apply(e, body);
         marginService.invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return ResponseEntity.ok(toMap(groupRepository.save(e)));
     }
 
@@ -98,6 +103,7 @@ public class AdminProductGroupController {
         memberRepository.deleteByIdGroupId(id);
         groupRepository.deleteById(id);
         marginService.invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return ResponseEntity.noContent().build();
     }
 
@@ -133,6 +139,7 @@ public class AdminProductGroupController {
             }
         }
         marginService.invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return ResponseEntity.ok(Map.of("added", added));
     }
 
@@ -159,6 +166,7 @@ public class AdminProductGroupController {
     public ResponseEntity<Void> removeMember(@PathVariable UUID id, @PathVariable UUID productId) {
         memberRepository.deleteByIdGroupIdAndIdProductId(id, productId);
         marginService.invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return ResponseEntity.noContent().build();
     }
 

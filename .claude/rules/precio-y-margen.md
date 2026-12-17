@@ -51,6 +51,13 @@ la petición. Quien cambie un precio y evicte `pricing` debe llamar a `publicarT
 réplica sirve el precio viejo hasta 20 minutos sin ningún error. Quien cambie el MARGEN (reglas o ajuste MOQ) usa
 `invalidarEnTodasTrasCommit()`, que además hace olvidar a cada réplica las reglas que `MarginService` guarda
 5 minutos en memoria (17-dic-2026; antes una regla nueva tardó 7 minutos en llegar a la otra réplica).
+Lo mismo para toda edición de admin que mueva un precio (variantes, tramos, alta manual, grupos de producto):
+`invalidarEnTodasTrasCommit()`. Los **cambios por lote** (bus de catálogo, carga masiva) no publican por ficha:
+llaman a `anotaCambioDePrecio()`, que solo levanta una marca (tras el commit) y un `@Scheduled` de 15 s la vuelca
+con UN `invalidarEnTodas()`. Y una **rebaja que empieza o acaba sola** no la dispara nadie: `VigilanteDeRebajas`
+pregunta cada minuto, en cada réplica, si alguna promoción cruzó `starts_at`/`ends_at` y vacía solo las cachés
+de esa réplica (`vaciaSoloLasDeAqui()`). Una escritura de precio nueva sin una de estas tres llamadas deja
+catálogo y favoritos con el precio viejo hasta 20 minutos; el cobro, que no usa caché, ya aplica el nuevo.
 
 ## Rebajas, campañas y cupones
 

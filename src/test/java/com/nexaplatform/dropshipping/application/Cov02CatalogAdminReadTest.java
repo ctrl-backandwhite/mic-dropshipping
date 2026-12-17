@@ -18,6 +18,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.storage.ImageMir
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.ProductMapper;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Category1688MappingRepository;
@@ -479,6 +480,20 @@ class Cov02CatalogAdminReadTest {
         useCase.deletePriceTier(id, 50);
 
         verify(productIndexer).indexProduct(id);
+        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
+    }
+
+    @Test
+    void editarElRecargoDeUnTramoAvisaATodasLasReplicas() {
+        // Sin el aviso, la otra réplica enseñaba el precio del tramo anterior en favoritos y listados.
+        UUID id = UUID.randomUUID();
+        ProductPriceTierEntity tramo = ProductPriceTierEntity.builder().minQty(50).build();
+        when(productJpaRepository.findById(id)).thenReturn(Optional.of(producto));
+        when(priceTierRepository.findByProductIdOrderByMinQtyAsc(id)).thenReturn(List.of(tramo));
+
+        useCase.updatePriceTierSurcharge(id, 50, new BigDecimal("12"), "es");
+
+        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
     }
 
     /* ============ edición rápida ============ */
