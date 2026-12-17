@@ -76,8 +76,12 @@ public class LegalDocumentService {
     public LegalDocumentEntity guardar(String docType, String lang, String title, String body, String quien) {
         String tipo = docType.trim().toLowerCase();
         String idioma = lang.trim().toLowerCase();
+        // Un idioma que aún no existe nace SIN PUBLICAR: el escaparate solo sirve filas publicadas, así que
+        // sigue cayendo al español hasta que alguien pulse Publicar. Lleva ya título y cuerpo porque son
+        // NOT NULL en la tabla; sin ellos el panel no podía dar de alta ningún idioma nuevo (DB001).
         LegalDocumentEntity doc = repository.findByDocTypeAndLang(tipo, idioma)
-                .orElseGet(() -> LegalDocumentEntity.builder().docType(tipo).lang(idioma).version("borrador").build());
+                .orElseGet(() -> LegalDocumentEntity.builder().docType(tipo).lang(idioma).version("borrador")
+                        .title(title).body(body).published(false).build());
         // Se escribe en el BORRADOR, no en lo publicado: el escaparate sigue sirviendo la versión
         // anterior, completa, hasta que alguien pulse Publicar.
         doc.setDraftTitle(title);
