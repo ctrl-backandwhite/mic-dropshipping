@@ -284,22 +284,6 @@ class Cov07MarginServiceRulesTest {
     }
 
     @Test
-    void guardarYBorrarUnaReglaInvalidanLaCacheAlInstante() {
-        PriceRuleEntity regla = rule(PriceRuleScope.GLOBAL, null, "100");
-        when(repository.findByActiveTrueOrderByPositionAsc()).thenReturn(List.of(regla));
-        when(repository.save(regla)).thenReturn(regla);
-        service.warm();
-
-        service.save(regla);
-        service.listAll();
-        service.delete(UUID.randomUUID());
-        service.listAll();
-
-        // Un cambio de margen en admin tiene que verse ya: warm + tras guardar + tras borrar = 3.
-        verify(repository, times(3)).findByActiveTrueOrderByPositionAsc();
-    }
-
-    @Test
     void elListadoDeReglasEsUnaCopiaInmutable() {
         rules(rule(PriceRuleScope.GLOBAL, null, "100"));
 

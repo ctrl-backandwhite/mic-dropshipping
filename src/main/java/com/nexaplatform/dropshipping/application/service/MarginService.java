@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.service;
 import com.nexaplatform.dropshipping.domain.enums.MarginType;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleScope;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.MoqMarginSettingEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PriceRuleEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -31,8 +32,8 @@ import java.util.UUID;
  * Resolves the most specific applicable price rule for a (product, variant, costUsd) tuple
  * and applies the resulting markup. Order: VARIANT > PRODUCT > SUPPLIER > CATEGORY > GLOBAL.
  *
- * <p>Rules are cached in-memory (5 min TTL). The cache refreshes opportunistically; admin
- * mutations flush it via {@link #invalidateCache()}.
+ * <p>Rules are cached in-memory (5 min TTL). Las mutaciones del panel la vacían en TODAS las réplicas tras el
+ * commit, vía {@link InvalidacionDePreciosEntreReplicas}, que llama a {@link #invalidateCache()} en cada una.
  */
 @Slf4j
 @Service
@@ -74,6 +75,7 @@ public class MarginService {
     private final ProductGroupMemberRepository groupMemberRepository;
     private final CategoryGroupMemberRepository categoryGroupMemberRepository;
     private final MoqMarginSettingRepository moqRepository;
+    private final InvalidacionDePreciosEntreReplicas invalidacion;
     /**
      * Reglas vigentes. Se SUSTITUYE entera, nunca se vacía y se rellena: quien esté tarificando ya pasó
      * por {@code ensureFresh()} y lee esta lista sin sincronizarse, así que un hueco con la lista vacía
@@ -228,19 +230,6 @@ public class MarginService {
 
     /* ============ Admin operations ============ */
 
-    @Transactional
-    public PriceRuleEntity save(PriceRuleEntity rule) {
-        PriceRuleEntity saved = repository.save(rule);
-        invalidateCache();
-        return saved;
-    }
-
-    @Transactional
-    public void delete(UUID id) {
-        repository.deleteById(id);
-        invalidateCache();
-    }
-
     public List<PriceRuleEntity> listAll() {
         ensureFresh();
         return List.copyOf(cache);
@@ -293,7 +282,11 @@ public class MarginService {
         return new MoqMarginView(moqEnabled, moqFactorPercent);
     }
 
-    /** Actualiza el ajuste MOQ (fila única id=1) y refresca la caché para que aplique al instante. */
+    /**
+     * Actualiza el ajuste MOQ (fila única id=1). Tras el commit vacía las reglas y los precios ya calculados en
+     * TODAS las réplicas: antes solo olvidaba las reglas de esta, y las fichas y listados seguían con el precio
+     * viejo hasta caducar.
+     */
     @Transactional
     public MoqMarginView updateMoqMargin(boolean enabled, BigDecimal factorPercent) {
         if (factorPercent == null || factorPercent.signum() < 0 || factorPercent.compareTo(HUNDRED) > 0) {
@@ -308,7 +301,7 @@ public class MarginService {
         e.setFactorPercent(factorPercent);
         e.setUpdatedAt(Instant.now());
         moqRepository.save(e);
-        invalidateCache();
+        invalidacion.invalidarEnTodasTrasCommit();
         return new MoqMarginView(enabled, factorPercent);
     }
 

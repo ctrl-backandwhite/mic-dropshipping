@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.MarginService;
+import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.MoqMarginSettingEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
@@ -52,7 +53,7 @@ class RecargarElMargenVuelveAlValorPorDefectoTest {
     private MarginService servicio() {
         when(reglas.findByActiveTrueOrderByPositionAsc()).thenReturn(List.of());
         return new MarginService(reglas, mock(ProductGroupMemberRepository.class),
-                mock(CategoryGroupMemberRepository.class), moq);
+                mock(CategoryGroupMemberRepository.class), moq, mock(InvalidacionDePreciosEntreReplicas.class));
     }
 
     private MoqMarginSettingEntity ajuste(boolean activo, String porcentaje) {

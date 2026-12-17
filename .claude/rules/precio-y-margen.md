@@ -48,7 +48,9 @@ con el tramo**, dentro del precio base (el suelo) y restados de la ganancia. Con
 **Un cambio de precio llega a todas las réplicas por Redis pub/sub** (`InvalidacionDePreciosEntreReplicas`,
 28-nov-2026): las cachés de precio son locales a cada réplica y un `@CacheEvict` solo limpia la que atendió
 la petición. Quien cambie un precio y evicte `pricing` debe llamar a `publicarTrasCommit()`, o la otra
-réplica sirve el precio viejo hasta 20 minutos sin ningún error.
+réplica sirve el precio viejo hasta 20 minutos sin ningún error. Quien cambie el MARGEN (reglas o ajuste MOQ) usa
+`invalidarEnTodasTrasCommit()`, que además hace olvidar a cada réplica las reglas que `MarginService` guarda
+5 minutos en memoria (17-dic-2026; antes una regla nueva tardó 7 minutos en llegar a la otra réplica).
 
 ## Rebajas, campañas y cupones
 
