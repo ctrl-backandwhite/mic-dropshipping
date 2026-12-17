@@ -45,4 +45,8 @@ public class UserDeviceEntity {
 
     @Column(name = "ultima_senal", nullable = false)
     private Instant ultimaSenal;
+
+    /** Version de la app (versionCode) del ultimo alta; nula si el dispositivo no la informo (v208). */
+    @Column(name = "app_version_code")
+    private Integer appVersionCode;
 }

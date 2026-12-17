@@ -1410,7 +1410,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 // bus: quien pagaba desde el móvil abría «Avisos» y lo encontraba VACÍO con el pedido
                 // ya cobrado. Best-effort: un fallo aquí no puede tumbar un cobro que ya ha ocurrido.
                 try {
-                    notificationUseCase.orderPaid(userId, placed.getOrderNumber(), u.getLanguage());
+                    notificationUseCase.orderPaid(userId, placed.getId(), placed.getOrderNumber(), u.getLanguage());
                 } catch (RuntimeException e) {
                     log.warn("No se pudo dejar el aviso de pago del pedido {}: {}", placed.getOrderNumber(),
                             e.getMessage());
@@ -1495,8 +1495,16 @@ public class OrderUseCaseImpl implements OrderUseCase {
         String method = paid != null && paid.getMethod() != null ? paid.getMethod().name() : WALLET;
         // Se devuelve en la divisa en que se COBRÓ; si el pago no la fijó, la del pedido.
         String ccy = Texts.firstNonBlankOr("USD", paid != null ? paid.getSettlementCurrency() : null, o.getCurrency());
-        userRepository.findById(o.getUserId())
-                .ifPresent(u -> orderEmailService.refunded(o, u.getEmail(), u.getLanguage(), toWallet, ccy, method));
+        userRepository.findById(o.getUserId()).ifPresent(u -> {
+            orderEmailService.refunded(o, u.getEmail(), u.getLanguage(), toWallet, ccy, method);
+            // Y en el buzón de la app (categoría PEDIDO, con el pedido). Best-effort: el dinero ya se devolvió.
+            try {
+                notificationUseCase.orderRefunded(o.getUserId(), o.getId(), o.getOrderNumber(), u.getLanguage());
+            } catch (RuntimeException e) {
+                log.warn("No se pudo dejar el aviso de reembolso del pedido {}: {}", o.getOrderNumber(),
+                        e.getMessage());
+            }
+        });
     }
 
     /** Fills the cross-aggregate read fields (customerEmail/shopName/shopHandle/supplierName). */

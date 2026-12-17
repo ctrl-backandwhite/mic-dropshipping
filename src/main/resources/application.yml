@@ -486,15 +486,18 @@ nexadrop:
     # admin también consumen cuota, así que conviene no apurar el límite del plan.
     sync-cron: ${NEXADROP_CURRENCY_SYNC_CRON:0 30 4 * * *}
 
-  # Avisos del sistema operativo en la aplicación móvil. Se reparten con el servicio de Expo y no
-  # contra FCM/APNs directamente: la app se compila con Expo, su servicio ya habla con las dos
-  # tiendas y así el servidor no tiene que guardar las claves de firma de Apple ni de Google.
+  # Avisos del sistema operativo en la aplicación móvil. Se reparten DIRECTAMENTE por Firebase Cloud
+  # Messaging (HTTP v1) con la cuenta de servicio de Firebase; FcmPushSender documenta la forma del mensaje.
   #
-  # Apagado por defecto: sin dispositivos registrados no hay nada que mandar, y en local encenderlo
-  # solo produciría llamadas fallidas a exp.host.
+  # Apagado por defecto: sin dispositivos registrados no hay nada que mandar. Aunque esté encendido, sin la
+  # credencial (NEXADROP_FCM_CREDENTIALS, el JSON de la cuenta de servicio, que va en un secreto de
+  # Kubernetes) el envío queda desactivado con un aviso en el registro; NO impide el arranque.
   push:
     enabled: ${NEXADROP_PUSH_ENABLED:false}
-    expo-url: ${NEXADROP_PUSH_EXPO_URL:https://exp.host/--/api/v2/push/send}
+    fcm:
+      project-id: ${NEXADROP_FCM_PROJECT_ID:nx036-fc8b0}
+      credentials: ${NEXADROP_FCM_CREDENTIALS:}
+      base-url: ${NEXADROP_FCM_BASE_URL:https://fcm.googleapis.com}
 
   paypal:
     platform-id: ${PAYPAL_PLATFORM_ID:nx036-dropshipping}

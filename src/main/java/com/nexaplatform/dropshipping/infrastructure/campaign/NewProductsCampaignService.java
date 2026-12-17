@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
@@ -60,13 +61,14 @@ public class NewProductsCampaignService {
     private final EmailQueueService emailQueue;
     private final CountryCurrencyService countryCurrencyService;
     private final MarketingUnsubscribeService unsubscribeService;
+    private final NotificationUseCase notificationUseCase;
     private final String storefrontBaseUrl;
     private final String backendBaseUrl;
 
     public NewProductsCampaignService(ProductRepository productRepository, UserRepository userRepository,
             OutboundEmailRepository outboundEmailRepository, CatalogStorefrontReadService storefrontRead,
             EmailQueueService emailQueue, CountryCurrencyService countryCurrencyService,
-            MarketingUnsubscribeService unsubscribeService,
+            MarketingUnsubscribeService unsubscribeService, NotificationUseCase notificationUseCase,
             @Value("${nexadrop.storefront.base-url:http://localhost:3003}") String storefrontBaseUrl,
             @Value("${nexadrop.oauth.issuer:http://localhost:18082}") String backendBaseUrl) {
         this.productRepository = productRepository;
@@ -76,6 +78,7 @@ public class NewProductsCampaignService {
         this.emailQueue = emailQueue;
         this.countryCurrencyService = countryCurrencyService;
         this.unsubscribeService = unsubscribeService;
+        this.notificationUseCase = notificationUseCase;
         this.storefrontBaseUrl = storefrontBaseUrl;
         this.backendBaseUrl = backendBaseUrl;
     }
@@ -201,7 +204,35 @@ public class NewProductsCampaignService {
         vars.put("unsubscribeUrl", unsubscribeUrl(user.getId(), lang));
         vars.put("unsubscribeLabel", NewProductsEmailLabel.UNSUBSCRIBE.of(lang));
         emailQueue.enqueue(user.getEmail(), NewProductsEmailLabel.SUBJECT.of(lang), TEMPLATE, vars);
+        dejaElAviso(user.getId(), lang, categories);
         return true;
+    }
+
+    /**
+     * El mismo aviso que el correo, en el buzón de la app (y, por él, como push de marketing). Best-effort: el
+     * correo ya está encolado y un buzón caído no puede deshacerlo. Con un único producto el toque abre su
+     * ficha; con varios, la lista de novedades.
+     */
+    private void dejaElAviso(UUID userId, String lang, List<Map<String, Object>> categories) {
+        try {
+            notificationUseCase.newProducts(userId, lang, unicoProducto(categories));
+        } catch (RuntimeException e) {
+            log.warn("No se pudo dejar el aviso de novedades de {}: {}", userId, e.getMessage());
+        }
+    }
+
+    /** El slug del producto si la campaña lleva exactamente uno; si no, {@code null}. */
+    @SuppressWarnings("unchecked")
+    private static String unicoProducto(List<Map<String, Object>> categories) {
+        String slug = null;
+        int total = 0;
+        for (Map<String, Object> grupo : categories) {
+            for (Map<String, Object> producto : (List<Map<String, Object>>) grupo.get("products")) {
+                total++;
+                slug = (String) producto.get("slug");
+            }
+        }
+        return total == 1 ? slug : null;
     }
 
     /**
@@ -237,6 +268,7 @@ public class NewProductsCampaignService {
                 item.put("price", p.displayFormatted());
                 item.put("image", p.mainImage());
                 item.put("url", storefrontBaseUrl + "/catalog/" + p.slug());
+                item.put("slug", p.slug());
                 products.add(item);
             }
             CategoryView category = storefrontRead.categoryDetail(categoryId.toString(), lang);

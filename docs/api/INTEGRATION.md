@@ -601,7 +601,7 @@ buzón de la app y push con el mismo disparador. `eventType`: `ORDER_SHIPPED`, `
 `ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERED`, `ORDER_PARCEL_DELIVERED`,
 `ORDER_SHIPMENT_INCIDENT`, `ORDER_RETURNED`, y los dos del tramo previo al almacén (5.8): `ORDER_TO_WAREHOUSE`,
 `ORDER_AT_WAREHOUSE`. **`orderId` va en `payload.orderId` del aviso del buzón
-(`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push de Expo.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
+(`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
 salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto.
 `ORDER_PARCEL_DELIVERED` (14-dic-2026) es el correo y el aviso «Paquete N de M entregado» de un pedido que viaja en
 varios bultos, uno por bulto y solo mientras quede alguno en camino (con el último sale `ORDER_DELIVERED`). Si el
@@ -609,7 +609,7 @@ pedido aún no ha salido, los avisos de fase del sondeo se mandan DESPUÉS de «
 aduana, destino y reparto añaden que el impuesto se paga al recibir. En DDP, el hito «impuestos pendientes»
 (`TAXES_PAYABLE`) no se le cuenta al comprador: abre una incidencia de nuestros datos y avisa al equipo. Una incidencia que
 solo es de nuestros datos (marca ajena, partida incompleta) **no** se le cuenta al comprador: la ve el equipo. El
-push lo reparte el emisor de Expo que ya existía (`nexadrop.push.enabled`, apagado por defecto).
+push lo reparte el emisor FCM de 5.10 (`nexadrop.push.enabled`, apagado por defecto).
 
 **Admin** (rol ADMIN):
 
@@ -625,6 +625,95 @@ push lo reparte el emisor de Expo que ya existía (`nexadrop.push.enabled`, apag
 - `POST /api/admin/orders/{id}/sync-tracking` **salta el freno de 30 minutos** del transportista y completa el
   número de última milla (`estadoDe`) cuando llegó vacío al crear la guía.
 - Una **devolución** (`FPX_R`) deja el bulto en `DEVUELTO` y abre una incidencia; **no reembolsa sola**.
+
+### 5.10 Avisos push de la app, preferencias y versión de la app (v208, 17-dic-2026)
+
+**Cómo sale un push.** Todo aviso que entra en el buzón (`NotificationRepository.save`) sale también como push,
+**directamente por Firebase Cloud Messaging (HTTP v1)** —ya no hay servicio de Expo de por medio—, en el idioma del
+usuario, tras el commit. Solo se filtra el **push**: el aviso del buzón se guarda siempre. Apagado por defecto
+(`nexadrop.push.enabled`); sin la credencial de Firebase queda desactivado con un aviso en el registro, sin tumbar
+el arranque (ver `DESPLIEGUE.md`).
+
+**Correos que ahora también dejan aviso** (`eventType`, categoría de push):
+
+| Correo | `eventType` | Categoría | `data.target` |
+|---|---|---|---|
+| Productos nuevos | `NEW_PRODUCTS` | MARKETING | `PRODUCT` (+`productSlug`) si el correo lleva un solo producto; si no, `NEW_PRODUCTS` |
+| Lo que has estado viendo | `VIEWED_PRODUCTS` | MARKETING | `VIEWED_HISTORY` |
+| Rebaja anunciada | `PROMOTION_STARTED` (antes `ADMIN_BROADCAST`) | MARKETING | `INBOX` |
+| Envío masivo del panel | `ADMIN_BROADCAST` | MARKETING | `INBOX` |
+| Afiliados | `AFFILIATE_*` | MARKETING | `INBOX` |
+| Pago confirmado (tarjeta, PayPal, monedero) | `ORDER_PAID` | PEDIDO | `ORDER` |
+| Reembolso | `ORDER_REFUNDED` | PEDIDO | `ORDER` |
+| Fases del envío y camino al almacén (5.8, 5.9) | `ORDER_*` | PEDIDO | `ORDER` |
+
+La **categoría se deduce del `eventType`** (no hay columna): `ORDER_*` es PEDIDO; `NEW_PRODUCTS`,
+`VIEWED_PRODUCTS`, `PROMOTION_STARTED`, `ADMIN_BROADCAST` y `AFFILIATE_*` son MARKETING; lo demás (soporte,
+planes, mensaje dirigido a una persona) no tiene categoría y sale siempre. Los correos de seguridad (bienvenida,
+acceso, contraseña, baja) **no** dejan aviso. `ORDER_PAID` y `ORDER_REFUNDED` llevan `payload.orderId` y
+`payload.orderNumber` (antes el aviso de pago con monedero no llevaba `orderId`).
+
+**Preferencias de push** (`users.push_marketing`, `users.push_orders`, ambas `true` por defecto):
+
+- `GET /api/me/push-preferences` → `{"marketing": true, "orders": true}`.
+- `PUT /api/me/push-preferences` con el mismo cuerpo; **los dos campos son obligatorios** (si falta uno, 400).
+- El push MARKETING no sale si `users.marketing_opt_out` (baja del correo) **o** `!push_marketing`; el PEDIDO no sale
+  si `!push_orders`. Son independientes de la baja del correo: el PUT no la toca.
+
+**Contrato de `data` del push** (CONTRATO FIJO con la app y el panel; todos los valores son cadenas):
+
+| Clave | Cuándo |
+|---|---|
+| `avisoId`, `eventType` | siempre |
+| `target` | siempre: `PRODUCT`, `VIEWED_HISTORY`, `NEW_PRODUCTS`, `ORDER`, `APP_UPDATE` o `INBOX` |
+| `productSlug` | solo con `target=PRODUCT` |
+| `orderId` | cuando el aviso es de un pedido (`target=ORDER`) |
+
+El destino lo declara quien crea el aviso en `payload.target` / `payload.productSlug` del buzón; sin destino
+declarado, un aviso con `payload.orderId` es `ORDER` y el resto `INBOX`. Un destino inválido o incompleto
+(`PRODUCT` sin slug, `ORDER` sin pedido, un valor desconocido) cae a `INBOX`.
+
+**Mensaje FCM que se envía** (`POST https://fcm.googleapis.com/v1/projects/nx036-fc8b0/messages:send`, un mensaje por
+testigo, `Authorization: Bearer` de la cuenta de servicio con ámbito `firebase.messaging`). Es el formato que
+Expo documenta para enviar por FCM sin su servicio, el que `expo-notifications` pinta y entrega con su `data`:
+
+```json
+{"message": {
+  "token": "<testigo FCM>",
+  "data": {
+    "title": "Pago confirmado",
+    "message": "Hemos recibido el pago de tu pedido NX-1.",
+    "body": "{\"avisoId\":\"...\",\"eventType\":\"ORDER_PAID\",\"target\":\"ORDER\",\"orderId\":\"...\"}",
+    "channelId": "default"
+  },
+  "android": {"priority": "HIGH"}
+}}
+```
+
+Es un mensaje **solo `data`** (sin bloque `notification`): `data.title` es el título, `data.message` el texto,
+`data.body` es una **cadena con el JSON** que la app recibe como `notification.request.content.data`, y
+`channelId=default` el canal de Android. Un testigo que FCM declara muerto (`UNREGISTERED`, o `INVALID_ARGUMENT` sobre
+el propio testigo) se borra de `user_device`; un fallo de envío nunca tumba lo que lo provocó.
+
+**Dispositivos.** `POST /api/me/devices` `{token, platform}` guarda el **testigo de FCM**; uno con formato de Expo
+(`ExponentPushToken[...]`, `ExpoPushToken[...]`) se rechaza con 400. La cabecera **`X-App-Version: <versionCode
+entero>`** (la manda la app en todas sus peticiones) se guarda en `user_device.app_version_code` y se actualiza si
+el dispositivo ya existía; ausente o no numérica se ignora y conserva la anterior. La migración v208 borró los
+testigos de Expo guardados (no servían para FCM).
+
+**Versión de la app** (tabla `app_release`, una fila por plataforma; semilla `android`, 8, 0,
+`https://play.google.com/store/apps/details?id=com.nx036.app`):
+
+- `GET /api/app/version?platform=android` — **público, sin sesión** → `{"platform":"android","latestVersionCode":8,
+  "minVersionCode":0,"storeUrl":"https://..."}`. Plataforma sin fila: 404.
+- `PUT /api/admin/app/version` (solo ADMIN) `{platform, latestVersionCode, minVersionCode, storeUrl}` → la versión
+  guardada. 400 si `min > latest`, si alguno es negativo o nulo, si la plataforma no es `android`/`ios` o si la URL no
+  es https. Guarda `updated_at` y `updated_by` (el email del administrador).
+- `POST /api/admin/app/version/announce?platform=android` (solo ADMIN) → `{"notified": N}`. Push «Nueva versión
+  disponible» (texto en el idioma de cada usuario, 8 idiomas) con `target=APP_UPDATE` y `eventType=APP_UPDATE`, solo
+  a los dispositivos de esa plataforma con `app_version_code < latestVersionCode` **o nulo**. **No escribe en el
+  buzón.** `N` es el número de dispositivos que Firebase ha **aceptado** (0 con el push desactivado). 404 si la
+  plataforma no tiene versión publicada.
 
 ## 6. Pagar el pedido (WALLET / CARD / PAYPAL / USDT)
 

@@ -15,6 +15,7 @@ import com.nexaplatform.dropshipping.application.service.StockService;
 import com.nexaplatform.dropshipping.application.service.SubscriptionNotificationService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.usecase.CustomerSubscriptionUseCase;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.RechargeOptions;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
@@ -125,6 +126,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private final OpsAlertService opsAlertService;
     /** La cesta sincronizada: lo comprado sale de ella en cuanto el pedido queda PAGADO. */
     private final CartService cartService;
+    /** El aviso del pago en el buzón de la app (y, por él, el push «mis pedidos»). */
+    private final NotificationUseCase notificationUseCase;
 
     @Override
     @Transactional
@@ -434,6 +437,20 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String locale = userRepository.findById(p.getUserId()).map(u -> u.getLanguage()).orElse(null);
         orderEmailService.paymentConfirmed(order, email, locale, p.getMethod() != null ? p.getMethod().name() : null,
                 p.getSettlementCurrency());
+        dejaElAvisoDePago(order, locale);
+    }
+
+    /**
+     * El pago confirmado también al buzón de la app. Best-effort: el pedido ya está pagado y un buzón caído no
+     * puede tumbar el cobro.
+     */
+    private void dejaElAvisoDePago(Order order, String locale) {
+        try {
+            notificationUseCase.orderPaid(order.getUserId(), order.getId(), order.getOrderNumber(), locale);
+        } catch (RuntimeException e) {
+            log.warn("Pedido {} PAGADO pero no se pudo dejar el aviso en el buzón: {}", order.getId(),
+                    ErrorMessages.humanize(e));
+        }
     }
 
     /** Recarga de wallet: acreditar saldo. */
@@ -1015,6 +1032,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String email = userRepository.findById(payerUserId).map(u -> u.getEmail()).orElse(null);
         String locale = userRepository.findById(payerUserId).map(u -> u.getLanguage()).orElse(null);
         orderEmailService.paymentConfirmed(order, email, locale, "WALLET");
+        dejaElAvisoDePago(order, locale);
         // Con saldo el cobro es inmediato: el pedido ya está PAGADO y lo comprado sale de la cesta. Va al
         // final por lo mismo que en el cobro externo, y el guard de arriba (un pedido PAID no se vuelve a
         // cobrar) hace que este punto solo se alcance una vez por pedido.

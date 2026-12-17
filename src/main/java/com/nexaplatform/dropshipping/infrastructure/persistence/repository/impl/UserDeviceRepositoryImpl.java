@@ -22,7 +22,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     @Override
     @Transactional
-    public UserDevice registra(UUID userId, String pushToken, String plataforma) {
+    public UserDevice registra(UUID userId, String pushToken, String plataforma, Integer appVersionCode) {
         Instant ahora = Instant.now();
         // Se busca por TOKEN y no por usuario: si ese dispositivo ya estaba —del mismo dueño o de
         // otro— la fila se reasigna. Insertar sin más chocaría con la clave única, y dejar la fila
@@ -35,6 +35,9 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
         fila.setUser(propietario);
         fila.setPlataforma(plataforma == null || plataforma.isBlank() ? "UNKNOWN" : plataforma);
         fila.setUltimaSenal(ahora);
+        if (appVersionCode != null) {
+            fila.setAppVersionCode(appVersionCode);
+        }
         if (fila.getCreadoEl() == null) {
             fila.setCreadoEl(ahora);
         }
@@ -56,6 +59,16 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public List<UserDevice> desactualizados(String plataforma, int ultima) {
+        return jpa.findDesactualizados(plataforma == null ? "" : plataforma.trim(), ultima).stream().map(e -> {
+            UserDevice modelo = aModelo(e);
+            modelo.setIdioma(e.getUser().getLanguage());
+            return modelo;
+        }).toList();
+    }
+
+    @Override
     @Transactional
     public void retiraToken(String pushToken) {
         jpa.deleteByPushToken(pushToken);
@@ -64,6 +77,6 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
     private static UserDevice aModelo(UserDeviceEntity e) {
         return UserDevice.builder().id(e.getId()).userId(e.getUser() != null ? e.getUser().getId() : null)
                 .pushToken(e.getPushToken()).plataforma(e.getPlataforma()).creadoEl(e.getCreadoEl())
-                .ultimaSenal(e.getUltimaSenal()).build();
+                .ultimaSenal(e.getUltimaSenal()).appVersionCode(e.getAppVersionCode()).build();
     }
 }

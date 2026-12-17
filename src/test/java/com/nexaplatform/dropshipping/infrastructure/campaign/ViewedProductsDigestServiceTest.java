@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OutboundEmailRepository;
@@ -69,6 +70,8 @@ class ViewedProductsDigestServiceTest {
     CountryCurrencyService countryCurrencyService;
     @Mock
     MarketingUnsubscribeService unsubscribeService;
+    @Mock
+    NotificationUseCase notificationUseCase;
 
     private ViewedProductsDigestService service;
     private UUID userId;
@@ -76,7 +79,8 @@ class ViewedProductsDigestServiceTest {
     @BeforeEach
     void setUp() {
         service = new ViewedProductsDigestService(viewRepository, userRepository, outboundEmailRepository,
-                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, TIENDA, BACKEND);
+                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, TIENDA,
+                BACKEND);
         userId = UUID.randomUUID();
         when(unsubscribeService.tokenFor(any(UUID.class))).thenReturn("tok en+/=");
         when(countryCurrencyService.forCountry(anyString())).thenReturn("EUR");
@@ -112,6 +116,43 @@ class ViewedProductsDigestServiceTest {
     @SuppressWarnings("unchecked")
     private static ArgumentCaptor<Map<String, String>> imagenesCaptor() {
         return ArgumentCaptor.forClass(Map.class);
+    }
+
+    /**
+     * Qué se rompía: el recordatorio solo salía por correo; en la app no había nada. Ahora deja su aviso en el
+     * buzón (categoría MARKETING, toque a «lo que has visto») en el idioma del usuario.
+     */
+    @Test
+    @DisplayName("al encolar el correo se deja el aviso del buzón, que abre el historial")
+    void alEnviarElCorreoSeDejaElAvisoDelBuzon() {
+        escenarioConUnaVisita();
+
+        assertThat(service.sendDigests()).isEqualTo(1);
+
+        verify(notificationUseCase).viewedProducts(userId, "es");
+    }
+
+    @Test
+    @DisplayName("quien no recibe el correo tampoco recibe el aviso")
+    void sinCorreoNoHayAviso() {
+        escenarioConUnaVisita();
+        UserEntity dadoDeBaja = usuario(userId, "yo@test", "es");
+        dadoDeBaja.setMarketingOptOut(true);
+        when(userRepository.findById(userId)).thenReturn(Optional.of(dadoDeBaja));
+
+        service.sendDigests();
+
+        verifyNoInteractions(notificationUseCase);
+    }
+
+    @Test
+    @DisplayName("si el buzón falla, el correo sale igual")
+    void siElAvisoFallaElCorreoSale() {
+        escenarioConUnaVisita();
+        org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
+                .viewedProducts(any(), anyString());
+
+        assertThat(service.sendDigests()).isEqualTo(1);
     }
 
     /* ============================== Cuándo NO se envía ============================== */

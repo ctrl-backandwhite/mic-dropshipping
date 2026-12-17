@@ -13,7 +13,7 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class DeviceRegistrationDtoIn {
 
-    @Schema(description = "Token de avisos que devuelve Expo en el dispositivo", example = "ExponentPushToken[xxxxxxxxxxxxxxxxxxxxxx]")
+    @Schema(description = "Token de Firebase Cloud Messaging del dispositivo (getDevicePushTokenAsync)", example = "fcm-token-del-dispositivo")
     @NotBlank
     @Size(max = 255)
     private String token;

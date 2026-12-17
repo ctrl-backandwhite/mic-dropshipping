@@ -116,7 +116,9 @@ public class BffSecurityConfig {
                 "/api/legal", "/api/legal/**", "/api/captcha/**",
                 // Vuelta del pago a la aplicación. La abre el NAVEGADOR al salir de la pasarela, sin
                 // testigo ninguno: solo redirige al esquema del teléfono y no toca dinero ni datos.
-                "/api/payments/app-return").cors(Customizer.withDefaults())
+                "/api/payments/app-return",
+                // Versión de la app: la consulta la app ANTES de que haya sesión.
+                "/api/app/version").cors(Customizer.withDefaults())
                 // NOSONAR java:S4502 — Falso positivo verificado: con STATELESS (abajo) la sesión no se lee
                 // nunca, así que ninguna ruta con efectos se autentica por cookie. Detalle en el javadoc.
                 .csrf(csrf -> csrf.disable()) // NOSONAR java:S4502 — API stateless con Bearer, sin cookie de sesión
@@ -178,7 +180,8 @@ public class BffSecurityConfig {
                                         // Términos, privacidad, cookies, aviso legal y desistimiento. Exigir cuenta
                                         // para leer las condiciones que uno va a aceptar no tendría sentido.
                                         "/api/legal", "/api/legal/**")
-                                .permitAll().requestMatchers(HttpMethod.POST, "/api/catalog/shipping/quote").permitAll()
+                                .permitAll().requestMatchers(HttpMethod.GET, "/api/app/version").permitAll()
+                                .requestMatchers(HttpMethod.POST, "/api/catalog/shipping/quote").permitAll()
                                 // Las sugerencias de ahorro devuelven productos del catálogo y cotizan envíos:
                                 // se cierran igual que el listado, y por el mismo motivo —no regalar el catálogo
                                 // ni el trabajo del transportista a quien no tiene cuenta.

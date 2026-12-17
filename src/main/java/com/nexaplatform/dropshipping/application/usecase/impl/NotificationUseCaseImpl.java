@@ -4,11 +4,13 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
+import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStageMessage;
+import com.nexaplatform.dropshipping.domain.enums.ViewedProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import com.nexaplatform.dropshipping.domain.model.User;
@@ -42,6 +44,8 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     private final NotificationRepository notificationRepository;
     private final UserRepository userRepository;
     private final EmailQueueService emailQueue;
+
+    private static final String IN_APP = "IN_APP";
 
     @Override
     @Transactional(readOnly = true)
@@ -227,12 +231,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     @Transactional
     public int sendAdminNotification(String target, String title, String body) {
         if (target == null || target.isBlank() || "all".equalsIgnoreCase(target.trim())) {
-            int n = 0;
-            for (User u : userRepository.findAll()) {
-                create(u.getId(), title, body, "ADMIN_BROADCAST");
-                n++;
-            }
-            return n;
+            return broadcast(title, body, "ADMIN_BROADCAST");
         }
         User user = userRepository.findByEmail(target.trim().toLowerCase())
                 .orElseThrow(() -> new BusinessException("Usuario no encontrado: " + target));
@@ -242,12 +241,70 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     @Override
     @Transactional
-    public void orderPaid(UUID userId, String orderNumber, String lang) {
-        if (userId == null || orderNumber == null || orderNumber.isBlank()) {
+    public int broadcast(String title, String body, String eventType) {
+        int n = 0;
+        for (User u : userRepository.findAll()) {
+            create(u.getId(), title, body, eventType);
+            n++;
+        }
+        return n;
+    }
+
+    @Override
+    @Transactional
+    public void orderPaid(UUID userId, UUID orderId, String orderNumber, String lang) {
+        if (userId == null || orderId == null || orderNumber == null || orderNumber.isBlank()) {
             return;
         }
-        create(userId, OrderEmailLabel.PAID_TITLE.of(lang), OrderEmailLabel.PAID_BODY.of(lang, orderNumber),
-                "ORDER_PAID");
+        guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.PAID_TITLE.of(lang),
+                OrderEmailLabel.PAID_BODY.of(lang, orderNumber), "ORDER_PAID");
+    }
+
+    @Override
+    @Transactional
+    public void orderRefunded(UUID userId, UUID orderId, String orderNumber, String lang) {
+        if (userId == null || orderId == null) {
+            return;
+        }
+        guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.REFUNDED_TITLE.of(lang),
+                OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, orderNumber), "ORDER_REFUNDED");
+    }
+
+    @Override
+    @Transactional
+    public void newProducts(UUID userId, String lang, String productSlug) {
+        if (userId == null) {
+            return;
+        }
+        Map<String, Object> payload = new HashMap<>();
+        if (productSlug == null || productSlug.isBlank()) {
+            payload.put("target", "NEW_PRODUCTS");
+        } else {
+            payload.put("target", "PRODUCT");
+            payload.put("productSlug", productSlug);
+        }
+        notificationRepository.save(PlatformNotification.builder().userId(userId)
+                .title(NewProductsEmailLabel.TITLE.of(lang)).body(NewProductsEmailLabel.INTRO.of(lang))
+                .eventType("NEW_PRODUCTS").channel(IN_APP).payload(payload).build());
+    }
+
+    @Override
+    @Transactional
+    public void viewedProducts(UUID userId, String lang) {
+        if (userId == null) {
+            return;
+        }
+        notificationRepository.save(PlatformNotification.builder().userId(userId)
+                .title(ViewedProductsEmailLabel.TITLE.of(lang)).body(ViewedProductsEmailLabel.INTRO.of(lang))
+                .eventType("VIEWED_PRODUCTS").channel(IN_APP).payload(Map.of("target", "VIEWED_HISTORY")).build());
+    }
+
+    private void guardaAvisoDePedido(UUID userId, UUID orderId, String orderNumber, String title, String body,
+            String eventType) {
+        notificationRepository.save(PlatformNotification.builder().userId(userId).title(title).body(body)
+                .eventType(eventType).channel(IN_APP)
+                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
+                .build());
     }
 
     @Override

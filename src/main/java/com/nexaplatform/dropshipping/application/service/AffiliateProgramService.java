@@ -6,7 +6,9 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
+import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.WalletTransaction;
+import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.*;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.*;
@@ -65,7 +67,7 @@ public class AffiliateProgramService {
     private final AffiliatePayoutRepository payoutRepo;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
-    private final NotificationJpaRepositoryAdapter notificationRepo;
+    private final NotificationRepository notificationRepo;
     private final NotificationsPublisher notificationsPublisher;
     private final WalletUseCase walletUseCase;
     private final AffiliateIndexer affiliateIndexer;
@@ -92,8 +94,10 @@ public class AffiliateProgramService {
                 return;
             }
             Map<String, Object> inAppPayload = payload != null ? new HashMap<>(payload) : new HashMap<>();
-            notificationRepo.save(NotificationEntity.builder().user(u).eventType(eventType).title(title).body(body)
-                    .channel("IN_APP").payload(inAppPayload).build());
+            // Por el repositorio de dominio, NO por el adaptador JPA: es lo que publica el evento del buzón y, con
+            // él, el push. Saltárselo dejaba al afiliado sin aviso en el móvil.
+            notificationRepo.save(PlatformNotification.builder().userId(userId).eventType(eventType).title(title)
+                    .body(body).channel("IN_APP").payload(inAppPayload).build());
             // Email via Kafka (notifications.dispatch → EmailDispatchConsumer). Marketing → opt-out aware.
             Map<String, Object> extra = new HashMap<>();
             extra.put("title", title);

@@ -423,3 +423,5 @@ databaseChangeLog:
       file: db/changelog/schema-v206-codigo-de-activacion.sql
   - include:
       file: db/changelog/schema-v207-tope-diario-de-activacion.sql
+  - include:
+      file: db/changelog/schema-v208-avisos-push-y-version-de-app.sql

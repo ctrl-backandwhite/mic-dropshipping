@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.notifications.AvisoCreado;
+import com.nexaplatform.dropshipping.application.notifications.AvisoDestino;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.NotificationEntity;
@@ -44,8 +45,10 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         PlatformNotification guardado = notificationEntityMapper.toDomain(saved);
         if (esAlta) {
             Object pedido = guardado.getPayload() != null ? guardado.getPayload().get("orderId") : null;
+            AvisoDestino destino = AvisoDestino.de(guardado.getPayload());
             eventos.publishEvent(new AvisoCreado(guardado.getUserId(), guardado.getId(), guardado.getTitle(),
-                    guardado.getBody(), guardado.getEventType(), pedido != null ? String.valueOf(pedido) : null));
+                    guardado.getBody(), guardado.getEventType(), pedido != null ? String.valueOf(pedido) : null,
+                    destino.target().name(), destino.productSlug()));
         }
         return guardado;
     }
