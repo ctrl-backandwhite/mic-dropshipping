@@ -8,6 +8,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.UserEntit
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
@@ -93,6 +95,13 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     /** Loads the managed entity for an existing id, or starts a fresh one for inserts. */
+    @Override
+    public boolean reservaIntentoDeActivacion(UUID id, int maxPorCodigo, int maxAlDia) {
+        Instant ahora = Instant.now();
+        return userJpaRepository.reservaIntentoDeActivacion(id, maxPorCodigo, maxAlDia, ahora,
+                ahora.minus(1, ChronoUnit.DAYS)) == 1;
+    }
+
     private UserEntity resolveEntity(User model) {
         if (model.getId() != null) {
             return userJpaRepository.findById(model.getId()).orElseThrow(() -> new NotFoundException("User not found"));

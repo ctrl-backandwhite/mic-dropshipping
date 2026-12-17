@@ -3,7 +3,11 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,4 +33,24 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
      * Para cualquier envío comercial hay que usar el método de arriba, no este.
      */
     List<UserEntity> findByActiveTrueAndDeletedAtIsNull();
+
+    /**
+     * Reserva un intento de activación de forma ATÓMICA: sube los dos contadores solo si quedan intentos para el código
+     * vigente ({@code maxPorCodigo}) y para la ventana de 24 h ({@code maxAlDia}, que no se reinicia al pedir otro
+     * código). Devuelve 1 si lo reserva y 0 si no. Se reserva ANTES de comparar el código: así varias peticiones a la
+     * vez no pueden probar más códigos de los permitidos.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE users SET activation_attempts = activation_attempts + 1,
+                activation_attempts_day = CASE WHEN activation_attempts_since IS NULL
+                    OR activation_attempts_since < :haceUnDia THEN 1 ELSE activation_attempts_day + 1 END,
+                activation_attempts_since = CASE WHEN activation_attempts_since IS NULL
+                    OR activation_attempts_since < :haceUnDia THEN :ahora ELSE activation_attempts_since END
+            WHERE id = :id AND activation_attempts < :maxPorCodigo
+                AND (activation_attempts_since IS NULL OR activation_attempts_since < :haceUnDia
+                    OR activation_attempts_day < :maxAlDia)
+            """, nativeQuery = true)
+    int reservaIntentoDeActivacion(@Param("id") UUID id, @Param("maxPorCodigo") int maxPorCodigo,
+            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant ahora, @Param("haceUnDia") Instant haceUnDia);
 }

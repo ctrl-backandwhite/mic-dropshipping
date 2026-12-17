@@ -31,6 +31,7 @@ import java.util.regex.Pattern;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
@@ -53,6 +54,9 @@ class ActivacionConCodigoTest {
     private UserRepository userRepository;
     private EmailQueueService emailQueueService;
     private UserUseCaseImpl useCase;
+    /** La cuenta de la prueba y los intentos de su ventana de 24 h: el doble de la reserva atómica de la base. */
+    private User cuenta;
+    private int intentosDelDia;
 
     @BeforeEach
     void setUp() {
@@ -68,6 +72,16 @@ class ActivacionConCodigoTest {
             return u;
         });
         when(userRepository.update(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
+        // Reproduce el UPDATE condicionado: 5 por código (lo devuelve el reenvío) y 10 por cuenta en 24 h (no).
+        when(userRepository.reservaIntentoDeActivacion(any(UUID.class), anyInt(), anyInt())).thenAnswer(inv -> {
+            if (cuenta.getActivationAttempts() >= (int) inv.getArgument(1)
+                    || intentosDelDia >= (int) inv.getArgument(2)) {
+                return false;
+            }
+            cuenta.setActivationAttempts(cuenta.getActivationAttempts() + 1);
+            intentosDelDia++;
+            return true;
+        });
     }
 
     /** Da de alta a Ana y devuelve el código que le ha llegado por correo. */
@@ -75,6 +89,7 @@ class ActivacionConCodigoTest {
         User ana = useCase.register(User.builder().email(EMAIL).displayName("Ana").language("es").build(),
                 "Str0ngP@ssword!");
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(ana));
+        cuenta = ana;
         return ana;
     }
 
@@ -148,6 +163,35 @@ class ActivacionConCodigoTest {
 
         assertThatThrownBy(() -> useCase.activate(EMAIL, bueno)).isInstanceOf(BusinessException.class);
         assertThat(ana.isActive()).isFalse();
+    }
+
+    @Test
+    @DisplayName("sin intento reservado ni se compara: el código bueno tampoco entra")
+    void sinIntentoReservadoNoSeCompara() {
+        altaDeAna();
+        String bueno = codigoDelCorreo();
+        when(userRepository.reservaIntentoDeActivacion(any(UUID.class), anyInt(), anyInt())).thenReturn(false);
+
+        assertThatThrownBy(() -> useCase.activate(EMAIL, bueno)).isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
+    }
+
+    @Test
+    @DisplayName("pedir otro código NO devuelve los intentos del día: con 10 en 24 h ni el bueno entra")
+    void reenviarNoDevuelveElTopeDiario() {
+        // Sin este tope, reenviando sin fin desde IP distintas se probaban 5 códigos de cada correo nuevo.
+        altaDeAna();
+        for (int vuelta = 0; vuelta < 2; vuelta++) {
+            String malo = otroCodigo(codigoDelCorreo());
+            for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
+                assertThatThrownBy(() -> useCase.activate(EMAIL, malo)).isInstanceOf(BusinessException.class);
+            }
+            useCase.resendActivation(EMAIL);
+        }
+
+        String nuevo = codigoDelCorreo();
+        assertThatThrownBy(() -> useCase.activate(EMAIL, nuevo)).isInstanceOf(BusinessException.class);
+        assertThat(cuenta.isActive()).isFalse();
     }
 
     @Test

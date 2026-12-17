@@ -24,6 +24,12 @@ public interface UserRepository extends BaseRepository<User, User, UUID> {
     /** Whether a user with the given email already exists. */
     boolean existsByEmail(String email);
 
+    /**
+     * Reserva un intento de activación de forma atómica; {@code false} si ya no quedan para el código vigente o para la
+     * ventana de 24 h de la cuenta.
+     */
+    boolean reservaIntentoDeActivacion(UUID id, int maxPorCodigo, int maxAlDia);
+
     /** All users, newest first, used by the admin listing. */
     @Override
     List<User> findAll();

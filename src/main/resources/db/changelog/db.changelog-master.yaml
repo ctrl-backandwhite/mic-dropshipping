@@ -421,3 +421,5 @@ databaseChangeLog:
       file: db/changelog/schema-v205-promocion-por-canal.sql
   - include:
       file: db/changelog/schema-v206-codigo-de-activacion.sql
+  - include:
+      file: db/changelog/schema-v207-tope-diario-de-activacion.sql

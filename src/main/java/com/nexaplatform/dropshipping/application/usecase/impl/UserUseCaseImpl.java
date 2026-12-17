@@ -77,6 +77,9 @@ public class UserUseCaseImpl implements UserUseCase {
     /** Fallos que admite un código de activación; al llegar aquí hay que pedir otro (17-dic-2026). */
     public static final int ACTIVATION_CODE_MAX_ATTEMPTS = 5;
 
+    /** Intentos de activación por cuenta en 24 h, sumando todos sus códigos: pedir otro NO los devuelve. */
+    public static final int ACTIVATION_MAX_ATTEMPTS_PER_DAY = 10;
+
     /**
      * Longitud del testigo de los ENLACES de activación enviados hasta el 17-dic-2026 (32 bytes en Base64 URL). Solo
      * para la transición: un hash guardado (64 hex) no casa con esta longitud, así que no se puede usar como testigo.
@@ -223,9 +226,9 @@ public class UserUseCaseImpl implements UserUseCase {
      * a la web: la app pedía un código que el correo no traía, y el usuario acababa en la web.
      *
      * <p>Un único error para todo (código malo, caducado, agotado, correo inexistente, cuenta ya activa): distinguirlos
-     * diría qué correos están dados de alta. Cada fallo cuenta, y al quinto el código deja de valer aunque luego
-     * llegue el bueno; por eso {@code noRollbackFor}: sin él, el rollback de la excepción DESHACÍA el contador y el
-     * límite no limitaba nada (la misma trampa que se vio en el código de recuperación, v204).
+     * diría qué correos están dados de alta. Cada intento cuenta: 5 por código y 10 por cuenta en 24 h, que pedir otro
+     * código no devuelve. {@code noRollbackFor}: sin él, el rollback de la excepción DESHACÍA el contador y el límite
+     * no limitaba nada (la misma trampa que se vio en el código de recuperación, v204).
      */
     @Override
     @Transactional(noRollbackFor = BusinessException.class)
@@ -238,20 +241,21 @@ public class UserUseCaseImpl implements UserUseCase {
         User user = userRepository.findByEmail(normalized)
                 .filter(u -> !u.isActive() && u.getDeletedAt() == null && u.getActivationCode() != null)
                 .orElseThrow(UserUseCaseImpl::codigoDeActivacionNoValido);
-        boolean vigente = user.getActivationCodeExpiresAt() != null
-                && !user.getActivationCodeExpiresAt().isBefore(Instant.now())
-                && user.getActivationAttempts() < ACTIVATION_CODE_MAX_ATTEMPTS;
-        if (!vigente) {
+        if (user.getActivationCodeExpiresAt() == null || user.getActivationCodeExpiresAt().isBefore(Instant.now())) {
+            throw codigoDeActivacionNoValido();
+        }
+        // El intento se RESERVA en la base antes de comparar, con un UPDATE condicionado: leer el contador y subirlo
+        // después dejaba que varias peticiones a la vez probaran más de 5 códigos (revisión de seguridad, 17-dic).
+        if (!userRepository.reservaIntentoDeActivacion(user.getId(), ACTIVATION_CODE_MAX_ATTEMPTS,
+                ACTIVATION_MAX_ATTEMPTS_PER_DAY)) {
+            auditLogger.log("auth.activate.blocked", normalized, Map.of(USERID, user.getId()));
             throw codigoDeActivacionNoValido();
         }
         boolean acierta = MessageDigest.isEqual(
                 hashDelCodigoDeActivacion(normalized, provided).getBytes(StandardCharsets.UTF_8),
                 user.getActivationCode().getBytes(StandardCharsets.UTF_8));
         if (!acierta) {
-            user.setActivationAttempts(user.getActivationAttempts() + 1);
-            userRepository.update(user);
-            auditLogger.log("auth.activate.failed", normalized,
-                    Map.of(USERID, user.getId(), "attempts", user.getActivationAttempts()));
+            auditLogger.log("auth.activate.failed", normalized, Map.of(USERID, user.getId()));
             throw codigoDeActivacionNoValido();
         }
         return marcaActivada(user);
