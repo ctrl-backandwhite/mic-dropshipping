@@ -20,7 +20,7 @@ public interface UserUseCase extends BaseUseCase<User, User, UUID> {
     /** Register a new (inactive) account; enqueues the welcome email. */
     User register(User user, String rawPassword);
 
-    /** Activa la cuenta con su correo y el código de 6 cifras del correo de bienvenida (o el testigo de un enlace viejo). */
+    /** Activa la cuenta con su correo y el código de 6 cifras del correo de bienvenida. */
     User activate(String email, String code);
 
     /** Reenvía el código de activación (respuesta neutra: no revela si la cuenta existe o ya está activa). */

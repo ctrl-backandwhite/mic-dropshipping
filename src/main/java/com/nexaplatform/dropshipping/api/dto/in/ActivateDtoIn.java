@@ -11,10 +11,8 @@ import lombok.NoArgsConstructor;
 import lombok.With;
 
 /**
- * Activa una cuenta con el código de 6 cifras del correo de bienvenida y el correo de la cuenta (17-dic-2026).
- *
- * <p>Sin correo solo se acepta el testigo largo de los enlaces enviados antes de esa fecha (transición; se retira un
- * día después de que esto llegue a PRO, cuando allí hayan caducado todos).
+ * Activa una cuenta con el código de 6 cifras del correo de bienvenida y el correo de la cuenta (17-dic-2026). Los
+ * dos son obligatorios: los enlaces viejos, que activaban solo con su testigo, ya no se aceptan.
  */
 @Data
 @With
@@ -23,13 +21,14 @@ import lombok.With;
 @AllArgsConstructor
 public class ActivateDtoIn {
 
+    @NotBlank
     @Email
     @Size(max = 254)
-    @Schema(description = "Correo de la cuenta. Obligatorio con el código de 6 cifras", example = "ana@example.com")
+    @Schema(description = "Correo de la cuenta", example = "ana@example.com")
     private String email;
 
     @NotBlank
-    @Size(max = 64)
+    @Size(max = 16)
     @Schema(description = "Código de 6 cifras del correo de bienvenida", example = "042913")
     private String code;
 }

@@ -75,11 +75,6 @@ public class UserRepositoryImpl implements UserRepository {
     }
 
     @Override
-    public Optional<User> findByActivationCode(String code) {
-        return userJpaRepository.findByActivationCode(code).map(userEntityMapper::toDomain);
-    }
-
-    @Override
     public boolean existsByEmail(String email) {
         return userJpaRepository.existsByEmail(email);
     }
