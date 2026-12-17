@@ -127,15 +127,10 @@ public class AuthUseCaseImpl implements AuthUseCase {
             // LoginAuditListener lo anota. Contarlo aquí también lo sumaba dos veces. Bloqueada la cuenta, Spring
             // responde LockedException antes de mirar nada → el 401 genérico, y el 403 deja de servir de oráculo.
             throw ex;
-        } catch (BadCredentialsException ex) {
-            // Contraseña incorrecta: contabiliza el intento fallido para el bloqueo por fuerza bruta.
-            // OJO: el authenticate() PROGRAMÁTICO no dispara los AbstractAuthenticationFailureEvent que
-            // escuchaba LoginAuditListener, así que el contador nunca se incrementaba y el bloqueo (5→15min)
-            // estaba MUERTO en esta ruta. Lo contamos aquí y re-lanzamos la MISMA excepción → 401 genérico
-            // idéntico (no rompe la anti-enumeración; recordFailedLogin es no-op si el email no existe).
-            userUseCase.recordFailedLogin(normalizedEmail);
-            throw ex;
         }
+        // Una contraseña MALA no se cuenta aquí: el AuthenticationManager publica el evento de fallo y
+        // LoginAuditListener lo anota para el bloqueo (5 → 15 min). Hasta el 17-dic-2026 se contaba también aquí y
+        // cada fallo sumaba dos: la cuenta se bloqueaba al tercero (BloqueoALosCincoFallosIT).
 
         UUID id = UUID.fromString(auth.getName());
         User user = userUseCase.findById(id);
