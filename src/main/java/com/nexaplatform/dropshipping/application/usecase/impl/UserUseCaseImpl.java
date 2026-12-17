@@ -263,7 +263,8 @@ public class UserUseCaseImpl implements UserUseCase {
 
     /**
      * TRANSICIÓN (17-dic-2026): los correos enviados antes del cambio llevan un ENLACE con un testigo de 43
-     * caracteres y valen 24 horas. Se borra a partir del 19-dic-2026, cuando hayan caducado todos.
+     * caracteres y valen 24 horas. Se borra un día o más DESPUÉS de que esto llegue a PRO, cuando allí hayan caducado
+     * todos: PRO sigue mandando enlaces hasta que se despliegue, así que una fecha contada desde PRE no vale.
      */
     private User activaConEnlaceAntiguo(String testigo) {
         if (testigo.length() != LONGITUD_DEL_TESTIGO_ANTIGUO) {

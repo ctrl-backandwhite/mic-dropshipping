@@ -13,8 +13,8 @@ import lombok.With;
 /**
  * Activa una cuenta con el código de 6 cifras del correo de bienvenida y el correo de la cuenta (17-dic-2026).
  *
- * <p>Sin correo solo se acepta el testigo largo de los enlaces enviados antes de esa fecha (transición; se retira a
- * partir del 19-dic-2026, cuando hayan caducado todos).
+ * <p>Sin correo solo se acepta el testigo largo de los enlaces enviados antes de esa fecha (transición; se retira un
+ * día después de que esto llegue a PRO, cuando allí hayan caducado todos).
  */
 @Data
 @With
