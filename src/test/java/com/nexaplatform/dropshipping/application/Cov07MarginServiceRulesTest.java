@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import org.junit.jupiter.api.AfterEach;
@@ -53,6 +54,10 @@ class Cov07MarginServiceRulesTest {
     CategoryGroupMemberRepository categoryGroupMemberRepository;
     @Mock
     com.nexaplatform.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository moqRepository;
+
+    @Mock
+
+    CategoryRepository categoryRepository;
 
     @InjectMocks
     MarginService service;

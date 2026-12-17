@@ -39,6 +39,13 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> 
             """, nativeQuery = true)
     List<UUID> idsOcultosEnLaApp();
 
+    /**
+     * El árbol entero como pares {@code [id, parentId]} (parentId nulo en la raíz), sin cargar entidades: lo usa
+     * {@code MarginService} para que una regla de margen de una categoría alcance a sus subcategorías.
+     */
+    @Query("SELECT c.id, p.id FROM CategoryEntity c LEFT JOIN c.parent p")
+    List<Object[]> findParentIds();
+
     /** Product counts per category in a single GROUP BY: rows of {@code [categoryId, count]}. */
     @Query("SELECT p.category.id, COUNT(p) FROM ProductEntity p WHERE p.category IS NOT NULL GROUP BY p.category.id")
     List<Object[]> productCountByCategory();

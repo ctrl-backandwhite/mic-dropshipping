@@ -161,6 +161,12 @@ peso es el que delató las dos veces que el modelo se quedaba corto.
 
 - **Las 30 reglas de margen están DESACTIVADAS** desde el 30-ago-2026. Quien cobra el margen es el
   recargo. Si buscas por qué una regla «no se aplica», es que ninguna se aplica.
+- **Una regla de margen por CATEGORÍA alcanza a todas sus subcategorías, y manda la del nivel más cercano**
+  (17-dic-2026): Calzado 100 % y Calzado › Zapatillas 60 % → la zapatilla cobra 60 % y la bota 100 %. El nivel
+  manda antes que el país, el rango de coste o la posición, que solo desempatan dentro de un mismo nivel.
+  `MarginService` sube por el árbol en memoria (lo carga con las reglas, cada 5 min o al invalidar). Hasta
+  entonces casaba solo con la categoría EXACTA, y como los productos cuelgan del último nivel, una regla sobre
+  una categoría de primer nivel no cobraba en ninguno. `CATEGORY_GROUP` sigue casando por la categoría exacta.
 - **El desglose del admin enseña la Ganancia** = lo cobrado − las dos bolsas − lo que se paga en
   China. No es el margen.
 
