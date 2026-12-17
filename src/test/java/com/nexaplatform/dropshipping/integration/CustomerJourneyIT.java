@@ -245,6 +245,10 @@ class CustomerJourneyIT extends BaseIntegration {
                             Respuesta mala = llamar(HttpMethod.POST, "/api/auth/login", null,
                                     Map.of("email", emailCliente, "password", CONTRASENA + "x"));
                             assertThat(mala.status()).isEqualTo(401);
+                            // La contraseña mala cuenta para el bloqueo: si no, el 403 servía para probar contraseñas sin
+                            // freno (revisión de seguridad, 17-dic-2026).
+                            assertThat(enteroEnBd("SELECT failed_login_count FROM users WHERE id = ?", idCliente))
+                                    .isPositive();
                             assertThat(mala.cuerpo() == null ? "" : mala.cuerpo().toString())
                                     .doesNotContain("ACCOUNT_NOT_ACTIVATED");
                         }),

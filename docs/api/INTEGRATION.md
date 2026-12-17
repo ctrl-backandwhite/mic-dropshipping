@@ -900,16 +900,19 @@ traía. La invitación del panel (`inviteUser`) manda el mismo correo con códig
 - `email` se normaliza (recorte y minúsculas) y los espacios del `code` se ignoran («042 913» vale).
 - **Un solo error para todo**: correo sin cuenta, cuenta ya activa o dada de baja, código malo, caducado o agotado →
   `422` con código `ACTIVATION_CODE_INVALID` y su mensaje en el idioma de la petición. No revela si la cuenta existe.
-- El código caduca a las **24 horas** y vale **5 intentos**: al 5.º fallo deja de valer aunque luego llegue el bueno.
+- El código caduca a las **24 horas** y vale **5 intentos**: al 5.º deja de valer aunque luego llegue el bueno.
   `POST /api/auth/activate/resend` `{ "email": "…" }` (captcha, `204` siempre) manda un código nuevo, invalida el
-  anterior y pone los intentos a cero.
+  anterior y devuelve esos 5 intentos, pero **no más de 10 por cuenta en 24 horas** (v207): reenviar no los devuelve.
+- Cada intento se **reserva en la base antes de comparar** (UPDATE condicionado): varias peticiones a la vez no
+  prueban más códigos de los permitidos.
 - Se guarda solo como hash (`sha256("activacion:" + email + ":" + código)`), nunca en claro. Auditoría
   `auth.activate` y, por fallo, `auth.activate.failed`.
 - Límite por IP: `activate`, 20 por hora (`auth.activate`); `activate/resend`, 5 por hora.
 - **Entrar sin haber activado:** `POST /api/auth/login` con la contraseña **correcta** de una cuenta que solo espera
   su código responde `403` con código `ACCOUNT_NOT_ACTIVATED` (mensaje traducido). La web y la app llevan entonces
   a la pantalla del código con el correo puesto; sin esto, quien cerraba la app antes de teclearlo no podía volver.
-  No enumera: hace falta la contraseña buena. Con la mala, o si la cuenta está dada de baja, el `401` genérico.
+  No enumera: hace falta la contraseña buena. Con la mala, o si la cuenta está dada de baja, el `401` genérico, y la
+  mala cuenta para el bloqueo de siempre; bloqueada la cuenta, responde el `401` aunque la contraseña sea buena.
 - **Transición (hasta el 19-dic-2026):** sin `email`, el `code` se trata como el testigo de 43 caracteres de un enlace
   enviado antes del cambio, que sigue valiendo hasta caducar. Cualquier otra cosa sin `email` → el mismo `422`.
 

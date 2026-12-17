@@ -258,6 +258,9 @@ class Cov05AuthUseCaseImplTest {
 
         assertThatThrownBy(() -> useCase.login(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
                 .isSameAs(deshabilitada);
+        // El fallo lo cuenta LoginAuditListener con el evento de Spring; contarlo aquí también lo sumaba dos veces
+        // (lo comprueba CustomerJourneyIT contra la base).
+        verify(userUseCase, never()).recordFailedLogin("ana@example.com");
     }
 
     @Test

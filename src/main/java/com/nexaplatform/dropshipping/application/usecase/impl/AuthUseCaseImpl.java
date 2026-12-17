@@ -123,6 +123,9 @@ public class AuthUseCaseImpl implements AuthUseCase {
             if (userUseCase.esperaActivacion(normalizedEmail, req.getPassword())) {
                 throw new CuentaSinActivarException();
             }
+            // La contraseña MALA ya cuenta para el bloqueo: Spring publica el fallo (DisabledException) y
+            // LoginAuditListener lo anota. Contarlo aquí también lo sumaba dos veces. Bloqueada la cuenta, Spring
+            // responde LockedException antes de mirar nada → el 401 genérico, y el 403 deja de servir de oráculo.
             throw ex;
         } catch (BadCredentialsException ex) {
             // Contraseña incorrecta: contabiliza el intento fallido para el bloqueo por fuerza bruta.
