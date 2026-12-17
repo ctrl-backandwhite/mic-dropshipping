@@ -419,3 +419,5 @@ databaseChangeLog:
       file: db/changelog/schema-v204-codigo-de-recuperacion.sql
   - include:
       file: db/changelog/schema-v205-promocion-por-canal.sql
+  - include:
+      file: db/changelog/schema-v206-codigo-de-activacion.sql

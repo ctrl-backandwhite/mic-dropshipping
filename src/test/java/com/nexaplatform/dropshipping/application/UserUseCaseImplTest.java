@@ -26,7 +26,6 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -126,29 +125,6 @@ class UserUseCaseImplTest {
 
         assertThatThrownBy(() -> useCase.register(candidate, "weak")).isInstanceOf(BusinessException.class);
         verify(userRepository, never()).save(any());
-    }
-
-    @Test
-    @DisplayName("activate: marca activo y limpia el código")
-    void activate_marks_user_active() {
-        User u = User.builder().id(UUID.randomUUID()).email("a@b.com").role(UserRole.USER).active(false)
-                .activationCode("CODE").activationCodeExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS)).build();
-        when(userRepository.findByActivationCode("CODE")).thenReturn(Optional.of(u));
-        when(userRepository.update(any(User.class))).thenAnswer(inv -> inv.getArgument(0));
-
-        User activated = useCase.activate("CODE");
-        assertThat(activated.isActive()).isTrue();
-        assertThat(activated.getActivationCode()).isNull();
-        assertThat(activated.getActivationCodeExpiresAt()).isNull();
-    }
-
-    @Test
-    @DisplayName("activate: rechaza código expirado")
-    void activate_rejects_expired() {
-        User u = User.builder().email("a@b.com").role(UserRole.USER).active(false).activationCode("CODE")
-                .activationCodeExpiresAt(Instant.now().minusSeconds(60)).build();
-        when(userRepository.findByActivationCode("CODE")).thenReturn(Optional.of(u));
-        assertThatThrownBy(() -> useCase.activate("CODE")).isInstanceOf(BusinessException.class);
     }
 
     @Test

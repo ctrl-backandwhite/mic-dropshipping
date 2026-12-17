@@ -43,8 +43,8 @@ class EmailContentIT extends EmailITSupport {
     private static final String ACTIVAR = "/api/auth/activate";
     private static final String REENVIAR = "/api/auth/activate/resend";
     private static final String PASSWORD = "Segura123!";
-    /** El enlace del correo lleva el código de activación: se extrae de ahí para probarlo de verdad. */
-    private static final String PATRON_CODIGO = "/activate\\?code=([A-Za-z0-9_-]+)";
+    /** El correo lleva el código de activación de 6 cifras en grande: se extrae de ahí para probarlo de verdad. */
+    private static final String PATRON_CODIGO = "letter-spacing:8px;\">(\\d{6})</p>";
 
     @Autowired
     private UserUseCase userUseCase;
@@ -57,8 +57,8 @@ class EmailContentIT extends EmailITSupport {
      * ================================================================================== */
 
     @Test
-    @DisplayName("al registrarse llega el correo de activación, con su enlace, y ese enlace activa la cuenta")
-    void registroEnviaCorreoDeActivacionConEnlaceQueFunciona() {
+    @DisplayName("al registrarse llega el correo con un código de 6 cifras, sin enlace, y ese código activa la cuenta")
+    void registroEnviaCorreoDeActivacionConCodigoQueFunciona() {
         String email = "alta-" + UUID.randomUUID() + "@example.com";
 
         registrar(email, "es", Map.of("firstName", "Ana", "lastName1", "López"));
@@ -68,17 +68,18 @@ class EmailContentIT extends EmailITSupport {
         String html = cuerpoHtml(correo);
 
         assertThat(asuntoDe(correo)).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of("es"));
-        assertThat(html).contains("Ana López").contains(AuthEmailLabel.CONFIRM_CTA.of("es"));
+        assertThat(html).contains("Ana López").contains(AuthEmailLabel.ACTIVATION_CODE_INTRO.of("es"));
 
         String codigo = extraer(html, PATRON_CODIGO);
-        assertThat(codigo).as("el correo debe traer el enlace de activación con el código").isNotBlank();
-        assertThat(html).contains("http://localhost:3003/activate?code=" + codigo);
+        assertThat(codigo).as("el correo debe traer el código de activación de 6 cifras").isNotBlank();
+        // Sin enlace: llevaba a la web también a quien se había dado de alta en la app (17-dic-2026).
+        assertThat(html).doesNotContain("/activate?code=");
 
-        // El código del correo tiene que ser EL de la cuenta y tiene que servir para activarla.
-        assertThat(codigoActivacionEnBd(email)).isEqualTo(codigo);
-        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("code", codigo)).exchange()
-                .expectStatus().isNoContent();
-        assertThat(estaActiva(email)).as("tras pulsar el enlace la cuenta queda activa").isTrue();
+        // En la base solo queda su hash; el código del correo, con el correo de la cuenta, la activa.
+        assertThat(codigoActivacionEnBd(email)).isNotEqualTo(codigo);
+        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", email, "code", codigo)).exchange().expectStatus().isNoContent();
+        assertThat(estaActiva(email)).as("tras teclear el código la cuenta queda activa").isTrue();
     }
 
     @Test
@@ -101,11 +102,11 @@ class EmailContentIT extends EmailITSupport {
         assertThat(codigoNuevo).isNotBlank().isNotEqualTo(codigoOriginal);
 
         // El código viejo ya no vale (se ha reemplazado); el que acaba de llegar, sí.
-        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("code", codigoOriginal))
-                .exchange().expectStatus().is4xxClientError();
+        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", email, "code", codigoOriginal)).exchange().expectStatus().is4xxClientError();
         assertThat(estaActiva(email)).isFalse();
-        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON).bodyValue(Map.of("code", codigoNuevo))
-                .exchange().expectStatus().isNoContent();
+        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", email, "code", codigoNuevo)).exchange().expectStatus().isNoContent();
         assertThat(estaActiva(email)).isTrue();
     }
 
@@ -113,8 +114,7 @@ class EmailContentIT extends EmailITSupport {
     @DisplayName("el reenvío a una cuenta YA activa no manda ningún correo (respuesta neutra)")
     void reenvioSobreCuentaActivaNoMandaNada() {
         String email = "activa-" + UUID.randomUUID() + "@example.com";
-        alta(email, "es", "Rosa");
-        userUseCase.activate(codigoActivacionEnBd(email));
+        userUseCase.forceActivate(alta(email, "es", "Rosa").getId());
 
         client.post().uri(REENVIAR).contentType(MediaType.APPLICATION_JSON).header("CF-Connecting-IP", ipDeCliente())
                 .bodyValue(Map.of("email", email)).exchange().expectStatus().isNoContent();
@@ -141,7 +141,7 @@ class EmailContentIT extends EmailITSupport {
 
         assertThat(asuntoDe(correo)).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of(idioma));
         assertThat(html).contains(AuthEmailLabel.CONFIRM_TITLE.of(idioma))
-                .contains(AuthEmailLabel.CONFIRM_CTA.of(idioma));
+                .contains(AuthEmailLabel.ACTIVATION_CODE_INTRO.of(idioma));
         assertThat(sinClavesDeTraduccion(html))
                 .as("el cuerpo no puede llevar claves sin traducir (email.x.y) ni variables sin resolver").isTrue();
         assertThat(sinClavesDeTraduccion(asuntoDe(correo))).isTrue();
@@ -184,7 +184,7 @@ class EmailContentIT extends EmailITSupport {
 
         String html = cuerpoHtml(unicoCorreoPara(email));
         assertThat(html).doesNotContain("null").doesNotContain("{name}");
-        assertThat(html).contains(AuthEmailLabel.CONFIRM_CTA.of("es"));
+        assertThat(html).contains(AuthEmailLabel.ACTIVATION_CODE_INTRO.of("es"));
     }
 
     @Test
@@ -251,9 +251,13 @@ class EmailContentIT extends EmailITSupport {
         // reescribe ni se pierde por el camino.
         assertThat(correosPara(email)).hasSize(2);
         assertThat(asuntoDe(correosPara(email).get(1))).isEqualTo(AuthEmailLabel.CONFIRM_SUBJECT.of("es"));
-        assertThat(extraer(cuerpoHtml(correosPara(email).get(1)), PATRON_CODIGO))
-                .isEqualTo(codigoActivacionEnBd(email));
+        String codigo = extraer(cuerpoHtml(correosPara(email).get(1)), PATRON_CODIGO);
+        assertThat(extraer(cuerpoHtml(correosPara(email).get(0)), PATRON_CODIGO)).isEqualTo(codigo);
         assertThat(estadoDelCorreo(email)).isEqualTo("SENT");
+        // Y el código que por fin llega es el de la cuenta: con él se activa.
+        client.post().uri(ACTIVAR).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("email", email, "code", codigo)).exchange().expectStatus().isNoContent();
+        assertThat(estaActiva(email)).isTrue();
     }
 
     @Test

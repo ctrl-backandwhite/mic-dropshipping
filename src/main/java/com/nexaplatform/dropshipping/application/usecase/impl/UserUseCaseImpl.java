@@ -73,6 +73,18 @@ public class UserUseCaseImpl implements UserUseCase {
     public static final int MAX_FAILED_LOGINS = 5;
     public static final int LOCKOUT_MINUTES = 15;
     public static final int ACTIVATION_TTL_HOURS = 24;
+
+    /** Fallos que admite un código de activación; al llegar aquí hay que pedir otro (17-dic-2026). */
+    public static final int ACTIVATION_CODE_MAX_ATTEMPTS = 5;
+
+    /**
+     * Longitud del testigo de los ENLACES de activación enviados hasta el 17-dic-2026 (32 bytes en Base64 URL). Solo
+     * para la transición: un hash guardado (64 hex) no casa con esta longitud, así que no se puede usar como testigo.
+     */
+    private static final int LONGITUD_DEL_TESTIGO_ANTIGUO = 43;
+
+    private static final String ACTIVATION_CODE_INVALID = "ACTIVATION_CODE_INVALID";
+    private static final String INVALID_ACTIVATION = "El código de activación no es válido o ha caducado.";
     public static final int RESET_TTL_MINUTES = 30;
     /** El código de 6 cifras caduca antes que el enlace: se teclea, no se pulsa, y solo tiene un millón de valores. */
     public static final int RESET_CODE_TTL_MINUTES = 15;
@@ -136,13 +148,11 @@ public class UserUseCaseImpl implements UserUseCase {
             return User.builder().id(UUID.randomUUID()).email(email).role(UserRole.USER).active(false).build();
         }
 
-        String activationCode = randomToken(32);
         user.setEmail(email);
         user.setPasswordHash(passwordEncoder.encode(rawPassword));
         user.setRole(UserRole.USER);
         user.setActive(false);
-        user.setActivationCode(activationCode);
-        user.setActivationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS));
+        String activationCode = nuevoCodigoDeActivacion(user);
         user.setLanguage(user.getLanguage() != null ? user.getLanguage() : "es");
         // El nombre se captura en partes (nombre + primer/segundo apellido). Componemos el displayName
         // (nombre completo) cuando no venga informado, para que nav/emails/perfil muestren el nombre real.
@@ -151,12 +161,9 @@ public class UserUseCaseImpl implements UserUseCase {
         User saved = userRepository.save(user);
 
         String confirmLang = InvoiceLabel.lang(saved.getLanguage());
-        emailQueueService.enqueue(email, AuthEmailLabel.CONFIRM_SUBJECT.of(confirmLang), EMAILS_WELCOME,
-                Map.of(TITLE, AuthEmailLabel.CONFIRM_TITLE.of(confirmLang), BODYHTML,
-                        AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), CTALABEL,
-                        AuthEmailLabel.CONFIRM_CTA.of(confirmLang), CTAURL,
-                        storefrontBaseUrl + "/activate?code=" + activationCode, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                        OrderEmailLabel.AUTO_NOTE.of(confirmLang), TAGLINE, BrandTagline.of(confirmLang)));
+        enviaCodigoDeActivacion(email, confirmLang, AuthEmailLabel.CONFIRM_SUBJECT, AuthEmailLabel.CONFIRM_TITLE,
+                AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), activationCode,
+                BrandTagline.of(confirmLang));
 
         auditLogger.log("auth.register", email, Map.of(USERID, saved.getId(), "role", saved.getRole().name()));
         return saved;
@@ -192,36 +199,123 @@ public class UserUseCaseImpl implements UserUseCase {
             if (user.isActive() || user.getDeletedAt() != null) {
                 return;
             }
-            String activationCode = randomToken(32);
-            user.setActivationCode(activationCode);
-            user.setActivationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS));
+            String activationCode = nuevoCodigoDeActivacion(user);
             userRepository.update(user);
             String confirmLang = InvoiceLabel.lang(user.getLanguage());
-            emailQueueService.enqueue(user.getEmail(), AuthEmailLabel.CONFIRM_SUBJECT.of(confirmLang), EMAILS_WELCOME,
-                    Map.of(TITLE, AuthEmailLabel.CONFIRM_TITLE.of(confirmLang), BODYHTML,
-                            AuthEmailLabel.CONFIRM_BODY.of(confirmLang, user.getDisplayName()), CTALABEL,
-                            AuthEmailLabel.CONFIRM_CTA.of(confirmLang), CTAURL,
-                            storefrontBaseUrl + "/activate?code=" + activationCode, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                            OrderEmailLabel.AUTO_NOTE.of(confirmLang), TAGLINE,
-                            BrandTagline.of(user.getRole(), confirmLang)));
+            enviaCodigoDeActivacion(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
+                    AuthEmailLabel.CONFIRM_TITLE, AuthEmailLabel.CONFIRM_BODY.of(confirmLang, user.getDisplayName()),
+                    activationCode, BrandTagline.of(user.getRole(), confirmLang));
             auditLogger.log("auth.activation.resend", user.getEmail(), Map.of(USERID, user.getId()));
         });
     }
 
     @Override
-    @Transactional
-    public User activate(String code) {
-        User user = userRepository.findByActivationCode(code)
-                .orElseThrow(() -> new BusinessException("Invalid or expired activation code"));
-        if (user.getActivationCodeExpiresAt() == null || user.getActivationCodeExpiresAt().isBefore(Instant.now())) {
-            throw new BusinessException("Invalid or expired activation code");
+    @Transactional(readOnly = true)
+    public boolean esperaActivacion(String email, String rawPassword) {
+        return userRepository.findByEmail(normalizeEmail(email))
+                .filter(u -> !u.isActive() && u.getDeletedAt() == null && u.getActivationCode() != null)
+                .map(u -> rawPassword != null && passwordEncoder.matches(rawPassword, u.getPasswordHash()))
+                .orElse(false);
+    }
+
+    /**
+     * Activa la cuenta con su correo y el código de 6 cifras (17-dic-2026). Hasta entonces se activaba con un ENLACE
+     * a la web: la app pedía un código que el correo no traía, y el usuario acababa en la web.
+     *
+     * <p>Un único error para todo (código malo, caducado, agotado, correo inexistente, cuenta ya activa): distinguirlos
+     * diría qué correos están dados de alta. Cada fallo cuenta, y al quinto el código deja de valer aunque luego
+     * llegue el bueno; por eso {@code noRollbackFor}: sin él, el rollback de la excepción DESHACÍA el contador y el
+     * límite no limitaba nada (la misma trampa que se vio en el código de recuperación, v204).
+     */
+    @Override
+    @Transactional(noRollbackFor = BusinessException.class)
+    public User activate(String email, String code) {
+        String provided = code == null ? "" : code.replaceAll("\\s", "");
+        if (email == null || email.isBlank()) {
+            return activaConEnlaceAntiguo(provided);
         }
+        String normalized = normalizeEmail(email);
+        User user = userRepository.findByEmail(normalized)
+                .filter(u -> !u.isActive() && u.getDeletedAt() == null && u.getActivationCode() != null)
+                .orElseThrow(UserUseCaseImpl::codigoDeActivacionNoValido);
+        boolean vigente = user.getActivationCodeExpiresAt() != null
+                && !user.getActivationCodeExpiresAt().isBefore(Instant.now())
+                && user.getActivationAttempts() < ACTIVATION_CODE_MAX_ATTEMPTS;
+        if (!vigente) {
+            throw codigoDeActivacionNoValido();
+        }
+        boolean acierta = MessageDigest.isEqual(
+                hashDelCodigoDeActivacion(normalized, provided).getBytes(StandardCharsets.UTF_8),
+                user.getActivationCode().getBytes(StandardCharsets.UTF_8));
+        if (!acierta) {
+            user.setActivationAttempts(user.getActivationAttempts() + 1);
+            userRepository.update(user);
+            auditLogger.log("auth.activate.failed", normalized,
+                    Map.of(USERID, user.getId(), "attempts", user.getActivationAttempts()));
+            throw codigoDeActivacionNoValido();
+        }
+        return marcaActivada(user);
+    }
+
+    /**
+     * TRANSICIÓN (17-dic-2026): los correos enviados antes del cambio llevan un ENLACE con un testigo de 43
+     * caracteres y valen 24 horas. Se borra a partir del 19-dic-2026, cuando hayan caducado todos.
+     */
+    private User activaConEnlaceAntiguo(String testigo) {
+        if (testigo.length() != LONGITUD_DEL_TESTIGO_ANTIGUO) {
+            throw codigoDeActivacionNoValido();
+        }
+        User user = userRepository.findByActivationCode(testigo)
+                .orElseThrow(UserUseCaseImpl::codigoDeActivacionNoValido);
+        if (user.getActivationCodeExpiresAt() == null || user.getActivationCodeExpiresAt().isBefore(Instant.now())) {
+            throw codigoDeActivacionNoValido();
+        }
+        return marcaActivada(user);
+    }
+
+    private User marcaActivada(User user) {
         user.setActive(true);
         user.setActivationCode(null);
         user.setActivationCodeExpiresAt(null);
+        user.setActivationAttempts(0);
         User saved = userRepository.update(user);
         auditLogger.log("auth.activate", saved.getEmail(), Map.of(USERID, saved.getId()));
         return saved;
+    }
+
+    private static BusinessException codigoDeActivacionNoValido() {
+        return new BusinessException(ACTIVATION_CODE_INVALID, INVALID_ACTIVATION);
+    }
+
+    /**
+     * Pone a la cuenta un código de activación NUEVO (24 h, intentos a cero) y lo devuelve en claro: solo viaja en
+     * el correo. En la base queda su hash, salpimentado con el correo para que no sirva una tabla de 1e6 común.
+     */
+    private static String nuevoCodigoDeActivacion(User user) {
+        String code = String.format("%06d", RNG.nextInt(1_000_000));
+        user.setActivationCode(hashDelCodigoDeActivacion(user.getEmail(), code));
+        user.setActivationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS));
+        user.setActivationAttempts(0);
+        return code;
+    }
+
+    private static String hashDelCodigoDeActivacion(String email, String code) {
+        return sha256("activacion:" + email + ":" + code);
+    }
+
+    /**
+     * El correo de activación: el saludo y el código en grande, SIN enlace. El código se teclea en la web o en la
+     * app; un enlace llevaba a la web también a quien se había dado de alta en la app.
+     */
+    private void enviaCodigoDeActivacion(String to, String lang, AuthEmailLabel subject, AuthEmailLabel title,
+            String saludo, String code, String tagline) {
+        String bodyHtml = saludo + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.ACTIVATION_CODE_INTRO.of(lang)
+                + "</p><p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
+                + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.ACTIVATION_CODE_EXPIRES.of(lang)
+                        .replace("{hours}", String.valueOf(ACTIVATION_TTL_HOURS))
+                + "</p>";
+        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME, Map.of(TITLE, title.of(lang), BODYHTML,
+                bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE, tagline));
     }
 
     /* ============ Login-failure tracking ============ */
@@ -517,6 +611,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setDeletionCodeExpiresAt(null);
         user.setActivationCode(null);
         user.setActivationCodeExpiresAt(null);
+        user.setActivationAttempts(0);
         user.setLastLogin(null);
     }
 
@@ -670,6 +765,7 @@ public class UserUseCaseImpl implements UserUseCase {
         u.setActive(true);
         u.setActivationCode(null);
         u.setActivationCodeExpiresAt(null);
+        u.setActivationAttempts(0);
         return userRepository.update(u);
     }
 
@@ -826,19 +922,13 @@ public class UserUseCaseImpl implements UserUseCase {
         } catch (IllegalArgumentException e) {
             throw new BusinessException("Rol invalido: " + role);
         }
-        String activationCode = randomToken(32);
         User user = User.builder().email(normalized).passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
-                .role(r).active(false).activationCode(activationCode)
-                .activationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS)).language("es")
-                .build();
+                .role(r).active(false).language("es").build();
+        String activationCode = nuevoCodigoDeActivacion(user);
         User saved = userRepository.save(user);
         String inviteLang = InvoiceLabel.lang(saved.getLanguage());
-        emailQueueService.enqueue(normalized, AuthEmailLabel.INVITE_SUBJECT.of(inviteLang), EMAILS_WELCOME,
-                Map.of(TITLE, AuthEmailLabel.INVITE_TITLE.of(inviteLang), BODYHTML,
-                        AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), CTALABEL,
-                        AuthEmailLabel.INVITE_CTA.of(inviteLang), CTAURL,
-                        storefrontBaseUrl + "/activate?code=" + activationCode, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                        OrderEmailLabel.AUTO_NOTE.of(inviteLang), TAGLINE, BrandTagline.of(r, inviteLang)));
+        enviaCodigoDeActivacion(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
+                AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), activationCode, BrandTagline.of(r, inviteLang));
         auditLogger.log("auth.admin.invite", normalized, Map.of(USERID, saved.getId(), "role", r.name()));
         return saved;
     }

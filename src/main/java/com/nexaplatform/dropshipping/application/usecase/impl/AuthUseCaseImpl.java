@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.api.dto.out.MeDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.RegisterDtoOut;
 import com.nexaplatform.dropshipping.api.exception.AccesoConGoogleRechazadoException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.CuentaSinActivarException;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nexaplatform.dropshipping.api.exception.TwoFactorRequiredException;
@@ -39,6 +40,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -106,15 +108,22 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     @Override
     public LoginDtoOut login(LoginDtoIn req, HttpServletRequest httpRequest, HttpServletResponse httpResponse) {
-        // Toda excepción de autenticación (credenciales inválidas, usuario inexistente, cuenta
-        // no activada o bloqueada) se deja propagar como AuthenticationException → 401 genérico
-        // idéntico. Así NO se puede enumerar qué emails existen ni su estado de cuenta.
-        // (DisabledException/LockedException extienden AuthenticationException.)
+        // Toda excepción de autenticación (credenciales inválidas, usuario inexistente, cuenta bloqueada o
+        // dada de baja) se deja propagar como AuthenticationException → 401 genérico idéntico. Así NO se puede
+        // enumerar qué emails existen ni su estado de cuenta. La ÚNICA excepción es la cuenta sin activar con la
+        // contraseña BUENA (403 ACCOUNT_NOT_ACTIVATED, ver abajo): quien la sabe ya es el dueño.
         String normalizedEmail = req.getEmail().toLowerCase().trim();
         Authentication auth;
         try {
             auth = authenticationManager
                     .authenticate(new UsernamePasswordAuthenticationToken(normalizedEmail, req.getPassword()));
+        } catch (DisabledException ex) {
+            // Cuenta sin activar: con la contraseña BUENA se dice el motivo (no enumera nada: ya es su dueño) y la
+            // web y la app llevan a teclear el código. Con la mala, o si está dada de baja, el 401 de siempre.
+            if (userUseCase.esperaActivacion(normalizedEmail, req.getPassword())) {
+                throw new CuentaSinActivarException();
+            }
+            throw ex;
         } catch (BadCredentialsException ex) {
             // Contraseña incorrecta: contabiliza el intento fallido para el bloqueo por fuerza bruta.
             // OJO: el authenticate() PROGRAMÁTICO no dispara los AbstractAuthenticationFailureEvent que
@@ -293,7 +302,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     @Override
     public void activate(ActivateDtoIn req) {
-        userUseCase.activate(req.getCode());
+        userUseCase.activate(req.getEmail(), req.getCode());
     }
 
     @Override

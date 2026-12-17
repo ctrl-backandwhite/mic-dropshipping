@@ -116,11 +116,13 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void elEnlaceDeActivacionApuntaAlDominioPublicoConfigurado() {
+    void elCorreoDeActivacionLlevaUnCodigoDeSeisCifrasYNingunEnlace() {
         useCase.register(User.builder().email("ana@x.com").displayName("Ana").build(), "Str0ngP@ssword!");
 
-        assertThat(varsDelUltimoCorreo()).hasEntrySatisfying("ctaUrl",
-                v -> assertThat((String) v).startsWith("https://tienda.example/activate?code="));
+        // Un enlace llevaba a la web también a quien se daba de alta en la app (17-dic-2026).
+        Map<String, Object> vars = varsDelUltimoCorreo();
+        assertThat(vars).doesNotContainKey("ctaUrl");
+        assertThat((String) vars.get("bodyHtml")).containsPattern(">\\d{6}</p>");
     }
 
     /* ---------- aviso de acceso ---------- */
@@ -477,7 +479,7 @@ class Cov10UserUseCaseImplTest {
     }
 
     @Test
-    void laInvitacionCreaUnaCuentaInactivaConCodigoYEnviaElEnlace() {
+    void laInvitacionCreaUnaCuentaInactivaYEnviaElCodigo() {
         when(userRepository.existsByEmail("ana@x.com")).thenReturn(false);
 
         User invitado = useCase.inviteUser(" Ana@X.com ", " operator ");
@@ -489,8 +491,9 @@ class Cov10UserUseCaseImplTest {
         assertThat(invitado.getActivationCodeExpiresAt()).isAfter(Instant.now());
         // La contraseña se siembra aleatoria: nadie (ni el admin) puede entrar con la cuenta invitada.
         assertThat(invitado.getPasswordHash()).isNotBlank();
-        assertThat(varsDelUltimoCorreo()).hasEntrySatisfying("ctaUrl",
-                v -> assertThat((String) v).startsWith("https://tienda.example/activate?code="));
+        Map<String, Object> vars = varsDelUltimoCorreo();
+        assertThat(vars).doesNotContainKey("ctaUrl");
+        assertThat((String) vars.get("bodyHtml")).containsPattern(">\\d{6}</p>");
     }
 
     @Test

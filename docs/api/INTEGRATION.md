@@ -884,6 +884,37 @@ El correo (en el idioma de la cuenta, 8 idiomas) trae **ambas cosas**: el botón
 
 ---
 
+## 6 ter bis. Activar la cuenta: solo un código de 6 cifras (v206, 17-dic-2026)
+
+Sin sesión. Tras `POST /api/auth/register` la cuenta nace inactiva y el correo de bienvenida (idioma de la cuenta,
+8 idiomas) trae **solo un código numérico de 6 cifras**, sin enlace. Igual en la web y en la app: el enlace que había
+hasta el 17-dic llevaba a la web también a quien se daba de alta en la app, que pedía un código que el correo no
+traía. La invitación del panel (`inviteUser`) manda el mismo correo con código.
+
+**Activar** — `POST /api/auth/activate` → `204`:
+
+```json
+{ "email": "ana@example.com", "code": "042913" }
+```
+
+- `email` se normaliza (recorte y minúsculas) y los espacios del `code` se ignoran («042 913» vale).
+- **Un solo error para todo**: correo sin cuenta, cuenta ya activa o dada de baja, código malo, caducado o agotado →
+  `422` con código `ACTIVATION_CODE_INVALID` y su mensaje en el idioma de la petición. No revela si la cuenta existe.
+- El código caduca a las **24 horas** y vale **5 intentos**: al 5.º fallo deja de valer aunque luego llegue el bueno.
+  `POST /api/auth/activate/resend` `{ "email": "…" }` (captcha, `204` siempre) manda un código nuevo, invalida el
+  anterior y pone los intentos a cero.
+- Se guarda solo como hash (`sha256("activacion:" + email + ":" + código)`), nunca en claro. Auditoría
+  `auth.activate` y, por fallo, `auth.activate.failed`.
+- Límite por IP: `activate`, 20 por hora (`auth.activate`); `activate/resend`, 5 por hora.
+- **Entrar sin haber activado:** `POST /api/auth/login` con la contraseña **correcta** de una cuenta que solo espera
+  su código responde `403` con código `ACCOUNT_NOT_ACTIVATED` (mensaje traducido). La web y la app llevan entonces
+  a la pantalla del código con el correo puesto; sin esto, quien cerraba la app antes de teclearlo no podía volver.
+  No enumera: hace falta la contraseña buena. Con la mala, o si la cuenta está dada de baja, el `401` genérico.
+- **Transición (hasta el 19-dic-2026):** sin `email`, el `code` se trata como el testigo de 43 caracteres de un enlace
+  enviado antes del cambio, que sigue valiendo hasta caducar. Cualquier otra cosa sin `email` → el mismo `422`.
+
+---
+
 ## 6 quater. Acceso con Google desde la app: selector nativo de Android (15-dic-2026)
 
 La app móvil **no abre ninguna página web** para entrar con Google. Le pide la cuenta a Android (Credential

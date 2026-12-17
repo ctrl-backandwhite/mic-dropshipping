@@ -254,9 +254,19 @@ class Cov03RateLimitFilterTest {
 
         assertThat(politicas).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
                 "partner.orders.write", "partner.shop.sync", "inbound.shop", "storefront", "storefront.web",
-                "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register", "auth.reset.req",
-                "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre", "review.ip", "review.user.hour",
-                "review.user.day");
+                "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register", "auth.activate",
+                "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre", "review.ip",
+                "review.user.hour", "review.user.day");
+    }
+
+    @Test
+    void activarConElCodigoTieneSuPropioFrenoPorIp() throws Exception {
+        // El tope de 5 fallos es por código; sin este freno una sola IP podría probar códigos de muchas cuentas
+        // pendientes a la vez.
+        for (int i = 0; i < 20; i++) {
+            assertThat(lanza("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(200);
+        }
+        assertThat(lanza("/api/auth/activate", "10.0.0.9").getStatus()).isEqualTo(429);
     }
 
     @Test
