@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
@@ -30,7 +31,8 @@ class AjusteMoqLlegaATodasLasReplicasTest {
         when(moq.findById((short) 1)).thenReturn(Optional.empty());
         InvalidacionDePreciosEntreReplicas invalidacion = mock(InvalidacionDePreciosEntreReplicas.class);
         MarginService servicio = new MarginService(mock(PriceRuleRepository.class),
-                mock(ProductGroupMemberRepository.class), mock(CategoryGroupMemberRepository.class), moq, invalidacion);
+                mock(ProductGroupMemberRepository.class), mock(CategoryGroupMemberRepository.class), moq, invalidacion,
+                mock(CategoryRepository.class));
 
         servicio.updateMoqMargin(true, new BigDecimal("25"));
 

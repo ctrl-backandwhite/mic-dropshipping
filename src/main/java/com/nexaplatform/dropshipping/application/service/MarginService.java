@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PriceRule
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
@@ -23,14 +24,22 @@ import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /**
  * Resolves the most specific applicable price rule for a (product, variant, costUsd) tuple
- * and applies the resulting markup. Order: VARIANT > PRODUCT > SUPPLIER > CATEGORY > GLOBAL.
+ * and applies the resulting markup. El orden de {@link PriceRuleScope} es la precedencia: VARIANT > PRODUCT >
+ * PRODUCT_GROUP > SUPPLIER > CATEGORY > CATEGORY_GROUP > GLOBAL.
+ *
+ * <p>Una regla CATEGORY alcanza a la categoría y a TODAS sus subcategorías; si varias del camino tienen regla,
+ * manda la del nivel más cercano al producto (decisión del titular, 17-dic-2026). CATEGORY_GROUP sigue casando
+ * por la categoría exacta.
  *
  * <p>Rules are cached in-memory (5 min TTL). Las mutaciones del panel la vacían en TODAS las réplicas tras el
  * commit, vía {@link InvalidacionDePreciosEntreReplicas}, que llama a {@link #invalidateCache()} en cada una.
@@ -76,6 +85,7 @@ public class MarginService {
     private final CategoryGroupMemberRepository categoryGroupMemberRepository;
     private final MoqMarginSettingRepository moqRepository;
     private final InvalidacionDePreciosEntreReplicas invalidacion;
+    private final CategoryRepository categoryRepository;
     /**
      * Reglas vigentes. Se SUSTITUYE entera, nunca se vacía y se rellena: quien esté tarificando ya pasó
      * por {@code ensureFresh()} y lee esta lista sin sincronizarse, así que un hueco con la lista vacía
@@ -84,6 +94,15 @@ public class MarginService {
      */
     private volatile List<PriceRuleEntity> cache = List.of();
     private volatile Instant cacheStamp = Instant.EPOCH;
+
+    /**
+     * Árbol de categorías como «hijo → padre», cargado con las reglas y sustituido entero igual que ellas: subir
+     * por el árbol al tarificar no consulta la base, y eso se hace una vez por producto en cada listado.
+     */
+    private volatile Map<UUID, UUID> padreDe = Map.of();
+
+    /** Tope de niveles al subir por el árbol: un ciclo metido a mano colgaría cada ficha del catálogo. */
+    private static final int PROFUNDIDAD_MAXIMA = 12;
 
     /** Ajuste MOQ por defecto, cuando la fila única (id=1) no está en la base. */
     private static final boolean MOQ_ACTIVO_POR_DEFECTO = true;
@@ -142,9 +161,30 @@ public class MarginService {
         // El orden de PriceRuleScope.values() ES la precedencia (VARIANT > PRODUCT > … > GLOBAL): en cuanto
         // un ámbito da coincidencia se devuelve, sin mirar los menos específicos.
         for (PriceRuleScope scope : PriceRuleScope.values()) {
-            Optional<PriceRuleEntity> match = bestMatch(scope, targetsFor(scope, ids), channel, country, costUsd);
+            Optional<PriceRuleEntity> match = scope == PriceRuleScope.CATEGORY
+                    ? porCategoriaMasCercana(ids.categoryId(), channel, country, costUsd)
+                    : bestMatch(scope, targetsFor(scope, ids), channel, country, costUsd);
             if (match.isPresent())
                 return match;
+        }
+        return Optional.empty();
+    }
+
+    /**
+     * Sube desde la categoría del producto hacia la raíz y devuelve la regla del PRIMER nivel que tenga alguna:
+     * el nivel manda antes que el país, el rango de coste o la posición, que solo desempatan dentro de un nivel.
+     */
+    private Optional<PriceRuleEntity> porCategoriaMasCercana(UUID categoryId, PriceRuleChannel channel, String country,
+            BigDecimal costUsd) {
+        Set<UUID> vistas = new HashSet<>();
+        UUID actual = categoryId;
+        for (int nivel = 0; actual != null && nivel < PROFUNDIDAD_MAXIMA && vistas.add(actual); nivel++) {
+            Optional<PriceRuleEntity> match = bestMatch(PriceRuleScope.CATEGORY, Set.of(actual), channel, country,
+                    costUsd);
+            if (match.isPresent()) {
+                return match;
+            }
+            actual = padreDe.get(actual);
         }
         return Optional.empty();
     }
@@ -172,7 +212,8 @@ public class MarginService {
             case PRODUCT -> singletonOrEmpty(ids.productId());
             case PRODUCT_GROUP -> (ids.productId() != null && hasGroupRules()) ? groupIdsOf(ids.productId()) : Set.of();
             case SUPPLIER -> singletonOrEmpty(ids.supplierId());
-            case CATEGORY -> singletonOrEmpty(ids.categoryId());
+            // CATEGORY no pasa por aquí: sube por el árbol en porCategoriaMasCercana.
+            case CATEGORY -> Set.of();
             // Una regla CATEGORY_GROUP aplica si la categoría del producto pertenece a alguno de sus grupos.
             case CATEGORY_GROUP ->
                 (ids.categoryId() != null && hasCategoryGroupRules()) ? categoryGroupIdsOf(ids.categoryId()) : Set.of();
@@ -245,6 +286,12 @@ public class MarginService {
         // Se carga PRIMERO y se sustituye después: entre el vaciado y la carga había una ventana —un viaje
         // a la base de datos— en la que el catálogo no tenía ninguna regla y se tarificaba a coste.
         List<PriceRuleEntity> recargadas = List.copyOf(repository.findByActiveTrueOrderByPositionAsc());
+        Map<UUID, UUID> arbol = new HashMap<>();
+        for (Object[] fila : categoryRepository.findParentIds()) {
+            if (fila[1] != null) {
+                arbol.put((UUID) fila[0], (UUID) fila[1]);
+            }
+        }
 
         // SIN FILA, SE VUELVE AL VALOR POR DEFECTO. Antes esto era un `ifPresent` a secas: si la fila
         // desaparecía, los valores de la carga ANTERIOR se quedaban pegados para siempre. «Recargar» no
@@ -267,6 +314,7 @@ public class MarginService {
             moqFactorPercent = MOQ_FACTOR_POR_DEFECTO;
         });
 
+        padreDe = Map.copyOf(arbol);
         cache = recargadas;
         cacheStamp = Instant.now();
     }

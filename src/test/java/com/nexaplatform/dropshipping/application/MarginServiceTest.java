@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.MoqMargin
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PriceRuleEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
@@ -38,6 +39,8 @@ class MarginServiceTest {
     CategoryGroupMemberRepository categoryGroupMemberRepository;
     @Mock
     MoqMarginSettingRepository moqRepository;
+    @Mock
+    CategoryRepository categoryRepository;
     @InjectMocks
     MarginService service;
 
