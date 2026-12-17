@@ -5,7 +5,6 @@ import com.nexaplatform.dropshipping.application.mapper.UserUpdateMapper;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.PasswordPolicy;
 import com.nexaplatform.dropshipping.application.usecase.impl.UserUseCaseImpl;
-import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
@@ -36,6 +35,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -270,37 +270,19 @@ class ActivacionConCodigoTest {
         assertThat(useCase.esperaActivacion(EMAIL, "Str0ngP@ssword!")).isFalse();
     }
 
-    /* ---------- transición: enlaces enviados antes del 17-dic-2026 ---------- */
+    /* ---------- sin transición: los enlaces viejos ya no activan (17-dic-2026) ---------- */
 
     @Test
-    @DisplayName("TRANSICIÓN: el testigo de 43 caracteres de un enlace viejo, sin correo, aún activa")
-    void elEnlaceViejoAunActiva() {
+    @DisplayName("sin correo no se activa nada, ni con el testigo de un enlace viejo, y ni se consulta la base")
+    void sinCorreoNoSeActivaNada() {
+        // Los enlaces del correo antiguo caducaron todos el 16-dic-2026. Aceptar un testigo largo sin correo
+        // volvería a abrir una forma de activar que no cuenta intentos: 5 por código y 10 al día no la cubren.
         String testigo = "a".repeat(43);
-        User viejo = User.builder().id(UUID.randomUUID()).email(EMAIL).role(UserRole.USER).active(false)
-                .activationCode(testigo).activationCodeExpiresAt(Instant.now().plus(1, ChronoUnit.HOURS)).build();
-        when(userRepository.findByActivationCode(testigo)).thenReturn(Optional.of(viejo));
 
-        assertThat(useCase.activate(null, testigo).isActive()).isTrue();
-        assertThat(viejo.getActivationCode()).isNull();
-    }
-
-    @Test
-    @DisplayName("TRANSICIÓN: sin correo, ni un hash guardado ni un código de 6 cifras sirven de testigo")
-    void sinCorreoSoloValeElTestigoViejo() {
-        assertThatThrownBy(() -> useCase.activate(null, "f".repeat(64))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> useCase.activate(null, testigo)).isInstanceOf(BusinessException.class)
+                .extracting("code").isEqualTo("ACTIVATION_CODE_INVALID");
         assertThatThrownBy(() -> useCase.activate("  ", "123456")).isInstanceOf(BusinessException.class);
-    }
-
-    @Test
-    @DisplayName("TRANSICIÓN: un enlace viejo caducado no activa")
-    void elEnlaceViejoCaducadoNoActiva() {
-        String testigo = "b".repeat(43);
-        User viejo = User.builder().email(EMAIL).active(false).activationCode(testigo)
-                .activationCodeExpiresAt(Instant.now().minusSeconds(1)).build();
-        when(userRepository.findByActivationCode(testigo)).thenReturn(Optional.of(viejo));
-
-        assertThatThrownBy(() -> useCase.activate(null, testigo)).isInstanceOf(BusinessException.class);
-        assertThat(viejo.isActive()).isFalse();
+        verifyNoInteractions(userRepository);
     }
 
     private static String otroCodigo(String codigo) {

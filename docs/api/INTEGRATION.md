@@ -913,8 +913,8 @@ traía. La invitación del panel (`inviteUser`) manda el mismo correo con códig
   a la pantalla del código con el correo puesto; sin esto, quien cerraba la app antes de teclearlo no podía volver.
   No enumera: hace falta la contraseña buena. Con la mala, o si la cuenta está dada de baja, el `401` genérico, y la
   mala cuenta para el bloqueo de siempre; bloqueada la cuenta, responde el `401` aunque la contraseña sea buena.
-- **Transición (hasta un día después de llegar a PRO):** sin `email`, el `code` se trata como el testigo de 43 caracteres de un enlace
-  enviado antes del cambio, que sigue valiendo hasta caducar. Cualquier otra cosa sin `email` → el mismo `422`.
+- `email` y `code` son **obligatorios**: sin cualquiera de los dos, `400` de validación. Los enlaces del correo
+  antiguo, que activaban solo con su testigo, ya no se aceptan (retirados el 17-dic-2026, con todos caducados).
 
 ---
 

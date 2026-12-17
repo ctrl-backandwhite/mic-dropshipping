@@ -254,12 +254,18 @@ class CustomerJourneyIT extends BaseIntegration {
                         }),
 
                 paso("Activar con un código inexistente no abre la cuenta", () -> {
-                    assertThat(
-                            llamar(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", "codigo-que-no-existe"))
-                                    .status())
+                    assertThat(llamar(HttpMethod.POST, "/api/auth/activate", null,
+                            Map.of("email", emailCliente, "code", otroCodigoQue(codigoActivacion))).status())
                             .isEqualTo(422);
                     assertThat(booleanoEnBd("SELECT active FROM users WHERE id = ?", idCliente)).isFalse();
                 }),
+
+                // Los enlaces viejos activaban solo con su testigo; desde el 17-dic-2026 el correo es obligatorio.
+                paso("Activar SIN correo se rechaza por validación, aunque llegue un testigo de enlace viejo",
+                        () -> assertThat(
+                                llamar(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", "a".repeat(43)))
+                                        .status())
+                                .isEqualTo(400)),
 
                 paso("Activar con un código VACÍO se rechaza por validación",
                         () -> assertThat(
@@ -1734,6 +1740,11 @@ class CustomerJourneyIT extends BaseIntegration {
      * Reproduce el mismo cálculo que la aplicación (HMAC-SHA1, seis dígitos, ventana de 30 s) para poder
      * presentar un código válido. Sin esto el alta del doble factor no se podría certificar de verdad.
      */
+    /** Un código de 6 cifras distinto del bueno: gasta un intento de los 5, así que el bueno sigue valiendo. */
+    private static String otroCodigoQue(String codigo) {
+        return "000000".equals(codigo) ? "000001" : "000000";
+    }
+
     private static String totp(String secretoBase32, long segundos) {
         try {
             long contador = segundos / 30;

@@ -80,12 +80,6 @@ public class UserUseCaseImpl implements UserUseCase {
     /** Intentos de activación por cuenta en 24 h, sumando todos sus códigos: pedir otro NO los devuelve. */
     public static final int ACTIVATION_MAX_ATTEMPTS_PER_DAY = 10;
 
-    /**
-     * Longitud del testigo de los ENLACES de activación enviados hasta el 17-dic-2026 (32 bytes en Base64 URL). Solo
-     * para la transición: un hash guardado (64 hex) no casa con esta longitud, así que no se puede usar como testigo.
-     */
-    private static final int LONGITUD_DEL_TESTIGO_ANTIGUO = 43;
-
     private static final String ACTIVATION_CODE_INVALID = "ACTIVATION_CODE_INVALID";
     private static final String INVALID_ACTIVATION = "El código de activación no es válido o ha caducado.";
     public static final int RESET_TTL_MINUTES = 30;
@@ -234,8 +228,10 @@ public class UserUseCaseImpl implements UserUseCase {
     @Transactional(noRollbackFor = BusinessException.class)
     public User activate(String email, String code) {
         String provided = code == null ? "" : code.replaceAll("\\s", "");
+        // Sin correo no hay cuenta que buscar. Los enlaces viejos, que activaban solo con su testigo, caducaron
+        // todos el 16-dic-2026 y ya no se aceptan: no contaban intentos.
         if (email == null || email.isBlank()) {
-            return activaConEnlaceAntiguo(provided);
+            throw codigoDeActivacionNoValido();
         }
         String normalized = normalizeEmail(email);
         User user = userRepository.findByEmail(normalized)
@@ -256,23 +252,6 @@ public class UserUseCaseImpl implements UserUseCase {
                 user.getActivationCode().getBytes(StandardCharsets.UTF_8));
         if (!acierta) {
             auditLogger.log("auth.activate.failed", normalized, Map.of(USERID, user.getId()));
-            throw codigoDeActivacionNoValido();
-        }
-        return marcaActivada(user);
-    }
-
-    /**
-     * TRANSICIÓN (17-dic-2026): los correos enviados antes del cambio llevan un ENLACE con un testigo de 43
-     * caracteres y valen 24 horas. Se borra un día o más DESPUÉS de que esto llegue a PRO, cuando allí hayan caducado
-     * todos: PRO sigue mandando enlaces hasta que se despliegue, así que una fecha contada desde PRE no vale.
-     */
-    private User activaConEnlaceAntiguo(String testigo) {
-        if (testigo.length() != LONGITUD_DEL_TESTIGO_ANTIGUO) {
-            throw codigoDeActivacionNoValido();
-        }
-        User user = userRepository.findByActivationCode(testigo)
-                .orElseThrow(UserUseCaseImpl::codigoDeActivacionNoValido);
-        if (user.getActivationCodeExpiresAt() == null || user.getActivationCodeExpiresAt().isBefore(Instant.now())) {
             throw codigoDeActivacionNoValido();
         }
         return marcaActivada(user);

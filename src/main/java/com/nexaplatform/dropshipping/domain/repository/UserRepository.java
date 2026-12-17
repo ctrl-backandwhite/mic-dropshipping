@@ -19,7 +19,6 @@ public interface UserRepository extends BaseRepository<User, User, UUID> {
     Optional<User> findByEmail(String email);
 
     /** Look up a user by its pending activation code. */
-    Optional<User> findByActivationCode(String code);
 
     /** Whether a user with the given email already exists. */
     boolean existsByEmail(String email);

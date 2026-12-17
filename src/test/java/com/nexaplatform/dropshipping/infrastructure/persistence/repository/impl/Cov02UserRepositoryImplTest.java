@@ -159,12 +159,10 @@ class Cov02UserRepositoryImplTest {
     }
 
     @Test
-    void buscarPorEmailYPorCodigoDeActivacionDevuelvenVacioSiNoHayCoincidencia() {
+    void buscarPorEmailDevuelveVacioSiNoHayCoincidencia() {
         when(userJpaRepository.findByEmail("nadie@nx.com")).thenReturn(Optional.empty());
-        when(userJpaRepository.findByActivationCode("XXX")).thenReturn(Optional.empty());
 
         assertThat(repository.findByEmail("nadie@nx.com")).isEmpty();
-        assertThat(repository.findByActivationCode("XXX")).isEmpty();
     }
 
     @Test
