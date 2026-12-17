@@ -22,6 +22,7 @@ public interface UserUpdateMapper {
     @Mapping(target = "active", ignore = true)
     @Mapping(target = "activationCode", ignore = true)
     @Mapping(target = "activationCodeExpiresAt", ignore = true)
+    @Mapping(target = "activationAttempts", ignore = true)
     @Mapping(target = "failedLoginCount", ignore = true)
     @Mapping(target = "lockedUntil", ignore = true)
     @Mapping(target = "lastLogin", ignore = true)

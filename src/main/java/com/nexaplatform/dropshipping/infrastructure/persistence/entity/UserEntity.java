@@ -55,6 +55,10 @@ public class UserEntity extends BaseEntity {
     @Column(name = "activation_code_expires_at")
     private Instant activationCodeExpiresAt;
 
+    /** Intentos fallidos con el código de activación vigente (v206). */
+    @Column(name = "activation_attempts", nullable = false)
+    private int activationAttempts;
+
     /** Marca de BORRADO LÓGICO (soft delete): cuando no es null la cuenta está dada de baja. */
     @Column(name = "deleted_at")
     private Instant deletedAt;

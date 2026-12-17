@@ -218,6 +218,13 @@ public class GlobalExceptionHandler {
      * porque solo se llega con un token que Google firmó para esa persona. Ver
      * {@link AccesoConGoogleRechazadoException}.
      */
+    /** Contraseña buena, cuenta sin activar: 403 con su código para que la web y la app pidan el de 6 cifras. */
+    @ExceptionHandler(CuentaSinActivarException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleCuentaSinActivar(CuentaSinActivarException ex) {
+        String code = ErrorCode.ACCOUNT_NOT_ACTIVATED.name();
+        return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.FORBIDDEN);
+    }
+
     @ExceptionHandler(AccesoConGoogleRechazadoException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleAccesoConGoogleRechazado(AccesoConGoogleRechazadoException ex) {
         String code = ex.getCodigo().name();

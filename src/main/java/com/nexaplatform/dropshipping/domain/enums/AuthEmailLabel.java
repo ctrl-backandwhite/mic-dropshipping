@@ -22,51 +22,75 @@ public enum AuthEmailLabel {
                                             "Bonjour {name}, bienvenue chez NX036. Confirmez votre compte pour commencer.",
                                             "Hallo {name}, willkommen bei NX036. Bestätige dein Konto, um loszulegen.",
                                             "Ciao {name}, benvenuto in NX036. Conferma il tuo account per iniziare.",
-                                            "Hallo {name}, welkom bij NX036. Bevestig je account om te beginnen.")), CONFIRM_CTA(
-                                                    new Translations("Confirmar cuenta", "Confirm account",
-                                                            "Confirmar conta", "确认账户", "Confirmer le compte",
-                                                            "Konto bestätigen", "Conferma account",
-                                                            "Account bevestigen")),
-
-    RESET_SUBJECT(new Translations("Restablece tu contraseña · NX036", "Reset your password · NX036",
-            "Redefina a sua palavra-passe · NX036", "重置您的密码 · NX036", "Réinitialisez votre mot de passe · NX036",
-            "Setze dein Passwort zurück · NX036", "Reimposta la password · NX036",
-            "Stel je wachtwoord opnieuw in · NX036")), RESET_TITLE(
-                    new Translations("Restablece tu contraseña", "Reset your password", "Redefina a sua palavra-passe",
-                            "重置您的密码", "Réinitialisez votre mot de passe", "Setze dein Passwort zurück",
-                            "Reimposta la password", "Stel je wachtwoord opnieuw in")), RESET_BODY(
-                                    new Translations(
-                                            "Hola {name}, hemos recibido una solicitud para restablecer tu contraseña. Pulsa el botón para crear una nueva. Si no fuiste tú, ignora este correo.",
-                                            "Hi {name}, we received a request to reset your password. Click the button to create a new one. If this wasn't you, ignore this email.",
-                                            "Olá {name}, recebemos um pedido para redefinir a sua palavra-passe. Clique no botão para criar uma nova. Se não foi você, ignore este e-mail.",
-                                            "您好 {name},我们收到了重置您密码的请求。点击按钮创建新密码。如果这不是您本人操作,请忽略此邮件。",
-                                            "Bonjour {name}, nous avons reçu une demande de réinitialisation de votre mot de passe. Cliquez sur le bouton pour en créer un nouveau. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.",
-                                            "Hallo {name}, wir haben eine Anfrage zum Zurücksetzen deines Passworts erhalten. Klicke auf die Schaltfläche, um ein neues zu erstellen. Falls du das nicht warst, ignoriere diese E-Mail.",
-                                            "Ciao {name}, abbiamo ricevuto una richiesta di reimpostazione della password. Fai clic sul pulsante per crearne una nuova. Se non sei stato tu, ignora questa email.",
-                                            "Hallo {name}, we hebben een verzoek ontvangen om je wachtwoord opnieuw in te stellen. Klik op de knop om een nieuw aan te maken. Was jij dit niet, negeer dan deze e-mail.")), RESET_CTA(
-                                                    new Translations("Restablecer contraseña", "Reset password",
-                                                            "Redefinir palavra-passe", "重置密码",
-                                                            "Réinitialiser le mot de passe", "Passwort zurücksetzen",
-                                                            "Reimposta password",
-                                                            "Wachtwoord opnieuw instellen")), RESET_CODE_INTRO(
-                                                                    new Translations(
-                                                                            "¿Estás en la app móvil? Introduce este código de 6 cifras:",
-                                                                            "On the mobile app? Enter this 6-digit code:",
-                                                                            "Está na aplicação móvel? Introduza este código de 6 dígitos:",
-                                                                            "在手机应用中操作?请输入这个 6 位验证码:",
-                                                                            "Sur l'application mobile ? Saisissez ce code à 6 chiffres :",
-                                                                            "In der mobilen App? Gib diesen 6-stelligen Code ein:",
-                                                                            "Dall'app mobile? Inserisci questo codice di 6 cifre:",
-                                                                            "In de mobiele app? Voer deze 6-cijferige code in:")), RESET_CODE_EXPIRES(
+                                            "Hallo {name}, welkom bij NX036. Bevestig je account om te beginnen.")), RESET_SUBJECT(
+                                                    new Translations("Restablece tu contraseña · NX036",
+                                                            "Reset your password · NX036",
+                                                            "Redefina a sua palavra-passe · NX036", "重置您的密码 · NX036",
+                                                            "Réinitialisez votre mot de passe · NX036",
+                                                            "Setze dein Passwort zurück · NX036",
+                                                            "Reimposta la password · NX036",
+                                                            "Stel je wachtwoord opnieuw in · NX036")), RESET_TITLE(
+                                                                    new Translations("Restablece tu contraseña",
+                                                                            "Reset your password",
+                                                                            "Redefina a sua palavra-passe", "重置您的密码",
+                                                                            "Réinitialisez votre mot de passe",
+                                                                            "Setze dein Passwort zurück",
+                                                                            "Reimposta la password",
+                                                                            "Stel je wachtwoord opnieuw in")), RESET_BODY(
                                                                                     new Translations(
-                                                                                            "El código caduca en {minutes} minutos. No lo compartas con nadie.",
-                                                                                            "The code expires in {minutes} minutes. Don't share it with anyone.",
-                                                                                            "O código expira em {minutes} minutos. Não o partilhe com ninguém.",
-                                                                                            "验证码 {minutes} 分钟后失效。请勿告诉任何人。",
-                                                                                            "Le code expire dans {minutes} minutes. Ne le partagez avec personne.",
-                                                                                            "Der Code läuft in {minutes} Minuten ab. Gib ihn an niemanden weiter.",
-                                                                                            "Il codice scade tra {minutes} minuti. Non condividerlo con nessuno.",
-                                                                                            "De code verloopt over {minutes} minuten. Deel hem met niemand.")),
+                                                                                            "Hola {name}, hemos recibido una solicitud para restablecer tu contraseña. Pulsa el botón para crear una nueva. Si no fuiste tú, ignora este correo.",
+                                                                                            "Hi {name}, we received a request to reset your password. Click the button to create a new one. If this wasn't you, ignore this email.",
+                                                                                            "Olá {name}, recebemos um pedido para redefinir a sua palavra-passe. Clique no botão para criar uma nova. Se não foi você, ignore este e-mail.",
+                                                                                            "您好 {name},我们收到了重置您密码的请求。点击按钮创建新密码。如果这不是您本人操作,请忽略此邮件。",
+                                                                                            "Bonjour {name}, nous avons reçu une demande de réinitialisation de votre mot de passe. Cliquez sur le bouton pour en créer un nouveau. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.",
+                                                                                            "Hallo {name}, wir haben eine Anfrage zum Zurücksetzen deines Passworts erhalten. Klicke auf die Schaltfläche, um ein neues zu erstellen. Falls du das nicht warst, ignoriere diese E-Mail.",
+                                                                                            "Ciao {name}, abbiamo ricevuto una richiesta di reimpostazione della password. Fai clic sul pulsante per crearne una nuova. Se non sei stato tu, ignora questa email.",
+                                                                                            "Hallo {name}, we hebben een verzoek ontvangen om je wachtwoord opnieuw in te stellen. Klik op de knop om een nieuw aan te maken. Was jij dit niet, negeer dan deze e-mail.")), RESET_CTA(
+                                                                                                    new Translations(
+                                                                                                            "Restablecer contraseña",
+                                                                                                            "Reset password",
+                                                                                                            "Redefinir palavra-passe",
+                                                                                                            "重置密码",
+                                                                                                            "Réinitialiser le mot de passe",
+                                                                                                            "Passwort zurücksetzen",
+                                                                                                            "Reimposta password",
+                                                                                                            "Wachtwoord opnieuw instellen")), ACTIVATION_CODE_INTRO(
+                                                                                                                    new Translations(
+                                                                                                                            "Tu código de activación es:",
+                                                                                                                            "Your activation code is:",
+                                                                                                                            "O seu código de ativação é:",
+                                                                                                                            "您的激活码是:",
+                                                                                                                            "Votre code d'activation est :",
+                                                                                                                            "Dein Aktivierungscode lautet:",
+                                                                                                                            "Il tuo codice di attivazione è:",
+                                                                                                                            "Je activeringscode is:")), ACTIVATION_CODE_EXPIRES(
+                                                                                                                                    new Translations(
+                                                                                                                                            "Escríbelo en la web o en la app junto con tu correo. Caduca en {hours} horas; no lo compartas con nadie.",
+                                                                                                                                            "Enter it on the website or in the app together with your email. It expires in {hours} hours; don't share it with anyone.",
+                                                                                                                                            "Introduza-o no site ou na aplicação juntamente com o seu e-mail. Expira em {hours} horas; não o partilhe com ninguém.",
+                                                                                                                                            "请在网站或应用中连同您的邮箱一起输入。验证码 {hours} 小时后失效,请勿告诉任何人。",
+                                                                                                                                            "Saisissez-le sur le site ou dans l'application avec votre e-mail. Il expire dans {hours} heures ; ne le partagez avec personne.",
+                                                                                                                                            "Gib ihn zusammen mit deiner E-Mail-Adresse auf der Website oder in der App ein. Er läuft in {hours} Stunden ab; gib ihn an niemanden weiter.",
+                                                                                                                                            "Inseriscilo sul sito o nell'app insieme alla tua email. Scade tra {hours} ore; non condividerlo con nessuno.",
+                                                                                                                                            "Voer hem samen met je e-mailadres in op de website of in de app. Hij verloopt over {hours} uur; deel hem met niemand.")), RESET_CODE_INTRO(
+                                                                                                                                                    new Translations(
+                                                                                                                                                            "¿Estás en la app móvil? Introduce este código de 6 cifras:",
+                                                                                                                                                            "On the mobile app? Enter this 6-digit code:",
+                                                                                                                                                            "Está na aplicação móvel? Introduza este código de 6 dígitos:",
+                                                                                                                                                            "在手机应用中操作?请输入这个 6 位验证码:",
+                                                                                                                                                            "Sur l'application mobile ? Saisissez ce code à 6 chiffres :",
+                                                                                                                                                            "In der mobilen App? Gib diesen 6-stelligen Code ein:",
+                                                                                                                                                            "Dall'app mobile? Inserisci questo codice di 6 cifre:",
+                                                                                                                                                            "In de mobiele app? Voer deze 6-cijferige code in:")), RESET_CODE_EXPIRES(
+                                                                                                                                                                    new Translations(
+                                                                                                                                                                            "El código caduca en {minutes} minutos. No lo compartas con nadie.",
+                                                                                                                                                                            "The code expires in {minutes} minutes. Don't share it with anyone.",
+                                                                                                                                                                            "O código expira em {minutes} minutos. Não o partilhe com ninguém.",
+                                                                                                                                                                            "验证码 {minutes} 分钟后失效。请勿告诉任何人。",
+                                                                                                                                                                            "Le code expire dans {minutes} minutes. Ne le partagez avec personne.",
+                                                                                                                                                                            "Der Code läuft in {minutes} Minuten ab. Gib ihn an niemanden weiter.",
+                                                                                                                                                                            "Il codice scade tra {minutes} minuti. Non condividerlo con nessuno.",
+                                                                                                                                                                            "De code verloopt over {minutes} minuten. Deel hem met niemand.")),
 
     INVITE_SUBJECT(new Translations("Te han invitado a NX036", "You've been invited to NX036",
             "Você foi convidado para a NX036", "您受邀加入 NX036", "Vous êtes invité sur NX036",
@@ -83,31 +107,39 @@ public enum AuthEmailLabel {
                                             "Vous avez été invité sur NX036. Activez votre compte pour commencer.",
                                             "Du wurdest zu NX036 eingeladen. Aktiviere dein Konto, um loszulegen.",
                                             "Sei stato invitato su NX036. Attiva il tuo account per iniziare.",
-                                            "Je bent uitgenodigd voor NX036. Activeer je account om te beginnen.")), INVITE_CTA(
-                                                    new Translations("Activar cuenta", "Activate account",
-                                                            "Ativar conta", "激活账户", "Activer le compte",
-                                                            "Konto aktivieren", "Attiva account", "Account activeren")),
-
-    LOGIN_SUBJECT(new Translations("Nuevo inicio de sesión en tu cuenta · NX036", "New sign-in to your account · NX036",
-            "Novo início de sessão na sua conta · NX036", "您的账户有新的登录 · NX036",
-            "Nouvelle connexion à votre compte · NX036", "Neue Anmeldung bei deinem Konto · NX036",
-            "Nuovo accesso al tuo account · NX036", "Nieuwe aanmelding bij je account · NX036")), LOGIN_TITLE(
-                    new Translations("Inicio de sesión detectado", "Sign-in detected", "Início de sessão detetado",
-                            "检测到登录", "Connexion détectée", "Anmeldung erkannt", "Accesso rilevato",
-                            "Aanmelding gedetecteerd")), LOGIN_BODY(
-                                    new Translations(
-                                            "Hola {name}, hemos detectado un inicio de sesión en tu cuenta de NX036 el {date}. Si fuiste tú, no tienes que hacer nada. Si no reconoces esta actividad, protege tu cuenta cambiando la contraseña cuanto antes.",
-                                            "Hi {name}, we detected a sign-in to your NX036 account on {date}. If this was you, no action is needed. If you don't recognize this activity, secure your account by changing your password right away.",
-                                            "Olá {name}, detetámos um início de sessão na sua conta NX036 em {date}. Se foi você, não precisa de fazer nada. Se não reconhece esta atividade, proteja a sua conta alterando a palavra-passe o quanto antes.",
-                                            "您好 {name},我们检测到您的 NX036 账户于 {date} 登录。如果是您本人操作,无需处理。如果您不认识此活动,请立即修改密码以保护您的账户。",
-                                            "Bonjour {name}, nous avons détecté une connexion à votre compte NX036 le {date}. Si c'était vous, aucune action n'est requise. Si vous ne reconnaissez pas cette activité, sécurisez votre compte en changeant votre mot de passe au plus vite.",
-                                            "Hallo {name}, wir haben eine Anmeldung bei deinem NX036-Konto am {date} festgestellt. Warst du das, ist nichts zu tun. Erkennst du diese Aktivität nicht, sichere dein Konto, indem du umgehend dein Passwort änderst.",
-                                            "Ciao {name}, abbiamo rilevato un accesso al tuo account NX036 il {date}. Se sei stato tu, non devi fare nulla. Se non riconosci questa attività, proteggi il tuo account cambiando subito la password.",
-                                            "Hallo {name}, we hebben een aanmelding bij je NX036-account gedetecteerd op {date}. Was jij dit, dan hoef je niets te doen. Herken je deze activiteit niet, beveilig dan je account door direct je wachtwoord te wijzigen.")), LOGIN_CTA(
-                                                    new Translations("Proteger mi cuenta", "Secure my account",
-                                                            "Proteger a minha conta", "保护我的账户", "Sécuriser mon compte",
-                                                            "Konto sichern", "Proteggi il mio account",
-                                                            "Mijn account beveiligen")),
+                                            "Je bent uitgenodigd voor NX036. Activeer je account om te beginnen.")), LOGIN_SUBJECT(
+                                                    new Translations("Nuevo inicio de sesión en tu cuenta · NX036",
+                                                            "New sign-in to your account · NX036",
+                                                            "Novo início de sessão na sua conta · NX036",
+                                                            "您的账户有新的登录 · NX036",
+                                                            "Nouvelle connexion à votre compte · NX036",
+                                                            "Neue Anmeldung bei deinem Konto · NX036",
+                                                            "Nuovo accesso al tuo account · NX036",
+                                                            "Nieuwe aanmelding bij je account · NX036")), LOGIN_TITLE(
+                                                                    new Translations("Inicio de sesión detectado",
+                                                                            "Sign-in detected",
+                                                                            "Início de sessão detetado", "检测到登录",
+                                                                            "Connexion détectée", "Anmeldung erkannt",
+                                                                            "Accesso rilevato",
+                                                                            "Aanmelding gedetecteerd")), LOGIN_BODY(
+                                                                                    new Translations(
+                                                                                            "Hola {name}, hemos detectado un inicio de sesión en tu cuenta de NX036 el {date}. Si fuiste tú, no tienes que hacer nada. Si no reconoces esta actividad, protege tu cuenta cambiando la contraseña cuanto antes.",
+                                                                                            "Hi {name}, we detected a sign-in to your NX036 account on {date}. If this was you, no action is needed. If you don't recognize this activity, secure your account by changing your password right away.",
+                                                                                            "Olá {name}, detetámos um início de sessão na sua conta NX036 em {date}. Se foi você, não precisa de fazer nada. Se não reconhece esta atividade, proteja a sua conta alterando a palavra-passe o quanto antes.",
+                                                                                            "您好 {name},我们检测到您的 NX036 账户于 {date} 登录。如果是您本人操作,无需处理。如果您不认识此活动,请立即修改密码以保护您的账户。",
+                                                                                            "Bonjour {name}, nous avons détecté une connexion à votre compte NX036 le {date}. Si c'était vous, aucune action n'est requise. Si vous ne reconnaissez pas cette activité, sécurisez votre compte en changeant votre mot de passe au plus vite.",
+                                                                                            "Hallo {name}, wir haben eine Anmeldung bei deinem NX036-Konto am {date} festgestellt. Warst du das, ist nichts zu tun. Erkennst du diese Aktivität nicht, sichere dein Konto, indem du umgehend dein Passwort änderst.",
+                                                                                            "Ciao {name}, abbiamo rilevato un accesso al tuo account NX036 il {date}. Se sei stato tu, non devi fare nulla. Se non riconosci questa attività, proteggi il tuo account cambiando subito la password.",
+                                                                                            "Hallo {name}, we hebben een aanmelding bij je NX036-account gedetecteerd op {date}. Was jij dit, dan hoef je niets te doen. Herken je deze activiteit niet, beveilig dan je account door direct je wachtwoord te wijzigen.")), LOGIN_CTA(
+                                                                                                    new Translations(
+                                                                                                            "Proteger mi cuenta",
+                                                                                                            "Secure my account",
+                                                                                                            "Proteger a minha conta",
+                                                                                                            "保护我的账户",
+                                                                                                            "Sécuriser mon compte",
+                                                                                                            "Konto sichern",
+                                                                                                            "Proteggi il mio account",
+                                                                                                            "Mijn account beveiligen")),
 
     DELETE_SUBJECT(new Translations("Confirma la eliminación de tu cuenta — NX036",
             "Confirm your account deletion — NX036", "Confirme a eliminação da sua conta — NX036", "确认注销你的账户 — NX036",

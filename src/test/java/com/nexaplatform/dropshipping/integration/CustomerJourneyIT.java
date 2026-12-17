@@ -29,6 +29,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -191,20 +193,25 @@ class CustomerJourneyIT extends BaseIntegration {
             // El estado REAL en base de datos, no solo el código HTTP: nace inactiva y con código.
             assertThat(booleanoEnBd("SELECT active FROM users WHERE id = ?", idCliente))
                     .as("la cuenta recién creada no puede estar activa").isFalse();
-            codigoActivacion = textoEnBd("SELECT activation_code FROM users WHERE id = ?", idCliente);
-            assertThat(codigoActivacion).as("código de activación generado").isNotBlank();
+            assertThat(textoEnBd("SELECT activation_code FROM users WHERE id = ?", idCliente))
+                    .as("código de activación generado (en la base, solo su hash)").isNotBlank();
         }),
 
-                paso("El correo de activación queda encolado con el enlace que lleva el código", () -> {
+                paso("El correo de activación queda encolado con el código de 6 cifras y SIN enlace", () -> {
                     // El correo no se envía en la petición: se encola. Es lo que hay que certificar —que
                     // existe, va al destinatario correcto y transporta el código que abrirá la cuenta.
                     Map<String, Object> correo = jdbcTemplate
                             .queryForMap("SELECT to_address, subject, body_html, status FROM outbound_email"
                                     + " WHERE to_address = ? ORDER BY created_at DESC LIMIT 1", emailCliente);
                     assertThat(correo.get("to_address")).isEqualTo(emailCliente);
-                    assertThat((String) correo.get("body_html"))
-                            .as("el cuerpo del correo debe llevar el enlace con el código")
-                            .contains("/activate?code=" + codigoActivacion);
+                    String cuerpo = (String) correo.get("body_html");
+                    Matcher codigo = Pattern.compile("letter-spacing:8px;\">(\\d{6})</p>").matcher(cuerpo);
+                    assertThat(codigo.find()).as("el cuerpo del correo debe llevar el código de 6 cifras").isTrue();
+                    codigoActivacion = codigo.group(1);
+                    // Desde el 17-dic-2026 no hay enlace: llevaba a la web también a quien se daba de alta en la app.
+                    assertThat(cuerpo).doesNotContain("/activate?code=");
+                    assertThat(textoEnBd("SELECT activation_code FROM users WHERE id = ?", idCliente))
+                            .as("la base guarda el hash, nunca el código en claro").isNotEqualTo(codigoActivacion);
                 }),
 
                 paso("Un alta repetida con el MISMO correo responde IGUAL que una buena, sin duplicar", () -> {
@@ -228,6 +235,20 @@ class CustomerJourneyIT extends BaseIntegration {
                         Map.of("email", "cert-corta-" + UUID.randomUUID() + "@example.com", "password", "Ab1!efg"))
                         .status()).isEqualTo(400)),
 
+                paso("Entrar sin activar: con la contraseña buena se pide el código; con la mala, el 401 de siempre",
+                        () -> {
+                            // Sin el motivo, quien cerraba la app antes de teclear el código no podía volver a activar.
+                            Respuesta buena = llamar(HttpMethod.POST, "/api/auth/login", null,
+                                    Map.of("email", emailCliente, "password", CONTRASENA));
+                            assertThat(buena.status()).isEqualTo(403);
+                            assertThat(buena.cuerpo().toString()).contains("ACCOUNT_NOT_ACTIVATED");
+                            Respuesta mala = llamar(HttpMethod.POST, "/api/auth/login", null,
+                                    Map.of("email", emailCliente, "password", CONTRASENA + "x"));
+                            assertThat(mala.status()).isEqualTo(401);
+                            assertThat(mala.cuerpo() == null ? "" : mala.cuerpo().toString())
+                                    .doesNotContain("ACCOUNT_NOT_ACTIVATED");
+                        }),
+
                 paso("Activar con un código inexistente no abre la cuenta", () -> {
                     assertThat(
                             llamar(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", "codigo-que-no-existe"))
@@ -242,16 +263,16 @@ class CustomerJourneyIT extends BaseIntegration {
                                 .isEqualTo(400)),
 
                 paso("Con el código real la cuenta queda activa y el código se consume", () -> {
-                    assertThat(llamar(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", codigoActivacion))
-                            .status()).isEqualTo(204);
+                    assertThat(llamar(HttpMethod.POST, "/api/auth/activate", null,
+                            Map.of("email", emailCliente, "code", codigoActivacion)).status()).isEqualTo(204);
                     assertThat(booleanoEnBd("SELECT active FROM users WHERE id = ?", idCliente)).isTrue();
                     assertThat(textoEnBd("SELECT activation_code FROM users WHERE id = ?", idCliente))
                             .as("el código se borra al usarlo").isNull();
                 }),
 
-                paso("Reutilizar el código ya consumido no vuelve a activar (estado imposible)", () -> assertThat(
-                        llamar(HttpMethod.POST, "/api/auth/activate", null, Map.of("code", codigoActivacion)).status())
-                        .isEqualTo(422)));
+                paso("Reutilizar el código ya consumido no vuelve a activar (estado imposible)",
+                        () -> assertThat(llamar(HttpMethod.POST, "/api/auth/activate", null,
+                                Map.of("email", emailCliente, "code", codigoActivacion)).status()).isEqualTo(422)));
     }
 
     /* ── 2. Sesión ──────────────────────────────────────────────────────────────────────────────── */

@@ -38,6 +38,8 @@ public class User {
 
     private String activationCode;
     private Instant activationCodeExpiresAt;
+    /** Intentos fallidos con el código de activación vigente; al {@code ACTIVATION_CODE_MAX_ATTEMPTS} deja de valer. */
+    private int activationAttempts;
 
     /** Marca de BORRADO LÓGICO (soft delete): cuando no es null la cuenta se considera dada de baja. */
     private Instant deletedAt;

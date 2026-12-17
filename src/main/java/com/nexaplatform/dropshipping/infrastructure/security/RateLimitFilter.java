@@ -330,6 +330,10 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return new RateRule("auth.register", Scope.IP, 5, Duration.ofHours(1));
         // Reenvío del email de activación: sin freno se podía bombardear el buzón de una víctima (el CAPTCHA
         // PoW es barato). 5/hora por IP, en línea con el registro.
+        // Activar con el código de 6 cifras: el tope de 5 fallos es POR CÓDIGO; este frena a quien prueba muchas
+        // cuentas desde la misma IP.
+        if (path.equals("/api/auth/activate"))
+            return new RateRule("auth.activate", Scope.IP, 20, Duration.ofHours(1));
         if (path.equals("/api/auth/activate/resend"))
             return new RateRule("auth.activate.resend", Scope.IP, 5, Duration.ofHours(1));
         if (path.equals("/api/auth/password-reset/request"))
@@ -489,6 +493,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 policy("auth.login.api", "/api/auth/login", PER_IP, 10, "1m"),
                 policy("auth.refresh", "/api/auth/refresh", PER_IP, 30, "1m"),
                 policy("auth.register", "/api/auth/register", PER_IP, 5, "1h"),
+                policy("auth.activate", "/api/auth/activate", PER_IP, 20, "1h"),
                 policy("auth.reset.req", "/api/auth/password-reset/request", PER_IP, 20, "1h"),
                 policy("auth.reset.conf", "/api/auth/password-reset/confirm", PER_IP, 5, "1h"));
     }

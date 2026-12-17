@@ -47,6 +47,6 @@ class LabelTranslationTest {
     void authEmailLabel_substitutesNamePlaceholder() {
         assertThat(AuthEmailLabel.CONFIRM_BODY.of("es", "Ana")).contains("Ana").doesNotContain("{name}");
         assertThat(AuthEmailLabel.RESET_SUBJECT.of("en")).isEqualTo("Reset your password · NX036");
-        assertThat(AuthEmailLabel.INVITE_CTA.of("it")).isEqualTo("Attiva account");
+        assertThat(AuthEmailLabel.ACTIVATION_CODE_INTRO.of("it")).isEqualTo("Il tuo codice di attivazione è:");
     }
 }

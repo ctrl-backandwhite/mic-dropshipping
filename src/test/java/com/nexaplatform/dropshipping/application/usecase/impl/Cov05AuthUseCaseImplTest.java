@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.api.dto.in.RefreshTokenDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.MeDtoOut;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.CuentaSinActivarException;
 import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
@@ -27,6 +28,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -235,6 +237,30 @@ class Cov05AuthUseCaseImplTest {
     /* ===================== login: efectos colaterales ===================== */
 
     @Test
+    @DisplayName("cuenta sin activar con la contraseña BUENA: 403 ACCOUNT_NOT_ACTIVATED para ir a teclear el código")
+    void cuentaSinActivarConContrasenaBuenaDiceElMotivo() {
+        // Con el 401 genérico, quien cerraba la app antes de teclear el código no tenía forma de volver a activar.
+        when(authenticationManager.authenticate(any())).thenThrow(new DisabledException("disabled"));
+        when(userUseCase.esperaActivacion("ana@example.com", "pw")).thenReturn(true);
+        LoginDtoIn req = LoginDtoIn.builder().email(" Ana@Example.com ").password("pw").build();
+
+        assertThatThrownBy(() -> useCase.login(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
+                .isInstanceOf(CuentaSinActivarException.class);
+    }
+
+    @Test
+    @DisplayName("cuenta deshabilitada con la contraseña MALA (o dada de baja): el 401 genérico de siempre, sin pistas")
+    void cuentaDeshabilitadaSinContrasenaBuenaNoDiceNada() {
+        DisabledException deshabilitada = new DisabledException("disabled");
+        when(authenticationManager.authenticate(any())).thenThrow(deshabilitada);
+        when(userUseCase.esperaActivacion("ana@example.com", "mala")).thenReturn(false);
+        LoginDtoIn req = LoginDtoIn.builder().email("ana@example.com").password("mala").build();
+
+        assertThatThrownBy(() -> useCase.login(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
+                .isSameAs(deshabilitada);
+    }
+
+    @Test
     @DisplayName("un fallo al avisar del inicio de sesión no puede impedir entrar")
     void unFalloAlAvisarNoImpideEntrar() {
         HttpServletRequest request = mock(HttpServletRequest.class);
@@ -311,11 +337,11 @@ class Cov05AuthUseCaseImplTest {
     /* ===================== activación y contraseña olvidada ===================== */
 
     @Test
-    @DisplayName("activar delega el código tal cual en el caso de uso de usuarios")
+    @DisplayName("activar delega el correo y el código tal cual en el caso de uso de usuarios")
     void activarDelegaElCodigo() {
-        useCase.activate(ActivateDtoIn.builder().code("ABC123").build());
+        useCase.activate(ActivateDtoIn.builder().email("ana@example.com").code("042913").build());
 
-        verify(userUseCase).activate("ABC123");
+        verify(userUseCase).activate("ana@example.com", "042913");
     }
 
     @Test
