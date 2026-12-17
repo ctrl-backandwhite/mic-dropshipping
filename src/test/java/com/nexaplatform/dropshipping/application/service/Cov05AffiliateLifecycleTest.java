@@ -5,11 +5,12 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
+import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
+import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateReferralCodeEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.NotificationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateAttributionRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateCommissionRepository;
@@ -18,7 +19,6 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Affil
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -80,7 +80,7 @@ class Cov05AffiliateLifecycleTest {
     @Mock
     PasswordEncoder passwordEncoder;
     @Mock
-    NotificationJpaRepositoryAdapter notificationRepo;
+    NotificationRepository notificationRepo;
     @Mock
     NotificationsPublisher notificationsPublisher;
     @Mock
@@ -298,11 +298,11 @@ class Cov05AffiliateLifecycleTest {
 
         service.joinProgram(USER_ID);
 
-        ArgumentCaptor<NotificationEntity> saved = ArgumentCaptor.forClass(NotificationEntity.class);
+        ArgumentCaptor<PlatformNotification> saved = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepo, times(2)).save(saved.capture());
-        NotificationEntity staffAlert = saved.getAllValues().stream()
+        PlatformNotification staffAlert = saved.getAllValues().stream()
                 .filter(n -> "AFFILIATE_JOIN".equals(n.getEventType())).findFirst().orElseThrow();
-        assertThat(staffAlert.getUser()).isSameAs(admin);
+        assertThat(staffAlert.getUserId()).isEqualTo(ADMIN_ID);
         assertThat(staffAlert.getBody()).contains("Ana Gómez Ruiz").contains("ana@example.com").contains("País: ES")
                 .contains("Empresa: ACME").contains(USER_ID.toString());
         Map<String, Object> payload = staffAlert.getPayload();
@@ -328,7 +328,7 @@ class Cov05AffiliateLifecycleTest {
         service.joinProgram(USER_ID);
 
         // Solo la bienvenida al propio afiliado: ningún cliente recibe la alerta interna.
-        ArgumentCaptor<NotificationEntity> saved = ArgumentCaptor.forClass(NotificationEntity.class);
+        ArgumentCaptor<PlatformNotification> saved = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepo, times(1)).save(saved.capture());
         // Unirse ahora es SOLICITAR (queda pendiente de aprobación del admin): el evento es AFFILIATE_APPLIED.
         assertThat(saved.getValue().getEventType()).isEqualTo("AFFILIATE_APPLIED");

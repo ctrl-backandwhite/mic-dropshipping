@@ -80,6 +80,8 @@ class OrderUseCaseImplTest {
     @Mock
     NotificationsPublisher notificationsPublisher;
     @Mock
+    com.nexaplatform.dropshipping.application.usecase.NotificationUseCase notificationUseCase;
+    @Mock
     PricingService pricingService;
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
     @Mock
@@ -501,6 +503,32 @@ class OrderUseCaseImplTest {
 
         verify(paymentUseCase).refundOrderPayment(id, paymentId, 0);
         verify(orderEmailService).refunded(order, "comprador@example.com", "es", false, "EUR", "CARD");
+        // Y el mismo hecho en el buzón de la app (categoría PEDIDO, con el pedido): antes solo había correo.
+        verify(notificationUseCase).orderRefunded(buyer, id, "NX-19", "es");
+    }
+
+    /** Un buzón caído no puede deshacer una cancelación ya reembolsada. */
+    @Test
+    void cancelOrder_unFalloDelBuzonNoImpideElReembolso() {
+        UUID id = UUID.randomUUID();
+        UUID buyer = UUID.randomUUID();
+        Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-20").totalCents(1000)
+                .currency("USD").build();
+        order.setId(id);
+        com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity();
+        comprador.setEmail("comprador@example.com");
+        comprador.setLanguage("es");
+        when(orderRepository.findById(id)).thenReturn(Optional.of(order));
+        when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of());
+        when(userRepository.findById(buyer)).thenReturn(Optional.of(comprador));
+        org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
+                .orderRefunded(any(), any(), any(), any());
+
+        orderUseCase.cancelOrder(id);
+
+        verify(orderEmailService).refunded(any(), any(), any(), org.mockito.ArgumentMatchers.anyBoolean(), any(),
+                any());
     }
 
     // ------- cancelar la compra al proveedor = cancelar el pedido (regla del titular, 5-dic-2026) -------

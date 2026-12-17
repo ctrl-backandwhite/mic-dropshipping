@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application.service;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
+import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateCommissionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
@@ -16,7 +17,6 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Affil
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -64,7 +64,7 @@ class AffiliateRequestPayoutTest {
     @Mock
     PasswordEncoder passwordEncoder;
     @Mock
-    NotificationJpaRepositoryAdapter notificationRepo;
+    NotificationRepository notificationRepo;
     @Mock
     NotificationsPublisher notificationsPublisher;
     @Mock

@@ -65,3 +65,18 @@ kubectl -n nexadrop-pro get deploy -o \
   la pasada entera se pierde: no despliegues mientras se está repoblando.
 - **Las bases de datos no van en k3s**: corren en Compose sobre el host, así que un despliegue no
   las toca — y tampoco las repara.
+
+## Avisos push de la app: secreto de Firebase (17-dic-2026)
+
+Los avisos push salen **directamente por Firebase Cloud Messaging (HTTP v1)**; ya no se usa el servicio de Expo
+ni hace falta salir a `exp.host`. El backend necesita para ello, en PRE y en PRO:
+
+| Qué | Dónde | Valor |
+|---|---|---|
+| `NEXADROP_PUSH_ENABLED` | ConfigMap (ya está) | `true` |
+| `NEXADROP_FCM_PROJECT_ID` | opcional; por defecto `nx036-fc8b0` | id del proyecto de Firebase |
+| **`NEXADROP_FCM_CREDENTIALS`** | **Secreto de Kubernetes** (variable de entorno del backend, `secretKeyRef`) | el **JSON completo** de la clave de la cuenta de servicio de Firebase (rol «Firebase Cloud Messaging API Admin» / `firebase.messaging`) |
+
+El secreto **no está creado**: lo crea el titular con la clave que genere en Firebase. Sin él el backend **arranca
+igual** con el push desactivado y deja un aviso en el registro («Push desactivado: falta la credencial de Firebase»).
+Salida a red: `fcm.googleapis.com` y `oauth2.googleapis.com` por HTTPS.

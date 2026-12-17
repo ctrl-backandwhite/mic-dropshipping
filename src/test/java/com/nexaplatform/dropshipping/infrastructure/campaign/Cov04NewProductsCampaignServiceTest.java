@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
@@ -74,6 +75,8 @@ class Cov04NewProductsCampaignServiceTest {
     MarketingUnsubscribeService unsubscribeService;
     @Mock
     CountryCurrencyService countryCurrencyService;
+    @Mock
+    NotificationUseCase notificationUseCase;
 
     private NewProductsCampaignService service;
     private UUID categoriaId;
@@ -81,7 +84,8 @@ class Cov04NewProductsCampaignServiceTest {
     @BeforeEach
     void setUp() {
         service = new NewProductsCampaignService(productRepository, userRepository, outboundEmailRepository,
-                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, TIENDA, BACKEND);
+                storefrontRead, emailQueue, countryCurrencyService, unsubscribeService, notificationUseCase, TIENDA,
+                BACKEND);
         categoriaId = UUID.randomUUID();
         when(unsubscribeService.tokenFor(any(UUID.class))).thenReturn("tok en+/=");
     }
@@ -190,6 +194,67 @@ class Cov04NewProductsCampaignServiceTest {
 
         assertThat(service.sendForCountries(Set.of("ES"))).isZero();
         verifyNoInteractions(emailQueue);
+    }
+
+    // ── El mismo aviso, en el buzón y en el móvil ────────────────────────────────────────────────
+
+    /**
+     * Qué se rompía: la campaña salía solo por correo, así que quien usa la app no se enteraba de las
+     * novedades. Con un único producto el toque abre esa ficha (target PRODUCT), no la lista.
+     */
+    @Test
+    void conUnSoloProductoElAvisoDelBuzonLlevaSuSlug() {
+        catalogoConNovedades();
+        UserEntity u = usuario("es@test", "ES", "fr");
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
+
+        assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
+
+        verify(notificationUseCase).newProducts(u.getId(), "fr", "slug");
+    }
+
+    @Test
+    void conVariosProductosElAvisoAbreLaListaDeNovedades() {
+        when(productRepository.findCategoryIdsWithProductsIngestedSince(eq(ProductStatus.ACTIVE), any(Instant.class)))
+                .thenReturn(List.of(categoriaId));
+        when(storefrontRead.productsByCategory(eq(categoriaId.toString()), anyInt(), anyInt(), anyString(),
+                eq("newest")))
+                .thenReturn(new PageResponse<>(List.of(producto("Camiseta"), producto("Pantalon")), 0, 3, 2, 1));
+        when(storefrontRead.categoryDetail(eq(categoriaId.toString()), anyString()))
+                .thenReturn(categoria(categoriaId, "Moda"));
+        UserEntity u = usuario("es@test", "ES", "es");
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
+
+        service.sendForCountries(Set.of("ES"));
+
+        verify(notificationUseCase).newProducts(u.getId(), "es", null);
+    }
+
+    @Test
+    void siYaRecibioElCorreoHoyTampocoSeLeDejaOtroAviso() {
+        catalogoConNovedades();
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
+                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+        when(outboundEmailRepository.existsByToAddressAndTemplateAndCreatedAtGreaterThanEqual(eq("es@test"),
+                eq(TEMPLATE), any(Instant.class))).thenReturn(true);
+
+        service.sendForCountries(Set.of("ES"));
+
+        verifyNoInteractions(notificationUseCase);
+    }
+
+    /** Un fallo del buzón no puede tumbar la campaña: el correo ya está encolado. */
+    @Test
+    void siElAvisoFallaElCorreoSeEnviaIgual() {
+        catalogoConNovedades();
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
+                .thenReturn(List.of(usuario("es@test", "ES", "es")));
+        org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
+                .newProducts(any(), anyString(), any());
+
+        assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
+
+        verify(emailQueue).enqueue(eq("es@test"), anyString(), eq(TEMPLATE), any());
     }
 
     // ── Qué se envía ─────────────────────────────────────────────────────────────────────────────

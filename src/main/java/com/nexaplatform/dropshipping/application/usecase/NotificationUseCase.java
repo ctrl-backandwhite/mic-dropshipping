@@ -29,14 +29,34 @@ public interface NotificationUseCase {
     void setStatus(UUID id, UUID ownerUserId, Status status);
 
     /**
-     * Deja en el buzón de la aplicación el aviso de que un pedido ha quedado pagado.
-     *
-     * <p>Hasta ahora el pago solo salía por correo y por Kafka hacia el servicio de notificaciones:
-     * quien pagaba desde la aplicación abría «Avisos» y lo encontraba VACÍO, con el pedido ya cobrado.
+     * Deja en el buzón de la aplicación el aviso de que un pedido ha quedado pagado (tarjeta, PayPal o monedero),
+     * de categoría PEDIDO y con el pedido en {@code payload.orderId} para que el toque en el móvil lo abra.
      *
      * <p>No puede tumbar el cobro: se llama best-effort desde el checkout y su fallo se registra.
      */
-    void orderPaid(UUID userId, String orderNumber, String lang);
+    void orderPaid(UUID userId, UUID orderId, String orderNumber, String lang);
+
+    /**
+     * Deja en el buzón (y por él, en el móvil) el aviso de que se ha procesado el reembolso de un pedido. Categoría
+     * PEDIDO, con el pedido en {@code payload.orderId}. Se llama best-effort.
+     */
+    void orderRefunded(UUID userId, UUID orderId, String orderNumber, String lang);
+
+    /**
+     * Deja el aviso de «productos nuevos» (categoría MARKETING) a quien acaba de recibir ese correo. Con un
+     * único producto ({@code productSlug} no nulo) el toque abre esa ficha; con varios, la lista de novedades.
+     */
+    void newProducts(UUID userId, String lang, String productSlug);
+
+    /** Deja el aviso de «lo que has estado viendo» (MARKETING); el toque abre el historial de visitas. */
+    void viewedProducts(UUID userId, String lang);
+
+    /**
+     * Aviso masivo a TODOS los usuarios con un tipo de evento propio (p. ej. {@code PROMOTION_STARTED}); devuelve
+     * cuántos se han creado. El tipo decide la categoría de push, así que quien anuncia una rebaja no salta la
+     * baja de marketing de nadie: el buzón lo recibe todo el mundo, el push solo quien lo permite.
+     */
+    int broadcast(String title, String body, String eventType);
 
     /**
      * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de

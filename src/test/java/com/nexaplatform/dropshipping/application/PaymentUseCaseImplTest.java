@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.RechargeOptions;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
@@ -82,7 +83,8 @@ class PaymentUseCaseImplTest {
                 userRepository, orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService,
-                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class));
+                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
+                mock(NotificationUseCase.class));
     }
 
     @Test

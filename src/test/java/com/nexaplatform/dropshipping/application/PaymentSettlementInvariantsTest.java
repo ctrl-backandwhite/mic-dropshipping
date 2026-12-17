@@ -13,6 +13,7 @@ import com.nexaplatform.dropshipping.application.service.StockService;
 import com.nexaplatform.dropshipping.application.service.SubscriptionNotificationService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.usecase.CustomerSubscriptionUseCase;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
@@ -114,8 +115,8 @@ class PaymentSettlementInvariantsTest {
                         .mock(com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class),
-                mock(CartService.class));
+                stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
+                mock(NotificationUseCase.class));
     }
 
     private Payment recharge(PaymentStatus status, String providerRef) {

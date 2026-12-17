@@ -61,123 +61,134 @@ public enum OrderEmailLabel {
                             "Nous avons reçu le paiement de votre commande {order}. Nous la préparons déjà.",
                             "Wir haben die Zahlung für deine Bestellung {order} erhalten. Wir bereiten sie bereits vor.",
                             "Abbiamo ricevuto il pagamento del tuo ordine {order}. Lo stiamo già preparando.",
-                            "We hebben de betaling voor je bestelling {order} ontvangen. We maken hem al klaar.")), REFUNDED_TITLE(
-                                    new Translations("Reembolso procesado", "Refund processed", "Reembolso processado",
-                                            "退款已处理", "Remboursement traité", "Rückerstattung verarbeitet",
-                                            "Rimborso elaborato", "Terugbetaling verwerkt")), REFUNDED_BODY(
-                                                    new Translations(
+                            "We hebben de betaling voor je bestelling {order} ontvangen. We maken hem al klaar.")), REFUNDED_INAPP_BODY(
+                                    new Translations("Hemos procesado el reembolso de tu pedido {order}.",
+                                            "We have processed the refund for your order {order}.",
+                                            "Processámos o reembolso do seu pedido {order}.", "我们已处理您订单 {order} 的退款。",
+                                            "Nous avons traité le remboursement de votre commande {order}.",
+                                            "Wir haben die Rückerstattung für deine Bestellung {order} bearbeitet.",
+                                            "Abbiamo elaborato il rimborso del tuo ordine {order}.",
+                                            "We hebben de terugbetaling voor je bestelling {order} verwerkt.")), REFUNDED_TITLE(
+                                                    new Translations("Reembolso procesado", "Refund processed",
+                                                            "Reembolso processado", "退款已处理", "Remboursement traité",
+                                                            "Rückerstattung verarbeitet", "Rimborso elaborato",
+                                                            "Terugbetaling verwerkt")), REFUNDED_BODY(
+                                                                    new Translations(
 
-                                                            "Hemos procesado el reembolso de tu pedido <strong>{order}</strong>. A continuación tienes el detalle:",
-                                                            "We have processed the refund for your order <strong>{order}</strong>. Here are the details:",
-                                                            "Processámos o reembolso do seu pedido <strong>{order}</strong>. Veja os detalhes:",
-                                                            "我们已处理您订单 <strong>{order}</strong> 的退款。详情如下:",
-                                                            "Nous avons traité le remboursement de votre commande <strong>{order}</strong>. Voici le détail :",
-                                                            "Wir haben die Rückerstattung für deine Bestellung <strong>{order}</strong> bearbeitet. Hier sind die Details:",
-                                                            "Abbiamo elaborato il rimborso del tuo ordine <strong>{order}</strong>. Ecco i dettagli:",
-                                                            "We hebben de terugbetaling voor je bestelling <strong>{order}</strong> verwerkt. Hier zijn de details:")), REFUND_L_ORDER(
-                                                                    new Translations("Número de pedido", "Order number",
-                                                                            "Número do pedido", "订单编号",
-                                                                            "Numéro de commande", "Bestellnummer",
-                                                                            "Numero d'ordine",
-                                                                            "Bestelnummer")), REFUND_L_DATE(
-                                                                                    new Translations(
-                                                                                            "Fecha del reembolso",
-                                                                                            "Refund date",
-                                                                                            "Data do reembolso", "退款日期",
-                                                                                            "Date du remboursement",
-                                                                                            "Datum der Rückerstattung",
-                                                                                            "Data del rimborso",
-                                                                                            "Datum terugbetaling")), REFUND_L_AMOUNT(
+                                                                            "Hemos procesado el reembolso de tu pedido <strong>{order}</strong>. A continuación tienes el detalle:",
+                                                                            "We have processed the refund for your order <strong>{order}</strong>. Here are the details:",
+                                                                            "Processámos o reembolso do seu pedido <strong>{order}</strong>. Veja os detalhes:",
+                                                                            "我们已处理您订单 <strong>{order}</strong> 的退款。详情如下:",
+                                                                            "Nous avons traité le remboursement de votre commande <strong>{order}</strong>. Voici le détail :",
+                                                                            "Wir haben die Rückerstattung für deine Bestellung <strong>{order}</strong> bearbeitet. Hier sind die Details:",
+                                                                            "Abbiamo elaborato il rimborso del tuo ordine <strong>{order}</strong>. Ecco i dettagli:",
+                                                                            "We hebben de terugbetaling voor je bestelling <strong>{order}</strong> verwerkt. Hier zijn de details:")), REFUND_L_ORDER(
+                                                                                    new Translations("Número de pedido",
+                                                                                            "Order number",
+                                                                                            "Número do pedido", "订单编号",
+                                                                                            "Numéro de commande",
+                                                                                            "Bestellnummer",
+                                                                                            "Numero d'ordine",
+                                                                                            "Bestelnummer")), REFUND_L_DATE(
                                                                                                     new Translations(
-                                                                                                            "Importe reembolsado",
-                                                                                                            "Refunded amount",
-                                                                                                            "Valor reembolsado",
-                                                                                                            "退款金额",
-                                                                                                            "Montant remboursé",
-                                                                                                            "Erstatteter Betrag",
-                                                                                                            "Importo rimborsato",
-                                                                                                            "Terugbetaald bedrag")), REFUND_L_ITEMS(
+                                                                                                            "Fecha del reembolso",
+                                                                                                            "Refund date",
+                                                                                                            "Data do reembolso",
+                                                                                                            "退款日期",
+                                                                                                            "Date du remboursement",
+                                                                                                            "Datum der Rückerstattung",
+                                                                                                            "Data del rimborso",
+                                                                                                            "Datum terugbetaling")), REFUND_L_AMOUNT(
                                                                                                                     new Translations(
-                                                                                                                            "Artículos",
-                                                                                                                            "Items",
-                                                                                                                            "Artigos",
-                                                                                                                            "商品",
-                                                                                                                            "Articles",
-                                                                                                                            "Artikel",
-                                                                                                                            "Articoli",
-                                                                                                                            "Artikelen")), REFUND_L_DEST(
+                                                                                                                            "Importe reembolsado",
+                                                                                                                            "Refunded amount",
+                                                                                                                            "Valor reembolsado",
+                                                                                                                            "退款金额",
+                                                                                                                            "Montant remboursé",
+                                                                                                                            "Erstatteter Betrag",
+                                                                                                                            "Importo rimborsato",
+                                                                                                                            "Terugbetaald bedrag")), REFUND_L_ITEMS(
                                                                                                                                     new Translations(
-                                                                                                                                            "Destino del reembolso",
-                                                                                                                                            "Refund destination",
-                                                                                                                                            "Destino do reembolso",
-                                                                                                                                            "退款去向",
-                                                                                                                                            "Destination du remboursement",
-                                                                                                                                            "Ziel der Rückerstattung",
-                                                                                                                                            "Destinazione del rimborso",
-                                                                                                                                            "Bestemming terugbetaling")), REFUND_DEST_WALLET(
+                                                                                                                                            "Artículos",
+                                                                                                                                            "Items",
+                                                                                                                                            "Artigos",
+                                                                                                                                            "商品",
+                                                                                                                                            "Articles",
+                                                                                                                                            "Artikel",
+                                                                                                                                            "Articoli",
+                                                                                                                                            "Artikelen")), REFUND_L_DEST(
                                                                                                                                                     new Translations(
-                                                                                                                                                            "Billetera (inmediato)",
-                                                                                                                                                            "Wallet (instant)",
-                                                                                                                                                            "Carteira (imediato)",
-                                                                                                                                                            "钱包(即时到账)",
-                                                                                                                                                            "Portefeuille (immédiat)",
-                                                                                                                                                            "Wallet (sofort)",
-                                                                                                                                                            "Portafoglio (immediato)",
-                                                                                                                                                            "Portemonnee (direct)")), REFUND_DEST_CARD(
+                                                                                                                                                            "Destino del reembolso",
+                                                                                                                                                            "Refund destination",
+                                                                                                                                                            "Destino do reembolso",
+                                                                                                                                                            "退款去向",
+                                                                                                                                                            "Destination du remboursement",
+                                                                                                                                                            "Ziel der Rückerstattung",
+                                                                                                                                                            "Destinazione del rimborso",
+                                                                                                                                                            "Bestemming terugbetaling")), REFUND_DEST_WALLET(
                                                                                                                                                                     new Translations(
-                                                                                                                                                                            "Tarjeta original (3-5 días hábiles)",
-                                                                                                                                                                            "Original card (3–5 business days)",
-                                                                                                                                                                            "Cartão original (3-5 dias úteis)",
-                                                                                                                                                                            "原银行卡(3-5个工作日)",
-                                                                                                                                                                            "Carte d'origine (3 à 5 jours ouvrés)",
-                                                                                                                                                                            "Ursprüngliche Karte (3–5 Werktage)",
-                                                                                                                                                                            "Carta originale (3-5 giorni lavorativi)",
-                                                                                                                                                                            "Oorspronkelijke kaart (3–5 werkdagen)")), REFUND_DEST_PAYPAL(
+                                                                                                                                                                            "Billetera (inmediato)",
+                                                                                                                                                                            "Wallet (instant)",
+                                                                                                                                                                            "Carteira (imediato)",
+                                                                                                                                                                            "钱包(即时到账)",
+                                                                                                                                                                            "Portefeuille (immédiat)",
+                                                                                                                                                                            "Wallet (sofort)",
+                                                                                                                                                                            "Portafoglio (immediato)",
+                                                                                                                                                                            "Portemonnee (direct)")), REFUND_DEST_CARD(
                                                                                                                                                                                     new Translations(
-                                                                                                                                                                                            "PayPal (según sus plazos)",
-                                                                                                                                                                                            "PayPal (per their timelines)",
-                                                                                                                                                                                            "PayPal (conforme prazos)",
-                                                                                                                                                                                            "PayPal(按其时效)",
-                                                                                                                                                                                            "PayPal (selon ses délais)",
-                                                                                                                                                                                            "PayPal (gemäß deren Fristen)",
-                                                                                                                                                                                            "PayPal (secondo i suoi tempi)",
-                                                                                                                                                                                            "PayPal (volgens hun termijnen)")), TRACKING_NUMBER(
+                                                                                                                                                                                            "Tarjeta original (3-5 días hábiles)",
+                                                                                                                                                                                            "Original card (3–5 business days)",
+                                                                                                                                                                                            "Cartão original (3-5 dias úteis)",
+                                                                                                                                                                                            "原银行卡(3-5个工作日)",
+                                                                                                                                                                                            "Carte d'origine (3 à 5 jours ouvrés)",
+                                                                                                                                                                                            "Ursprüngliche Karte (3–5 Werktage)",
+                                                                                                                                                                                            "Carta originale (3-5 giorni lavorativi)",
+                                                                                                                                                                                            "Oorspronkelijke kaart (3–5 werkdagen)")), REFUND_DEST_PAYPAL(
                                                                                                                                                                                                     new Translations(
-                                                                                                                                                                                                            "Nº de seguimiento: ",
-                                                                                                                                                                                                            "Tracking number: ",
-                                                                                                                                                                                                            "Nº de rastreio: ",
-                                                                                                                                                                                                            "物流单号:",
-                                                                                                                                                                                                            "Numéro de suivi : ",
-                                                                                                                                                                                                            "Sendungsnummer: ",
-                                                                                                                                                                                                            "Numero di tracciamento: ",
-                                                                                                                                                                                                            "Volgnummer: ")), CTA_TRACK(
+                                                                                                                                                                                                            "PayPal (según sus plazos)",
+                                                                                                                                                                                                            "PayPal (per their timelines)",
+                                                                                                                                                                                                            "PayPal (conforme prazos)",
+                                                                                                                                                                                                            "PayPal(按其时效)",
+                                                                                                                                                                                                            "PayPal (selon ses délais)",
+                                                                                                                                                                                                            "PayPal (gemäß deren Fristen)",
+                                                                                                                                                                                                            "PayPal (secondo i suoi tempi)",
+                                                                                                                                                                                                            "PayPal (volgens hun termijnen)")), TRACKING_NUMBER(
                                                                                                                                                                                                                     new Translations(
-                                                                                                                                                                                                                            "Seguir mi pedido",
-                                                                                                                                                                                                                            "Track my order",
-                                                                                                                                                                                                                            "Acompanhar meu pedido",
-                                                                                                                                                                                                                            "跟踪我的订单",
-                                                                                                                                                                                                                            "Suivre ma commande",
-                                                                                                                                                                                                                            "Bestellung verfolgen",
-                                                                                                                                                                                                                            "Segui il mio ordine",
-                                                                                                                                                                                                                            "Mijn bestelling volgen")), CTA_VIEW_ORDER(
+                                                                                                                                                                                                                            "Nº de seguimiento: ",
+                                                                                                                                                                                                                            "Tracking number: ",
+                                                                                                                                                                                                                            "Nº de rastreio: ",
+                                                                                                                                                                                                                            "物流单号:",
+                                                                                                                                                                                                                            "Numéro de suivi : ",
+                                                                                                                                                                                                                            "Sendungsnummer: ",
+                                                                                                                                                                                                                            "Numero di tracciamento: ",
+                                                                                                                                                                                                                            "Volgnummer: ")), CTA_TRACK(
                                                                                                                                                                                                                                     new Translations(
-                                                                                                                                                                                                                                            "Ver pedido",
-                                                                                                                                                                                                                                            "View order",
-                                                                                                                                                                                                                                            "Ver pedido",
-                                                                                                                                                                                                                                            "查看订单",
-                                                                                                                                                                                                                                            "Voir la commande",
-                                                                                                                                                                                                                                            "Bestellung ansehen",
-                                                                                                                                                                                                                                            "Vedi ordine",
-                                                                                                                                                                                                                                            "Bestelling bekijken")), AUTO_NOTE(
+                                                                                                                                                                                                                                            "Seguir mi pedido",
+                                                                                                                                                                                                                                            "Track my order",
+                                                                                                                                                                                                                                            "Acompanhar meu pedido",
+                                                                                                                                                                                                                                            "跟踪我的订单",
+                                                                                                                                                                                                                                            "Suivre ma commande",
+                                                                                                                                                                                                                                            "Bestellung verfolgen",
+                                                                                                                                                                                                                                            "Segui il mio ordine",
+                                                                                                                                                                                                                                            "Mijn bestelling volgen")), CTA_VIEW_ORDER(
                                                                                                                                                                                                                                                     new Translations(
-                                                                                                                                                                                                                                                            "Este es un mensaje automático, no respondas a este correo.",
-                                                                                                                                                                                                                                                            "This is an automated message, please do not reply to this email.",
-                                                                                                                                                                                                                                                            "Esta é uma mensagem automática, não responda a este e-mail.",
-                                                                                                                                                                                                                                                            "这是一封自动邮件,请勿回复。",
-                                                                                                                                                                                                                                                            "Ceci est un message automatique, merci de ne pas y répondre.",
-                                                                                                                                                                                                                                                            "Dies ist eine automatische Nachricht, bitte antworte nicht auf diese E-Mail.",
-                                                                                                                                                                                                                                                            "Questo è un messaggio automatico, non rispondere a questa email.",
-                                                                                                                                                                                                                                                            "Dit is een automatisch bericht, beantwoord deze e-mail niet."));
+                                                                                                                                                                                                                                                            "Ver pedido",
+                                                                                                                                                                                                                                                            "View order",
+                                                                                                                                                                                                                                                            "Ver pedido",
+                                                                                                                                                                                                                                                            "查看订单",
+                                                                                                                                                                                                                                                            "Voir la commande",
+                                                                                                                                                                                                                                                            "Bestellung ansehen",
+                                                                                                                                                                                                                                                            "Vedi ordine",
+                                                                                                                                                                                                                                                            "Bestelling bekijken")), AUTO_NOTE(
+                                                                                                                                                                                                                                                                    new Translations(
+                                                                                                                                                                                                                                                                            "Este es un mensaje automático, no respondas a este correo.",
+                                                                                                                                                                                                                                                                            "This is an automated message, please do not reply to this email.",
+                                                                                                                                                                                                                                                                            "Esta é uma mensagem automática, não responda a este e-mail.",
+                                                                                                                                                                                                                                                                            "这是一封自动邮件,请勿回复。",
+                                                                                                                                                                                                                                                                            "Ceci est un message automatique, merci de ne pas y répondre.",
+                                                                                                                                                                                                                                                                            "Dies ist eine automatische Nachricht, bitte antworte nicht auf diese E-Mail.",
+                                                                                                                                                                                                                                                                            "Questo è un messaggio automatico, non rispondere a questa email.",
+                                                                                                                                                                                                                                                                            "Dit is een automatisch bericht, beantwoord deze e-mail niet."));
 
     private final Translations texts;
 

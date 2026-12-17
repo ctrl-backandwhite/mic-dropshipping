@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.campaign;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ViewedProductsEmailLabel;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
@@ -70,6 +71,7 @@ public class ViewedProductsDigestService {
     private final EmailQueueService emailQueue;
     private final CountryCurrencyService countryCurrencyService;
     private final MarketingUnsubscribeService unsubscribeService;
+    private final NotificationUseCase notificationUseCase;
     private final String storefrontBaseUrl;
     private final String backendBaseUrl;
 
@@ -77,7 +79,7 @@ public class ViewedProductsDigestService {
     public ViewedProductsDigestService(ProductViewRepository viewRepository, UserRepository userRepository,
             OutboundEmailRepository outboundEmailRepository, CatalogStorefrontReadService storefrontRead,
             EmailQueueService emailQueue, CountryCurrencyService countryCurrencyService,
-            MarketingUnsubscribeService unsubscribeService,
+            MarketingUnsubscribeService unsubscribeService, NotificationUseCase notificationUseCase,
             @Value("${nexadrop.storefront.base-url:http://localhost:3003}") String storefrontBaseUrl,
             @Value("${nexadrop.oauth.issuer:http://localhost:18082}") String backendBaseUrl) {
         this.viewRepository = viewRepository;
@@ -87,6 +89,7 @@ public class ViewedProductsDigestService {
         this.emailQueue = emailQueue;
         this.countryCurrencyService = countryCurrencyService;
         this.unsubscribeService = unsubscribeService;
+        this.notificationUseCase = notificationUseCase;
         this.storefrontBaseUrl = storefrontBaseUrl;
         this.backendBaseUrl = backendBaseUrl;
     }
@@ -167,6 +170,13 @@ public class ViewedProductsDigestService {
         List<List<Map<String, Object>>> filas = buildGrid(productos, imagenesAdjuntas);
         emailQueue.enqueue(email, null, ViewedProductsEmailLabel.SUBJECT.of(lang), TEMPLATE,
                 buildVars(filas, lang, userId), imagenesAdjuntas);
+        // El mismo aviso, en el buzón de la app y por él como push de marketing. Best-effort: el correo ya está
+        // encolado y un buzón caído no puede deshacerlo.
+        try {
+            notificationUseCase.viewedProducts(userId, lang);
+        } catch (RuntimeException e) {
+            log.warn("No se pudo dejar el aviso de visitas de {}: {}", userId, e.getMessage());
+        }
         return true;
     }
 

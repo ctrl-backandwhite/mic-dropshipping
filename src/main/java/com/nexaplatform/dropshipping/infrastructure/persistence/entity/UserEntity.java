@@ -42,6 +42,19 @@ public class UserEntity extends BaseEntity {
     private boolean marketingOptOut = false;
 
     /**
+     * Interruptor de la app «ofertas y novedades» (v208). Se suma a {@link #marketingOptOut}: el push de
+     * marketing solo sale si el correo de marketing no está dado de baja Y este interruptor está activo.
+     */
+    @Column(name = "push_marketing", nullable = false)
+    @Builder.Default
+    private boolean pushMarketing = true;
+
+    /** Interruptor de la app «mis pedidos» (v208): pago, reembolso, envío y entrega. */
+    @Column(name = "push_orders", nullable = false)
+    @Builder.Default
+    private boolean pushOrders = true;
+
+    /**
      * Whether this account has already consumed its one-time FREE trial (1-month free plan). Set to true
      * the first time the user subscribes to the free plan; a second free subscription is then rejected.
      */

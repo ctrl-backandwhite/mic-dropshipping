@@ -195,10 +195,11 @@ public class PromotionAdminService {
     /**
      * Avisa a los usuarios de que la promoción arranca.
      *
-     * <p>El aviso in-app va a TODOS: es información sobre la tienda, no correo comercial. El email
+     * <p>El aviso del buzón va a TODOS: es información sobre la tienda, no correo comercial. El email
      * promocional es otra cosa y solo puede salir a quien lo consintió — mandarlo a los demás
      * infringe el RGPD. Por eso aquí solo se crea la notificación en plataforma; la campaña por
-     * correo se lanza desde Newsletter, que ya respeta el opt-out.
+     * correo se lanza desde Newsletter, que ya respeta el opt-out. El tipo {@code PROMOTION_STARTED} es de
+     * categoría MARKETING: el PUSH de ese aviso respeta la baja del correo y el interruptor de la app.
      */
     @Transactional
     public int announce(PromotionEntity p) {
@@ -210,7 +211,7 @@ public class PromotionAdminService {
         String titulo = p.getName();
         String cuerpo = "Ya está activa: " + describeDiscount(p) + " en " + describeScope(p)
                 + (p.getEndsAt() != null ? ". Hasta el " + p.getEndsAt().toString().substring(0, 10) : "") + ".";
-        int enviadas = notificationUseCase.sendAdminNotification("all", titulo, cuerpo);
+        int enviadas = notificationUseCase.broadcast(titulo, cuerpo, "PROMOTION_STARTED");
         log.info("Promoción «{}» anunciada a {} usuario(s)", p.getName(), enviadas);
         return enviadas;
     }

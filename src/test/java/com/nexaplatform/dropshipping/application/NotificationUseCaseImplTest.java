@@ -86,7 +86,9 @@ class NotificationUseCaseImplTest {
     void orderPaid_dejaElAvisoEnElBuzonEnElIdiomaDelComprador() {
         UUID userId = UUID.randomUUID();
 
-        useCase.orderPaid(userId, "NX-1788944263-4955", "es");
+        UUID pedido = UUID.randomUUID();
+
+        useCase.orderPaid(userId, pedido, "NX-1788944263-4955", "es");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -96,11 +98,13 @@ class NotificationUseCaseImplTest {
         assertThat(aviso.getChannel()).isEqualTo("IN_APP");
         assertThat(aviso.getTitle()).isEqualTo("Pago confirmado");
         assertThat(aviso.getBody()).contains("NX-1788944263-4955");
+        // El pedido va en el payload (y de ahí en data.orderId / data.target=ORDER del push).
+        assertThat(aviso.getPayload()).containsEntry("orderId", pedido.toString());
     }
 
     @Test
     void orderPaid_traduceAlIdiomaConElQueNavega() {
-        useCase.orderPaid(UUID.randomUUID(), "NX-1", "de");
+        useCase.orderPaid(UUID.randomUUID(), UUID.randomUUID(), "NX-1", "de");
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -110,8 +114,9 @@ class NotificationUseCaseImplTest {
     /** Sin destinatario o sin pedido no hay nada que dejar: no se guarda una fila vacía. */
     @Test
     void orderPaid_noGuardaNadaSinDatos() {
-        useCase.orderPaid(null, "NX-1", "es");
-        useCase.orderPaid(UUID.randomUUID(), "  ", "es");
+        useCase.orderPaid(null, UUID.randomUUID(), "NX-1", "es");
+        useCase.orderPaid(UUID.randomUUID(), UUID.randomUUID(), "  ", "es");
+        useCase.orderPaid(UUID.randomUUID(), null, "NX-1", "es");
 
         verify(notificationRepository, never()).save(any());
     }
@@ -222,6 +227,88 @@ class NotificationUseCaseImplTest {
         useCase.orderSourcingStage(UUID.randomUUID(), null, "NX-9", SourcingStage.TO_WAREHOUSE, "es");
         useCase.orderSourcingStage(UUID.randomUUID(), UUID.randomUUID(), "NX-9", SourcingStage.PURCHASED, "es");
         useCase.orderSourcingStage(UUID.randomUUID(), UUID.randomUUID(), "NX-9", null, "es");
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    /** El reembolso deja su aviso en el buzón con el pedido: sin él, el correo era lo único que lo contaba. */
+    @Test
+    void orderRefunded_dejaElAvisoDePedidoConElPedidoEnElPayload() {
+        UUID userId = UUID.randomUUID();
+        UUID pedido = UUID.randomUUID();
+
+        useCase.orderRefunded(userId, pedido, "NX-7", "en");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("ORDER_REFUNDED");
+        assertThat(aviso.getChannel()).isEqualTo("IN_APP");
+        assertThat(aviso.getTitle()).isEqualTo("Refund processed");
+        assertThat(aviso.getBody()).contains("NX-7").doesNotContain("<strong>");
+        assertThat(aviso.getPayload()).containsEntry("orderId", pedido.toString()).containsEntry("orderNumber", "NX-7");
+    }
+
+    @Test
+    void orderRefunded_noGuardaNadaSinDatos() {
+        useCase.orderRefunded(null, UUID.randomUUID(), "NX-7", "es");
+        useCase.orderRefunded(UUID.randomUUID(), null, "NX-7", "es");
+
+        verify(notificationRepository, never()).save(any());
+    }
+
+    /** Todos los idiomas tienen texto en el cuerpo del reembolso: un hueco dejaría un push vacío. */
+    @Test
+    void orderRefunded_tieneTextoEnLosOchoIdiomas() {
+        for (String idioma : new String[]{"es", "en", "pt", "zh", "fr", "de", "it", "nl"}) {
+            org.mockito.Mockito.clearInvocations(notificationRepository);
+            useCase.orderRefunded(UUID.randomUUID(), UUID.randomUUID(), "NX-1", idioma);
+            ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+            verify(notificationRepository).save(captor.capture());
+            assertThat(captor.getValue().getBody()).as(idioma).isNotBlank().contains("NX-1");
+        }
+    }
+
+    @Test
+    void newProducts_variosProductosAbrenLaListaDeNovedades() {
+        UUID userId = UUID.randomUUID();
+
+        useCase.newProducts(userId, "fr", null);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("NEW_PRODUCTS");
+        assertThat(aviso.getTitle()).isEqualTo("Nouveaux produits disponibles aujourd'hui");
+        assertThat(aviso.getPayload()).containsEntry("target", "NEW_PRODUCTS").doesNotContainKey("productSlug");
+    }
+
+    @Test
+    void newProducts_unSoloProductoAbreEsaFicha() {
+        useCase.newProducts(UUID.randomUUID(), "es", "camiseta-roja");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getPayload()).containsEntry("target", "PRODUCT").containsEntry("productSlug",
+                "camiseta-roja");
+    }
+
+    @Test
+    void viewedProducts_abreElHistorialYEstaEnElIdiomaDelUsuario() {
+        useCase.viewedProducts(UUID.randomUUID(), "de");
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        PlatformNotification aviso = captor.getValue();
+        assertThat(aviso.getEventType()).isEqualTo("VIEWED_PRODUCTS");
+        assertThat(aviso.getTitle()).isEqualTo("Mach da weiter, wo du aufgehört hast");
+        assertThat(aviso.getPayload()).containsEntry("target", "VIEWED_HISTORY");
+    }
+
+    @Test
+    void newProductsYViewedProducts_sinUsuarioNoGuardanNada() {
+        useCase.newProducts(null, "es", null);
+        useCase.viewedProducts(null, "es");
 
         verify(notificationRepository, never()).save(any());
     }

@@ -28,4 +28,8 @@ public class UserDevice {
     private String plataforma;
     private Instant creadoEl;
     private Instant ultimaSenal;
+    /** versionCode que informa la app en {@code X-App-Version}; {@code null} si nunca lo mandó. */
+    private Integer appVersionCode;
+    /** Idioma del dueño del dispositivo. Solo lo rellena {@code desactualizados}; en el resto va {@code null}. */
+    private String idioma;
 }
