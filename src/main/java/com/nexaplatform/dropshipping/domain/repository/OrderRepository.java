@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.domain.model.Order;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -48,4 +49,23 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
      * un puñado cuesta más cuanto más vende la tienda.
      */
     List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses);
+
+    /**
+     * Ids de los pedidos de un usuario en alguno de esos estados. Es lo que busca el checkout para sustituir
+     * los pedidos sin pagar del comprador: por el índice de {@code user_id}, sin cargar sus pedidos enteros.
+     */
+    List<UUID> findIdsByUserIdAndStatusIn(UUID userId, Collection<OrderStatus> statuses);
+
+    /**
+     * Ids de los pedidos en esos estados creados ANTES de {@code limite}, los más antiguos primero y como
+     * mucho {@code max}. Lo usa la caducidad de pedidos sin pagar: por lotes acotados y por el índice
+     * parcial de los estados sin pagar, nunca con un {@code findAll()}.
+     */
+    List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limite, int max);
+
+    /**
+     * De esos pedidos, los que alguna vez movieron dinero: un pago cobrado o reembolsado, o un movimiento del
+     * monedero (cobro de un pedido pagado con saldo). Un pedido cancelado que no está aquí nunca se cobró.
+     */
+    List<UUID> findIdsWithMoneyMoved(Collection<UUID> orderIds);
 }

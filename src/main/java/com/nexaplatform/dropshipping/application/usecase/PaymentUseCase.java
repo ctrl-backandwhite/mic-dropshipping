@@ -118,6 +118,17 @@ public interface PaymentUseCase extends BaseUseCase<Payment, Payment, UUID> {
      */
     Payment refundOrderPayment(UUID orderId, UUID paymentId, long amountCents);
 
+    /**
+     * Anula los cobros EN CURSO (a la espera de que el comprador pague) de un pedido que se cierra sin
+     * cobrar: los marca CANCELLED y, después del commit, expira la sesión de Checkout o cancela el
+     * PaymentIntent en Stripe. PayPal no tiene anulación de una orden sin aprobar: solo se marca. Los cobros
+     * en cripto no se tocan. Un fallo de la pasarela se registra y no tumba a quien llama.
+     *
+     * @return cierto si el pedido YA tiene un pago cobrado: entonces no se debe cancelar, el cobro lo está
+     *         dando por pagado.
+     */
+    boolean cancelaPagosEnCurso(UUID orderId);
+
     /* ============ Webhook dispatch (signature verified in the controller) ============ */
 
     /** Handle a signature-verified Stripe event; returns the HTTP body to echo back. */

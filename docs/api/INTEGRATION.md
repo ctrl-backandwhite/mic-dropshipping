@@ -808,6 +808,32 @@ Público (sin sesión; solo dice sí/no por método). Lo consulta el checkout pa
   Aplica a `POST` de recarga de wallet y a los pagos de pedido (`/api/me/orders/{id}/payments`, partner y demás).
   Tarjeta, saldo y USDT no cambian.
 
+### 5.7 quinquies Un solo pedido sin pagar por comprador (18-dic-2026)
+
+Medido en PRO el 18-dic: el mismo comprador intentó pagar la misma cesta cuatro veces y quedaron cuatro
+pedidos. Desde ahora:
+
+- **`POST /api/me/orders/checkout` sustituye al pedido sin pagar anterior.** Al crear un pedido NUEVO (no al
+  reutilizar el de la misma `Idempotency-Key`), los pedidos del mismo usuario en `PENDING` o `AWAITING_PAYMENT`
+  pasan a `CANCELLED` en silencio (sin correo ni aviso), con la nota «Sustituido por NX-…», su cupón se libera y
+  sus cobros en curso se anulan (`payment.status = CANCELLED`; la sesión de Stripe se expira o el PaymentIntent se
+  cancela; PayPal solo se marca). **Excepción:** un pedido con un pago USDT en curso (`PENDING`, `PROCESSING` o
+  `REQUIRES_ACTION`) no se sustituye ni caduca: el comprador puede estar enviando el depósito.
+- **Caducidad a las 24 h.** Un cron (cada 15 min) cancela con la nota «Caducado sin pago» los pedidos
+  `PENDING`/`AWAITING_PAYMENT` creados hace más de `nexadrop.orders.unpaid-expiry` (`ORDERS_UNPAID_EXPIRY`,
+  ISO-8601, `PT24H` por defecto; el cron, `ORDERS_UNPAID_EXPIRY_CRON`).
+- **Nunca se cobra un pedido cerrado.** `POST /api/me/orders/{id}/payments/{paymentId}/confirm` con un pedido que ya
+  no esté `PENDING`/`AWAITING_PAYMENT` (tarjeta o captura de PayPal) responde **HTTP 409** con `code`
+  `ORDER_NOT_PAYABLE` (traducido a los 8 idiomas). Si el pago ya estaba `SUCCEEDED` sigue siendo idempotente.
+  El front debe mandar al comprador de vuelta a su carrito. Un cobro que llega tarde (webhook de Stripe sobre una
+  sesión que no se pudo expirar) NO reabre el pedido: se reembolsa solo por el mismo método y el pago queda
+  `REFUNDED` (auditoría `order_payment.refunded_on_closed_order`).
+- **«Mis pedidos» (`GET /api/me/orders`, con y sin `page`) oculta lo que nunca se cobró:** los `PENDING` y los
+  `CANCELLED` sin ningún pago `SUCCEEDED`/`REFUNDED` ni movimiento del monedero. Se mantienen los
+  `AWAITING_PAYMENT` (USDT esperando el depósito) y los cancelados que sí movieron dinero. `GET /api/me/orders/{id}`
+  sigue devolviendo cualquier pedido propio por id (la página de vuelta del pago lo necesita) y el listado de
+  administración no cambia. `years` solo cuenta los pedidos visibles.
+
 ---
 
 ## 6 bis. Reseñas de producto (escaparate, con fotos)

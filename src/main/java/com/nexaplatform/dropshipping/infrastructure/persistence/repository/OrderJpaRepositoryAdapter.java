@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -8,6 +9,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -18,6 +20,30 @@ public interface OrderJpaRepositoryAdapter extends JpaRepository<CustomerOrderEn
 
     @Query("SELECT o.id FROM CustomerOrderEntity o WHERE o.status IN :statuses")
     List<UUID> findIdsByStatusIn(@Param("statuses") Collection<OrderStatus> statuses);
+
+    @Query("SELECT o.id FROM CustomerOrderEntity o WHERE o.userId = :userId AND o.status IN :statuses")
+    List<UUID> findIdsByUserIdAndStatusIn(@Param("userId") UUID userId,
+            @Param("statuses") Collection<OrderStatus> statuses);
+
+    /** Los más antiguos primero: la caducidad avanza por orden de edad y un lote acotado no se queda con los nuevos. */
+    @Query("SELECT o.id FROM CustomerOrderEntity o WHERE o.status IN :statuses AND o.createdAt < :limite "
+            + "ORDER BY o.createdAt ASC")
+    List<UUID> findIdsByStatusInAndCreatedAtBefore(@Param("statuses") Collection<OrderStatus> statuses,
+            @Param("limite") Instant limite, Pageable pageable);
+
+    /**
+     * De esos pedidos, los que alguna vez movieron dinero: un pago SUCCEEDED/REFUNDED o un movimiento del
+     * monedero que no fallara. El cobro con saldo en el checkout no deja fila en {@code payment}, solo el
+     * movimiento del monedero: sin mirarlo, un pedido pagado con saldo y cancelado después parecería «nunca
+     * cobrado» y desaparecería del historial de quien pagó.
+     */
+    @Query("""
+            SELECT o.id FROM CustomerOrderEntity o WHERE o.id IN :ids AND (
+              EXISTS (SELECT 1 FROM PaymentEntity p WHERE p.orderId = o.id AND p.status IN :pagados)
+              OR EXISTS (SELECT 1 FROM WalletTransactionEntity w WHERE w.orderId = o.id AND w.status <> 'FAILED'))
+            """)
+    List<UUID> findIdsWithMoneyMoved(@Param("ids") Collection<UUID> ids,
+            @Param("pagados") Collection<PaymentStatus> pagados);
 
     Optional<CustomerOrderEntity> findByOrderNumber(String orderNumber);
 

@@ -59,4 +59,17 @@ class ErrorCodeLocalizedHandlerTest {
             }
         }
     }
+
+    @Test
+    void orderNotPayableAnswers409InTheLanguageOfTheRequest() {
+        // Pagar un pedido cancelado o sustituido es un conflicto de estado, no un fallo de negocio (422): el
+        // front distingue el 409 para mandar al comprador de vuelta a su carrito en vez de reintentar el pago.
+        LocaleHolder.set("fr");
+        ResponseEntity<ApiResponseDtoOut<?>> r = handler
+                .handleDomain(new DomainException("ORDER_NOT_PAYABLE", "Order CANCELLED cannot be paid"));
+
+        assertThat(r.getStatusCode().value()).isEqualTo(409);
+        assertThat(r.getBody().getCode()).isEqualTo("ORDER_NOT_PAYABLE");
+        assertThat(r.getBody().getMessage()).isEqualTo(ErrorCode.ORDER_NOT_PAYABLE.of("fr")).contains("commande");
+    }
 }

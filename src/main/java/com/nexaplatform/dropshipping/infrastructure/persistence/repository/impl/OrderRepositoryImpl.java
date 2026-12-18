@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -17,9 +18,11 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Produ
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -107,6 +110,25 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses) {
         return orderJpaRepositoryAdapter.findIdsByStatusIn(statuses);
+    }
+
+    @Override
+    public List<UUID> findIdsByUserIdAndStatusIn(UUID userId, Collection<OrderStatus> statuses) {
+        return orderJpaRepositoryAdapter.findIdsByUserIdAndStatusIn(userId, statuses);
+    }
+
+    @Override
+    public List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limite, int max) {
+        return orderJpaRepositoryAdapter.findIdsByStatusInAndCreatedAtBefore(statuses, limite, PageRequest.of(0, max));
+    }
+
+    @Override
+    public List<UUID> findIdsWithMoneyMoved(Collection<UUID> orderIds) {
+        if (orderIds.isEmpty()) {
+            return List.of();
+        }
+        return orderJpaRepositoryAdapter.findIdsWithMoneyMoved(orderIds,
+                List.of(PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED));
     }
 
     @Override

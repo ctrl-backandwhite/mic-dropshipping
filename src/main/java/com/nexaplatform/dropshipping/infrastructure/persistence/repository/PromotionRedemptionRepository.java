@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionRedemptionEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.UUID;
 
 /** Canjes de cupones. */
@@ -12,4 +13,7 @@ public interface PromotionRedemptionRepository extends JpaRepository<PromotionRe
     long countByPromotionIdAndUserId(UUID promotionId, UUID userId);
 
     boolean existsByPromotionIdAndOrderId(UUID promotionId, UUID orderId);
+
+    /** Los canjes que dejó un pedido (uno por cupón aplicado). */
+    List<PromotionRedemptionEntity> findByOrderId(UUID orderId);
 }

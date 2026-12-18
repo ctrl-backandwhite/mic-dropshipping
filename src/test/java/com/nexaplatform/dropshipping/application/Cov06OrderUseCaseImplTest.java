@@ -799,6 +799,55 @@ class Cov06OrderUseCaseImplTest {
         verify(orderRepository, never()).findAll();
     }
 
+    /**
+     * Los intentos que nunca se cobraron no salen en «Mis pedidos»: PENDING y CANCELLED sin dinero movido.
+     * Qué se rompía en PRO (18-dic): el comprador veía cuatro pedidos de la misma cesta, tres de ellos
+     * abandonados en PayPal, y no sabía cuál era el bueno. Un AWAITING_PAYMENT (USDT esperando su depósito)
+     * sí se enseña, y un CANCELLED que sí movió dinero (pagado y reembolsado) tampoco puede desaparecer.
+     */
+    @Test
+    void misPedidosOcultaLosQueNuncaSeCobraronYConservaLosQueSi() {
+        UUID userId = UUID.randomUUID();
+        Order pendiente = pedidoMio(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
+        Order sustituido = pedidoMio(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
+        Order reembolsado = pedidoMio(userId, "NX-REEM", OrderStatus.CANCELLED, "2026-12-03T10:00:00Z");
+        Order esperandoUsdt = pedidoMio(userId, "NX-USDT", OrderStatus.AWAITING_PAYMENT, "2026-12-04T10:00:00Z");
+        Order pagado = pedidoMio(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pendiente, sustituido, reembolsado, esperandoUsdt, pagado));
+        when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of(reembolsado.getId()));
+
+        assertThat(useCase.listMyOrders(userId)).extracting(Order::getOrderNumber).containsExactly("NX-PAGO", "NX-USDT",
+                "NX-REEM");
+    }
+
+    @Test
+    void laPaginaYLosAnosDeMisPedidosTampocoCuentanLosOcultos() {
+        // Un desplegable con un año en el que solo hay pedidos ocultos llevaría a una lista vacía.
+        UUID userId = UUID.randomUUID();
+        when(orderRepository.findByUserId(userId))
+                .thenReturn(List.of(pedidoMio(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
+                        pedidoMio(userId, "NX-B", OrderStatus.PENDING, "2025-03-01T10:00:00Z"),
+                        pedidoMio(userId, "NX-C", OrderStatus.CANCELLED, "2024-03-01T10:00:00Z")));
+        when(orderRepository.findIdsWithMoneyMoved(any())).thenReturn(List.of());
+
+        OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, null, null, null, null, 0, 50);
+
+        assertThat(p.total()).isEqualTo(1);
+        assertThat(p.years()).containsExactly(2026);
+    }
+
+    @Test
+    void elDetalleDeUnPedidoOcultoSigueAccesiblePorId() {
+        // La página de vuelta del pago consulta el pedido por id aunque ya esté cerrado.
+        UUID userId = UUID.randomUUID();
+        Order cancelado = Order.builder().id(UUID.randomUUID()).userId(userId).status(OrderStatus.CANCELLED)
+                .items(new ArrayList<>()).build();
+        when(orderRepository.findById(cancelado.getId())).thenReturn(Optional.of(cancelado));
+
+        assertThat(useCase.getMyOrderDetail(userId, cancelado.getId(), "es")).isSameAs(cancelado);
+    }
+
     /* ============================ «Mis pedidos» paginado ============================ */
 
     private Order pedidoMio(UUID userId, String numero, OrderStatus estado, String instante) {
@@ -831,6 +880,8 @@ class Cov06OrderUseCaseImplTest {
                 .thenReturn(List.of(pedidoMio(userId, "NX-1792096047-9325", OrderStatus.PAID, "2026-10-15T20:27:00Z"),
                         pedidoMio(userId, "NX-1795086394-2785", OrderStatus.CANCELLED, "2026-11-19T11:06:00Z"),
                         pedidoMio(userId, "NX-1795101894-5642", OrderStatus.CANCELLED, "2026-11-19T15:24:00Z")));
+        // Estos dos cancelados SÍ se cobraron (y se reembolsaron): por eso siguen en el historial.
+        when(orderRepository.findIdsWithMoneyMoved(any())).thenAnswer(i -> List.copyOf(i.getArgument(0)));
 
         assertThat(useCase.pageMyOrders(userId, "CANCELLED", null, null, null, 0, 50).total()).isEqualTo(2);
         assertThat(useCase.pageMyOrders(userId, "paid", null, null, null, 0, 50).total()).isEqualTo(1);
@@ -864,6 +915,7 @@ class Cov06OrderUseCaseImplTest {
                 .thenReturn(List.of(pedidoMio(userId, "NX-A", OrderStatus.PAID, "2026-03-01T10:00:00Z"),
                         pedidoMio(userId, "NX-B", OrderStatus.PAID, "2025-03-01T10:00:00Z"),
                         pedidoMio(userId, "NX-C", OrderStatus.CANCELLED, "2026-05-01T10:00:00Z")));
+        when(orderRepository.findIdsWithMoneyMoved(any())).thenAnswer(i -> List.copyOf(i.getArgument(0)));
 
         // Filtrando por «cancelado» la página solo trae uno de 2026, pero el desplegable sigue ofreciendo 2025.
         OrderUseCase.MyOrderPage p = useCase.pageMyOrders(userId, "CANCELLED", null, null, null, 0, 50);

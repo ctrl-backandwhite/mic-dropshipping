@@ -38,6 +38,7 @@ import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
@@ -93,6 +94,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Collectors;
@@ -114,6 +116,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /** Recurso del 404 corto que devuelven el checkout y el detalle del cliente. */
     private static final String ORDER_RESOURCE = "Order";
     private static final String WALLET = "WALLET";
+    /** Un pedido solo está «sin pagar» —y es cancelable sin cobro— en estos dos estados. */
+    private static final List<OrderStatus> SIN_PAGAR = List.of(OrderStatus.PENDING, OrderStatus.AWAITING_PAYMENT);
+    /** Tope del campo {@code notes} (columna de 2000). */
+    private static final int MAX_NOTES = 2000;
 
     private static final SecureRandom RNG = new SecureRandom();
 
@@ -1065,6 +1071,75 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
     @Override
     @Transactional
+    public boolean cancelaSinCobro(UUID orderId, String motivo) {
+        Order o = orderRepository.findById(orderId).orElse(null);
+        if (o == null || !SIN_PAGAR.contains(o.getStatus())) {
+            return false; // ya pagado, cerrado o inexistente: no es de esta limpieza
+        }
+        if (tienePagoCriptoEnCurso(orderId)) {
+            return false; // el comprador puede estar enviando el depósito: no se le cierra el pedido
+        }
+        // Los cobros en curso, ANTES de cerrar el pedido y con el cerrojo de cada pago: si una confirmación
+        // se está liquidando ahora mismo, espera a su commit y aquí se ve el pago ya cobrado.
+        if (paymentUseCase.cancelaPagosEnCurso(orderId)) {
+            log.info("Pedido {} sin cancelar: tiene un pago cobrado", orderId);
+            return false;
+        }
+        supplierPurchaseService.cancelUnbought(orderId, motivo);
+        o.setStatus(OrderStatus.CANCELLED);
+        o.setCancelledAt(Instant.now());
+        o.setNotes(conMotivo(o.getNotes(), motivo));
+        o = orderRepository.save(o);
+        promotionService.liberaCanje(orderId); // el cupón vuelve al comprador: este pedido no lo disfrutó
+        affiliateProgramService.rejectForOrder(orderId);
+        publishAndEnrich(o, "order.cancelled"); // webhooks e índice; ni correo ni aviso al comprador
+        log.info("Pedido {} cancelado sin cobro: {}", orderId, motivo);
+        return true;
+    }
+
+    /** Añade el motivo a las notas SIN borrar lo que el comprador escribió, y sin pasar del tope de la columna. */
+    private static String conMotivo(String notas, String motivo) {
+        String previas = notas == null ? "" : notas.strip();
+        String unidas = previas.isEmpty() ? motivo : previas + " | " + motivo;
+        if (unidas.length() <= MAX_NOTES) {
+            return unidas;
+        }
+        // Lo que se recorta son las notas del comprador, nunca el motivo: es lo que explica el estado.
+        int hueco = Math.max(0, MAX_NOTES - motivo.length() - 3);
+        return previas.substring(0, Math.min(hueco, previas.length())) + " | " + motivo;
+    }
+
+    /** ¿Espera el pedido un depósito USDT? Cripto en curso: el pago no ha vencido ni fallado. */
+    private boolean tienePagoCriptoEnCurso(UUID orderId) {
+        return paymentUseCase.listOrderPayments(orderId).stream()
+                .anyMatch(p -> p.getMethod() == PaymentMethod.USDT
+                        && (p.getStatus() == PaymentStatus.PENDING || p.getStatus() == PaymentStatus.PROCESSING
+                                || p.getStatus() == PaymentStatus.REQUIRES_ACTION));
+    }
+
+    /**
+     * Un comprador solo tiene UN pedido sin pagar: al crear el nuevo, los anteriores sin pagar se cierran. Sin
+     * esto, cada intento abandonado (volver de PayPal sin terminar, recargar la página de pago) dejaba un
+     * pedido PENDING: el mismo comprador llegó a tener cuatro de la misma cesta (PRO, 18-dic-2026).
+     *
+     * <p>Un fallo aquí NUNCA tumba el checkout: el pedido nuevo es lo que importa, y los viejos los barre la
+     * caducidad de 24 h.
+     */
+    private void sustituyeLosPedidosSinPagar(UUID userId, Order nuevo) {
+        try {
+            for (UUID viejo : orderRepository.findIdsByUserIdAndStatusIn(userId, SIN_PAGAR)) {
+                if (!viejo.equals(nuevo.getId())) {
+                    cancelaSinCobro(viejo, "Sustituido por " + nuevo.getOrderNumber());
+                }
+            }
+        } catch (RuntimeException e) {
+            log.warn("Checkout {}: no se pudieron sustituir los pedidos anteriores sin pagar: {}",
+                    nuevo.getOrderNumber(), ErrorMessages.humanize(e), e);
+        }
+    }
+
+    @Override
+    @Transactional
     public Order refundOrder(UUID id) {
         Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
         if (o.getStatus() == OrderStatus.REFUNDED) {
@@ -1180,7 +1255,30 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Transactional(readOnly = true)
     public List<Order> listMyOrders(UUID userId) {
         // Por el índice de user_id: antes era findAll() de la tienda entera y filtrar en memoria.
-        return orderRepository.findByUserId(userId).stream().sorted(RECENT_FIRST).toList();
+        List<Order> todos = orderRepository.findByUserId(userId);
+        Set<UUID> conDinero = idsConDineroMovido(todos);
+        return todos.stream().filter(o -> !nuncaSeCobro(o, conDinero)).sorted(RECENT_FIRST).toList();
+    }
+
+    /**
+     * Ids de los pedidos CANCELLED de la lista que alguna vez movieron dinero: un solo viaje a la base para
+     * todos, no uno por pedido.
+     */
+    private Set<UUID> idsConDineroMovido(List<Order> pedidos) {
+        List<UUID> cancelados = pedidos.stream().filter(o -> o.getStatus() == OrderStatus.CANCELLED).map(Order::getId)
+                .toList();
+        return cancelados.isEmpty() ? Set.of() : Set.copyOf(orderRepository.findIdsWithMoneyMoved(cancelados));
+    }
+
+    /**
+     * «Mis pedidos» no enseña los intentos que nunca se cobraron: los PENDING (el comprador aún no ha pagado: la
+     * pantalla de pago es donde está) y los CANCELLED que no movieron dinero (sustituidos o caducados). Un
+     * AWAITING_PAYMENT sí se enseña: es el USDT esperando su depósito. El detalle por id sigue abierto: la
+     * página de vuelta del pago lo necesita aunque el pedido ya esté cerrado.
+     */
+    private static boolean nuncaSeCobro(Order o, Set<UUID> conDinero) {
+        return o.getStatus() == OrderStatus.PENDING
+                || (o.getStatus() == OrderStatus.CANCELLED && !conDinero.contains(o.getId()));
     }
 
     @Override
@@ -1283,6 +1381,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (!reused) {
             long commissionBase = (long) o.getSubtotalCents() - o.getDiscountCents();
             affiliateProgramService.onOrderPlaced(o.getId(), userId, commissionBase, o.getCurrency());
+            // Después de crear el nuevo y en la misma transacción: si la creación falla, los viejos siguen.
+            sustituyeLosPedidosSinPagar(userId, o);
         }
 
         notifyCheckout(userId, created, o, reused);

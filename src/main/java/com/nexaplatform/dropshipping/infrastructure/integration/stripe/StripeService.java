@@ -216,6 +216,14 @@ public class StripeService {
         return PaymentIntent.retrieve(paymentIntentId).getStatus();
     }
 
+    /**
+     * Anula un PaymentIntent que aún no se ha cobrado (tarjeta guardada a la espera del 3DS). Un intento ya
+     * cobrado no se anula: Stripe lo rechaza y la excepción sube a quien llama.
+     */
+    public void cancelPaymentIntent(String paymentIntentId) throws StripeException {
+        PaymentIntent.retrieve(paymentIntentId).cancel();
+    }
+
     // =================================================================================================
     // Precios recurrentes (find-or-create) + Suscripción, MARCADA como pago de plan
     // =================================================================================================
