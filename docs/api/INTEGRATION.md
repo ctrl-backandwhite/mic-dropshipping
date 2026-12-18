@@ -862,6 +862,14 @@ servidor desde el perfil, no el cuerpo.
 Cuerpo uniforme `{ "code", "message", "details", "timestamp" }`; `message` va en el idioma de la petición
 (`X-Lang` o `Accept-Language`, 8 idiomas). El `code` es estable: se programa contra él, no contra el texto.
 
+**Todo código que se lanza está catalogado en `ErrorCode` con sus 8 traducciones** (lo vigila
+`ErrorCodeCatalogGuardTest`). Los textos pueden llevar datos (`{0}`, `{1}`…: código postal, límite de aduana,
+cantidad máxima, nombre del producto) que la excepción aporta con `withParams(...)`. Desde el 18-dic-2026 se
+catalogan, entre otros, `CAPTCHA_FAILED`, `CONTACT_INVALID`, `INVALID_QUANTITY`, `PRODUCT_UNAVAILABLE`,
+`UNSERVICEABLE_POSTAL_CODE`, `CUSTOMS_THRESHOLD_EXCEEDED`, `INCOMPLETE_CUSTOMS_DATA`, `INVALID_POSTAL_CODE` (y
+`INVALID_POSTAL_CODE_NO_EXAMPLE` cuando el país no tiene ejemplo), `EU_COUNTRY_LOCKED` y los de afiliados y métodos
+de pago guardados. Un código nuevo sin catalogar rompe la prueba.
+
 | HTTP | `code` | Cuándo |
 |---|---|---|
 | 422 | `REVIEW_TOO_MANY_IMAGES` | Más de 4 ficheros en `images` |

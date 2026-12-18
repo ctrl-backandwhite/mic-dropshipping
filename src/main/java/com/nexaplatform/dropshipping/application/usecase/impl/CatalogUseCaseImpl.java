@@ -1051,7 +1051,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
                 "No se puede poner a la venta sin los datos obligatorios de aduana. "
                         + CustomsDataCheck.describe(String.valueOf(nombre), faltantes)
-                        + ". Complétalos y vuelve a publicarlo.");
+                        + ". Complétalos y vuelve a publicarlo.")
+                .withParams(CustomsDataCheck.describe(String.valueOf(nombre), faltantes));
     }
 
     /**

@@ -25,8 +25,12 @@ public final class PostalCodeCheck {
             return;
         }
         String ejemplo = PostalCodeFormat.exampleFor(countryCode);
-        throw new BusinessException("INVALID_POSTAL_CODE",
-                "El código postal no es válido para " + countryCode.trim().toUpperCase(java.util.Locale.ROOT)
-                        + (ejemplo.isEmpty() ? "." : ". Ejemplo: " + ejemplo));
+        String pais = countryCode.trim().toUpperCase(java.util.Locale.ROOT);
+        String texto = "El código postal no es válido para " + pais
+                + (ejemplo.isEmpty() ? "." : ". Ejemplo: " + ejemplo);
+        if (ejemplo.isEmpty()) {
+            throw new BusinessException("INVALID_POSTAL_CODE_NO_EXAMPLE", texto).withParams(pais);
+        }
+        throw new BusinessException("INVALID_POSTAL_CODE", texto).withParams(pais, ejemplo);
     }
 }

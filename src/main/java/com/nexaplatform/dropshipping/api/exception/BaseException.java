@@ -15,6 +15,7 @@ public class BaseException extends RuntimeException {
 
     private final String code;
     private final transient List<String> detail;
+    private transient List<String> params = List.of();
 
     public BaseException(String code, String message) {
         super(message);
@@ -31,5 +32,18 @@ public class BaseException extends RuntimeException {
         super(message);
         this.code = code;
         this.detail = detail;
+    }
+
+    /**
+     * Datos que el texto localizado de {@link ErrorCode} lleva dentro ({@code {0}}, {@code {1}}…). Así el
+     * dato llega al usuario en SU idioma en vez de ir pegado a un texto fijo.
+     */
+    public BaseException withParams(String... values) {
+        this.params = java.util.Arrays.stream(values).map(v -> v == null ? "" : v).toList();
+        return this;
+    }
+
+    public List<String> getParams() {
+        return params;
     }
 }
