@@ -38,6 +38,13 @@ public interface OrderRepository extends BaseRepository<Order, Order, UUID> {
     Optional<Order> findById(UUID id);
 
     /**
+     * El pedido con su fila BLOQUEADA hasta el fin de la transacción. Lo usan quien lo cobra y quien lo cancela
+     * sin cobro: sin cerrojo, un cobro con saldo y una cancelación simultáneos dejaban el pedido CANCELLED con
+     * el dinero ya debitado. Orden de cerrojos en todo el código: primero los pagos, después el pedido.
+     */
+    Optional<Order> findByIdForUpdate(UUID id);
+
+    /**
      * Página de la bandeja de incidencias de envío (envío abandonado y aún sin guía), el más reciente
      * primero. Se pagina EN SERVIDOR: no se carga la tabla entera de pedidos para filtrarla en memoria.
      */

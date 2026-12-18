@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Addre
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,6 +51,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     private final AddressRepository addressRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
+    private final EntityManager entityManager;
 
     @Override
     public Order save(Order model) {
@@ -77,6 +79,16 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public Optional<Order> findById(UUID id) {
         return orderJpaRepositoryAdapter.findById(id).map(orderEntityMapper::toDomain);
+    }
+
+    @Override
+    public Optional<Order> findByIdForUpdate(UUID id) {
+        return orderJpaRepositoryAdapter.findByIdForUpdate(id).map(entity -> {
+            // Como en el pago: si la transacción ya tenía cargada una copia sin cerrojo, Hibernate la devolvería
+            // tal cual. Con la fila ya bloqueada se relee para ver lo que confirmó la otra transacción.
+            entityManager.refresh(entity);
+            return orderEntityMapper.toDomain(entity);
+        });
     }
 
     @Override

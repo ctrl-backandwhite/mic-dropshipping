@@ -1085,6 +1085,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
             log.info("Pedido {} sin cancelar: tiene un pago cobrado", orderId);
             return false;
         }
+        // Después de los pagos (mismo orden de cerrojos que la liquidación: pago y luego pedido), la fila del
+        // pedido bloqueada y su estado otra vez: un cobro con saldo pudo pagarlo mientras tanto, y ese cobro no
+        // deja un pago en curso que lo delate.
+        o = orderRepository.findByIdForUpdate(orderId).orElse(null);
+        if (o == null || !SIN_PAGAR.contains(o.getStatus())) {
+            log.info("Pedido {} sin cancelar: se pagó mientras se cancelaba", orderId);
+            return false;
+        }
         supplierPurchaseService.cancelUnbought(orderId, motivo);
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
@@ -1258,6 +1266,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
         List<Order> todos = orderRepository.findByUserId(userId);
         Set<UUID> conDinero = idsConDineroMovido(todos);
         return todos.stream().filter(o -> !nuncaSeCobro(o, conDinero)).sorted(RECENT_FIRST).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<Order> listAllMyOrders(UUID userId) {
+        return orderRepository.findByUserId(userId).stream().sorted(RECENT_FIRST).toList();
     }
 
     /**

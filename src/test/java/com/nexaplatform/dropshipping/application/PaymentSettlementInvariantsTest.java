@@ -178,6 +178,9 @@ class PaymentSettlementInvariantsTest {
 
     @BeforeEach
     void buildSubject() {
+        // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
+        org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         subject = useCase();
     }
 

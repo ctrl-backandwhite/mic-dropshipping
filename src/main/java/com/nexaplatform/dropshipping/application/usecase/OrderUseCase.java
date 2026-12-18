@@ -138,6 +138,13 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     List<Order> listMyOrders(UUID userId);
 
     /**
+     * TODOS los pedidos del usuario, también los intentos que nunca se cobraron, del más reciente al más antiguo.
+     * Es para la exportación de datos personales: lo que se le entrega es todo lo que guardamos de él, no lo que
+     * enseña «Mis pedidos».
+     */
+    List<Order> listAllMyOrders(UUID userId);
+
+    /**
      * Una página de los pedidos del usuario, filtrada en el servidor, más los años en que tiene pedidos
      * (para el desplegable del filtro, que no puede salir de una sola página).
      */

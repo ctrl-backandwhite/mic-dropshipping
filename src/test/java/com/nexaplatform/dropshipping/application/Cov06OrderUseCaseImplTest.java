@@ -821,6 +821,23 @@ class Cov06OrderUseCaseImplTest {
                 "NX-REEM");
     }
 
+    /**
+     * La exportación de datos personales entrega TODO lo que guardamos del comprador, también los intentos sin
+     * cobrar que «Mis pedidos» oculta: ocultar no es borrar.
+     */
+    @Test
+    void laExportacionDeDatosVeTambienLosIntentosQueMisPedidosOculta() {
+        UUID userId = UUID.randomUUID();
+        Order pendiente = pedidoMio(userId, "NX-PEND", OrderStatus.PENDING, "2026-12-01T10:00:00Z");
+        Order sustituido = pedidoMio(userId, "NX-SUST", OrderStatus.CANCELLED, "2026-12-02T10:00:00Z");
+        Order pagado = pedidoMio(userId, "NX-PAGO", OrderStatus.PAID, "2026-12-05T10:00:00Z");
+        when(orderRepository.findByUserId(userId)).thenReturn(List.of(pendiente, sustituido, pagado));
+
+        assertThat(useCase.listAllMyOrders(userId)).extracting(Order::getOrderNumber).containsExactly("NX-PAGO",
+                "NX-SUST", "NX-PEND");
+        verify(orderRepository, never()).findIdsWithMoneyMoved(any());
+    }
+
     @Test
     void laPaginaYLosAnosDeMisPedidosTampocoCuentanLosOcultos() {
         // Un desplegable con un año en el que solo hay pedidos ocultos llevaría a una lista vacía.

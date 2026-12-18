@@ -152,6 +152,9 @@ class CheckoutInvariantsTest {
 
     @BeforeEach
     void destinoSoportadoPorDefecto() {
+        // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
+        org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
@@ -576,5 +579,25 @@ class CheckoutInvariantsTest {
         subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago");
 
         assertThat(viejo.getNotes()).hasSizeLessThanOrEqualTo(2000).endsWith("| Caducado sin pago");
+    }
+
+    /**
+     * Carrera de dinero: el comprador paga con saldo el pedido viejo justo mientras se cancela (otra pestaña, o
+     * la caducidad). El cobro con saldo no deja un pago en curso que lo delate, así que la cancelación relee el
+     * pedido CON CERROJO antes de cerrarlo: si ya está PAID, no lo toca. Sin esto quedaba CANCELLED con el
+     * saldo debitado y sin reembolso.
+     */
+    @Test
+    void cancelaSinCobroNoCierraUnPedidoQueSePagoMientrasTanto() {
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        Order yaPagado = new Order();
+        yaPagado.setId(viejo.getId());
+        yaPagado.setStatus(OrderStatus.PAID);
+        when(orderRepository.findByIdForUpdate(viejo.getId())).thenReturn(Optional.of(yaPagado));
+
+        assertThat(subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago")).isFalse();
+
+        verify(orderRepository, never()).save(any());
+        verify(supplierPurchaseService, never()).cancelUnbought(any(), anyString());
     }
 }

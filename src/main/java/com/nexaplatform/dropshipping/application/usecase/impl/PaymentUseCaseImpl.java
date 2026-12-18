@@ -396,7 +396,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * pagada.
      */
     private void settleOrderPayment(Payment p) {
-        Order order = orderRepository.findById(p.getOrderId()).orElse(null);
+        // Con la fila del pedido bloqueada (el pago ya lo está: mismo orden que la cancelación sin cobro).
+        Order order = orderRepository.findByIdForUpdate(p.getOrderId()).orElse(null);
         if (order != null
                 && (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED)) {
             reembolsaPagoSobrePedidoCerrado(p, order);
@@ -1121,7 +1122,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private Payment doChargeWalletForOrder(UUID orderId, UUID userId, String idempotencyKey) {
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        // Con la fila del pedido bloqueada: una cancelación sin cobro simultánea (sustitución o caducidad)
+        // espera a este cobro y lo ve, o este cobro espera a ella y ve el pedido CANCELLED.
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
         assertOrderOwnedBy(order, userId);
         if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
             throw new BusinessException("Order is " + order.getStatus() + " and cannot be paid");
