@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.OrderPaymentDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -84,7 +85,7 @@ class PaymentUseCaseImplTest {
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService,
                 mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     @Test
@@ -108,7 +109,7 @@ class PaymentUseCaseImplTest {
         Payment p = Payment.builder().method(PaymentMethod.CARD).status(PaymentStatus.PENDING).amountUsdCents(100)
                 .orderId(UUID.randomUUID()).build();
         p.setId(paymentId);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         PaymentUseCaseImpl svc = useCase();
 
         assertThatThrownBy(() -> svc.getOrderPayment(orderId, paymentId)).isInstanceOf(NotFoundException.class);
@@ -198,7 +199,7 @@ class PaymentUseCaseImplTest {
         Payment p = Payment.builder().userId(UUID.randomUUID()).method(PaymentMethod.CARD).status(PaymentStatus.PENDING)
                 .amountUsdCents(5000).orderId(orderId).build();
         p.setId(paymentId);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         PaymentUseCaseImpl svc = useCase();
 
         assertThatThrownBy(() -> svc.confirmSavedCardPayment(UUID.randomUUID(), orderId, paymentId))

@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -112,7 +113,7 @@ class OrderChargeMatchesShownTotalTest {
                 mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
                 currencyRateService, new OrderAmounts(currencyRateService), mock(StockService.class),
                 mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
 
         when(currencyRateService.usdTo(any(BigDecimal.class), anyString()))
                 .thenAnswer(inv -> inv.<BigDecimal>getArgument(0).multiply(USD_A_EUR));

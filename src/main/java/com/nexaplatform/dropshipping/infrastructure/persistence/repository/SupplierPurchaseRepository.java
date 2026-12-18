@@ -5,7 +5,11 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierP
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -33,6 +37,26 @@ public interface SupplierPurchaseRepository extends JpaRepository<SupplierPurcha
             Collection<SupplierPurchaseStatus> statuses);
 
     boolean existsByOrderId(UUID orderId);
+
+    /**
+     * Crea la compra (pedido, proveedor) SOLO si no existe, sin lanzar nada si otra transacción se adelantó.
+     *
+     * <p>Un {@code save} que choca con {@code uq_supplier_purchase} lanza 23505, y en PostgreSQL eso deja
+     * ABORTADA la transacción entera: aunque se capture, el cobro que la contiene acaba en rollback-only
+     * (PRO, 18-dic-2026: el comprador vio «No pudimos confirmar el pago» con el dinero ya cobrado).
+     * {@code ON CONFLICT DO NOTHING} espera si la otra transacción aún no ha confirmado y devuelve 0 en
+     * vez de fallar.
+     *
+     * @return 1 si la fila se creó aquí; 0 si ya existía
+     */
+    @Modifying
+    @Query(value = """
+            INSERT INTO supplier_purchase (id, order_id, supplier_id, status, warehouse_code, created_at)
+            VALUES (gen_random_uuid(), :orderId, :supplierId, 'PENDING', :warehouseCode, :createdAt)
+            ON CONFLICT (order_id, supplier_id) DO NOTHING
+            """, nativeQuery = true)
+    int insertIfAbsent(@Param("orderId") UUID orderId, @Param("supplierId") UUID supplierId,
+            @Param("warehouseCode") String warehouseCode, @Param("createdAt") Instant createdAt);
 
     /**
      * Las compras de VARIOS pedidos en los estados dados, en una sola consulta.

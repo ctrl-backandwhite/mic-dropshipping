@@ -97,16 +97,12 @@ class SupplierPurchaseServiceTest {
         UUID product = productOf(SUPPLIER_A);
         UUID otro = productOf(SUPPLIER_A);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        when(purchaseRepository.save(any())).thenAnswer(inv -> {
-            SupplierPurchaseEntity p = inv.getArgument(0);
-            p.setId(UUID.randomUUID());
-            return p;
-        });
+        creaLaCompraAlInsertar();
 
         service.planPurchases(order(List.of(line(product, 1), line(otro, 2))));
 
         // Un solo bulto: el proveedor manda un paquete con las dos líneas.
-        verify(purchaseRepository, times(1)).save(any());
+        verify(purchaseRepository, times(1)).insertIfAbsent(eq(ORDER_ID), eq(SUPPLIER_A), any(), any());
         verify(itemRepository, times(2)).save(any());
     }
 
@@ -116,21 +112,43 @@ class SupplierPurchaseServiceTest {
         UUID deA = productOf(SUPPLIER_A);
         UUID deB = productOf(SUPPLIER_B);
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        when(purchaseRepository.save(any())).thenAnswer(inv -> {
-            SupplierPurchaseEntity p = inv.getArgument(0);
-            p.setId(UUID.randomUUID());
-            return p;
-        });
+        creaLaCompraAlInsertar();
 
         service.planPurchases(order(List.of(line(deA, 1), line(deB, 1))));
 
-        ArgumentCaptor<SupplierPurchaseEntity> captor = ArgumentCaptor.forClass(SupplierPurchaseEntity.class);
-        verify(purchaseRepository, times(2)).save(captor.capture());
-        assertThat(captor.getAllValues()).extracting(SupplierPurchaseEntity::getSupplierId)
-                .containsExactlyInAnyOrder(SUPPLIER_A, SUPPLIER_B);
-        assertThat(captor.getAllValues()).allSatisfy(p -> {
-            assertThat(p.getStatus()).isEqualTo(SupplierPurchaseStatus.PENDING);
-            assertThat(p.getWarehouseCode()).isEqualTo("CNCHASHAN");
+        ArgumentCaptor<UUID> proveedores = ArgumentCaptor.forClass(UUID.class);
+        verify(purchaseRepository, times(2)).insertIfAbsent(eq(ORDER_ID), proveedores.capture(), eq("CNCHASHAN"),
+                any());
+        assertThat(proveedores.getAllValues()).containsExactlyInAnyOrder(SUPPLIER_A, SUPPLIER_B);
+    }
+
+    /**
+     * Qué se rompía en PRO (18-dic-2026): dos confirmaciones del mismo cobro planificaban a la vez y la
+     * segunda chocaba con la restricción única (23505), dejando la transacción del cobro en rollback-only.
+     * Si otra transacción ya creó la compra, el insertar-si-falta devuelve 0 y NO se tocan sus líneas.
+     */
+    @Test
+    void siOtraTransaccionYaCreoLaCompraNoSeDuplicaNiSeToca() {
+        withWarehouse();
+        UUID producto = productOf(SUPPLIER_A);
+        when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
+        when(purchaseRepository.insertIfAbsent(any(), any(), any(), any())).thenReturn(0);
+
+        service.planPurchases(order(List.of(line(producto, 1))));
+
+        verify(purchaseRepository, never()).save(any());
+        verifyNoInteractions(itemRepository);
+    }
+
+    /** El insertar-si-falta crea la fila (1) y luego se relee con su id, como haría la base. */
+    private void creaLaCompraAlInsertar() {
+        when(purchaseRepository.insertIfAbsent(any(), any(), any(), any())).thenReturn(1);
+        when(purchaseRepository.findByOrderIdAndSupplierId(any(), any())).thenAnswer(inv -> {
+            SupplierPurchaseEntity p = new SupplierPurchaseEntity();
+            p.setId(UUID.randomUUID());
+            p.setOrderId(inv.getArgument(0));
+            p.setSupplierId(inv.getArgument(1));
+            return Optional.of(p);
         });
     }
 
@@ -463,16 +481,12 @@ class SupplierPurchaseServiceTest {
         Order o = order(List.of(line(product, 1)));
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(o));
         when(purchaseRepository.existsByOrderId(ORDER_ID)).thenReturn(false);
-        when(purchaseRepository.save(any())).thenAnswer(inv -> {
-            SupplierPurchaseEntity p = inv.getArgument(0);
-            p.setId(UUID.randomUUID());
-            return p;
-        });
+        creaLaCompraAlInsertar();
         when(purchaseRepository.findByOrderId(ORDER_ID)).thenReturn(List.of());
 
         service.planForExistingOrder(ORDER_ID);
 
-        verify(purchaseRepository).save(any());
+        verify(purchaseRepository).insertIfAbsent(eq(ORDER_ID), eq(SUPPLIER_A), any(), any());
     }
 
     @Test

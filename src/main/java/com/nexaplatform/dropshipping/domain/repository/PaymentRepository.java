@@ -17,6 +17,15 @@ public interface PaymentRepository extends BaseRepository<Payment, Payment, UUID
     /** Single payment by id as an {@link Optional} (use-case guards). */
     Optional<Payment> findById(UUID id);
 
+    /**
+     * El pago con cerrojo de escritura ({@code SELECT ... FOR UPDATE}) hasta el final de la transacción.
+     *
+     * <p>Es lo que serializa las confirmaciones concurrentes del mismo pago (webhook de la pasarela y vuelta
+     * del comprador): la segunda espera aquí, y al entrar ya ve el estado confirmado por la primera. Debe
+     * llamarse dentro de una transacción.
+     */
+    Optional<Payment> findByIdForUpdate(UUID id);
+
     /** Idempotent lookup: returns the existing payment for a given idempotency key. */
     Optional<Payment> findByIdempotencyKey(String idempotencyKey);
 

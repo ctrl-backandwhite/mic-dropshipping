@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.exception.WebhookProcessingException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -129,6 +130,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private final CartService cartService;
     /** El aviso del pago en el buzón de la app (y, por él, el push «mis pedidos»). */
     private final NotificationUseCase notificationUseCase;
+    /** Correo, PDF y aviso del cobro: tras el commit, nunca dentro de la transacción que sostiene el cerrojo. */
+    private final EfectosTrasCommit efectosTrasCommit;
 
     @Override
     @Transactional
@@ -347,7 +350,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * y en {@link #requireOrderPayment(UUID, UUID)} de esta clase.
      */
     private Payment doConfirmSucceeded(UUID paymentId, Map<String, Object> providerPayload) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        // Con cerrojo: webhook y vuelta del comprador confirman el mismo pago casi a la vez. La segunda espera
+        // aquí hasta el commit de la primera y entra viendo SUCCEEDED, sin repetir el asiento (PRO, 18-dic).
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getStatus() == PaymentStatus.SUCCEEDED)
             return p;
         // Un pago devuelto no vuelve a cobrarse por una confirmación tardía: Stripe reenvía webhooks
@@ -404,7 +409,11 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         auditLogger.log("order_payment.succeeded", p.getUserEmail(), Map.of(PAYMENTID, p.getId(), ORDERID,
                 p.getOrderId(), METHOD, p.getMethod(), AMOUNT_USD_CENTS, p.getAmountUsdCents()));
         if (order != null) {
-            sendPaymentConfirmedEmail(p, order);
+            // Factura en PDF, correo y aviso del buzón DESPUÉS del commit: dentro mantenían el cerrojo del
+            // pago ~5 s y un fallo del correo podía tumbar el cobro ya hecho (PRO, 18-dic-2026).
+            Order pagado = order;
+            efectosTrasCommit.ejecutar("correo y aviso del pago " + p.getId(),
+                    () -> sendPaymentConfirmedEmail(p, pagado));
         }
         // La cesta, al final y solo si el pedido acaba de quedar PAGADO. Al final porque el borrado se
         // confirma en su propia transacción: si se hiciera antes y algo posterior tumbara la del cobro,
@@ -471,7 +480,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private Payment doMarkFailed(UUID paymentId, String errorMessage, Map<String, Object> providerPayload) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        // Un pago ya cobrado (o devuelto) no pasa a FALLIDO por un evento tardío o una vuelta que perdió la
+        // carrera: el dinero está cobrado y el pedido pagado.
+        if (p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED) {
+            log.warn("Fallo ignorado: el pago {} ya está {}", p.getId(), p.getStatus());
+            return p;
+        }
         p.setStatus(PaymentStatus.FAILED);
         p.setErrorMessage(errorMessage);
         Map<String, Object> merged = new HashMap<>(
@@ -484,13 +499,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional
     public Payment capturePayPal(UUID userId, UUID paymentId) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         assertPaymentOwnedBy(p, userId); // IDOR: solo el dueño del pago puede capturarlo
         return doCapturePayPal(paymentId);
     }
 
     private Payment doCapturePayPal(UUID paymentId) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getMethod() != PaymentMethod.PAYPAL)
             throw new BusinessException("Not a PayPal payment");
         PaymentGateway gw = resolveGateway(PaymentMethod.PAYPAL);
@@ -706,7 +721,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Transactional
     public Payment confirmMockRecharge(UUID userId, UUID paymentId) {
         assertMockAllowed();
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         // Propietario: no permitir confirmar el pago de otro usuario (no filtramos pagos ajenos → 404).
         if (p.getUserId() == null || !p.getUserId().equals(userId)) {
             throw new NotFoundException(PAYMENT);
@@ -728,7 +743,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional
     public Payment confirmRecharge(UUID userId, UUID paymentId) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getUserId() == null || !p.getUserId().equals(userId)) {
             throw new NotFoundException(PAYMENT); // no filtramos pagos ajenos
         }
@@ -968,7 +983,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Override
     @Transactional(noRollbackFor = StripeException.class)
     public Payment confirmSavedCardPayment(UUID userId, UUID orderId, UUID paymentId) throws StripeException {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getUserId() == null || !p.getUserId().equals(userId) || !orderId.equals(p.getOrderId())) {
             throw new NotFoundException(PAYMENT); // no filtramos pagos ajenos
         }
@@ -1196,7 +1211,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     /** Pago de esa orden o 404. Sin anotar: lo usan confirmar y devolver, que ya abren su transacción. */
     private Payment requireOrderPayment(UUID orderId, UUID paymentId) {
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getOrderId() != null && !p.getOrderId().equals(orderId)) {
             throw new NotFoundException(PAYMENT);
         }
@@ -1207,7 +1222,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     @Transactional
     public Payment confirmMockOrderPayment(UUID userId, UUID orderId, UUID paymentId) {
         assertMockAllowed();
-        Payment p = paymentRepository.findById(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
+        Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         // El pago debe corresponder a la orden indicada (evita confirmar un pago de otra orden)...
         if (p.getOrderId() == null || !p.getOrderId().equals(orderId)) {
             throw new NotFoundException(PAYMENT);
