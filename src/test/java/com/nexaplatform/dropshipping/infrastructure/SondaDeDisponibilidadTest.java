@@ -30,13 +30,18 @@ import static org.assertj.core.api.Assertions.assertThat;
 class SondaDeDisponibilidadTest {
 
     @Test
-    @DisplayName("readiness solo depende de la base de datos")
+    @DisplayName("readiness solo depende de la base de datos y del calentamiento de arranque")
     void laSondaNoSacaDeRotacionPorUnaDependenciaOpcional() {
         Properties configuracion = cargarApplicationYml();
 
         String readiness = configuracion.getProperty("management.endpoint.health.group.readiness.include");
 
-        assertThat(readiness).as("grupo readiness de application.yml").isEqualTo("db");
+        // `calentamientoDeArranque` (18-dic-2026) pasa la vara de arriba: NO es una dependencia externa que
+        // pueda caerse con el pod ya atendiendo. Solo retiene a un pod RECIÉN arrancado hasta tener calientes
+        // sus precios, con un tope (120 s) y aceptando igual si falla, así que no puede sacar de rotación a las
+        // réplicas que ya sirven ni dejar a ninguna fuera para siempre. Sin él, cada despliegue dejaba la
+        // tienda en pods fríos durante minutos.
+        assertThat(readiness).as("grupo readiness de application.yml").isEqualTo("db,calentamientoDeArranque");
     }
 
     @Test
