@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.DomainException;
 import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.exception.WebhookProcessingException;
@@ -93,6 +94,11 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private static final String STATUS = "status";
     private static final String ERROR = "error";
     private static final String PAYMENT_INTENT = "paymentIntent";
+    /** Código de ErrorCode: el pedido está cancelado o sustituido y ya no admite cobro (HTTP 409). */
+    private static final String ORDER_NOT_PAYABLE = "ORDER_NOT_PAYABLE";
+    /** Pagos que esperan al comprador: el único estado en el que un pedido cerrado puede anularlos. */
+    private static final List<PaymentStatus> PAGOS_EN_CURSO = List.of(PaymentStatus.PENDING, PaymentStatus.PROCESSING,
+            PaymentStatus.REQUIRES_ACTION);
     /**
      * El dinero no se ha podido devolver al método original. El texto que lee el cliente lo resuelve
      * {@code ErrorCode} en su idioma; el motivo literal de la pasarela viaja en el detalle y en el log.
@@ -390,7 +396,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * pagada.
      */
     private void settleOrderPayment(Payment p) {
-        Order order = orderRepository.findById(p.getOrderId()).orElse(null);
+        // Con la fila del pedido bloqueada (el pago ya lo está: mismo orden que la cancelación sin cobro).
+        Order order = orderRepository.findByIdForUpdate(p.getOrderId()).orElse(null);
+        if (order != null
+                && (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED)) {
+            reembolsaPagoSobrePedidoCerrado(p, order);
+            return;
+        }
         // ¿Es ESTA confirmación la que paga el pedido? Distinguirlo de "el pedido ya estaba pagado" es lo
         // que hace que un webhook repetido no vuelva a tocar la cesta.
         boolean acabaDePagarse = order != null
@@ -421,6 +433,30 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // segunda confirmación no borre lo que haya vuelto a añadir después de comprar.
         if (acabaDePagarse) {
             clearPurchasedFromCart(order);
+        }
+    }
+
+    /**
+     * Un cobro que llega cuando el pedido ya está cerrado (cancelado por sustitución o caducidad, o
+     * reembolsado): el comprador dejó una pestaña de pago abierta y pagó a destiempo, o el webhook llegó
+     * después de que se cancelara. No hay nada que preparar —ni compra al proveedor, ni stock, ni cesta, ni
+     * correo de «pago confirmado»—: el dinero se devuelve por el mismo método y el pago queda REFUNDED.
+     *
+     * <p>Si la devolución falla (cripto no reembolsable, pasarela caída) el pago se queda SUCCEEDED, se
+     * avisa al responsable y NO se propaga: tumbar aquí el webhook solo lo reintentaría tres días contra un
+     * error que no se arregla solo.
+     */
+    private void reembolsaPagoSobrePedidoCerrado(Payment p, Order order) {
+        try {
+            doRefundOrderPayment(p, order.getId(), 0);
+            auditLogger.log("order_payment.refunded_on_closed_order", p.getUserEmail(),
+                    Map.of(PAYMENTID, p.getId(), ORDERID, order.getId(), METHOD, p.getMethod(), "orderStatus",
+                            order.getStatus(), AMOUNT_USD_CENTS, p.getAmountUsdCents()));
+        } catch (RuntimeException e) {
+            log.error("Cobro {} sobre el pedido cerrado {} ({}): no se pudo devolver", p.getId(), order.getId(),
+                    order.getStatus(), e);
+            opsAlertService.paymentFailed(String.valueOf(p.getProvider()), "cobro sobre pedido cerrado",
+                    order.getOrderNumber(), ErrorMessages.humanize(e));
         }
     }
 
@@ -508,6 +544,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
         if (p.getMethod() != PaymentMethod.PAYPAL)
             throw new BusinessException("Not a PayPal payment");
+        if (p.getStatus() != PaymentStatus.SUCCEEDED) {
+            assertOrderPayable(p); // no se captura el dinero de un pedido ya cerrado
+        }
         PaymentGateway gw = resolveGateway(PaymentMethod.PAYPAL);
         if (!(gw instanceof PayPalGateway pp)) {
             throw new BusinessException("PayPal gateway not configured");
@@ -543,6 +582,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             return doCapturePayPal(p.getId());
         }
         if (p.getMethod() == PaymentMethod.CARD) {
+            assertOrderPayable(p); // un pedido cerrado no se confirma desde la vuelta: lo reembolsa el webhook
             PaymentGateway gw = resolveGateway(PaymentMethod.CARD);
             if (!(gw instanceof StripeGateway sg)) {
                 throw new BusinessException("Stripe gateway not configured");
@@ -558,10 +598,87 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         throw new BusinessException("Confirm not supported for method: " + p.getMethod());
     }
 
+    /**
+     * Un pedido solo admite cobro mientras espera el pago (PENDING / AWAITING_PAYMENT). Cancelado, sustituido
+     * por otro, caducado o ya pagado, no: capturar o confirmar ahí cobraba un pedido cerrado (PRO, 18-dic: el
+     * mismo comprador acabó con cuatro pedidos de la misma cesta). Un pago de recarga no tiene pedido y pasa.
+     */
+    private void assertOrderPayable(Payment p) {
+        if (p.getOrderId() == null) {
+            return;
+        }
+        Order order = orderRepository.findById(p.getOrderId()).orElse(null);
+        if (order != null && order.getStatus() != OrderStatus.PENDING
+                && order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+            throw new DomainException(ORDER_NOT_PAYABLE,
+                    "Order " + order.getId() + " is " + order.getStatus() + " and cannot be paid");
+        }
+    }
+
+    @Override
+    @Transactional
+    public boolean cancelaPagosEnCurso(UUID orderId) {
+        boolean cobrado = false;
+        for (Payment listed : paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)) {
+            // Con cerrojo: si la confirmación de este pago está en marcha, esperamos a su commit y lo vemos
+            // ya SUCCEEDED en vez de cancelarlo por debajo de ella.
+            Payment p = paymentRepository.findByIdForUpdate(listed.getId()).orElse(null);
+            if (p == null) {
+                continue;
+            }
+            if (p.getStatus() == PaymentStatus.SUCCEEDED) {
+                cobrado = true;
+            } else if (PAGOS_EN_CURSO.contains(p.getStatus()) && p.getMethod() != PaymentMethod.USDT) {
+                anulaElPago(p);
+            }
+        }
+        return cobrado;
+    }
+
+    private void anulaElPago(Payment p) {
+        p.setStatus(PaymentStatus.CANCELLED);
+        Map<String, Object> merged = new HashMap<>(
+                p.getProviderResponse() != null ? p.getProviderResponse() : Map.of());
+        merged.put("cancelled_at", Instant.now().toString());
+        p.setProviderResponse(merged);
+        paymentRepository.save(p);
+        PaymentMethod method = p.getMethod();
+        String ref = p.getProviderRef();
+        // La pasarela, DESPUÉS del commit: es red ajena, no debe sostener el cerrojo del pago ni tumbar el
+        // checkout que sustituye al pedido. Si falla, el pago ya está CANCELLED aquí y un cobro tardío lo
+        // reembolsa settleOrderPayment.
+        efectosTrasCommit.ejecutar("anular el cobro " + p.getId() + " en la pasarela",
+                () -> anulaEnPasarela(method, ref));
+    }
+
+    private void anulaEnPasarela(PaymentMethod method, String ref) {
+        boolean simulado = ref == null || ref.isBlank() || ref.startsWith(CS_MOCK) || ref.startsWith(PI_MOCK)
+                || ref.startsWith(PAYPAL_MOCK);
+        if (simulado || method != PaymentMethod.CARD) {
+            return; // PayPal no tiene anulación de una orden sin aprobar: sin capturar no se cobra nada
+        }
+        try {
+            if (ref.startsWith("cs_")) {
+                PaymentGateway gw = resolveGateway(PaymentMethod.CARD);
+                if (gw instanceof StripeGateway sg) {
+                    Object estado = sg.expireCheckoutSession(ref).get(STATUS);
+                    log.info("Stripe: sesión {} de un pedido cerrado, estado {}", ref, estado);
+                }
+            } else if (ref.startsWith("pi_")) {
+                stripeService.cancelPaymentIntent(ref);
+            }
+        } catch (StripeException | RuntimeException e) {
+            log.warn("No se pudo anular en Stripe el cobro {} de un pedido cerrado: {}", ref, e.getMessage());
+        }
+    }
+
     @Override
     @Transactional
     public Payment refundOrderPayment(UUID orderId, UUID paymentId, long amountCents) {
-        Payment p = requireOrderPayment(orderId, paymentId);
+        return doRefundOrderPayment(requireOrderPayment(orderId, paymentId), orderId, amountCents);
+    }
+
+    private Payment doRefundOrderPayment(Payment p, UUID orderId, long amountCents) {
         if (p.getStatus() != PaymentStatus.SUCCEEDED) {
             throw new BusinessException("Only a succeeded payment can be refunded (status=" + p.getStatus() + ")");
         }
@@ -1005,7 +1122,9 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private Payment doChargeWalletForOrder(UUID orderId, UUID userId, String idempotencyKey) {
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        // Con la fila del pedido bloqueada: una cancelación sin cobro simultánea (sustitución o caducidad)
+        // espera a este cobro y lo ve, o este cobro espera a ella y ve el pedido CANCELLED.
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
         assertOrderOwnedBy(order, userId);
         if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
             throw new BusinessException("Order is " + order.getStatus() + " and cannot be paid");

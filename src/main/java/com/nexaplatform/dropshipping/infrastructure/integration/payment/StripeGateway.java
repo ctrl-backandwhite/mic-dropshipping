@@ -209,6 +209,25 @@ public class StripeGateway implements PaymentGateway {
     }
 
     /**
+     * Expira una sesión de Checkout aún sin pagar: el enlace deja de admitir el cobro. Se usa al cancelar un
+     * pedido sin pagar (sustituido por otro o caducado), para que quien deja la pestaña abierta no pueda
+     * pagar un pedido ya cerrado. En modo simulado no llama a Stripe.
+     */
+    public Map<String, Object> expireCheckoutSession(String sessionId) {
+        if (!isActive()) {
+            return Map.of(STATUS, "expired", "mock", true);
+        }
+        try {
+            applyApiKey(secretKey);
+            Session session = Session.retrieve(sessionId).expire();
+            return Map.of(STATUS, String.valueOf(session.getStatus()));
+        } catch (StripeException e) {
+            log.warn("Stripe: no se pudo expirar la sesión {}: {}", sessionId, e.getMessage());
+            return Map.of(STATUS, ERROR, ERROR, String.valueOf(e.getMessage()));
+        }
+    }
+
+    /**
      * Refunds a settled charge by its PaymentIntent id (full or partial). Returns the Stripe
      * refund status ({@code succeeded}/{@code pending}/...). In mock-mode returns a synthetic success.
      */

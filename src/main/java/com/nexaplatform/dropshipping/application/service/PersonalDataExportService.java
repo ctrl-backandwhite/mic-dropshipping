@@ -71,7 +71,8 @@ public class PersonalDataExportService {
     /** Los pedidos con lo que el usuario necesita para reclamar o llevarse su historial. */
     private List<Map<String, Object>> orders(UUID userId) {
         List<Map<String, Object>> list = new ArrayList<>();
-        for (Order o : orderUseCase.listMyOrders(userId)) {
+        // Todos, también los intentos sin cobrar que «Mis pedidos» oculta: se exporta lo que guardamos.
+        for (Order o : orderUseCase.listAllMyOrders(userId)) {
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("numero", o.getOrderNumber());
             m.put("fecha", o.getCreatedAt() != null ? o.getCreatedAt().toString() : null);

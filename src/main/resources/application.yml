@@ -286,6 +286,11 @@ nexadrop:
   # YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS, que los secretos de PRE y PRO fijan a 30.000.
   envio:
     max-peso-por-bulto-gramos: ${ENVIO_MAX_PESO_POR_BULTO_GRAMOS:2000}
+  # Pedidos sin pagar (18-dic-2026): se cancelan pasado este plazo (ISO-8601, 24 h por defecto) y el cron que los
+  # barre corre cada 15 min. Sin pagar = PENDING o AWAITING_PAYMENT; los que esperan un depósito USDT no caducan.
+  orders:
+    unpaid-expiry: ${ORDERS_UNPAID_EXPIRY:PT24H}
+    unpaid-expiry-cron: ${ORDERS_UNPAID_EXPIRY_CRON:0 */15 * * * *}
   chat:
     # Asistente conversacional del escaparate (DeepSeek). Apagado por defecto: sin clave el proveedor
     # real ni siquiera se crea y el caso de uso responde «no disponible», que es lo honesto.

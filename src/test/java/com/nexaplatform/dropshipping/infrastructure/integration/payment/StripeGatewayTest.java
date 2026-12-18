@@ -262,6 +262,41 @@ class StripeGatewayTest {
         }
     }
 
+    // ---------------------------------------------------------------- expireCheckoutSession
+
+    @Test
+    void expireCheckoutSessionMockWhenDisabled() {
+        assertThat(gateway.expireCheckoutSession("cs_x")).containsEntry("status", "expired").containsEntry("mock",
+                true);
+    }
+
+    @Test
+    void expireCheckoutSessionExpiresTheLiveSession() throws Exception {
+        // Sin expirar la sesión, quien deja la pestaña de pago abierta puede pagar un pedido ya cancelado.
+        enable();
+        Session abierta = mock(Session.class);
+        Session expirada = mock(Session.class);
+        when(abierta.expire()).thenReturn(expirada);
+        when(expirada.getStatus()).thenReturn("expired");
+
+        try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
+            sessions.when(() -> Session.retrieve("cs_live")).thenReturn(abierta);
+
+            assertThat(gateway.expireCheckoutSession("cs_live")).containsEntry("status", "expired");
+        }
+    }
+
+    @Test
+    void expireCheckoutSessionReportsStripeErrorsInsteadOfThrowing() {
+        enable();
+        try (MockedStatic<Session> sessions = mockStatic(Session.class)) {
+            sessions.when(() -> Session.retrieve("cs_gone"))
+                    .thenThrow(new com.stripe.exception.ApiConnectionException("timeout"));
+
+            assertThat(gateway.expireCheckoutSession("cs_gone")).containsEntry("status", "error");
+        }
+    }
+
     // ---------------------------------------------------------------- retrieveCheckoutSession
 
     @Test

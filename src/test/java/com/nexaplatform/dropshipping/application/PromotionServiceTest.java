@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionRedemptionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
@@ -382,6 +383,51 @@ class PromotionServiceTest {
         when(redemptionRepository.existsByPromotionIdAndOrderId(promo, pedido)).thenReturn(true);
 
         service.recordUse(promo, UUID.randomUUID(), pedido, 500);
+
+        verify(promotionRepository, never()).save(any());
+    }
+
+    @Test
+    void cancelarUnPedidoSinPagarDevuelveElCuponYBajaElContador() {
+        // Sin esto, el pedido sustituido o caducado se queda con el cupón gastado: el comprador no puede
+        // usarlo en el pedido que SÍ paga (tope por persona) y el cupón consume un uso que nadie disfrutó.
+        UUID promo = UUID.randomUUID();
+        UUID pedido = UUID.randomUUID();
+        PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
+        p.setUsedCount(3);
+        PromotionRedemptionEntity canje = PromotionRedemptionEntity.builder().promotionId(promo)
+                .userId(UUID.randomUUID()).orderId(pedido).amountCents(500).build();
+        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of(canje));
+        when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
+
+        assertThat(service.liberaCanje(pedido)).isEqualTo(1);
+
+        assertThat(p.getUsedCount()).isEqualTo(2);
+        verify(redemptionRepository).deleteAll(List.of(canje));
+    }
+
+    @Test
+    void liberarElCuponNuncaDejaElContadorPorDebajoDeCero() {
+        UUID promo = UUID.randomUUID();
+        UUID pedido = UUID.randomUUID();
+        PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
+        p.setUsedCount(0);
+        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of(PromotionRedemptionEntity.builder()
+                .promotionId(promo).userId(UUID.randomUUID()).orderId(pedido).amountCents(1).build()));
+        when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
+
+        service.liberaCanje(pedido);
+
+        assertThat(p.getUsedCount()).isZero();
+    }
+
+    @Test
+    void liberarElCuponDeUnPedidoSinCuponNoTocaNada() {
+        UUID pedido = UUID.randomUUID();
+        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of());
+
+        assertThat(service.liberaCanje(pedido)).isZero();
+        assertThat(service.liberaCanje(null)).isZero();
 
         verify(promotionRepository, never()).save(any());
     }

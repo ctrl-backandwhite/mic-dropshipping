@@ -192,6 +192,32 @@ public class PromotionService {
         });
     }
 
+    /**
+     * Devuelve el cupón de un pedido que se cierra sin cobrarse: borra su canje y baja el contador global.
+     *
+     * <p>Sin esto, un pedido sustituido o caducado se quedaba con el cupón gastado: el comprador no podía
+     * volver a usarlo en el pedido que SÍ iba a pagar (tope por persona) y el cupón consumía un uso que
+     * nadie disfrutó. El contador no baja de cero.
+     *
+     * @return cuántos canjes se liberaron (normalmente 0 o 1)
+     */
+    @Transactional
+    public int liberaCanje(UUID orderId) {
+        if (orderId == null) {
+            return 0;
+        }
+        List<PromotionRedemptionEntity> canjes = redemptionRepository.findByOrderId(orderId);
+        for (PromotionRedemptionEntity canje : canjes) {
+            promotionRepository.findById(canje.getPromotionId()).ifPresent(p -> {
+                p.setUsedCount(Math.max(0, p.getUsedCount() - 1));
+                p.setUpdatedAt(Instant.now());
+                promotionRepository.save(p);
+            });
+        }
+        redemptionRepository.deleteAll(canjes);
+        return canjes.size();
+    }
+
     private Discounted applyBest(ProductEntity product, BigDecimal price, BigDecimal floor,
             List<PromotionEntity> candidates) {
         if (price == null || price.signum() <= 0 || candidates.isEmpty()) {

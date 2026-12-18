@@ -112,6 +112,20 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
      */
     Order cancelOrderFromPurchase(UUID purchaseId, String reason);
 
+    /**
+     * Cierra en silencio un pedido que NUNCA se cobró (sustituido por otro más reciente del mismo comprador,
+     * o caducado sin pago): lo pasa a CANCELLED con {@code motivo} en las notas, retira lo que aún no se ha
+     * comprado, libera el cupón, anula los cobros en curso y rechaza la comisión de afiliado. No manda correo
+     * ni aviso al comprador: no es una cancelación suya, es limpieza de un intento abandonado.
+     *
+     * <p>No hace nada —y devuelve {@code false}— si el pedido ya no está sin pagar (PENDING / AWAITING_PAYMENT),
+     * si tiene un pago cobrado o si tiene un pago en cripto en curso (el comprador puede estar enviando el
+     * depósito). Es idempotente.
+     *
+     * @return cierto si el pedido se canceló
+     */
+    boolean cancelaSinCobro(UUID orderId, String motivo);
+
     /** Administrative refund: mark REFUNDED, credit the buyer wallet and publish {@code order.refunded}. */
     Order refundOrder(UUID id);
 
@@ -122,6 +136,13 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
 
     /** Authenticated user's own orders, newest first. */
     List<Order> listMyOrders(UUID userId);
+
+    /**
+     * TODOS los pedidos del usuario, también los intentos que nunca se cobraron, del más reciente al más antiguo.
+     * Es para la exportación de datos personales: lo que se le entrega es todo lo que guardamos de él, no lo que
+     * enseña «Mis pedidos».
+     */
+    List<Order> listAllMyOrders(UUID userId);
 
     /**
      * Una página de los pedidos del usuario, filtrada en el servidor, más los años en que tiene pedidos

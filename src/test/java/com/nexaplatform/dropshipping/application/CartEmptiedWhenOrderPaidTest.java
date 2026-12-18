@@ -116,6 +116,9 @@ class CartEmptiedWhenOrderPaidTest {
 
     @BeforeEach
     void buildSubject() {
+        // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
+        org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         subject = new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase, mock(StripeService.class), auditLogger,
                 partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,

@@ -12,14 +12,18 @@ import com.nexaplatform.dropshipping.application.service.OperatorCommissionServi
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ProductSubsidyService;
+import com.nexaplatform.dropshipping.application.service.PromotionService;
 import com.nexaplatform.dropshipping.application.service.StockService;
 import com.nexaplatform.dropshipping.application.service.WebhookDispatcherService;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
+import com.nexaplatform.dropshipping.domain.model.Payment;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -62,6 +66,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -127,6 +132,8 @@ class CheckoutInvariantsTest {
 
     @Mock
     com.nexaplatform.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    @Mock
+    PromotionService promotionService;
 
     @org.mockito.Mock
     com.nexaplatform.dropshipping.application.service.CustomsDeclarationGroupService declarationGroups;
@@ -145,6 +152,9 @@ class CheckoutInvariantsTest {
 
     @BeforeEach
     void destinoSoportadoPorDefecto() {
+        // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
+        org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
@@ -385,5 +395,209 @@ class CheckoutInvariantsTest {
 
         // subtotal 40,00 (1 × 40,00) − descuento 0 = 4000
         verify(affiliateProgramService).onOrderPlaced(any(), eq(userId), eq(4000L), anyString());
+    }
+
+    // ---------------------------------------------------------------- un solo pedido sin pagar por comprador
+
+    /** Un pedido anterior del comprador, sin pagar, que {@code findById} y la búsqueda por usuario devuelven. */
+    private Order pedidoAnterior(OrderStatus estado) {
+        Order viejo = new Order();
+        viejo.setId(UUID.randomUUID());
+        viejo.setOrderNumber("NX-VIEJO");
+        viejo.setUserId(userId);
+        viejo.setStatus(estado);
+        viejo.setNotes("Dejar en portería");
+        when(orderRepository.findById(viejo.getId())).thenReturn(Optional.of(viejo));
+        when(orderRepository.findIdsByUserIdAndStatusIn(eq(userId), any())).thenReturn(List.of(viejo.getId()));
+        return viejo;
+    }
+
+    private static Payment pagoCripto(PaymentStatus estado) {
+        Payment p = new Payment();
+        p.setId(UUID.randomUUID());
+        p.setMethod(PaymentMethod.USDT);
+        p.setStatus(estado);
+        return p;
+    }
+
+    @Test
+    void crearUnPedidoNuevoCancelaEnSilencioElAnteriorSinPagar() {
+        // PRO, 18-dic-2026: el mismo comprador intentó pagar la misma cesta cuatro veces y quedaron cuatro
+        // pedidos en customer_order. Sin esto cada intento abandonado deja un PENDING para siempre.
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+
+        Order nuevo = subject.checkout(userId, request("PAYPAL", null), "carrito-2");
+
+        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        assertThat(viejo.getCancelledAt()).isNotNull();
+        assertThat(viejo.getNotes()).contains("Dejar en portería").contains("Sustituido por " + nuevo.getOrderNumber());
+        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        // Se anulan sus cobros en curso y se le devuelve el cupón, y NO se avisa a nadie por ello.
+        verify(paymentUseCase).cancelaPagosEnCurso(viejo.getId());
+        verify(promotionService).liberaCanje(viejo.getId());
+        verify(affiliateProgramService).rejectForOrder(viejo.getId());
+        verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
+        verify(notificationsPublisher, times(1)).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
+                anyString());
+    }
+
+    @Test
+    void tambienSustituyeAlAnteriorQueEsperabaPagoEnAwaitingPayment() {
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
+
+        subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    @Test
+    void elPedidoNuevoNuncaSeSustituyeASiMismo() {
+        // La búsqueda por usuario devuelve también el recién creado (ya está guardado): si se cancelara,
+        // el comprador se quedaría sin pedido que pagar.
+        happyPath(9540);
+        when(orderRepository.findIdsByUserIdAndStatusIn(eq(userId), any())).thenAnswer(i -> {
+            Order creado = orderRepository.save(new Order());
+            return List.of(creado.getId());
+        });
+
+        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
+    void reutilizarElPedidoPorClaveNoSustituyeNada() {
+        // El reintento del MISMO carrito devuelve el pedido que ya existía: cancelar «los demás» aquí
+        // sería tocar pedidos que nadie ha reemplazado.
+        happyPath(9540);
+        UUID existenteId = UUID.randomUUID();
+        CustomerOrderEntity existente = new CustomerOrderEntity();
+        existente.setId(existenteId);
+        Order pendiente = new Order();
+        pendiente.setId(existenteId);
+        pendiente.setOrderNumber("NX-YA-EXISTE");
+        pendiente.setStatus(OrderStatus.PENDING);
+        pendiente.setTotalCents(9540);
+        pendiente.setSubtotalCents(9540);
+        pendiente.setCurrency("USD");
+        when(orderEntityRepository.findFirstByUserIdAndIdempotencyKeyAndStatusInOrderByCreatedAtDesc(eq(userId),
+                eq("carrito-1"), any())).thenReturn(Optional.of(existente));
+        when(orderRepository.findById(existenteId)).thenReturn(Optional.of(pendiente));
+        Order otro = pedidoAnterior(OrderStatus.PENDING);
+
+        subject.checkout(userId, request("CARD", null), "carrito-1");
+
+        assertThat(otro.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(orderRepository, never()).findIdsByUserIdAndStatusIn(any(), any());
+        verify(paymentUseCase, never()).cancelaPagosEnCurso(any());
+    }
+
+    @Test
+    void unPagoCriptoEnCursoImpideSustituirElPedido() {
+        // El comprador puede estar enviando el depósito USDT: cerrarle el pedido a mitad perdería el dinero.
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
+        when(paymentUseCase.listOrderPayments(viejo.getId()))
+                .thenReturn(List.of(pagoCripto(PaymentStatus.REQUIRES_ACTION)));
+
+        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.AWAITING_PAYMENT);
+        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(paymentUseCase, never()).cancelaPagosEnCurso(viejo.getId());
+    }
+
+    @Test
+    void unPagoCriptoYaVencidoNoImpideSustituirElPedido() {
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.AWAITING_PAYMENT);
+        when(paymentUseCase.listOrderPayments(viejo.getId())).thenReturn(List.of(pagoCripto(PaymentStatus.EXPIRED)));
+
+        subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+    }
+
+    @Test
+    void unPedidoConPagoYaCobradoNoSeSustituye() {
+        // cancelaPagosEnCurso dice que ESE pedido ya tiene un cobro (la confirmación acaba de ganar la
+        // carrera): cancelarlo dejaría el dinero cobrado sobre un pedido cerrado.
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        when(paymentUseCase.cancelaPagosEnCurso(viejo.getId())).thenReturn(true);
+
+        subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(viejo.getStatus()).isEqualTo(OrderStatus.PENDING);
+        verify(promotionService, never()).liberaCanje(any());
+    }
+
+    @Test
+    void unFalloSustituyendoAlAnteriorNoTumbaElCheckout() {
+        // El pedido nuevo es lo que importa; los viejos los barre la caducidad de 24 h.
+        happyPath(9540);
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        when(paymentUseCase.cancelaPagosEnCurso(viejo.getId())).thenThrow(new IllegalStateException("pasarela caída"));
+
+        Order nuevo = subject.checkout(userId, request("CARD", null), "carrito-2");
+
+        assertThat(nuevo.getStatus()).isEqualTo(OrderStatus.PENDING);
+    }
+
+    @Test
+    void cancelaSinCobroNoTocaUnPedidoQueYaNoEstaSinPagar() {
+        Order pagado = pedidoAnterior(OrderStatus.PAID);
+
+        boolean cancelado = subject.cancelaSinCobro(pagado.getId(), "Caducado sin pago");
+
+        assertThat(cancelado).isFalse();
+        assertThat(pagado.getStatus()).isEqualTo(OrderStatus.PAID);
+        verify(paymentUseCase, never()).cancelaPagosEnCurso(any());
+    }
+
+    @Test
+    void cancelaSinCobroPoneElMotivoSinBorrarLasNotasDelComprador() {
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        assertThat(subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago")).isTrue();
+
+        assertThat(viejo.getNotes()).isEqualTo("Dejar en portería | Caducado sin pago");
+        verify(supplierPurchaseService).cancelUnbought(eq(viejo.getId()), anyString());
+    }
+
+    @Test
+    void cancelaSinCobroConNotasLlenasConservaSiempreElMotivo() {
+        // La columna admite 2000 caracteres: si las notas del comprador la llenan, lo que se recorta son
+        // sus notas, no el motivo; si no, el insert revienta y el pedido no se cancela nunca.
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        viejo.setNotes("x".repeat(2000));
+        when(orderRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+
+        subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago");
+
+        assertThat(viejo.getNotes()).hasSizeLessThanOrEqualTo(2000).endsWith("| Caducado sin pago");
+    }
+
+    /**
+     * Carrera de dinero: el comprador paga con saldo el pedido viejo justo mientras se cancela (otra pestaña, o
+     * la caducidad). El cobro con saldo no deja un pago en curso que lo delate, así que la cancelación relee el
+     * pedido CON CERROJO antes de cerrarlo: si ya está PAID, no lo toca. Sin esto quedaba CANCELLED con el
+     * saldo debitado y sin reembolso.
+     */
+    @Test
+    void cancelaSinCobroNoCierraUnPedidoQueSePagoMientrasTanto() {
+        Order viejo = pedidoAnterior(OrderStatus.PENDING);
+        Order yaPagado = new Order();
+        yaPagado.setId(viejo.getId());
+        yaPagado.setStatus(OrderStatus.PAID);
+        when(orderRepository.findByIdForUpdate(viejo.getId())).thenReturn(Optional.of(yaPagado));
+
+        assertThat(subject.cancelaSinCobro(viejo.getId(), "Caducado sin pago")).isFalse();
+
+        verify(orderRepository, never()).save(any());
+        verify(supplierPurchaseService, never()).cancelUnbought(any(), anyString());
     }
 }

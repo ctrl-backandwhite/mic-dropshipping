@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository.impl
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
@@ -15,11 +16,14 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Addre
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Repository;
 
+import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
@@ -47,6 +51,7 @@ public class OrderRepositoryImpl implements OrderRepository {
     private final AddressRepository addressRepository;
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
+    private final EntityManager entityManager;
 
     @Override
     public Order save(Order model) {
@@ -74,6 +79,16 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public Optional<Order> findById(UUID id) {
         return orderJpaRepositoryAdapter.findById(id).map(orderEntityMapper::toDomain);
+    }
+
+    @Override
+    public Optional<Order> findByIdForUpdate(UUID id) {
+        return orderJpaRepositoryAdapter.findByIdForUpdate(id).map(entity -> {
+            // Como en el pago: si la transacción ya tenía cargada una copia sin cerrojo, Hibernate la devolvería
+            // tal cual. Con la fila ya bloqueada se relee para ver lo que confirmó la otra transacción.
+            entityManager.refresh(entity);
+            return orderEntityMapper.toDomain(entity);
+        });
     }
 
     @Override
@@ -107,6 +122,25 @@ public class OrderRepositoryImpl implements OrderRepository {
     @Override
     public List<UUID> findIdsByStatusIn(Collection<OrderStatus> statuses) {
         return orderJpaRepositoryAdapter.findIdsByStatusIn(statuses);
+    }
+
+    @Override
+    public List<UUID> findIdsByUserIdAndStatusIn(UUID userId, Collection<OrderStatus> statuses) {
+        return orderJpaRepositoryAdapter.findIdsByUserIdAndStatusIn(userId, statuses);
+    }
+
+    @Override
+    public List<UUID> findIdsByStatusInAndCreatedAtBefore(Collection<OrderStatus> statuses, Instant limite, int max) {
+        return orderJpaRepositoryAdapter.findIdsByStatusInAndCreatedAtBefore(statuses, limite, PageRequest.of(0, max));
+    }
+
+    @Override
+    public List<UUID> findIdsWithMoneyMoved(Collection<UUID> orderIds) {
+        if (orderIds.isEmpty()) {
+            return List.of();
+        }
+        return orderJpaRepositoryAdapter.findIdsWithMoneyMoved(orderIds,
+                List.of(PaymentStatus.SUCCEEDED, PaymentStatus.REFUNDED));
     }
 
     @Override

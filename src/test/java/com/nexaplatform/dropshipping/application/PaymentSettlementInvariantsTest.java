@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.DomainException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
@@ -27,6 +28,8 @@ import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.PaymentRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.integration.payment.PaymentGateway;
+import com.nexaplatform.dropshipping.infrastructure.integration.payment.StripeGateway;
+import com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -109,15 +112,18 @@ class PaymentSettlementInvariantsTest {
         return useCase(List.of());
     }
 
+    private final SupplierPurchaseService supplierPurchaseService = mock(SupplierPurchaseService.class);
+    private final OpsAlertService opsAlertService = mock(OpsAlertService.class);
+    private final CartService cartService = mock(CartService.class);
+    private final NotificationUseCase notificationUseCase = mock(NotificationUseCase.class);
+    private final StripeService stripeService = mock(StripeService.class);
+
     private PaymentUseCaseImpl useCase(List<PaymentGateway> gateways) {
         return new PaymentUseCaseImpl(gateways, paymentRepository, paymentJpaRepositoryAdapter, userRepository,
-                orderRepository, walletUseCase,
-                org.mockito.Mockito
-                        .mock(com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService.class),
-                auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
-                new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
+                customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
+                currencyRateService, new OrderAmounts(currencyRateService), stockService, supplierPurchaseService,
+                opsAlertService, cartService, notificationUseCase, new EfectosTrasCommit(null));
     }
 
     private Payment recharge(PaymentStatus status, String providerRef) {
@@ -172,6 +178,9 @@ class PaymentSettlementInvariantsTest {
 
     @BeforeEach
     void buildSubject() {
+        // El cerrojo del pedido lee lo mismo que findById: los tests preparan el pedido con findById.
+        org.mockito.Mockito.lenient().when(orderRepository.findByIdForUpdate(org.mockito.ArgumentMatchers.any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         subject = useCase();
     }
 
@@ -415,5 +424,206 @@ class PaymentSettlementInvariantsTest {
         assertThat(failed.getErrorMessage()).isEqualTo("card_declined");
         assertThat(failed.getProviderResponse()).containsEntry("intent", "pi_3Abc").containsEntry("code",
                 "insufficient_funds");
+    }
+
+    // ---------------------------------------------------------------- pedido cerrado: nunca se cobra
+
+    /** Pasarela de tarjeta simulada: reembolsa con éxito y no sabe de sesiones reales. */
+    private StripeGateway pasarelaDeTarjeta() {
+        StripeGateway sg = mock(StripeGateway.class);
+        when(sg.supports(PaymentMethod.CARD)).thenReturn(true);
+        when(sg.refund(anyString(), anyLong())).thenReturn(Map.of("status", "succeeded", "id", "re_1"));
+        return sg;
+    }
+
+    @Test
+    void unCobroTardioSobreUnPedidoCanceladoSeReembolsaYNoPreparaNada() {
+        // PRO, 18-dic-2026: el comprador deja la pestaña de pago abierta, el pedido se sustituye o caduca, y
+        // paga a destiempo. Sin esto el dinero queda cobrado sobre un pedido cerrado: nadie lo prepara y nadie
+        // lo devuelve. Tampoco puede mandarse «pago confirmado» ni comprarse la mercancía en 1688.
+        StripeGateway sg = pasarelaDeTarjeta();
+        Payment p = orderPayment(PaymentStatus.CANCELLED, "pi_3Abc");
+        Order o = order(OrderStatus.CANCELLED);
+
+        useCase(List.of(sg)).confirmSucceeded(paymentId, Map.of("status", "succeeded"));
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        assertThat(o.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        verify(sg).refund(eq("pi_3Abc"), eq(0L));
+        verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
+        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(stockService, never()).deductForOrder(any());
+        verify(cartService, never()).removePurchased(any());
+        verify(auditLogger).log(eq("order_payment.refunded_on_closed_order"), any(), any());
+    }
+
+    @Test
+    void tambienSeReembolsaUnCobroTardioSobreUnPedidoReembolsado() {
+        StripeGateway sg = pasarelaDeTarjeta();
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "pi_3Abc");
+        order(OrderStatus.REFUNDED);
+
+        useCase(List.of(sg)).confirmSucceeded(paymentId, Map.of());
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        verify(supplierPurchaseService, never()).planPurchases(any());
+    }
+
+    @Test
+    void siElReembolsoDelCobroTardioFallaElPagoSigueCobradoYSeAvisaSinTumbarElWebhook() {
+        // Un cripto (o una pasarela caída) no se puede devolver solo. Lanzar aquí haría que Stripe
+        // reintentara tres días un error que no se arregla solo; el dinero cobrado no se puede perder de
+        // vista, así que el pago queda SUCCEEDED y se avisa al responsable.
+        Payment p = orderPayment(PaymentStatus.PENDING, "usdt-tx");
+        p.setMethod(PaymentMethod.USDT);
+        order(OrderStatus.CANCELLED);
+
+        useCase(List.of()).confirmSucceeded(paymentId, Map.of());
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+        verify(opsAlertService).paymentFailed(any(), anyString(), eq("NX-1"), anyString());
+        verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
+    }
+
+    @Test
+    void unPagoYaReembolsadoNoSeTocaAlLlegarOtroAvisoSobrePedidoCerrado() {
+        // webhook-tardio-deshacia-reembolso: un pago REFUNDED no vuelve a cobrarse ni a reembolsarse.
+        StripeGateway sg = pasarelaDeTarjeta();
+        Payment p = orderPayment(PaymentStatus.REFUNDED, "pi_3Abc");
+        order(OrderStatus.CANCELLED);
+
+        useCase(List.of(sg)).confirmSucceeded(paymentId, Map.of());
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
+        verify(sg, never()).refund(anyString(), anyLong());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID"})
+    void capturarPayPalSobreUnPedidoCerradoSeRechazaConOrderNotPayable(String estado) {
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "PAYPAL-1");
+        p.setMethod(PaymentMethod.PAYPAL);
+        order(OrderStatus.valueOf(estado));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
+
+        assertThatThrownBy(() -> subject.capturePayPal(userId, paymentId)).isInstanceOfSatisfying(DomainException.class,
+                e -> assertThat(e.getCode()).isEqualTo("ORDER_NOT_PAYABLE"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID"})
+    void confirmarConTarjetaUnPedidoCerradoSeRechazaConOrderNotPayable(String estado) {
+        // La vuelta del navegador no confirma un pedido cerrado: el cobro, si lo hubo, lo devuelve el webhook.
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
+        order(OrderStatus.valueOf(estado));
+        StripeGateway sg = pasarelaDeTarjeta();
+
+        assertThatThrownBy(() -> useCase(List.of(sg)).confirmOrderPayment(userId, orderId, paymentId))
+                .isInstanceOfSatisfying(DomainException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("ORDER_NOT_PAYABLE"));
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.REQUIRES_ACTION);
+        verify(sg, never()).retrieveCheckoutSession(anyString());
+    }
+
+    @Test
+    void confirmarUnPagoYaCobradoSobreUnPedidoCerradoSigueSiendoIdempotente() {
+        // Excepción de la regla: el cobro ya está SUCCEEDED, devolverlo tal cual no cobra nada.
+        Payment p = orderPayment(PaymentStatus.SUCCEEDED, "cs_test_1");
+        order(OrderStatus.CANCELLED);
+
+        assertThat(subject.confirmOrderPayment(userId, orderId, paymentId)).isSameAs(p);
+    }
+
+    // ---------------------------------------------------------------- anular los cobros en curso
+
+    @Test
+    void anularLosCobrosEnCursoMarcaCancelledYExpiraLaSesionDeStripe() {
+        StripeGateway sg = pasarelaDeTarjeta();
+        when(sg.expireCheckoutSession("cs_test_1")).thenReturn(Map.of("status", "expired"));
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        boolean cobrado = useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+
+        assertThat(cobrado).isFalse();
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        verify(sg).expireCheckoutSession("cs_test_1");
+        // Con el cerrojo del pago: toda lectura de un pago que se modifica va por findByIdForUpdate.
+        verify(paymentRepository).findByIdForUpdate(paymentId);
+    }
+
+    @Test
+    void anularUnPaymentIntentDeTarjetaGuardadaLoCancelaEnStripe() throws Exception {
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "pi_3Abc");
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        useCase(List.of(pasarelaDeTarjeta())).cancelaPagosEnCurso(orderId);
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        verify(stripeService).cancelPaymentIntent("pi_3Abc");
+    }
+
+    @Test
+    void anularUnCobroDePayPalSoloLoMarcaPorqueNoHayOrdenQueAnular() {
+        StripeGateway sg = pasarelaDeTarjeta();
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "5O190127TN364715T");
+        p.setMethod(PaymentMethod.PAYPAL);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        verify(sg, never()).expireCheckoutSession(anyString());
+    }
+
+    @Test
+    void anularUnCobroSimuladoNoLlamaALaPasarela() {
+        StripeGateway sg = pasarelaDeTarjeta();
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_mock_1");
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+        verify(sg, never()).expireCheckoutSession(anyString());
+    }
+
+    @Test
+    void siStripeFallaAlExpirarElPagoQuedaCancelledYNoSePropagaElError() {
+        // El checkout que sustituye al pedido no puede caerse por una pasarela lenta; si la sesión sigue viva
+        // y alguien paga, settleOrderPayment lo reembolsa.
+        StripeGateway sg = pasarelaDeTarjeta();
+        when(sg.expireCheckoutSession(anyString())).thenThrow(new IllegalStateException("timeout"));
+        Payment p = orderPayment(PaymentStatus.REQUIRES_ACTION, "cs_test_1");
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        useCase(List.of(sg)).cancelaPagosEnCurso(orderId);
+
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.CANCELLED);
+    }
+
+    @Test
+    void anularNoTocaUnPagoCobradoYAvisaDeQueElPedidoYaSeCobro() {
+        Payment p = orderPayment(PaymentStatus.SUCCEEDED, "pi_3Abc");
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(p));
+
+        assertThat(subject.cancelaPagosEnCurso(orderId)).isTrue();
+        assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
+    }
+
+    @Test
+    void anularNoTocaUnPagoEnCriptoNiLosYaTerminados() {
+        Payment cripto = orderPayment(PaymentStatus.REQUIRES_ACTION, "usdt-tx");
+        cripto.setMethod(PaymentMethod.USDT);
+        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)).thenReturn(List.of(cripto));
+
+        subject.cancelaPagosEnCurso(orderId);
+
+        assertThat(cripto.getStatus()).isEqualTo(PaymentStatus.REQUIRES_ACTION);
+        cripto.setMethod(PaymentMethod.CARD);
+        cripto.setStatus(PaymentStatus.FAILED);
+        subject.cancelaPagosEnCurso(orderId);
+        assertThat(cripto.getStatus()).isEqualTo(PaymentStatus.FAILED);
     }
 }

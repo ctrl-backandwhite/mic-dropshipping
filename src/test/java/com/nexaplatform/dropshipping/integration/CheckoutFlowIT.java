@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.integration;
 
+import com.nexaplatform.dropshipping.application.service.CaducidadDePedidosService;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
@@ -834,7 +835,7 @@ class CheckoutFlowIT extends BaseIntegration {
     }
 
     @Test
-    @DisplayName("claves de idempotencia distintas son pedidos distintos y se cobran los dos")
+    @DisplayName("claves de idempotencia distintas son pedidos distintos y se cobran los dos (pagados con saldo no se sustituyen)")
     void clavesDistintasCreanDosPedidos() {
         int total = UNIDAD_CENTS + ENVIO_CENTS;
 
@@ -844,6 +845,117 @@ class CheckoutFlowIT extends BaseIntegration {
         assertThat(segundo.get("id").asText()).isNotEqualTo(primero.get("id").asText());
         assertThat(pedidosEnBd()).isEqualTo(2);
         assertThat(cargosAlMonedero()).isEqualTo(2L * total);
+    }
+
+    @Test
+    @DisplayName("con tarjeta, un pedido nuevo CANCELA el anterior sin pagar (y su cobro en curso) y deja uno solo")
+    void conTarjetaElPedidoNuevoSustituyeAlAnteriorSinPagar() {
+        // PRO, 18-dic-2026: cuatro intentos de la misma cesta dejaron cuatro pedidos en customer_order.
+        JsonNode primero = cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated());
+        UUID idPrimero = UUID.fromString(primero.get("id").asText());
+        iniciarPagoConTarjeta(idPrimero);
+
+        JsonNode segundo = cuerpo(checkout(pedidoConTarjeta(1), "clave-b").expectStatus().isCreated());
+
+        assertThat(estadoDelPedido(idPrimero)).isEqualTo("CANCELLED");
+        assertThat(notasDelPedido(idPrimero)).contains("Sustituido por " + segundo.get("orderNumber").asText());
+        assertThat(estadoDelPedido(UUID.fromString(segundo.get("id").asText()))).isEqualTo("PENDING");
+        assertThat(estadosDeLosPagos(idPrimero)).as("el cobro en curso del sustituido se anula")
+                .containsExactly("CANCELLED");
+        assertThat(cargosAlMonedero()).as("ni el sustituido ni el nuevo tocan el monedero").isZero();
+        assertThat(pedidosEnBd()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("reenviar la MISMA clave con tarjeta reutiliza el pedido y no cancela nada")
+    void conTarjetaLaMismaClaveNoSustituyeNada() {
+        JsonNode primero = cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated());
+        JsonNode otraVez = cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated());
+
+        assertThat(otraVez.get("id").asText()).isEqualTo(primero.get("id").asText());
+        assertThat(estadoDelPedido(UUID.fromString(primero.get("id").asText()))).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("un cobro tardío sobre el pedido sustituido se reembolsa solo: ni pagado, ni compra al proveedor")
+    void unCobroTardioSobreElPedidoSustituidoSeReembolsa() {
+        JsonNode primero = cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated());
+        UUID idPrimero = UUID.fromString(primero.get("id").asText());
+        UUID pago = iniciarPagoConTarjeta(idPrimero);
+        checkout(pedidoConTarjeta(1), "clave-b").expectStatus().isCreated();
+
+        // Llega la confirmación del pago que ya se había anulado.
+        client.post().uri(CHECKOUT.replace("/checkout", "") + "/" + idPrimero + "/payments/" + pago + "/confirm-mock")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token)).exchange().expectStatus().isOk();
+
+        assertThat(estadoDelPedido(idPrimero)).as("el pedido cerrado no vuelve a PAID").isEqualTo("CANCELLED");
+        assertThat(estadosDeLosPagos(idPrimero)).containsExactly("REFUNDED");
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM supplier_purchase", Integer.class)).isZero();
+    }
+
+    @Test
+    @DisplayName("«Mis pedidos» no enseña los intentos que nunca se cobraron (sí el pagado con saldo)")
+    void misPedidosOcultaLosNuncaCobrados() {
+        checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated();
+        checkout(pedidoConTarjeta(1), "clave-b").expectStatus().isCreated(); // a queda CANCELLED, b PENDING
+        JsonNode pagado = cuerpo(checkout(pedidoDe(1), "clave-c").expectStatus().isCreated());
+
+        JsonNode lista = cuerpo(client.get().uri("/api/me/orders").header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .exchange().expectStatus().isOk());
+
+        assertThat(lista).hasSize(1);
+        assertThat(lista.get(0).get("id").asText()).isEqualTo(pagado.get("id").asText());
+    }
+
+    @Test
+    @DisplayName("la caducidad cancela los sin pagar de más de 24 h y respeta los recientes y los pagados")
+    void laCaducidadCancelaSoloLosSinPagarAntiguos() {
+        // El pagado primero: un checkout nuevo del mismo comprador sustituiría al sin pagar anterior.
+        UUID pagado = UUID
+                .fromString(cuerpo(checkout(pedidoDe(1), "clave-p").expectStatus().isCreated()).get("id").asText());
+        UUID viejo = UUID.fromString(
+                cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated()).get("id").asText());
+        iniciarPagoConTarjeta(viejo);
+        // Los demás usuarios no se sustituyen entre sí: el reciente es de OTRO comprador.
+        UUID otroUsuario = UUID.randomUUID();
+        String tokenOtro = jwt.userToken(otroUsuario, "otro@nx036.local", "USER");
+        insertarUsuario(otroUsuario, "otro@nx036.local");
+        acreditarWallet(otroUsuario, SALDO_HOLGADO);
+        UUID direccionOtro = crearDireccion(PAIS, tokenOtro);
+        String cuerpoOtro = "{\"shippingAddressId\":\"" + direccionOtro
+                + "\",\"paymentMethod\":\"CARD\",\"items\":[{\"productId\":\"" + productId + "\",\"quantity\":1}]}";
+        UUID reciente = UUID.fromString(
+                cuerpo(checkoutComo(tokenOtro, cuerpoOtro, "clave-r").expectStatus().isCreated()).get("id").asText());
+        envejecer(viejo);
+        envejecer(pagado); // un PAID de hace 25 h NO caduca
+
+        int cancelados = caducidad.caducarSinPagar();
+
+        assertThat(cancelados).isEqualTo(1);
+        assertThat(estadoDelPedido(viejo)).isEqualTo("CANCELLED");
+        assertThat(notasDelPedido(viejo)).contains("Caducado sin pago");
+        assertThat(estadosDeLosPagos(viejo)).containsExactly("CANCELLED");
+        assertThat(estadoDelPedido(reciente)).isEqualTo("PENDING");
+        assertThat(estadoDelPedido(pagado)).isEqualTo("PAID");
+        assertThat(caducidad.caducarSinPagar()).as("idempotente: la segunda pasada no encuentra nada").isZero();
+    }
+
+    @Test
+    @DisplayName("la caducidad no toca un pedido con un pago USDT en curso")
+    void laCaducidadNoTocaUnPedidoConPagoUsdtEnCurso() {
+        UUID id = UUID.fromString(
+                cuerpo(checkout(pedidoConTarjeta(1), "clave-a").expectStatus().isCreated()).get("id").asText());
+        jdbcTemplate.update("UPDATE customer_order SET status = 'AWAITING_PAYMENT' WHERE id = ?", id);
+        jdbcTemplate.update(
+                "INSERT INTO payment (id, user_id, wallet_id, order_id, purpose, method, status, amount_usd_cents,"
+                        + " settlement_currency, created_at, updated_at) SELECT gen_random_uuid(), ?, w.id, ?,"
+                        + " 'ORDER_PAYMENT', 'USDT', 'REQUIRES_ACTION', 100, 'USDT', now(), now() FROM wallet w WHERE w.user_id = ?",
+                userId, id, userId);
+        envejecer(id);
+
+        assertThat(caducidad.caducarSinPagar()).isZero();
+
+        assertThat(estadoDelPedido(id)).isEqualTo("AWAITING_PAYMENT");
     }
 
     @Test
@@ -1469,5 +1581,41 @@ class CheckoutFlowIT extends BaseIntegration {
                         + " JOIN wallet w ON w.id = t.wallet_id" + " WHERE w.user_id = ? AND t.kind = 'PAYMENT'",
                 Long.class, userId);
         return cargado == null ? 0L : cargado;
+    }
+
+    /* ---------- Pedidos sin pagar ---------- */
+
+    @Autowired
+    private CaducidadDePedidosService caducidad;
+
+    private String pedidoConTarjeta(int cantidad) {
+        return pedidoDe(cantidad).replace("\"paymentMethod\":\"WALLET\"", "\"paymentMethod\":\"CARD\"");
+    }
+
+    /** Arranca el cobro con tarjeta del pedido (queda REQUIRES_ACTION, a la espera de la pasarela). */
+    private UUID iniciarPagoConTarjeta(UUID pedido) {
+        client.post().uri("/api/me/orders/" + pedido + "/payment-intent")
+                .header(HttpHeaders.AUTHORIZATION, bearer(token))
+                .header(CABECERA_IDEMPOTENCIA, UUID.randomUUID().toString()).contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"method\":\"CARD\"}").exchange().expectStatus().is2xxSuccessful();
+        return jdbcTemplate.queryForObject("SELECT id FROM payment WHERE order_id = ?", UUID.class, pedido);
+    }
+
+    private String estadoDelPedido(UUID id) {
+        return jdbcTemplate.queryForObject("SELECT status FROM customer_order WHERE id = ?", String.class, id);
+    }
+
+    private String notasDelPedido(UUID id) {
+        return jdbcTemplate.queryForObject("SELECT notes FROM customer_order WHERE id = ?", String.class, id);
+    }
+
+    private List<String> estadosDeLosPagos(UUID pedido) {
+        return jdbcTemplate.queryForList("SELECT status FROM payment WHERE order_id = ? ORDER BY created_at",
+                String.class, pedido);
+    }
+
+    /** Lo hace parecer de hace 25 horas: pasado el plazo de caducidad de 24 h. */
+    private void envejecer(UUID pedido) {
+        jdbcTemplate.update("UPDATE customer_order SET created_at = now() - interval '25 hours' WHERE id = ?", pedido);
     }
 }
