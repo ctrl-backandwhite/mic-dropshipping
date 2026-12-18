@@ -234,6 +234,11 @@ public class PayPalGateway implements PaymentGateway {
         return String.valueOf(body.get("access_token"));
     }
 
+    @Override
+    public boolean isAvailable() {
+        return isActive();
+    }
+
     private boolean isActive() {
         return enabled && clientId != null && !clientId.isBlank() && clientSecret != null && !clientSecret.isBlank();
     }

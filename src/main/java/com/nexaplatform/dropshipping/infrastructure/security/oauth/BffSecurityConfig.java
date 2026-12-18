@@ -116,7 +116,7 @@ public class BffSecurityConfig {
                 "/api/legal", "/api/legal/**", "/api/captcha/**",
                 // Vuelta del pago a la aplicación. La abre el NAVEGADOR al salir de la pasarela, sin
                 // testigo ninguno: solo redirige al esquema del teléfono y no toca dinero ni datos.
-                "/api/payments/app-return",
+                "/api/payments/app-return", "/api/payments/methods",
                 // Versión de la app: la consulta la app ANTES de que haya sesión.
                 "/api/app/version").cors(Customizer.withDefaults())
                 // NOSONAR java:S4502 — Falso positivo verificado: con STATELESS (abajo) la sesión no se lee
@@ -138,7 +138,8 @@ public class BffSecurityConfig {
                                 // Reto CAPTCHA (proof-of-work): el navegador lo pide antes de enviar un formulario público.
                                 .requestMatchers(HttpMethod.GET, "/api/captcha/challenge").permitAll()
                                 // La vuelta del pago llega desde el navegador de la pasarela, sin sesión.
-                                .requestMatchers(HttpMethod.GET, "/api/payments/app-return").permitAll()
+                                .requestMatchers(HttpMethod.GET, "/api/payments/app-return", "/api/payments/methods")
+                                .permitAll()
                                 // El estimado de margen/ganancia es SOLO para ADMIN (ni USER ni OPERATOR/soporte).
                                 // Debe ir ANTES del permitAll general de GET del catálogo público.
                                 .requestMatchers(HttpMethod.GET, "/api/catalog/products/*/margin-estimate")
