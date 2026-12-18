@@ -18,7 +18,7 @@ public enum NewProductsEmailLabel {
                                             "Hemos añadido novedades al catálogo. Aquí tienes una muestra por categoría; entra para verlas todas.",
                                             "We've added new items to the catalog. Here's a sample by category; sign in to see them all.",
                                             "Adicionámos novidades ao catálogo. Aqui tem uma amostra por categoria; entre para ver todas.",
-                                            "我们上架了新品。以下是各分类的精选,登录即可查看全部。",
+                                            "我们上架了新品。以下是各分类的精选，登录即可查看全部。",
                                             "Nous avons ajouté des nouveautés au catalogue. Voici un aperçu par catégorie ; connectez-vous pour tout voir.",
                                             "Wir haben Neuheiten in den Katalog aufgenommen. Hier eine Auswahl nach Kategorie; melde dich an, um alles zu sehen.",
                                             "Abbiamo aggiunto novità al catalogo. Ecco un assaggio per categoria; accedi per vederle tutte.",
@@ -31,7 +31,7 @@ public enum NewProductsEmailLabel {
                                                                     new Translations(
                                                                             "Recibes este correo porque estás registrado en NX036. Para ver el listado completo se te pedirá iniciar sesión.",
                                                                             "You're receiving this because you're registered at NX036. You'll be asked to sign in to see the full list.",
-                                                                            "Recebe este e-mail porque está registado na NX036. Ser-lhe-á pedido para iniciar sessão para ver a lista completa.",
+                                                                            "Recebe este e-mail porque está registado na NX036. Para ver a lista completa, ser-lhe-á pedido que inicie sessão.",
                                                                             "您收到此邮件是因为您已注册 NX036。查看完整列表需要登录。",
                                                                             "Vous recevez cet e-mail car vous êtes inscrit sur NX036. La connexion sera requise pour voir la liste complète.",
                                                                             "Du erhältst diese E-Mail, weil du bei NX036 registriert bist. Für die vollständige Liste ist eine Anmeldung nötig.",
@@ -56,7 +56,7 @@ public enum NewProductsEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

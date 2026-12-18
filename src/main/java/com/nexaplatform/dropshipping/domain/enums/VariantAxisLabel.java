@@ -106,7 +106,7 @@ public enum VariantAxisLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (lang == null ? "" : lang.trim().toLowerCase(Locale.ROOT)) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

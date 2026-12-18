@@ -17,11 +17,11 @@ public enum AuthEmailLabel {
                                     new Translations(
                                             "Hola {name}, te damos la bienvenida a NX036. Confirma tu cuenta para empezar.",
                                             "Hi {name}, welcome to NX036. Confirm your account to get started.",
-                                            "Olá {name}, bem-vindo à NX036. Confirme a sua conta para começar.",
-                                            "您好 {name},欢迎来到 NX036。请确认您的账户以开始使用。",
+                                            "Olá {name}, damos-lhe as boas-vindas à NX036. Confirme a sua conta para começar.",
+                                            "您好 {name}，欢迎来到 NX036。请确认您的账户以开始使用。",
                                             "Bonjour {name}, bienvenue chez NX036. Confirmez votre compte pour commencer.",
                                             "Hallo {name}, willkommen bei NX036. Bestätige dein Konto, um loszulegen.",
-                                            "Ciao {name}, benvenuto in NX036. Conferma il tuo account per iniziare.",
+                                            "Ciao {name}, ti diamo il benvenuto in NX036. Conferma il tuo account per iniziare.",
                                             "Hallo {name}, welkom bij NX036. Bevestig je account om te beginnen.")), RESET_SUBJECT(
                                                     new Translations("Restablece tu contraseña · NX036",
                                                             "Reset your password · NX036",
@@ -40,11 +40,11 @@ public enum AuthEmailLabel {
                                                                                     new Translations(
                                                                                             "Hola {name}, hemos recibido una solicitud para restablecer tu contraseña. Pulsa el botón para crear una nueva. Si no fuiste tú, ignora este correo.",
                                                                                             "Hi {name}, we received a request to reset your password. Click the button to create a new one. If this wasn't you, ignore this email.",
-                                                                                            "Olá {name}, recebemos um pedido para redefinir a sua palavra-passe. Clique no botão para criar uma nova. Se não foi você, ignore este e-mail.",
-                                                                                            "您好 {name},我们收到了重置您密码的请求。点击按钮创建新密码。如果这不是您本人操作,请忽略此邮件。",
+                                                                                            "Olá {name}, recebemos um pedido para redefinir a sua palavra-passe. Clique no botão para criar uma nova. Se não fez este pedido, ignore este e-mail.",
+                                                                                            "您好 {name}，我们收到了重置您密码的请求。点击按钮创建新密码。如果这不是您本人操作，请忽略此邮件。",
                                                                                             "Bonjour {name}, nous avons reçu une demande de réinitialisation de votre mot de passe. Cliquez sur le bouton pour en créer un nouveau. Si vous n'êtes pas à l'origine de cette demande, ignorez cet e-mail.",
                                                                                             "Hallo {name}, wir haben eine Anfrage zum Zurücksetzen deines Passworts erhalten. Klicke auf die Schaltfläche, um ein neues zu erstellen. Falls du das nicht warst, ignoriere diese E-Mail.",
-                                                                                            "Ciao {name}, abbiamo ricevuto una richiesta di reimpostazione della password. Fai clic sul pulsante per crearne una nuova. Se non sei stato tu, ignora questa email.",
+                                                                                            "Ciao {name}, abbiamo ricevuto una richiesta di reimpostazione della password. Fai clic sul pulsante per crearne una nuova. Se non hai richiesto tu la reimpostazione, ignora questa email.",
                                                                                             "Hallo {name}, we hebben een verzoek ontvangen om je wachtwoord opnieuw in te stellen. Klik op de knop om een nieuw aan te maken. Was jij dit niet, negeer dan deze e-mail.")), RESET_CTA(
                                                                                                     new Translations(
                                                                                                             "Restablecer contraseña",
@@ -59,7 +59,7 @@ public enum AuthEmailLabel {
                                                                                                                             "Tu código de activación es:",
                                                                                                                             "Your activation code is:",
                                                                                                                             "O seu código de ativação é:",
-                                                                                                                            "您的激活码是:",
+                                                                                                                            "您的激活码是：",
                                                                                                                             "Votre code d'activation est :",
                                                                                                                             "Dein Aktivierungscode lautet:",
                                                                                                                             "Il tuo codice di attivazione è:",
@@ -68,7 +68,7 @@ public enum AuthEmailLabel {
                                                                                                                                             "Escríbelo en la web o en la app junto con tu correo. Caduca en {hours} horas; no lo compartas con nadie.",
                                                                                                                                             "Enter it on the website or in the app together with your email. It expires in {hours} hours; don't share it with anyone.",
                                                                                                                                             "Introduza-o no site ou na aplicação juntamente com o seu e-mail. Expira em {hours} horas; não o partilhe com ninguém.",
-                                                                                                                                            "请在网站或应用中连同您的邮箱一起输入。验证码 {hours} 小时后失效,请勿告诉任何人。",
+                                                                                                                                            "请在网站或应用中连同您的邮箱一起输入。验证码 {hours} 小时后失效，请勿告诉任何人。",
                                                                                                                                             "Saisissez-le sur le site ou dans l'application avec votre e-mail. Il expire dans {hours} heures ; ne le partagez avec personne.",
                                                                                                                                             "Gib ihn zusammen mit deiner E-Mail-Adresse auf der Website oder in der App ein. Er läuft in {hours} Stunden ab; gib ihn an niemanden weiter.",
                                                                                                                                             "Inseriscilo sul sito o nell'app insieme alla tua email. Scade tra {hours} ore; non condividerlo con nessuno.",
@@ -77,7 +77,7 @@ public enum AuthEmailLabel {
                                                                                                                                                             "¿Estás en la app móvil? Introduce este código de 6 cifras:",
                                                                                                                                                             "On the mobile app? Enter this 6-digit code:",
                                                                                                                                                             "Está na aplicação móvel? Introduza este código de 6 dígitos:",
-                                                                                                                                                            "在手机应用中操作?请输入这个 6 位验证码:",
+                                                                                                                                                            "在手机应用中操作？请输入这个 6 位验证码：",
                                                                                                                                                             "Sur l'application mobile ? Saisissez ce code à 6 chiffres :",
                                                                                                                                                             "In der mobilen App? Gib diesen 6-stelligen Code ein:",
                                                                                                                                                             "Dall'app mobile? Inserisci questo codice di 6 cifre:",
@@ -93,20 +93,20 @@ public enum AuthEmailLabel {
                                                                                                                                                                             "De code verloopt over {minutes} minuten. Deel hem met niemand.")),
 
     INVITE_SUBJECT(new Translations("Te han invitado a NX036", "You've been invited to NX036",
-            "Você foi convidado para a NX036", "您受邀加入 NX036", "Vous êtes invité sur NX036",
-            "Du wurdest zu NX036 eingeladen", "Sei stato invitato su NX036",
+            "Recebeu um convite para a NX036", "您受邀加入 NX036", "Vous avez reçu une invitation à rejoindre NX036",
+            "Du wurdest zu NX036 eingeladen", "Hai ricevuto un invito a NX036",
             "Je bent uitgenodigd voor NX036")), INVITE_TITLE(
                     new Translations("Te han invitado a NX036", "You've been invited to NX036",
-                            "Você foi convidado para a NX036", "您受邀加入 NX036", "Vous êtes invité sur NX036",
-                            "Du wurdest zu NX036 eingeladen", "Sei stato invitato su NX036",
-                            "Je bent uitgenodigd voor NX036")), INVITE_BODY(
-                                    new Translations("Has sido invitado a NX036. Activa tu cuenta para empezar.",
+                            "Recebeu um convite para a NX036", "您受邀加入 NX036",
+                            "Vous avez reçu une invitation à rejoindre NX036", "Du wurdest zu NX036 eingeladen",
+                            "Hai ricevuto un invito a NX036", "Je bent uitgenodigd voor NX036")), INVITE_BODY(
+                                    new Translations("Te han invitado a NX036. Activa tu cuenta para empezar.",
                                             "You've been invited to NX036. Activate your account to get started.",
-                                            "Você foi convidado para a NX036. Ative a sua conta para começar.",
+                                            "Recebeu um convite para a NX036. Ative a sua conta para começar.",
                                             "您受邀加入 NX036。激活您的账户以开始使用。",
-                                            "Vous avez été invité sur NX036. Activez votre compte pour commencer.",
+                                            "Vous avez reçu une invitation à rejoindre NX036. Activez votre compte pour commencer.",
                                             "Du wurdest zu NX036 eingeladen. Aktiviere dein Konto, um loszulegen.",
-                                            "Sei stato invitato su NX036. Attiva il tuo account per iniziare.",
+                                            "Hai ricevuto un invito a NX036. Attiva il tuo account per iniziare.",
                                             "Je bent uitgenodigd voor NX036. Activeer je account om te beginnen.")), LOGIN_SUBJECT(
                                                     new Translations("Nuevo inicio de sesión en tu cuenta · NX036",
                                                             "New sign-in to your account · NX036",
@@ -125,11 +125,11 @@ public enum AuthEmailLabel {
                                                                                     new Translations(
                                                                                             "Hola {name}, hemos detectado un inicio de sesión en tu cuenta de NX036 el {date}. Si fuiste tú, no tienes que hacer nada. Si no reconoces esta actividad, protege tu cuenta cambiando la contraseña cuanto antes.",
                                                                                             "Hi {name}, we detected a sign-in to your NX036 account on {date}. If this was you, no action is needed. If you don't recognize this activity, secure your account by changing your password right away.",
-                                                                                            "Olá {name}, detetámos um início de sessão na sua conta NX036 em {date}. Se foi você, não precisa de fazer nada. Se não reconhece esta atividade, proteja a sua conta alterando a palavra-passe o quanto antes.",
-                                                                                            "您好 {name},我们检测到您的 NX036 账户于 {date} 登录。如果是您本人操作,无需处理。如果您不认识此活动,请立即修改密码以保护您的账户。",
+                                                                                            "Olá {name}, detetámos um início de sessão na sua conta NX036 em {date}. Se foi o próprio, não precisa de fazer nada. Se não reconhece esta atividade, proteja a sua conta alterando a palavra-passe o quanto antes.",
+                                                                                            "您好 {name}，我们检测到您的 NX036 账户于 {date} 登录。如果是您本人操作，无需处理。如果您不认识此活动，请立即修改密码以保护您的账户。",
                                                                                             "Bonjour {name}, nous avons détecté une connexion à votre compte NX036 le {date}. Si c'était vous, aucune action n'est requise. Si vous ne reconnaissez pas cette activité, sécurisez votre compte en changeant votre mot de passe au plus vite.",
                                                                                             "Hallo {name}, wir haben eine Anmeldung bei deinem NX036-Konto am {date} festgestellt. Warst du das, ist nichts zu tun. Erkennst du diese Aktivität nicht, sichere dein Konto, indem du umgehend dein Passwort änderst.",
-                                                                                            "Ciao {name}, abbiamo rilevato un accesso al tuo account NX036 il {date}. Se sei stato tu, non devi fare nulla. Se non riconosci questa attività, proteggi il tuo account cambiando subito la password.",
+                                                                                            "Ciao {name}, abbiamo rilevato un accesso al tuo account NX036 il {date}. Se eri tu, non devi fare nulla. Se non riconosci questa attività, proteggi il tuo account cambiando subito la password.",
                                                                                             "Hallo {name}, we hebben een aanmelding bij je NX036-account gedetecteerd op {date}. Was jij dit, dan hoef je niets te doen. Herken je deze activiteit niet, beveilig dan je account door direct je wachtwoord te wijzigen.")), LOGIN_CTA(
                                                                                                     new Translations(
                                                                                                             "Proteger mi cuenta",
@@ -142,12 +142,12 @@ public enum AuthEmailLabel {
                                                                                                             "Mijn account beveiligen")),
 
     DELETE_SUBJECT(new Translations("Confirma la eliminación de tu cuenta — NX036",
-            "Confirm your account deletion — NX036", "Confirme a eliminação da sua conta — NX036", "确认注销你的账户 — NX036",
+            "Confirm your account deletion — NX036", "Confirme a eliminação da sua conta — NX036", "确认注销您的账户 — NX036",
             "Confirmez la suppression de votre compte — NX036", "Bestätige die Löschung deines Kontos — NX036",
             "Conferma l'eliminazione del tuo account — NX036",
             "Bevestig het verwijderen van je account — NX036")), DELETE_TITLE(
                     new Translations("Confirma la eliminación de tu cuenta", "Confirm your account deletion",
-                            "Confirme a eliminação da sua conta", "确认注销你的账户",
+                            "Confirme a eliminação da sua conta", "确认注销您的账户",
                             "Confirmez la suppression de votre compte", "Bestätige die Löschung deines Kontos",
                             "Conferma l'eliminazione del tuo account",
                             "Bevestig het verwijderen van je account")), DELETE_GREETING(
@@ -158,7 +158,7 @@ public enum AuthEmailLabel {
                                                             "Has solicitado eliminar tu cuenta en NX036. Para confirmarlo, introduce el siguiente código de verificación:",
                                                             "You asked to delete your NX036 account. To confirm it, enter the following verification code:",
                                                             "Pediu a eliminação da sua conta NX036. Para confirmar, introduza o seguinte código de verificação:",
-                                                            "你申请注销 NX036 账户。请输入以下验证码进行确认：",
+                                                            "您申请注销 NX036 账户。请输入以下验证码进行确认：",
                                                             "Vous avez demandé la suppression de votre compte NX036. Pour confirmer, saisissez le code de vérification suivant :",
                                                             "Du hast die Löschung deines NX036-Kontos beantragt. Gib zur Bestätigung den folgenden Code ein:",
                                                             "Hai chiesto di eliminare il tuo account NX036. Per confermare, inserisci il seguente codice di verifica:",
@@ -167,7 +167,7 @@ public enum AuthEmailLabel {
                                                                             "Este código caduca en 30 minutos. Una vez confirmada, tu cuenta quedará desactivada y no podrás volver a iniciar sesión.",
                                                                             "This code expires in 30 minutes. Once confirmed, your account will be deactivated and you will not be able to sign in again.",
                                                                             "Este código expira em 30 minutos. Depois de confirmada, a sua conta ficará desativada e não poderá voltar a iniciar sessão.",
-                                                                            "该验证码 30 分钟后失效。确认后账户将被停用，你将无法再登录。",
+                                                                            "该验证码 30 分钟后失效。确认后账户将被停用，您将无法再登录。",
                                                                             "Ce code expire dans 30 minutes. Une fois confirmée, votre compte sera désactivé et vous ne pourrez plus vous connecter.",
                                                                             "Dieser Code läuft in 30 Minuten ab. Nach der Bestätigung wird dein Konto deaktiviert und du kannst dich nicht mehr anmelden.",
                                                                             "Questo codice scade tra 30 minuti. Una volta confermata, il tuo account verrà disattivato e non potrai più accedere.",
@@ -176,7 +176,7 @@ public enum AuthEmailLabel {
                                                                                             "Si no has solicitado eliminar tu cuenta, ignora este correo: tu cuenta permanecerá activa y no se realizará ningún cambio.",
                                                                                             "If you did not ask to delete your account, ignore this email: your account stays active and nothing changes.",
                                                                                             "Se não pediu a eliminação da sua conta, ignore este e-mail: a sua conta continuará ativa e nada será alterado.",
-                                                                                            "如果不是你申请的注销，请忽略本邮件：你的账户会保持正常，不会有任何变化。",
+                                                                                            "如果不是您申请的注销，请忽略本邮件：您的账户会保持正常，不会有任何变化。",
                                                                                             "Si vous n'avez pas demandé la suppression de votre compte, ignorez cet e-mail : votre compte reste actif et rien ne change.",
                                                                                             "Falls du keine Löschung beantragt hast, ignoriere diese E-Mail: Dein Konto bleibt aktiv und es ändert sich nichts.",
                                                                                             "Se non hai chiesto di eliminare il tuo account, ignora questa email: il tuo account resta attivo e non cambia nulla.",
@@ -196,7 +196,7 @@ public enum AuthEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;
