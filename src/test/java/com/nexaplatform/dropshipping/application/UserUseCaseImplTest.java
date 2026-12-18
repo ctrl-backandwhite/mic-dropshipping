@@ -319,6 +319,42 @@ class UserUseCaseImplTest {
     }
 
     @Test
+    @DisplayName("resolveGoogleLogin: la cuenta nueva nace con el idioma de la petición, no siempre en español")
+    void googleLogin_newEmail_takesTheRequestLanguage() {
+        // Qué se rompía: el alta social fijaba language="es", así que todo correo, aviso y push posterior le
+        // llegaba en español a quien entró desde la web o la app en alemán.
+        when(userRepository.findByEmail("hans@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+        com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder.set("de-AT");
+        try {
+            var outcome = useCase.resolveGoogleLogin("hans@gmail.com", "Hans", "Müller", "de");
+
+            assertThat(outcome.getUser().getLanguage()).isEqualTo("de");
+        } finally {
+            com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder.clear();
+        }
+    }
+
+    @Test
+    @DisplayName("resolveGoogleLogin: sin idioma en la petición la cuenta nueva queda en español")
+    void googleLogin_newEmail_withoutRequestLanguageIsSpanish() {
+        when(userRepository.findByEmail("ana@gmail.com")).thenReturn(Optional.empty());
+        when(userRepository.save(any(User.class))).thenAnswer(inv -> {
+            User u = inv.getArgument(0);
+            u.setId(UUID.randomUUID());
+            return u;
+        });
+
+        var outcome = useCase.resolveGoogleLogin("ana@gmail.com", "Ana", "Ruiz", "es");
+
+        assertThat(outcome.getUser().getLanguage()).isEqualTo("es");
+    }
+
+    @Test
     @DisplayName("resolveGoogleLogin: cuenta ya vinculada inicia sesión sin pedir confirmación")
     void googleLogin_alreadyLinked_signsIn() {
         var linked = User.builder().id(UUID.randomUUID()).email("me@gmail.com").role(UserRole.USER).active(true)

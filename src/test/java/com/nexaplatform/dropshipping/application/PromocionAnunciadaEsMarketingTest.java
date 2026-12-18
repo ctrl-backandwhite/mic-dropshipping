@@ -26,7 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
@@ -50,11 +50,11 @@ class PromocionAnunciadaEsMarketingTest {
         PromotionEntity p = PromotionEntity.builder().id(UUID.randomUUID()).name("Black Friday")
                 .kind(PromotionKind.SEASONAL).scope(PromotionScope.ALL).percentOff(BigDecimal.TEN).active(true)
                 .createdAt(Instant.now()).build();
-        when(useCase.broadcast(anyString(), anyString(), eq("PROMOTION_STARTED"))).thenReturn(3);
+        when(useCase.broadcast(any(java.util.function.Function.class), eq("PROMOTION_STARTED"))).thenReturn(3);
 
         assertThat(admin.announce(p)).isEqualTo(3);
 
-        verify(useCase).broadcast(eq("Black Friday"), anyString(), eq("PROMOTION_STARTED"));
+        verify(useCase).broadcast(any(java.util.function.Function.class), eq("PROMOTION_STARTED"));
     }
 
     @Test

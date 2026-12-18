@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionCancelReminderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionPlanLabel;
@@ -42,10 +44,6 @@ public class SubscriptionNotificationService {
     @Value("${nexadrop.storefront.base-url:http://localhost:3003}")
     private String baseUrl;
 
-    private static final String TITLE = "Problema con el pago de tu plan";
-    private static final String BODY = "No hemos podido cobrar la cuota de tu plan. Para no perder el acceso, "
-            + "revisa o actualiza tu método de pago en tu perfil.";
-
     /**
      * Notifica al dueño de la suscripción de Stripe que su cobro recurrente ha fallado. Resuelve el usuario
      * a partir del id de suscripción de Stripe (fila local {@link CustomerSubscription}); si no hay
@@ -63,11 +61,15 @@ public class SubscriptionNotificationService {
             return;
         }
         UUID userId = subOpt.get().getUserId();
+        UserEntity dueno = userRepository.findById(userId).orElse(null);
+        // El aviso va en el idioma del dueño de la suscripción (users.language), no en el de quien dispara el webhook.
+        String lang = Idiomas.corto(dueno == null ? null : dueno.getLanguage());
 
         // Notificación in-app (campana).
         try {
             notificationRepository.save(PlatformNotification.builder().userId(userId).eventType("PLAN_PAYMENT_FAILED")
-                    .channel("IN_APP").title(TITLE).body(BODY).build());
+                    .channel("IN_APP").title(ServiceNoticeLabel.PLANFAIL_TITLE.of(lang))
+                    .body(ServiceNoticeLabel.PLANFAIL_BODY.of(lang)).build());
         } catch (RuntimeException e) {
             log.warn("::> [BILLING] no se pudo crear la notificación in-app de pago fallido user={}: {}", userId,
                     e.getMessage());
@@ -75,22 +77,19 @@ public class SubscriptionNotificationService {
 
         // Email profesional pidiendo revisar/actualizar el método de pago.
         try {
-            UserEntity user = userRepository.findById(userId).orElse(null);
-            String email = user != null ? user.getEmail() : null;
+            String email = dueno != null ? dueno.getEmail() : null;
             if (email == null || email.isBlank()) {
                 return;
             }
+            String titulo = ServiceNoticeLabel.PLANFAIL_TITLE.of(lang);
             Map<String, Object> vars = new HashMap<>();
-            vars.put("title", TITLE);
-            vars.put("preheader", TITLE);
-            vars.put("bodyHtml",
-                    "No hemos podido procesar el cobro de la cuota de tu plan. "
-                            + "Para mantener tu plan activo y no perder el acceso, entra en tu perfil y revisa o "
-                            + "actualiza tu método de pago. Volveremos a intentar el cobro automáticamente.");
+            vars.put("title", titulo);
+            vars.put("preheader", titulo);
+            vars.put("bodyHtml", ServiceNoticeLabel.PLANFAIL_EMAIL_BODY.of(lang));
             vars.put("ctaUrl", baseUrl + "/profile");
-            vars.put("ctaLabel", "Revisar mi método de pago");
+            vars.put("ctaLabel", ServiceNoticeLabel.PLANFAIL_CTA.of(lang));
             vars.put("footer", "NX036");
-            emailQueue.enqueue(email, "Problema con el pago de tu plan — NX036", "emails/notification", vars);
+            emailQueue.enqueue(email, titulo + " — NX036", "emails/notification", PieDeCorreo.enIdioma(vars, lang));
         } catch (RuntimeException e) {
             log.warn("::> [BILLING] no se pudo encolar el email de pago fallido user={}: {}", userId, e.getMessage());
         }
@@ -139,7 +138,7 @@ public class SubscriptionNotificationService {
             vars.put("ctaLabel", SubscriptionCancelReminderEmailLabel.CTA.of(lang));
             vars.put("footer", "NX036");
             emailQueue.enqueue(user.getEmail(), SubscriptionCancelReminderEmailLabel.SUBJECT.of(lang),
-                    "emails/notification", vars);
+                    "emails/notification", PieDeCorreo.enIdioma(vars, lang));
             log.info("::> [BILLING] Recordatorio de cancelación enviado user={} plan={} cancelAt={}", userId, plan,
                     cancelAt);
         } catch (RuntimeException e) {
@@ -187,10 +186,11 @@ public class SubscriptionNotificationService {
             vars.put("footer", "NX036");
             String subject = SubscriptionEmailLabel.SUBJECT.of(lang);
             if (invoicePdf != null && invoicePdf.length > 0) {
-                emailQueue.enqueueWithAttachment(user.getEmail(), subject, "emails/notification", vars, invoicePdf,
+                emailQueue.enqueueWithAttachment(user.getEmail(), subject, "emails/notification",
+                        PieDeCorreo.enIdioma(vars, lang), invoicePdf,
                         invoiceFilename != null ? invoiceFilename : "factura.pdf");
             } else {
-                emailQueue.enqueue(user.getEmail(), subject, "emails/notification", vars);
+                emailQueue.enqueue(user.getEmail(), subject, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
             }
             log.info("::> [BILLING] Email de plan contratado encolado user={} plan={} trial={} conFactura={}", userId,
                     plan, trial, invoicePdf != null);

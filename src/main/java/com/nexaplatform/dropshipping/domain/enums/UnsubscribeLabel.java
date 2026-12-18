@@ -7,12 +7,13 @@ package com.nexaplatform.dropshipping.domain.enums;
 public enum UnsubscribeLabel {
 
     OFF_TITLE(new Translations("Te has dado de baja", "You're unsubscribed", "Cancelou a subscrição", "已取消订阅",
-            "Vous êtes désabonné", "Du bist abgemeldet", "Iscrizione annullata", "Je bent uitgeschreven")), OFF_MESSAGE(
+            "Désabonnement confirmé", "Du bist abgemeldet", "Iscrizione annullata",
+            "Je bent uitgeschreven")), OFF_MESSAGE(
                     new Translations(
                             "Ya no recibirás correos con las novedades del catálogo. Si ha sido un error, puedes volver a activarlos.",
                             "You'll no longer receive our new-arrival emails. If this was a mistake, you can turn them back on.",
                             "Deixará de receber os e-mails de novidades do catálogo. Se foi um engano, pode reativá-los.",
-                            "您将不再收到我们的上新邮件。如果这是误操作,您可以重新开启。",
+                            "您将不再收到我们的上新邮件。如果这是误操作，您可以重新开启。",
                             "Vous ne recevrez plus nos e-mails de nouveautés. En cas d'erreur, vous pouvez les réactiver.",
                             "Du erhältst keine Neuheiten-E-Mails mehr. War das ein Versehen, kannst du sie wieder aktivieren.",
                             "Non riceverai più le nostre email sulle novità. Se è stato un errore, puoi riattivarle.",
@@ -74,7 +75,7 @@ public enum UnsubscribeLabel {
     public record Translations(String es, String en, String pt, String zh, String fr, String de, String it, String nl) {
 
         public String of(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

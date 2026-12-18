@@ -218,7 +218,7 @@ class NotificationUseCaseImplTest {
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
         assertThat(captor.getValue().getEventType()).isEqualTo("ORDER_AT_WAREHOUSE");
-        assertThat(captor.getValue().getTitle()).isEqualTo("O seu pedido chegou ao nosso armazém");
+        assertThat(captor.getValue().getTitle()).isEqualTo("A sua encomenda chegou ao nosso armazém");
     }
 
     @Test

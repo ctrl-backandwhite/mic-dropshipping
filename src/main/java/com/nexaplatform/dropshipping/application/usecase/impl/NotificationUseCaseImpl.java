@@ -2,10 +2,13 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.PieDeCorreo;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
@@ -27,6 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -171,16 +175,21 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         }
         Object subjObj = model.getPayload().get("subject");
         String subject = subjObj != null && !subjObj.toString().isBlank() ? subjObj.toString() : model.getTitle();
-        String body = String.format(mail.body, subject);
+        // El idioma es el del SOLICITANTE: el de su cuenta si la tiene; si no, el que se guardó al recibir su
+        // formulario (payload.lang) y, a falta de ambos, el español. Nunca el del admin que cambia el estado.
+        Optional<User> cuenta = userRepository.findByEmail(email.toLowerCase());
+        String lang = Idiomas.corto(cuenta.map(User::getLanguage)
+                .orElse(model.getPayload().get("lang") == null ? null : model.getPayload().get("lang").toString()));
+        String title = mail.title.of(lang);
+        String body = mail.body.of(lang, Map.of("subject", subject == null ? "" : subject));
         Map<String, Object> vars = new HashMap<>();
-        vars.put("title", mail.title);
+        vars.put("title", title);
         vars.put("bodyHtml", "<p>" + escapeHtml(body) + "</p>");
-        vars.put("footer", "NX036 · Soporte");
-        vars.put("footerNote", "Actualización del estado de tu solicitud de soporte.");
-        emailQueue.enqueue(email, mail.title, "emails/notification", vars);
+        vars.put("footer", ServiceNoticeLabel.SUPPORT_BRAND.of(lang));
+        vars.put("footerNote", ServiceNoticeLabel.SUPPORT_STATUS_FOOTER.of(lang));
+        emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
         // Buzón in-app si el solicitante tiene cuenta.
-        userRepository.findByEmail(email.toLowerCase())
-                .ifPresent(u -> create(u.getId(), mail.title, body, "SUPPORT_STATUS_" + status.name()));
+        cuenta.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name()));
         log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, email);
     }
 
@@ -190,19 +199,14 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     /** Contenido (asunto + cuerpo) del email de aviso al solicitante por cada estado gestionable. */
     private enum StatusMail {
-        IN_PROGRESS("Tu solicitud está en proceso",
-                "Hemos comenzado a gestionar tu solicitud «%s». Te mantendremos informado del progreso."), WAITING(
-                        "Necesitamos más información",
-                        "Para continuar con tu solicitud «%s» necesitamos algunos datos adicionales. "
-                                + "Por favor, responde a este correo con la información."), RESOLVED(
-                                        "Tu solicitud ha sido resuelta",
-                                        "Tu solicitud «%s» ha quedado resuelta. Si necesitas cualquier otra cosa, estaremos "
-                                                + "encantados de ayudarte.");
+        IN_PROGRESS(ServiceNoticeLabel.SUPPORT_IN_PROGRESS_TITLE, ServiceNoticeLabel.SUPPORT_IN_PROGRESS_BODY), WAITING(
+                ServiceNoticeLabel.SUPPORT_WAITING_TITLE, ServiceNoticeLabel.SUPPORT_WAITING_BODY), RESOLVED(
+                        ServiceNoticeLabel.SUPPORT_RESOLVED_TITLE, ServiceNoticeLabel.SUPPORT_RESOLVED_BODY);
 
-        private final String title;
-        private final String body;
+        private final ServiceNoticeLabel title;
+        private final ServiceNoticeLabel body;
 
-        StatusMail(String title, String body) {
+        StatusMail(ServiceNoticeLabel title, ServiceNoticeLabel body) {
             this.title = title;
             this.body = body;
         }
@@ -237,6 +241,19 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
                 .orElseThrow(() -> new BusinessException("Usuario no encontrado: " + target));
         create(user.getId(), title, body, "ADMIN_MESSAGE");
         return 1;
+    }
+
+    @Override
+    @Transactional
+    public int broadcast(java.util.function.Function<String, TextoDeAviso> textoPorIdioma, String eventType) {
+        Map<String, TextoDeAviso> porIdioma = new HashMap<>();
+        int n = 0;
+        for (User u : userRepository.findAll()) {
+            TextoDeAviso t = porIdioma.computeIfAbsent(Idiomas.corto(u.getLanguage()), textoPorIdioma);
+            create(u.getId(), t.title(), t.body(), eventType);
+            n++;
+        }
+        return n;
     }
 
     @Override

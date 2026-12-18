@@ -106,9 +106,23 @@ class PlantillasDeCorreoRenderTest {
 
     @Test
     void acuseDeContacto() throws IOException {
-        String html = comprobar("contact-ack",
-                Map.of("tagline", "Moda y complementos", "name", "María", "subject", "Mi pedido no llega"));
-        assertThat(html).contains("Mi pedido no llega");
+        Map<String, Object> v = new LinkedHashMap<>();
+        v.put("tagline", "Moda y complementos");
+        v.put("title", "Hemos recibido tu mensaje");
+        v.put("preheader", "Respuesta en 24 a 48 horas.");
+        v.put("greeting", "Hola María:");
+        v.put("intro", "Gracias por escribirnos.");
+        v.put("timeBefore", "Responderemos en ");
+        v.put("hours", "24 a 48 horas");
+        v.put("timeAfter", " hábiles.");
+        v.put("subject", "Mi pedido no llega");
+        v.put("subjectLabel", "Asunto");
+        v.put("bye", "Un cordial saludo,");
+        v.put("team", "Equipo de NX036");
+        v.put("footerNote", "Mensaje automático.");
+        String html = comprobar("contact-ack", v);
+        assertThat(html).contains("Mi pedido no llega").contains("Hola María:").contains("<strong")
+                .contains("24 a 48 horas");
     }
 
     @Test

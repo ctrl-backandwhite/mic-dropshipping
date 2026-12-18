@@ -8,33 +8,33 @@ package com.nexaplatform.dropshipping.domain.enums;
  */
 public enum OrderEmailLabel {
 
-    SHIPPED_TITLE(new Translations("Tu pedido va en camino", "Your order is on its way", "Seu pedido está a caminho",
-            "您的订单正在配送中", "Votre commande est en route", "Deine Bestellung ist unterwegs", "Il tuo ordine è in arrivo",
-            "Je bestelling is onderweg")), SHIPPED_BODY(
+    SHIPPED_TITLE(new Translations("Tu pedido va en camino", "Your order is on its way",
+            "A sua encomenda está a caminho", "您的订单正在配送中", "Votre commande est en route",
+            "Deine Bestellung ist unterwegs", "Il tuo ordine è in arrivo", "Je bestelling is onderweg")), SHIPPED_BODY(
                     new Translations("Tu pedido <strong>{order}</strong> ha sido despachado y está en camino.",
                             "Your order <strong>{order}</strong> has been shipped and is on its way.",
-                            "Seu pedido <strong>{order}</strong> foi despachado e está a caminho.",
-                            "您的订单 <strong>{order}</strong> 已发货,正在配送途中。",
+                            "A sua encomenda <strong>{order}</strong> foi expedida e está a caminho.",
+                            "您的订单 <strong>{order}</strong> 已发货，正在配送途中。",
                             "Votre commande <strong>{order}</strong> a été expédiée et est en route.",
                             "Deine Bestellung <strong>{order}</strong> wurde versandt und ist unterwegs.",
                             "Il tuo ordine <strong>{order}</strong> è stato spedito ed è in arrivo.",
                             "Je bestelling <strong>{order}</strong> is verzonden en is onderweg.")), DELIVERED_TITLE(
                                     new Translations("Tu pedido ha sido entregado", "Your order has been delivered",
-                                            "Seu pedido foi entregue", "您的订单已送达", "Votre commande a été livrée",
+                                            "A sua encomenda foi entregue", "您的订单已送达", "Votre commande a été livrée",
                                             "Deine Bestellung wurde geliefert", "Il tuo ordine è stato consegnato",
                                             "Je bestelling is bezorgd")), DELIVERED_BODY(
                                                     new Translations(
                                                             "Tu pedido <strong>{order}</strong> ha sido entregado. ¡Esperamos que lo disfrutes!",
                                                             "Your order <strong>{order}</strong> has been delivered. We hope you enjoy it!",
-                                                            "Seu pedido <strong>{order}</strong> foi entregue. Esperamos que aproveite!",
-                                                            "您的订单 <strong>{order}</strong> 已送达。希望您满意!",
+                                                            "A sua encomenda <strong>{order}</strong> foi entregue. Esperamos que goste!",
+                                                            "您的订单 <strong>{order}</strong> 已送达。希望您满意！",
                                                             "Votre commande <strong>{order}</strong> a été livrée. Nous espérons qu'elle vous plaira !",
                                                             "Deine Bestellung <strong>{order}</strong> wurde geliefert. Wir hoffen, sie gefällt dir!",
                                                             "Il tuo ordine <strong>{order}</strong> è stato consegnato. Ci auguriamo che ti piaccia!",
                                                             "Je bestelling <strong>{order}</strong> is bezorgd. We hopen dat je ervan geniet!")), PLACED_TITLE(
                                                                     new Translations("Hemos recibido tu pedido",
                                                                             "We received your order",
-                                                                            "Recebemos o seu pedido", "我们已收到您的订单",
+                                                                            "Recebemos a sua encomenda", "我们已收到您的订单",
                                                                             "Nous avons bien reçu votre commande",
                                                                             "Wir haben deine Bestellung erhalten",
                                                                             "Abbiamo ricevuto il tuo ordine",
@@ -42,7 +42,7 @@ public enum OrderEmailLabel {
                                                                                     new Translations(
                                                                                             "Tu pedido <strong>{order}</strong> está registrado y pendiente de pago. En cuanto se confirme el pago te enviaremos la factura y empezaremos a prepararlo.",
                                                                                             "Your order <strong>{order}</strong> is registered and awaiting payment. As soon as the payment is confirmed we will send you the invoice and start preparing it.",
-                                                                                            "O seu pedido <strong>{order}</strong> está registado e a aguardar pagamento. Assim que o pagamento for confirmado, enviaremos a fatura e começaremos a prepará-lo.",
+                                                                                            "A sua encomenda <strong>{order}</strong> está registada e a aguardar pagamento. Assim que o pagamento for confirmado, enviaremos a fatura e começaremos a prepará-la.",
                                                                                             "您的订单 <strong>{order}</strong> 已登记，正在等待付款。付款确认后，我们将向您发送发票并开始备货。",
                                                                                             "Votre commande <strong>{order}</strong> est enregistrée et en attente de paiement. Dès que le paiement sera confirmé, nous vous enverrons la facture et commencerons à la préparer.",
                                                                                             "Deine Bestellung <strong>{order}</strong> ist registriert und wartet auf die Zahlung. Sobald die Zahlung bestätigt ist, senden wir dir die Rechnung und beginnen mit der Vorbereitung.",
@@ -56,15 +56,16 @@ public enum OrderEmailLabel {
             "Paiement confirmé", "Zahlung bestätigt", "Pagamento confermato", "Betaling bevestigd")), PAID_BODY(
                     new Translations("Hemos recibido el pago de tu pedido {order}. Ya estamos preparándolo.",
                             "We have received the payment for your order {order}. We are already preparing it.",
-                            "Recebemos o pagamento do seu pedido {order}. Já o estamos a preparar.",
-                            "我们已收到您订单 {order} 的付款,正在为您备货。",
+                            "Recebemos o pagamento da sua encomenda {order}. Já a estamos a preparar.",
+                            "我们已收到您订单 {order} 的付款，正在为您备货。",
                             "Nous avons reçu le paiement de votre commande {order}. Nous la préparons déjà.",
                             "Wir haben die Zahlung für deine Bestellung {order} erhalten. Wir bereiten sie bereits vor.",
                             "Abbiamo ricevuto il pagamento del tuo ordine {order}. Lo stiamo già preparando.",
                             "We hebben de betaling voor je bestelling {order} ontvangen. We maken hem al klaar.")), REFUNDED_INAPP_BODY(
                                     new Translations("Hemos procesado el reembolso de tu pedido {order}.",
                                             "We have processed the refund for your order {order}.",
-                                            "Processámos o reembolso do seu pedido {order}.", "我们已处理您订单 {order} 的退款。",
+                                            "Processámos o reembolso da sua encomenda {order}.",
+                                            "我们已处理您订单 {order} 的退款。",
                                             "Nous avons traité le remboursement de votre commande {order}.",
                                             "Wir haben die Rückerstattung für deine Bestellung {order} bearbeitet.",
                                             "Abbiamo elaborato il rimborso del tuo ordine {order}.",
@@ -77,15 +78,16 @@ public enum OrderEmailLabel {
 
                                                                             "Hemos procesado el reembolso de tu pedido <strong>{order}</strong>. A continuación tienes el detalle:",
                                                                             "We have processed the refund for your order <strong>{order}</strong>. Here are the details:",
-                                                                            "Processámos o reembolso do seu pedido <strong>{order}</strong>. Veja os detalhes:",
-                                                                            "我们已处理您订单 <strong>{order}</strong> 的退款。详情如下:",
+                                                                            "Processámos o reembolso da sua encomenda <strong>{order}</strong>. Veja os detalhes:",
+                                                                            "我们已处理您订单 <strong>{order}</strong> 的退款。详情如下：",
                                                                             "Nous avons traité le remboursement de votre commande <strong>{order}</strong>. Voici le détail :",
                                                                             "Wir haben die Rückerstattung für deine Bestellung <strong>{order}</strong> bearbeitet. Hier sind die Details:",
                                                                             "Abbiamo elaborato il rimborso del tuo ordine <strong>{order}</strong>. Ecco i dettagli:",
                                                                             "We hebben de terugbetaling voor je bestelling <strong>{order}</strong> verwerkt. Hier zijn de details:")), REFUND_L_ORDER(
                                                                                     new Translations("Número de pedido",
                                                                                             "Order number",
-                                                                                            "Número do pedido", "订单编号",
+                                                                                            "Número da encomenda",
+                                                                                            "订单编号",
                                                                                             "Numéro de commande",
                                                                                             "Bestellnummer",
                                                                                             "Numero d'ordine",
@@ -98,7 +100,7 @@ public enum OrderEmailLabel {
                                                                                                             "Date du remboursement",
                                                                                                             "Datum der Rückerstattung",
                                                                                                             "Data del rimborso",
-                                                                                                            "Datum terugbetaling")), REFUND_L_AMOUNT(
+                                                                                                            "Datum van terugbetaling")), REFUND_L_AMOUNT(
                                                                                                                     new Translations(
                                                                                                                             "Importe reembolsado",
                                                                                                                             "Refunded amount",
@@ -130,7 +132,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                             "Billetera (inmediato)",
                                                                                                                                                                             "Wallet (instant)",
                                                                                                                                                                             "Carteira (imediato)",
-                                                                                                                                                                            "钱包(即时到账)",
+                                                                                                                                                                            "钱包（即时到账）",
                                                                                                                                                                             "Portefeuille (immédiat)",
                                                                                                                                                                             "Wallet (sofort)",
                                                                                                                                                                             "Portafoglio (immediato)",
@@ -139,7 +141,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                             "Tarjeta original (3-5 días hábiles)",
                                                                                                                                                                                             "Original card (3–5 business days)",
                                                                                                                                                                                             "Cartão original (3-5 dias úteis)",
-                                                                                                                                                                                            "原银行卡(3-5个工作日)",
+                                                                                                                                                                                            "原银行卡（3-5 个工作日）",
                                                                                                                                                                                             "Carte d'origine (3 à 5 jours ouvrés)",
                                                                                                                                                                                             "Ursprüngliche Karte (3–5 Werktage)",
                                                                                                                                                                                             "Carta originale (3-5 giorni lavorativi)",
@@ -148,7 +150,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                                             "PayPal (según sus plazos)",
                                                                                                                                                                                                             "PayPal (per their timelines)",
                                                                                                                                                                                                             "PayPal (conforme prazos)",
-                                                                                                                                                                                                            "PayPal(按其时效)",
+                                                                                                                                                                                                            "PayPal（按其时效）",
                                                                                                                                                                                                             "PayPal (selon ses délais)",
                                                                                                                                                                                                             "PayPal (gemäß deren Fristen)",
                                                                                                                                                                                                             "PayPal (secondo i suoi tempi)",
@@ -157,7 +159,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                                                             "Nº de seguimiento: ",
                                                                                                                                                                                                                             "Tracking number: ",
                                                                                                                                                                                                                             "Nº de rastreio: ",
-                                                                                                                                                                                                                            "物流单号:",
+                                                                                                                                                                                                                            "物流单号：",
                                                                                                                                                                                                                             "Numéro de suivi : ",
                                                                                                                                                                                                                             "Sendungsnummer: ",
                                                                                                                                                                                                                             "Numero di tracciamento: ",
@@ -165,7 +167,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                                                                     new Translations(
                                                                                                                                                                                                                                             "Seguir mi pedido",
                                                                                                                                                                                                                                             "Track my order",
-                                                                                                                                                                                                                                            "Acompanhar meu pedido",
+                                                                                                                                                                                                                                            "Acompanhar a minha encomenda",
                                                                                                                                                                                                                                             "跟踪我的订单",
                                                                                                                                                                                                                                             "Suivre ma commande",
                                                                                                                                                                                                                                             "Bestellung verfolgen",
@@ -174,7 +176,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                                                                                     new Translations(
                                                                                                                                                                                                                                                             "Ver pedido",
                                                                                                                                                                                                                                                             "View order",
-                                                                                                                                                                                                                                                            "Ver pedido",
+                                                                                                                                                                                                                                                            "Ver encomenda",
                                                                                                                                                                                                                                                             "查看订单",
                                                                                                                                                                                                                                                             "Voir la commande",
                                                                                                                                                                                                                                                             "Bestellung ansehen",
@@ -184,7 +186,7 @@ public enum OrderEmailLabel {
                                                                                                                                                                                                                                                                             "Este es un mensaje automático, no respondas a este correo.",
                                                                                                                                                                                                                                                                             "This is an automated message, please do not reply to this email.",
                                                                                                                                                                                                                                                                             "Esta é uma mensagem automática, não responda a este e-mail.",
-                                                                                                                                                                                                                                                                            "这是一封自动邮件,请勿回复。",
+                                                                                                                                                                                                                                                                            "这是一封自动邮件，请勿回复。",
                                                                                                                                                                                                                                                                             "Ceci est un message automatique, merci de ne pas y répondre.",
                                                                                                                                                                                                                                                                             "Dies ist eine automatische Nachricht, bitte antworte nicht auf diese E-Mail.",
                                                                                                                                                                                                                                                                             "Questo è un messaggio automatico, non rispondere a questa email.",
@@ -215,7 +217,7 @@ public enum OrderEmailLabel {
 
         /** Texto del idioma pedido; el español hace de respaldo para cualquier idioma no soportado. */
         public String forLanguage(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

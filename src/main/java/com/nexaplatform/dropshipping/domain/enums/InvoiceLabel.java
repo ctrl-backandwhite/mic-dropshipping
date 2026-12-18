@@ -29,10 +29,10 @@ public enum InvoiceLabel {
                             "Betaling bevestigd")), INTRO(
                                     new Translations("Gracias por tu compra. Aquí tienes la factura de tu pedido.",
                                             "Thank you for your purchase. Here is the invoice for your order.",
-                                            "Obrigado pela sua compra. Aqui está a fatura do seu pedido.",
+                                            "Obrigado pela sua compra. Aqui está a fatura da sua encomenda.",
                                             "感谢您的购买。这是您订单的发票。",
                                             "Merci pour votre achat. Voici la facture de votre commande.",
-                                            "Vielen Dank für Ihren Einkauf. Hier ist die Rechnung zu Ihrer Bestellung.",
+                                            "Vielen Dank für deinen Einkauf. Hier ist die Rechnung zu deiner Bestellung.",
                                             "Grazie per il tuo acquisto. Ecco la fattura del tuo ordine.",
                                             "Bedankt voor je aankoop. Hier is de factuur van je bestelling.")), BILL_TO(
                                                     new Translations("Facturar a", "Bill to", "Faturar para", "账单收件人",
@@ -130,7 +130,7 @@ public enum InvoiceLabel {
                                                                                                                                                                                                                                             "TVA",
                                                                                                                                                                                                                                             "MwSt.",
                                                                                                                                                                                                                                             "IVA",
-                                                                                                                                                                                                                                            "btw")),
+                                                                                                                                                                                                                                            "BTW")),
     /**
      * Derecho de aduana de la Unión. Se desglosa en la factura porque es un tributo que se recauda y se
      * entrega a la aduana: sumarlo al envío hacía que la factura mostrara un transporte inflado y que no
@@ -168,17 +168,17 @@ public enum InvoiceLabel {
                                             "Documento gerado eletronicamente. Leia o código QR para verificar a autenticidade desta fatura.",
                                             "电子生成的文件。扫描二维码以验证此发票的真实性。",
                                             "Document généré électroniquement. Scannez le code QR pour vérifier l'authenticité de cette facture.",
-                                            "Elektronisch erzeugtes Dokument. Scannen Sie den QR-Code, um die Echtheit dieser Rechnung zu prüfen.",
+                                            "Elektronisch erzeugtes Dokument. Scanne den QR-Code, um die Echtheit dieser Rechnung zu prüfen.",
                                             "Documento generato elettronicamente. Scansiona il codice QR per verificare l'autenticità di questa fattura.",
                                             "Elektronisch gegenereerd document. Scan de QR-code om de echtheid van deze factuur te verifiëren.")), CTA_VIEW(
                                                     new Translations("Ver pedido y factura", "View order & invoice",
-                                                            "Ver pedido e fatura", "查看订单和发票",
+                                                            "Ver encomenda e fatura", "查看订单和发票",
                                                             "Voir la commande et la facture",
                                                             "Bestellung & Rechnung ansehen", "Vedi ordine e fattura",
                                                             "Bestelling & factuur bekijken")), CTA_DOWNLOAD(
                                                                     new Translations("Descargar factura (PDF)",
                                                                             "Download invoice (PDF)",
-                                                                            "Baixar fatura (PDF)", "下载发票 (PDF)",
+                                                                            "Transferir fatura (PDF)", "下载发票 (PDF)",
                                                                             "Télécharger la facture (PDF)",
                                                                             "Rechnung herunterladen (PDF)",
                                                                             "Scarica fattura (PDF)",
@@ -186,10 +186,10 @@ public enum InvoiceLabel {
                                                                                     new Translations(
                                                                                             "Este es un comprobante de tu pedido. Conserva esta factura.",
                                                                                             "This is your order receipt. Please keep this invoice.",
-                                                                                            "Este é o comprovativo do seu pedido. Guarde esta fatura.",
+                                                                                            "Este é o comprovativo da sua encomenda. Guarde esta fatura.",
                                                                                             "这是您的订单凭证。请保留此发票。",
                                                                                             "Ceci est le justificatif de votre commande. Conservez cette facture.",
-                                                                                            "Dies ist Ihr Bestellbeleg. Bitte bewahren Sie diese Rechnung auf.",
+                                                                                            "Dies ist dein Bestellbeleg. Bitte bewahre diese Rechnung auf.",
                                                                                             "Questa è la ricevuta del tuo ordine. Conserva questa fattura.",
                                                                                             "Dit is je bestelbon. Bewaar deze factuur.")),
     // El art. 16.3 del Reglamento (UE) 2023/988 admite que el operador económico figure "en un documento de
@@ -203,7 +203,7 @@ public enum InvoiceLabel {
                             new Translations("Datos publicados conforme al artículo 16 del Reglamento (UE) 2023/988.",
                                     "Information published pursuant to Article 16 of Regulation (EU) 2023/988.",
                                     "Dados publicados nos termos do artigo 16.º do Regulamento (UE) 2023/988.",
-                                    "根据(欧盟)2023/988号条例第16条公布的信息。",
+                                    "根据（欧盟）2023/988号条例第16条公布的信息。",
                                     "Informations publiées conformément à l'article 16 du règlement (UE) 2023/988.",
                                     "Angaben gemäß Artikel 16 der Verordnung (EU) 2023/988.",
                                     "Dati pubblicati ai sensi dell'articolo 16 del regolamento (UE) 2023/988.",
@@ -235,7 +235,7 @@ public enum InvoiceLabel {
 
         /** Texto traducido para el idioma indicado; si no se reconoce, devuelve el español. */
         public String of(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

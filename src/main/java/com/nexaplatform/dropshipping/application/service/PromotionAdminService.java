@@ -7,7 +7,10 @@ import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.PromotionAudience;
 import com.nexaplatform.dropshipping.domain.enums.PromotionKind;
 import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
@@ -25,6 +28,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
@@ -208,12 +212,23 @@ public class PromotionAdminService {
             log.debug("Promoción «{}» es un cupón: no se anuncia en masa", p.getName());
             return 0;
         }
-        String titulo = p.getName();
-        String cuerpo = "Ya está activa: " + describeDiscount(p) + " en " + describeScope(p)
-                + (p.getEndsAt() != null ? ". Hasta el " + p.getEndsAt().toString().substring(0, 10) : "") + ".";
-        int enviadas = notificationUseCase.broadcast(titulo, cuerpo, "PROMOTION_STARTED");
+        int enviadas = notificationUseCase.broadcast(lang -> textoDelAnuncio(p, lang), "PROMOTION_STARTED");
         log.info("Promoción «{}» anunciada a {} usuario(s)", p.getName(), enviadas);
         return enviadas;
+    }
+
+    /**
+     * El aviso en el idioma de quien lo recibe. El nombre de la promoción lo escribe el admin y va tal cual; lo
+     * demás (descuento, alcance, fecha) sale de {@link ServiceNoticeLabel}.
+     */
+    private NotificationUseCase.TextoDeAviso textoDelAnuncio(PromotionEntity p, String lang) {
+        String cuerpo = ServiceNoticeLabel.PROMO_BODY.of(lang,
+                Map.of("discount", describeDiscount(p), "scope", describeScope(p, lang)));
+        if (p.getEndsAt() != null) {
+            cuerpo += " " + ServiceNoticeLabel.PROMO_UNTIL.of(lang,
+                    Map.of("date", p.getEndsAt().toString().substring(0, 10)));
+        }
+        return new NotificationUseCase.TextoDeAviso(p.getName(), cuerpo);
     }
 
     private void replaceTargets(PromotionEntity p, AdminPromotionDtoIn req) {
@@ -331,21 +346,33 @@ public class PromotionAdminService {
         return "-" + BigDecimal.valueOf(p.getAmountOffCents()).movePointLeft(2).toPlainString();
     }
 
-    private String describeScope(PromotionEntity p) {
+    private String describeScope(PromotionEntity p, String lang) {
         if (p.getScope() == PromotionScope.ALL) {
-            return "toda la tienda";
+            return ServiceNoticeLabel.PROMO_SCOPE_ALL.of(lang);
         }
         List<PromotionTargetEntity> targets = targetRepository.findByPromotionId(p.getId());
         if (p.getScope() == PromotionScope.PRODUCT) {
-            return targets.size() + (targets.size() == 1 ? " producto" : " productos");
+            return (targets.size() == 1 ? ServiceNoticeLabel.PROMO_SCOPE_ONE : ServiceNoticeLabel.PROMO_SCOPE_MANY)
+                    .of(lang, Map.of("n", targets.size()));
         }
         // Los nombres de las categorías, que es lo que el usuario reconoce: «5 categorías» no le dice
-        // si la rebaja le interesa.
-        List<String> nombres = targets
-                .stream().map(PromotionTargetEntity::getCategoryId).map(id -> categoryRepository.findById(id)
-                        .map(c -> c.getNameZh() != null ? c.getNameZh() : c.getSlug()).orElse(null))
+        // si la rebaja le interesa. En SU idioma: nunca el chino de origen.
+        List<String> nombres = targets.stream().map(PromotionTargetEntity::getCategoryId)
+                .map(id -> categoryRepository.findById(id).map(c -> nombreDeCategoria(c, lang)).orElse(null))
                 .filter(java.util.Objects::nonNull).limit(4).toList();
-        return nombres.isEmpty() ? "categorías seleccionadas" : String.join(", ", nombres);
+        return nombres.isEmpty() ? ServiceNoticeLabel.PROMO_SCOPE_CATEGORIES.of(lang) : String.join(", ", nombres);
+    }
+
+    /** Nombre en el idioma pedido; si falta, español, luego inglés, y por último el slug. */
+    private static String nombreDeCategoria(CategoryEntity c, String lang) {
+        for (String idioma : List.of(lang, "es", "en")) {
+            for (CategoryTranslationEntity t : c.getTranslations()) {
+                if (idioma.equalsIgnoreCase(t.getLanguage()) && t.getName() != null && !t.getName().isBlank()) {
+                    return t.getName();
+                }
+            }
+        }
+        return c.getSlug();
     }
 
     private PromotionEntity require(UUID id) {

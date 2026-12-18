@@ -31,7 +31,7 @@ public enum LegalUpdateEmailLabel {
                     + "because you have an account with us and these documents apply to you.",
             "Publicámos uma nova versão dos nossos termos de utilização e da política de privacidade. "
                     + "Avisamos porque tem uma conta connosco e estes textos aplicam-se a si.",
-            "我们发布了新版服务条款和隐私政策。因为您在我们这里有账户,这些条款与您有关,特此通知。",
+            "我们发布了新版服务条款和隐私政策。因为您在我们这里有账户，这些条款与您有关，特此通知。",
             "Nous avons publié une nouvelle version de nos conditions d'utilisation et de notre politique de "
                     + "confidentialité. Nous vous prévenons car vous avez un compte et ces textes vous concernent.",
             "Wir haben eine neue Fassung unserer Nutzungsbedingungen und Datenschutzerklärung veröffentlicht. "
@@ -49,7 +49,7 @@ public enum LegalUpdateEmailLabel {
                     + "any time from your profile, no explanation needed.",
             "Recomendamos que os leia. Se não concordar com os novos termos, pode encerrar a sua conta a "
                     + "qualquer momento a partir do seu perfil, sem dar explicações.",
-            "建议您阅读。如果您不同意新条款,可以随时在个人资料页关闭账户,无需说明理由。",
+            "建议您阅读。如果您不同意新条款，可以随时在个人资料页关闭账户，无需说明理由。",
             "Nous vous invitons à les lire. Si vous n'acceptez pas les nouvelles conditions, vous pouvez "
                     + "fermer votre compte à tout moment depuis votre profil, sans avoir à vous justifier.",
             "Wir empfehlen dir, sie zu lesen. Wenn du mit den neuen Bedingungen nicht einverstanden bist, "
@@ -75,7 +75,7 @@ public enum LegalUpdateEmailLabel {
                     + "about a change to the terms of the service, so it can't be turned off.",
             "Recebe este aviso porque tem uma conta na NX036. Não é publicidade: informamos de uma alteração "
                     + "nas condições do serviço, pelo que não pode ser desativado.",
-            "您收到此通知是因为您拥有 NX036 账户。这不是广告,而是服务条款变更通知,因此无法关闭。",
+            "您收到此通知是因为您拥有 NX036 账户。这不是广告，而是服务条款变更通知，因此无法关闭。",
             "Vous recevez cet avis car vous avez un compte NX036. Ce n'est pas de la publicité : il s'agit "
                     + "d'un changement des conditions du service, il ne peut donc pas être désactivé.",
             "Du erhältst diesen Hinweis, weil du ein NX036-Konto hast. Das ist keine Werbung, sondern eine "
@@ -90,7 +90,7 @@ public enum LegalUpdateEmailLabel {
             String nl) {
 
         String of(String lang) {
-            return switch (lang == null ? "es" : lang) {
+            return switch (Idiomas.corto(lang)) {
                 case "en" -> en;
                 case "pt" -> pt;
                 case "zh" -> zh;

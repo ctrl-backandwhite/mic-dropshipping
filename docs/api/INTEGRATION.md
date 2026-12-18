@@ -1071,6 +1071,31 @@ audiencia es `GOOGLE_CLIENT_ID`.
 
 ---
 
+## 6 quinquies. En qué idioma sale cada texto (18-dic-2026)
+
+Los 8 idiomas son `es`, `en`, `pt`, `zh`, `fr`, `de`, `it`, `nl`. La regla es una sola: **cada texto sale en el
+idioma de QUIEN LO RECIBE**, no en el de quien dispara el envío.
+
+| Texto | Idioma que manda |
+|---|---|
+| Mensajes de error (`message`) y cualquier respuesta a una petición | La petición: `X-Lang`, y si falta `Accept-Language`; por defecto `es` |
+| Correos, avisos del buzón y push de pedido, plan, afiliado, soporte, campañas, aviso de versión de la app | `users.language` del destinatario (`es` si no lo tiene) |
+| Cobro del plan fallido, avisos al afiliado, anuncio de una promoción (cada usuario recibe SU texto; las categorías, en su idioma y nunca en chino) | `users.language` |
+| Estado de una solicitud de soporte | La cuenta del solicitante; sin cuenta, el idioma en el que escribió (se guarda en `payload.lang` de la solicitud); si no, `es` |
+| Acuse del formulario de contacto | La cuenta de quien escribe; sin cuenta, la petición |
+| Respuesta del admin a una consulta | El idioma de la cuenta del destinatario, nunca el del admin |
+| Factura (PDF y correo) | `?lang=` si viene; si no, `users.language` |
+| Página `/login` del servidor de autorización | `Accept-Language` del navegador; fuera de los 8, `es` |
+| Newsletter | El cuerpo y el asunto los escribe el admin en un solo idioma; el pie y la baja, en el idioma de la cuenta del suscriptor |
+
+Un idioma con región o en mayúsculas (`pt-BR`, `zh_CN`, `EN`) se reduce al de dos letras antes de elegir el
+texto; uno que no es de los ocho cae en `es`. **Cuenta nueva con Google**: nace con el idioma de la petición
+(`X-Lang` / `Accept-Language`), ya no siempre con `es`. El alta con correo y contraseña sigue tomando el `language`
+que envía el formulario.
+
+Normas de redacción (las vigila `TextosOchoIdiomasTest`): portugués de Portugal y de usted («a sua encomenda»);
+alemán, neerlandés, italiano y español de tú; francés de «vous»; chino de «您» y con signos de ancho completo.
+
 ## 7. Rate limits por plan
 
 Las cuotas del API partner se aplican **per `client_id`** y dependen del plan del JWT (claim `plan`):

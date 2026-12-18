@@ -1,7 +1,5 @@
 package com.nexaplatform.dropshipping.domain.enums;
 
-import java.util.Locale;
-
 /**
  * El descriptor que acompaña al nombre en la cabecera de los correos: «NX036 · Moda y complementos».
  *
@@ -63,7 +61,7 @@ public enum BrandTagline {
     }
 
     private String texto(String lang) {
-        return switch (lang == null ? "" : lang.trim().toLowerCase(Locale.ROOT)) {
+        return switch (Idiomas.corto(lang)) {
             case "en" -> en;
             case "pt" -> pt;
             case "zh" -> zh;
