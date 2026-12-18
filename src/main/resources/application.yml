@@ -260,8 +260,13 @@ management:
         #
         # Siguen vigilados: aparecen en /actuator/health y en sus métricas, así que una caída se ve.
         # Lo que ya no hacen es sacar la réplica de rotación.
+        #
+        # `calentamientoDeArranque` (18-dic-2026): un pod recién arrancado no entra hasta tener calientes
+        # sus precios, que viven en la memoria de cada JVM. Sin esto entraba a los ~80 s con la caché
+        # vacía y, al terminar de cambiar las réplicas, todo el tráfico caía en pods fríos (3-26 s por
+        # petición). Nunca deja el pod fuera para siempre: con fallo o pasado el tope, acepta igual.
         readiness:
-          include: db
+          include: db,calentamientoDeArranque
         liveness:
           include: livenessState
 
@@ -840,8 +845,16 @@ nexadrop:
   # 22-oct-2026 se cambió solo allí y el precalentado siguió descartando las cuatro combinaciones.
   catalogo:
     precalentar: ${CATALOGO_PRECALENTAR:true}
-    precalentar-combinaciones: ${CATALOGO_PRECALENTAR_COMBINACIONES:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES}
+    # es:COP:CO (18-dic-2026): Colombia es donde vive el titular y la primera prueba en América.
+    precalentar-combinaciones: ${CATALOGO_PRECALENTAR_COMBINACIONES:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES,es:COP:CO}
     precalentar-secciones: ${CATALOGO_PRECALENTAR_SECCIONES:6}
+
+  # Calentamiento de ARRANQUE (CalentamientoDeArranque): el pod no acepta tráfico hasta tener calientes sus
+  # precios, con un tope para no bloquear nunca un despliegue. Se apaga en `backend-espejado`, que no atiende
+  # al escaparate, y en local/pruebas si molesta.
+  arranque:
+    calentar: ${ARRANQUE_CALENTAR:true}
+    calentar-max-segundos: ${ARRANQUE_CALENTAR_MAX_SEGUNDOS:120}
 
   # Bus de integración del catálogo: el anuncio de los productos certificados.
   bus:

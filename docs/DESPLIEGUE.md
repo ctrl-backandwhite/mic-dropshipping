@@ -66,6 +66,20 @@ kubectl -n nexadrop-pro get deploy -o \
 - **Las bases de datos no van en k3s**: corren en Compose sobre el host, así que un despliegue no
   las toca — y tampoco las repara.
 
+## Un pod nuevo no entra hasta estar caliente (18-dic-2026)
+
+La sonda de preparación (`readiness`) mira la base **y** `calentamientoDeArranque`. Al arrancar, el pod
+tarifica el catálogo para las combinaciones de `nexadrop.catalogo.precalentar-combinaciones` (la caché de
+precios vive en la memoria de cada JVM) y calienta la portada; hasta entonces responde `OUT_OF_SERVICE` y
+Kubernetes sigue mandando el tráfico a los pods viejos. Con fallo, o pasados
+`nexadrop.arranque.calentar-max-segundos` (120), acepta igual. En el registro: `[ARRANQUE] Precios y portada
+calientes en N ms`. Se apaga con `ARRANQUE_CALENTAR=false` (lo lleva `backend-espejado`, que no atiende al
+escaparate).
+
+Antes, el pod entraba a los ~80 s con la caché vacía y, al terminar de cambiar las réplicas, la tienda
+tardaba de 3 a 26 s por petición durante minutos. La pausa antes de apagar los pods viejos (`preStop`) y el
+plazo de gracia están en `nexadrop-deploy`.
+
 ## Avisos push de la app: secreto de Firebase (17-dic-2026)
 
 Los avisos push salen **directamente por Firebase Cloud Messaging (HTTP v1)**; ya no se usa el servicio de Expo

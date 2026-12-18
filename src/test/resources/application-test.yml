@@ -64,6 +64,9 @@ server:
   port: 0
 
 nexadrop:
+  # Las pruebas no esperan a calentar precios: el pod de prueba acepta tráfico en el acto.
+  arranque:
+    calentar: false
   yunexpress:
     sender:
       # Sin teléfono del remitente no se emite ninguna guía. Este es de mentira: las pruebas no llaman a nadie.
