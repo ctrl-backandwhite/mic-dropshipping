@@ -29,9 +29,9 @@
         </table>
       </td></tr>
 
-      <th:block th:if="${ctaUrl}"><th:block th:replace="~{emails/_marca :: boton(${ctaUrl}, ${ctaLabel} ?: 'Ver', 260, 24)}"></th:block></th:block>
+      <th:block th:if="${ctaUrl}"><th:block th:replace="~{emails/_marca :: boton(${ctaUrl}, ${ctaLabel} ?: '', 260, 24)}"></th:block></th:block>
 
-      <th:block th:replace="~{emails/_marca :: pie(${footer} ?: 'NX036', ${footerNote} ?: 'Este es un mensaje automático, no respondas a este correo.', ${unsubscribeUrl}, 'Darse de baja')}"></th:block>
+      <th:block th:replace="~{emails/_marca :: pie(${footer} ?: 'NX036', ${footerNote} ?: 'Este es un mensaje automático, no respondas a este correo.', ${unsubscribeUrl}, ${unsubscribeLabel} ?: 'Darse de baja')}"></th:block>
 
 </th:block>
 </body>

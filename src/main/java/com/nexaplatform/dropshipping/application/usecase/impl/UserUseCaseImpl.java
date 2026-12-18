@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
@@ -822,8 +823,10 @@ public class UserUseCaseImpl implements UserUseCase {
         String display = ((firstName != null ? firstName : "") + " " + (lastName != null ? lastName : "")).trim();
         User user = User.builder().email(normalized).passwordHash(passwordEncoder.encode(UUID.randomUUID().toString()))
                 .role(UserRole.USER).active(true).googleLinked(true)
-                .displayName(display.isBlank() ? normalized.split("@")[0] : display).language("es")
-                .country(normalizeCountry(country))
+                .displayName(display.isBlank() ? normalized.split("@")[0] : display)
+                // El idioma de quien entra (X-Lang / Accept-Language): fijarlo en «es» dejaba en español
+                // todos sus correos, avisos y push.
+                .language(LocaleHolder.get()).country(normalizeCountry(country))
                 // El alta social dejaba la cuenta SIN constancia de haber aceptado nada: la casilla se marca
                 // en la pantalla de registro antes de ir al proveedor, pero eso solo vivía en el navegador y
                 // aquí no llegaba nada. El resultado era un usuario en la base sin fecha ni versión, es decir

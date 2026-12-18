@@ -6,6 +6,8 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.WalletTransaction;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
@@ -74,17 +76,17 @@ public class AffiliateProgramService {
 
     /* ============================ Notifications (DROP-653) ============================ */
 
-    /** Writes an in-app notification AND publishes a (marketing) email event via Kafka. */
-    private void notify(UUID userId, String eventType, String title, String body) {
-        notify(userId, eventType, title, body, null);
+    /**
+     * Aviso al afiliado ESCRITO EN SU IDIOMA ({@code users.language}; español si no tiene): en el buzón (y por
+     * él, en el push) y en un correo de marketing con la baja respetada. Los textos salen de
+     * {@link ServiceNoticeLabel}; {@code vars} rellena sus {@code {variables}}.
+     */
+    private void notify(UUID userId, String eventType, ServiceNoticeLabel title, ServiceNoticeLabel body) {
+        notify(userId, eventType, title, body, Map.of());
     }
 
-    /**
-     * Same as {@link #notify(UUID, String, String, String)} but attaches a structured {@code payload}
-     * to the in-app notification (and mirrors it into the email event) so the frontend can render the
-     * data on its own (e.g. the identity of a new affiliate) instead of parsing the body text.
-     */
-    private void notify(UUID userId, String eventType, String title, String body, Map<String, Object> payload) {
+    private void notify(UUID userId, String eventType, ServiceNoticeLabel title, ServiceNoticeLabel body,
+            Map<String, ?> vars) {
         if (userId == null) {
             return;
         }
@@ -93,26 +95,32 @@ public class AffiliateProgramService {
             if (u == null) {
                 return;
             }
-            Map<String, Object> inAppPayload = payload != null ? new HashMap<>(payload) : new HashMap<>();
-            // Por el repositorio de dominio, NO por el adaptador JPA: es lo que publica el evento del buzón y, con
-            // él, el push. Saltárselo dejaba al afiliado sin aviso en el móvil.
-            notificationRepo.save(PlatformNotification.builder().userId(userId).eventType(eventType).title(title)
-                    .body(body).channel("IN_APP").payload(inAppPayload).build());
-            // Email via Kafka (notifications.dispatch → EmailDispatchConsumer). Marketing → opt-out aware.
-            Map<String, Object> extra = new HashMap<>();
-            extra.put("title", title);
-            extra.put("body", body);
-            extra.put("marketing", true);
-            extra.put("ctaUrl", "/affiliate");
-            extra.put("ctaLabel", "Ver mi panel de afiliado");
-            if (payload != null) {
-                extra.putAll(payload);
-            }
-            notificationsPublisher.dispatch(eventType, userId, u.getEmail(), extra,
-                    u.getLanguage() != null ? u.getLanguage() : "es");
+            String lang = Idiomas.corto(u.getLanguage());
+            deliver(u, eventType, title.of(lang, vars), body.of(lang, vars), null, ServiceNoticeLabel.AFF_CTA.of(lang),
+                    lang);
         } catch (RuntimeException e) {
             log.warn("affiliate notify failed for {}: {}", userId, e.getMessage());
         }
+    }
+
+    private void deliver(UserEntity u, String eventType, String title, String body, Map<String, Object> payload,
+            String ctaLabel, String lang) {
+        Map<String, Object> inAppPayload = payload != null ? new HashMap<>(payload) : new HashMap<>();
+        // Por el repositorio de dominio, NO por el adaptador JPA: es lo que publica el evento del buzón y, con
+        // él, el push. Saltárselo dejaba al afiliado sin aviso en el móvil.
+        notificationRepo.save(PlatformNotification.builder().userId(u.getId()).eventType(eventType).title(title)
+                .body(body).channel("IN_APP").payload(inAppPayload).build());
+        // Email via Kafka (notifications.dispatch → EmailDispatchConsumer). Marketing → opt-out aware.
+        Map<String, Object> extra = new HashMap<>();
+        extra.put("title", title);
+        extra.put("body", body);
+        extra.put("marketing", true);
+        extra.put("ctaUrl", "/affiliate");
+        extra.put("ctaLabel", ctaLabel);
+        if (payload != null) {
+            extra.putAll(payload);
+        }
+        notificationsPublisher.dispatch(eventType, u.getId(), u.getEmail(), extra, lang);
     }
 
     /** Alerts staff (admin/operator) — used for payout requests and fraud reviews (DROP-653). */
@@ -126,7 +134,14 @@ public class AffiliateProgramService {
             userRepository.findAll().stream()
                     .filter(u -> u.getRole() != null
                             && ("ADMIN".equals(u.getRole().name()) || "OPERATOR".equals(u.getRole().name())))
-                    .forEach(u -> notify(u.getId(), eventType, title, body, payload));
+                    .forEach(u -> {
+                        try {
+                            String lang = Idiomas.corto(u.getLanguage());
+                            deliver(u, eventType, title, body, payload, ServiceNoticeLabel.AFF_CTA.of(lang), lang);
+                        } catch (RuntimeException e) {
+                            log.warn("affiliate notify failed for {}: {}", u.getId(), e.getMessage());
+                        }
+                    });
         } catch (RuntimeException e) {
             log.warn("affiliate notifyStaff failed: {}", e.getMessage());
         }
@@ -285,9 +300,8 @@ public class AffiliateProgramService {
             a.setStatus(PENDING);
             a.setActive(false);
             affiliateRepo.save(a);
-            notify(userId, "AFFILIATE_APPLIED", "Solicitud de afiliado recibida",
-                    "Hemos recibido tu solicitud para el programa de afiliados. Un administrador la revisará y te "
-                            + "avisaremos cuando esté aprobada.");
+            notify(userId, "AFFILIATE_APPLIED", ServiceNoticeLabel.AFF_APPLIED_TITLE,
+                    ServiceNoticeLabel.AFF_APPLIED_BODY);
             notifyStaffAffiliateJoined(a.getUser());
         }
         return a;
@@ -539,11 +553,11 @@ public class AffiliateProgramService {
     private void notifyConversion(AffiliateEntity affiliate, boolean firstConversion, boolean review) {
         UUID affUser = affiliate.getUser() != null ? affiliate.getUser().getId() : null;
         if (firstConversion) {
-            notify(affUser, "AFFILIATE_FIRST_CONVERSION", "¡Tu primera venta referida!",
-                    "Has generado tu primera conversión como afiliado. Tu comisión está en proceso.");
+            notify(affUser, "AFFILIATE_FIRST_CONVERSION", ServiceNoticeLabel.AFF_FIRST_TITLE,
+                    ServiceNoticeLabel.AFF_FIRST_BODY);
         } else {
-            notify(affUser, "AFFILIATE_COMMISSION", "Nueva comisión",
-                    "Has generado una nueva comisión por una venta referida.");
+            notify(affUser, "AFFILIATE_COMMISSION", ServiceNoticeLabel.AFF_COMMISSION_TITLE,
+                    ServiceNoticeLabel.AFF_COMMISSION_BODY);
         }
         if (review) {
             notifyStaff("AFFILIATE_FRAUD_REVIEW", "Comisión en revisión",
@@ -585,8 +599,8 @@ public class AffiliateProgramService {
                 approved++;
                 affiliateRepo.findById(comm.getAffiliateId())
                         .ifPresent(a -> notify(a.getUser() != null ? a.getUser().getId() : null,
-                                "AFFILIATE_COMMISSION_APPROVED", "Comisión aprobada",
-                                "Una de tus comisiones ha sido aprobada y está lista para liquidar."));
+                                "AFFILIATE_COMMISSION_APPROVED", ServiceNoticeLabel.AFF_APPROVED_COMMISSION_TITLE,
+                                ServiceNoticeLabel.AFF_APPROVED_COMMISSION_BODY));
             }
         }
         return approved;
@@ -742,10 +756,10 @@ public class AffiliateProgramService {
         payout.setProcessedAt(now);
         payout.setCommissionCount(approved.size());
         payoutRepo.save(payout);
-        notify(userId, "AFFILIATE_PAYOUT_PAID", "Pago de comisiones realizado",
+        notify(userId, "AFFILIATE_PAYOUT_PAID", ServiceNoticeLabel.AFF_PAID_TITLE,
                 WALLET.equals(payout.getMethod())
-                        ? "Tus comisiones se han abonado a tu wallet."
-                        : "Tus comisiones han sido pagadas.");
+                        ? ServiceNoticeLabel.AFF_PAID_WALLET_BODY
+                        : ServiceNoticeLabel.AFF_PAID_BODY);
         log.info("::> [AFFILIATE] Payout {} paid {} cents to affiliate {} (method {}, wallet tx {})", payout.getId(),
                 total, affiliate.getId(), payout.getMethod(), txId);
         return payout;
@@ -910,9 +924,8 @@ public class AffiliateProgramService {
         affiliateIndexer.indexAffiliate(saved); // auto-sync del índice al cambiar el estado
         // Avisa al usuario cuando el admin APRUEBA su solicitud (PENDING → ACTIVE).
         if (wasPending && ACTIVE.equals(s) && a.getUser() != null) {
-            notify(a.getUser().getId(), "AFFILIATE_APPROVED", "Tu solicitud de afiliado ha sido aprobada",
-                    "¡Enhorabuena! Ya puedes usar el programa de afiliados: comparte tu enlace para empezar a "
-                            + "ganar comisiones.");
+            notify(a.getUser().getId(), "AFFILIATE_APPROVED", ServiceNoticeLabel.AFF_APPROVED_TITLE,
+                    ServiceNoticeLabel.AFF_APPROVED_BODY);
         }
         return saved;
     }
@@ -951,10 +964,9 @@ public class AffiliateProgramService {
         // Se avisa porque es dinero suyo: enterarse por el importe de la siguiente comisión es peor que
         // saberlo antes, y deja rastro de cuándo cambió.
         if (a.getUser() != null && anterior.compareTo(ahora) != 0) {
-            notify(a.getUser().getId(), "AFFILIATE_COMMISSION_PERCENT", "Tu comisión ha cambiado",
-                    "Tu comisión pasa del " + anterior.stripTrailingZeros().toPlainString() + "% al "
-                            + ahora.stripTrailingZeros().toPlainString()
-                            + "%. Se aplica a las ventas nuevas de tu código; las comisiones ya generadas no cambian.");
+            notify(a.getUser().getId(), "AFFILIATE_COMMISSION_PERCENT", ServiceNoticeLabel.AFF_PERCENT_TITLE,
+                    ServiceNoticeLabel.AFF_PERCENT_BODY, Map.of("from", anterior.stripTrailingZeros().toPlainString(),
+                            "to", ahora.stripTrailingZeros().toPlainString()));
         }
         log.info("::> [AFFILIATE] Comisión de {} fijada a {} (antes {})", affiliateId,
                 percent != null ? percent + "%" : "la del programa", anterior);

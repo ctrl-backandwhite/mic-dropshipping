@@ -3,6 +3,8 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.usecase.SupportTicketUseCase;
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.SupportTicket;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -128,9 +131,13 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
     private void notifyReply(SupportTicket ticket, boolean fromSupport, String text) {
         String snippet = text.length() > 120 ? text.substring(0, 120) + "…" : text;
         if (fromSupport) {
+            // El aviso va en el idioma del dueño del ticket (es quien lo lee), no en el del agente que responde.
+            User dueno = userRepository.getById(ticket.getUserId());
+            String lang = Idiomas.corto(dueno == null ? null : dueno.getLanguage());
             notificationRepository.save(PlatformNotification.builder().userId(ticket.getUserId())
-                    .title("Respuesta de soporte: " + ticket.getSubject()).body(snippet).eventType("SUPPORT_REPLY")
-                    .channel("IN_APP").build());
+                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang,
+                            Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject())))
+                    .body(snippet).eventType("SUPPORT_REPLY").channel("IN_APP").build());
         } else {
             List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
             for (User admin : admins) {

@@ -149,6 +149,8 @@ spring:
   messages:
     basename: i18n/messages
     encoding: UTF-8
+    # Un idioma que no es de los ocho cae en messages.properties (español), no en el del servidor.
+    fallback-to-system-locale: false
 
   thymeleaf:
     prefix: classpath:/templates/

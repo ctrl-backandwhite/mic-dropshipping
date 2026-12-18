@@ -11,7 +11,7 @@
 <!--/* Marco completo. `filas` son los <tr> propios de cada correo, que van dentro de la tarjeta.
        `fondo` es el color del lienzo (el PDF de la factura lo pide blanco).
        color-scheme: light, en meta Y en CSS, para que el modo oscuro del cliente no invierta a medias. */-->
-<html th:fragment="pagina(titulo, preheader, fondo, filas)" lang="es">
+<html th:fragment="pagina(titulo, preheader, fondo, filas)" lang="es" th:lang="${lang} ?: 'es'">
 <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />

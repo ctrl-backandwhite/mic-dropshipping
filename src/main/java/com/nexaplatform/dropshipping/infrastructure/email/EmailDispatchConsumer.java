@@ -2,6 +2,9 @@ package com.nexaplatform.dropshipping.infrastructure.email;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nexaplatform.dropshipping.application.service.PieDeCorreo;
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.infrastructure.messaging.NexaTopics;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.NewsletterSubscriberEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.NewsletterSubscriberRepository;
@@ -58,9 +61,12 @@ public class EmailDispatchConsumer {
             vars.put("body", text(n, "body"));
             vars.put(BODYHTML, text(n, BODYHTML));
             vars.put("ctaUrl", absolute(text(n, "ctaUrl")));
-            vars.put("ctaLabel", text(n, "ctaLabel"));
+            // El evento lleva el idioma de su destinatario («locale»): cabecera, pie y botón por defecto en él.
+            String lang = Idiomas.corto(text(n, "locale"));
+            String cta = text(n, "ctaLabel");
+            vars.put("ctaLabel", cta != null && !cta.isBlank() ? cta : ServiceNoticeLabel.CTA_VIEW.of(lang));
             vars.put("preheader", text(n, "preheader"));
-            emailQueue.enqueue(email, title, "emails/notification", vars);
+            emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
         } catch (RuntimeException e) {
             log.warn("email dispatch failed: {}", e.getMessage());
         }
@@ -82,8 +88,13 @@ public class EmailDispatchConsumer {
                 vars.put(TITLE, subject);
                 vars.put(BODYHTML, bodyHtml);
                 vars.put("unsubscribeUrl", baseUrl + "/newsletter/unsubscribe?token=" + sub.getToken());
-                vars.put("footerNote", "Recibes este correo porque te suscribiste al boletín de NX036.");
-                emailQueue.enqueue(sub.getEmail(), subject, "emails/notification", vars);
+                // El asunto y el cuerpo los escribe el admin en un solo idioma; el resto del correo va en el del
+                // suscriptor si tiene cuenta (y en español si no).
+                String lang = Idiomas
+                        .corto(userRepository.findByEmail(sub.getEmail()).map(u -> u.getLanguage()).orElse(null));
+                vars.put("footerNote", ServiceNoticeLabel.NEWSLETTER_FOOTER.of(lang));
+                vars.put("unsubscribeLabel", ServiceNoticeLabel.NEWSLETTER_UNSUBSCRIBE.of(lang));
+                emailQueue.enqueue(sub.getEmail(), subject, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
                 sent++;
             }
             log.info("::> [NEWSLETTER] queued {} emails", sent);

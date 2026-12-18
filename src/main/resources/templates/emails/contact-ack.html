@@ -1,24 +1,19 @@
 <!DOCTYPE html>
-<html th:replace="~{emails/_marca :: pagina('Hemos recibido tu mensaje', 'Hemos recibido tu mensaje. Nuestro equipo te responderá en un plazo de 24 a 48 horas.', ${tema['fondo']}, ~{::filas})}" xmlns:th="http://www.thymeleaf.org" lang="es">
+<html th:replace="~{emails/_marca :: pagina(${title}, ${preheader}, ${tema['fondo']}, ~{::filas})}" xmlns:th="http://www.thymeleaf.org" lang="es">
 <body>
 <th:block th:fragment="filas">
 
       <th:block th:replace="~{emails/_marca :: cabecera(${tagline} ?: 'Moda y complementos')}"></th:block>
 
-      <!-- body -->
+      <!-- body: todos los textos llegan en el idioma del destinatario, por variables (ServiceNoticeLabel) -->
       <tr><td style="padding:32px 32px 8px;">
-        <h1 th:style="|margin:0 0 12px;font-size:21px;font-weight:700;color:${tema['texto']};|">Hemos recibido tu mensaje</h1>
-        <p th:style="|margin:0 0 14px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|">
-          Hola<span th:if="${name != null and !name.isEmpty()}" th:text="' ' + ${name}"></span>:
+        <h1 th:style="|margin:0 0 12px;font-size:21px;font-weight:700;color:${tema['texto']};|" th:text="${title}">Hemos recibido tu mensaje</h1>
+        <p th:style="|margin:0 0 14px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${greeting}">Hola:</p>
+        <p th:style="|margin:0 0 14px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${intro}">
+          Gracias por ponerte en contacto con nosotros.
         </p>
         <p th:style="|margin:0 0 14px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|">
-          Gracias por ponerte en contacto con nosotros. Confirmamos que hemos recibido tu consulta
-          correctamente y que ya ha sido registrada por nuestro equipo de atención.
-        </p>
-        <p th:style="|margin:0 0 14px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|">
-          Un miembro del equipo revisará tu solicitud y te responderá en un plazo estimado de
-          <strong th:style="|color:${tema['texto']};|">24 a 48 horas</strong> hábiles. No es necesario que
-          vuelvas a escribirnos: gestionaremos tu incidencia lo antes posible.
+          <span th:text="${timeBefore}">Un miembro del equipo revisará tu solicitud en un plazo de </span><strong th:style="|color:${tema['texto']};|" th:text="${hours}">24 a 48 horas</strong><span th:text="${timeAfter}"> hábiles.</span>
         </p>
       </td></tr>
 
@@ -27,7 +22,7 @@
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"
                th:style="|border:1px solid ${tema['borde']};border-radius:12px;background:${tema['caja']};|">
           <tr>
-            <td th:style="|padding:12px 16px;font-size:13px;color:${tema['texto_secundario']};|">Asunto</td>
+            <td th:style="|padding:12px 16px;font-size:13px;color:${tema['texto_secundario']};|" th:text="${subjectLabel}">Asunto</td>
             <td align="right" th:style="|padding:12px 16px;font-size:13px;font-weight:700;color:${tema['texto']};|" th:text="${subject}">Asunto</td>
           </tr>
         </table>
@@ -35,11 +30,11 @@
 
       <!-- despedida -->
       <tr><td style="padding:24px 32px 8px;">
-        <p th:style="|margin:0 0 4px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|">Un cordial saludo,</p>
-        <p th:style="|margin:0;font-size:14px;line-height:1.6;font-weight:700;color:${tema['texto']};|">Equipo de NX036</p>
+        <p th:style="|margin:0 0 4px;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:text="${bye}">Un cordial saludo,</p>
+        <p th:style="|margin:0;font-size:14px;line-height:1.6;font-weight:700;color:${tema['texto']};|" th:text="${team}">Equipo de NX036</p>
       </td></tr>
 
-      <th:block th:replace="~{emails/_marca :: pie('NX036', 'Este es un mensaje automático de acuse de recibo. Responderemos a tu consulta desde nuestro equipo de soporte.', null, null)}"></th:block>
+      <th:block th:replace="~{emails/_marca :: pie('NX036', ${footerNote}, null, null)}"></th:block>
 
 </th:block>
 </body>

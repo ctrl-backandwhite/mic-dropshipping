@@ -58,6 +58,17 @@ public interface NotificationUseCase {
      */
     int broadcast(String title, String body, String eventType);
 
+    /** Título y cuerpo de un aviso ya escritos en un idioma. */
+    record TextoDeAviso(String title, String body) {
+    }
+
+    /**
+     * Como {@link #broadcast(String, String, String)} pero cada usuario recibe el texto en SU idioma
+     * ({@code users.language}; español si no tiene): {@code textoPorIdioma} se llama una vez por idioma
+     * distinto con el código de dos letras. Es el que hay que usar para todo aviso que escribe el sistema.
+     */
+    int broadcast(java.util.function.Function<String, TextoDeAviso> textoPorIdioma, String eventType);
+
     /**
      * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de
      * que un bulto cambió de fase: {@code eventType} es uno de {@code ORDER_SHIPPED}, {@code ORDER_IN_CUSTOMS},

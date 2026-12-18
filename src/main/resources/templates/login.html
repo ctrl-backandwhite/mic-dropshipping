@@ -1,8 +1,8 @@
 <!DOCTYPE html>
-<html lang="es" xmlns:th="http://www.thymeleaf.org">
+<html lang="es" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="UTF-8">
-    <title>NX036 · Sign in</title>
+    <title th:text="|NX036 · #{login.submit}|">NX036 · Iniciar sesión</title>
     <style>
         :root { color-scheme: light; }
         * { box-sizing: border-box; }
@@ -24,18 +24,18 @@
 <body>
 <div class="card">
     <h1>NX036</h1>
-    <p class="sub">Sign in to your dashboard</p>
-    <div class="err" th:if="${param.error}">Invalid email or password.</div>
-    <div class="err" th:if="${param.logout}" style="background:#dcfce7;color:#166534">You have been signed out.</div>
+    <p class="sub" th:text="#{login.subtitle}">Inicia sesión en tu panel</p>
+    <div class="err" th:if="${param.error}" th:text="#{login.error}">Correo o contraseña no válidos.</div>
+    <div class="err" th:if="${param.logout}" style="background:#dcfce7;color:#166534" th:text="#{login.logout}">Has cerrado sesión.</div>
     <form th:action="@{/login}" method="post">
-        <label for="username">Email</label>
+        <label for="username" th:text="#{login.email}">Correo electrónico</label>
         <input id="username" type="email" name="username" required autofocus>
-        <label for="password">Password</label>
+        <label for="password" th:text="#{login.password}">Contraseña</label>
         <input id="password" type="password" name="password" required>
-        <button type="submit">Sign in</button>
+        <button type="submit" th:text="#{login.submit}">Iniciar sesión</button>
         <input type="hidden" th:if="${_csrf}" th:name="${_csrf.parameterName}" th:value="${_csrf.token}"/>
     </form>
-    <p class="small">Need an account? <a href="/register">Create one</a></p>
+    <p class="small"><span th:text="#{login.noaccount}">¿Necesitas una cuenta?</span> <a href="/register" th:text="#{login.register}">Crear una</a></p>
 </div>
 </body>
 </html>

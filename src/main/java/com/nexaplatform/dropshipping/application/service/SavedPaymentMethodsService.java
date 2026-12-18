@@ -150,7 +150,8 @@ public class SavedPaymentMethodsService {
             vars.put("preheader", PaymentMethodEmailLabel.TITLE.of(lang));
             vars.put("bodyHtml", PaymentMethodEmailLabel.BODY.of(lang).replace("{code}", code));
             vars.put("footer", "NX036");
-            emailQueue.enqueue(user.getEmail(), PaymentMethodEmailLabel.SUBJECT.of(lang), "emails/notification", vars);
+            emailQueue.enqueue(user.getEmail(), PaymentMethodEmailLabel.SUBJECT.of(lang), "emails/notification",
+                    PieDeCorreo.enIdioma(vars, lang));
         }
         log.info("::> [BILLING] Código de borrado de método enviado user={} ref={}", userId, ref);
     }
