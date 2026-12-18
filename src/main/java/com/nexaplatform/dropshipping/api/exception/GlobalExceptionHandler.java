@@ -36,10 +36,18 @@ import java.util.List;
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
+    private static ApiResponseDtoOut<?> body(BaseException ex) {
+        return body(ex.getCode(), ex.getMessage(), ex.getDetail(), ex.getParams());
+    }
+
     private static ApiResponseDtoOut<?> body(String code, String message, List<String> details) {
+        return body(code, message, details, List.of());
+    }
+
+    private static ApiResponseDtoOut<?> body(String code, String message, List<String> details, List<String> params) {
         // Fuente ÚNICA de i18n de errores: si el código está catalogado en ErrorCode, devolvemos el
         // mensaje en el idioma de la petición (LocaleHolder); si no, el mensaje original de la excepción.
-        String localized = ErrorCode.localize(code, LocaleHolder.get());
+        String localized = ErrorCode.localize(code, LocaleHolder.get(), params);
         return ApiResponseDtoOut.builder().code(code).message(localized != null ? localized : message).details(details)
                 .timestamp(ZonedDateTime.now(ZoneOffset.UTC)).build();
     }
@@ -49,33 +57,32 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(NotFoundException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleNotFound(NotFoundException ex) {
         log.warn("Entity not found: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.NOT_FOUND);
+        return new ResponseEntity<>(body(ex), HttpStatus.NOT_FOUND);
     }
 
     @ExceptionHandler(ArgumentException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleArgument(ArgumentException ex) {
         log.warn("Argument exception: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.BAD_REQUEST);
+        return new ResponseEntity<>(body(ex), HttpStatus.BAD_REQUEST);
     }
 
     /** Covers {@link DomainException} and its subclass {@link ConflictException}. */
     @ExceptionHandler(DomainException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleDomain(DomainException ex) {
         log.warn("Domain exception: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.CONFLICT);
+        return new ResponseEntity<>(body(ex), HttpStatus.CONFLICT);
     }
 
     @ExceptionHandler(BusinessException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleBusiness(BusinessException ex) {
         log.warn("Business exception: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()),
-                HttpStatus.UNPROCESSABLE_ENTITY);
+        return new ResponseEntity<>(body(ex), HttpStatus.UNPROCESSABLE_ENTITY);
     }
 
     @ExceptionHandler(RateLimitExceededException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleRateLimit(RateLimitExceededException ex) {
         log.warn("Rate limit exceeded: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), HttpStatus.TOO_MANY_REQUESTS);
+        return new ResponseEntity<>(body(ex), HttpStatus.TOO_MANY_REQUESTS);
     }
 
     /** Límite de publicación de reseñas: 429 humanizado con {@code Retry-After}. */
@@ -91,7 +98,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ReviewImageException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleReviewImage(ReviewImageException ex) {
         log.warn("Review image rejected: {} - Code: {}", ex.getMessage(), ex.getCode());
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()), ex.getStatus());
+        return new ResponseEntity<>(body(ex), ex.getStatus());
     }
 
     /**
@@ -111,7 +118,7 @@ public class GlobalExceptionHandler {
     public ResponseEntity<ApiResponseDtoOut<?>> handleMultipart(Exception ex) {
         log.warn("Petición multipart inválida: {}", ex.getMessage());
         return new ResponseEntity<>(
-                body("VE007", "Petición multipart inválida", List.of(String.valueOf(ex.getMessage()))),
+                body(ErrorCode.VE007.name(), "Petición multipart inválida", List.of(String.valueOf(ex.getMessage()))),
                 HttpStatus.BAD_REQUEST);
     }
 
@@ -119,8 +126,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<ApiResponseDtoOut<?>> handleBase(BaseException ex) {
         log.error("Base exception: {} - Code: {}", ex.getMessage(), ex.getCode(), ex);
-        return new ResponseEntity<>(body(ex.getCode(), ex.getMessage(), ex.getDetail()),
-                HttpStatus.INTERNAL_SERVER_ERROR);
+        return new ResponseEntity<>(body(ex), HttpStatus.INTERNAL_SERVER_ERROR);
     }
 
     // ---------------- Framework / validation ----------------

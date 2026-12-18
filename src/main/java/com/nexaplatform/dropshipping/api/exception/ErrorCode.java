@@ -408,7 +408,166 @@ public enum ErrorCode {
                                                                                                                                                                                                                                                                                     "PayPal n'est pas disponible pour le moment. Payez par carte ou avec votre solde.",
                                                                                                                                                                                                                                                                                     "PayPal ist derzeit nicht verfügbar. Bezahle mit Karte oder mit deinem Guthaben.",
                                                                                                                                                                                                                                                                                     "PayPal non è disponibile al momento. Paga con carta o con il tuo saldo.",
-                                                                                                                                                                                                                                                                                    "PayPal is momenteel niet beschikbaar. Betaal met kaart of met je saldo.");
+                                                                                                                                                                                                                                                                                    "PayPal is momenteel niet beschikbaar. Betaal met kaart of met je saldo."),
+
+    // ---------- códigos que antes salían con texto fijo (18-dic-2026) ----------
+    CAPTCHA_FAILED("Verificación anti-robot fallida o caducada. Vuelve a intentarlo.",
+            "The anti-bot check failed or has expired. Please try again.",
+            "A verificação anti-robô falhou ou expirou. Tente novamente.", "人机验证失败或已过期。请重试。",
+            "La vérification anti-robot a échoué ou a expiré. Veuillez réessayer.",
+            "Die Anti-Roboter-Prüfung ist fehlgeschlagen oder abgelaufen. Bitte versuche es erneut.",
+            "La verifica anti-robot non è riuscita o è scaduta. Riprova.",
+            "De anti-robotcontrole is mislukt of verlopen. Probeer het opnieuw."), CONTACT_INVALID(
+                    "Revisa el formulario: indica un email válido y escribe un mensaje (y un asunto, si se pide).",
+                    "Please check the form: enter a valid email and write a message (and a subject, if requested).",
+                    "Verifique o formulário: indique um e-mail válido e escreva uma mensagem (e um assunto, se for pedido).",
+                    "请检查表单：请填写有效的电子邮箱并输入留言（如需填写主题，也请一并填写）。",
+                    "Veuillez vérifier le formulaire : indiquez une adresse e-mail valide et rédigez un message (et un objet, s'il est demandé).",
+                    "Bitte überprüfe das Formular: Gib eine gültige E-Mail-Adresse an und schreibe eine Nachricht (und einen Betreff, falls verlangt).",
+                    "Controlla il modulo: indica un'email valida e scrivi un messaggio (e un oggetto, se richiesto).",
+                    "Controleer het formulier: vul een geldig e-mailadres in en schrijf een bericht (en een onderwerp, indien gevraagd)."), CUSTOMS_THRESHOLD_EXCEEDED(
+                            "El valor de los productos supera el límite de importación de {0}{1}, por encima del cual se aplican aranceles de aduana. Reduce el carrito por debajo de ese importe para completar la compra.",
+                            "The value of the products exceeds the import limit for {0}{1}, above which customs duties apply. Reduce your cart below that amount to complete the purchase.",
+                            "O valor dos produtos excede o limite de importação de {0}{1}, acima do qual são aplicados direitos aduaneiros. Reduza o carrinho para abaixo desse valor para concluir a compra.",
+                            "商品价值超过了{0}的进口限额{1}，超过该限额将征收关税。请将购物车金额减少到限额以下，以完成购买。",
+                            "La valeur des produits dépasse la limite d'importation de {0}{1}, au-delà de laquelle des droits de douane s'appliquent. Veuillez réduire votre panier en dessous de ce montant pour finaliser l'achat.",
+                            "Der Warenwert überschreitet die Einfuhrgrenze für {0}{1}, ab der Zollgebühren anfallen. Reduziere deinen Warenkorb unter diesen Betrag, um den Kauf abzuschließen.",
+                            "Il valore dei prodotti supera il limite di importazione per {0}{1}, oltre il quale si applicano i dazi doganali. Riduci il carrello al di sotto di tale importo per completare l'acquisto.",
+                            "De waarde van de producten overschrijdt de invoerlimiet voor {0}{1}, waarboven douanerechten worden geheven. Verlaag je winkelwagen tot onder dat bedrag om de aankoop te voltooien."), INVALID_QUANTITY(
+                                    "La cantidad por línea debe estar entre 1 y {0}.",
+                                    "The quantity per line must be between 1 and {0}.",
+                                    "A quantidade por linha deve estar entre 1 e {0}.", "每行的数量必须在 1 到 {0} 之间。",
+                                    "La quantité par ligne doit être comprise entre 1 et {0}.",
+                                    "Die Menge pro Position muss zwischen 1 und {0} liegen.",
+                                    "La quantità per riga deve essere compresa tra 1 e {0}.",
+                                    "De hoeveelheid per regel moet tussen 1 en {0} liggen."), PRODUCT_UNAVAILABLE(
+                                            "«{0}» ya no está disponible. Quítalo del carrito para continuar.",
+                                            "“{0}” is no longer available. Remove it from your cart to continue.",
+                                            "«{0}» já não está disponível. Retire-o do carrinho para continuar.",
+                                            "“{0}”已不再可售。请将其从购物车中移除后继续。",
+                                            "« {0} » n'est plus disponible. Veuillez le retirer de votre panier pour continuer.",
+                                            "„{0}“ ist nicht mehr verfügbar. Entferne den Artikel aus dem Warenkorb, um fortzufahren.",
+                                            "«{0}» non è più disponibile. Rimuovilo dal carrello per continuare.",
+                                            "“{0}” is niet meer beschikbaar. Verwijder het uit je winkelwagen om verder te gaan."), UNSERVICEABLE_POSTAL_CODE(
+                                                    "El transportista no entrega en el código postal {0}. Prueba con otra dirección.",
+                                                    "The carrier does not deliver to postal code {0}. Please try another address.",
+                                                    "A transportadora não entrega no código postal {0}. Experimente outra morada.",
+                                                    "承运商不派送至邮政编码 {0}。请尝试其他地址。",
+                                                    "Le transporteur ne livre pas au code postal {0}. Veuillez essayer une autre adresse.",
+                                                    "Der Versanddienstleister liefert nicht an die Postleitzahl {0}. Versuche es mit einer anderen Adresse.",
+                                                    "Il corriere non consegna al CAP {0}. Prova con un altro indirizzo.",
+                                                    "De vervoerder bezorgt niet op postcode {0}. Probeer een ander adres."), EU_COUNTRY_LOCKED(
+                                                            "Los usuarios registrados en la UE no pueden cambiar su país.",
+                                                            "Users registered in the EU cannot change their country.",
+                                                            "Os utilizadores registados na UE não podem alterar o seu país.",
+                                                            "在欧盟注册的用户无法更改所在国家/地区。",
+                                                            "Les utilisateurs inscrits dans l'UE ne peuvent pas changer de pays.",
+                                                            "In der EU registrierte Nutzer können ihr Land nicht ändern.",
+                                                            "Gli utenti registrati nell'UE non possono cambiare paese.",
+                                                            "Gebruikers die in de EU zijn geregistreerd, kunnen hun land niet wijzigen."), INCOMPLETE_CUSTOMS_DATA(
+                                                                    "Faltan datos obligatorios de aduana. {0}. Complétalos en la ficha del producto y vuelve a intentarlo.",
+                                                                    "Required customs data is missing. {0}. Complete it in the product page and try again.",
+                                                                    "Faltam dados aduaneiros obrigatórios. {0}. Complete-os na ficha do produto e tente novamente.",
+                                                                    "缺少必填的海关数据。{0}。请在商品页面补全后重试。",
+                                                                    "Des données douanières obligatoires sont manquantes. {0}. Veuillez les compléter dans la fiche produit et réessayer.",
+                                                                    "Es fehlen verpflichtende Zolldaten. {0}. Ergänze sie auf der Produktseite und versuche es erneut.",
+                                                                    "Mancano dati doganali obbligatori. {0}. Completali nella scheda del prodotto e riprova.",
+                                                                    "Verplichte douanegegevens ontbreken. {0}. Vul ze aan op de productpagina en probeer het opnieuw."), INVALID_EMAIL(
+                                                                            "El email de PayPal no es válido.",
+                                                                            "The PayPal email is not valid.",
+                                                                            "O e-mail do PayPal não é válido.",
+                                                                            "PayPal 邮箱无效。",
+                                                                            "L'adresse e-mail PayPal n'est pas valide.",
+                                                                            "Die PayPal-E-Mail-Adresse ist ungültig.",
+                                                                            "L'email di PayPal non è valida.",
+                                                                            "Het PayPal-e-mailadres is ongeldig."), INVALID_IBAN(
+                                                                                    "El IBAN no es válido.",
+                                                                                    "The IBAN is not valid.",
+                                                                                    "O IBAN não é válido.", "IBAN 无效。",
+                                                                                    "L'IBAN n'est pas valide.",
+                                                                                    "Die IBAN ist ungültig.",
+                                                                                    "L'IBAN non è valido.",
+                                                                                    "De IBAN is ongeldig."), INVALID_PASSWORD(
+                                                                                            "La contraseña es incorrecta.",
+                                                                                            "The password is incorrect.",
+                                                                                            "A palavra-passe está incorreta.",
+                                                                                            "密码不正确。",
+                                                                                            "Le mot de passe est incorrect.",
+                                                                                            "Das Passwort ist falsch.",
+                                                                                            "La password non è corretta.",
+                                                                                            "Het wachtwoord is onjuist."), INVALID_PAYOUT_METHOD(
+                                                                                                    "El método de cobro no es válido.",
+                                                                                                    "The payout method is not valid.",
+                                                                                                    "O método de recebimento não é válido.",
+                                                                                                    "收款方式无效。",
+                                                                                                    "Le mode de versement n'est pas valide.",
+                                                                                                    "Die Auszahlungsmethode ist ungültig.",
+                                                                                                    "Il metodo di pagamento non è valido.",
+                                                                                                    "De uitbetalingsmethode is ongeldig."), PAYOUT_DETAILS_MISSING(
+                                                                                                            "Configura primero los datos del método de cobro elegido (cuenta bancaria o PayPal).",
+                                                                                                            "First set up the details of the payout method you chose (bank account or PayPal).",
+                                                                                                            "Configure primeiro os dados do método de recebimento escolhido (conta bancária ou PayPal).",
+                                                                                                            "请先设置所选收款方式的信息（银行账户或 PayPal）。",
+                                                                                                            "Veuillez d'abord renseigner les informations du mode de versement choisi (compte bancaire ou PayPal).",
+                                                                                                            "Richte zuerst die Daten der gewählten Auszahlungsmethode ein (Bankkonto oder PayPal).",
+                                                                                                            "Configura prima i dati del metodo di pagamento scelto (conto bancario o PayPal).",
+                                                                                                            "Stel eerst de gegevens van de gekozen uitbetalingsmethode in (bankrekening of PayPal)."), INVALID_POSTAL_CODE(
+                                                                                                                    "El código postal no es válido para {0}. Ejemplo: {1}",
+                                                                                                                    "The postal code is not valid for {0}. Example: {1}",
+                                                                                                                    "O código postal não é válido para {0}. Exemplo: {1}",
+                                                                                                                    "邮政编码对 {0} 无效。示例：{1}",
+                                                                                                                    "Le code postal n'est pas valide pour {0}. Exemple : {1}",
+                                                                                                                    "Die Postleitzahl ist für {0} ungültig. Beispiel: {1}",
+                                                                                                                    "Il CAP non è valido per {0}. Esempio: {1}",
+                                                                                                                    "De postcode is niet geldig voor {0}. Voorbeeld: {1}"), INVALID_POSTAL_CODE_NO_EXAMPLE(
+                                                                                                                            "El código postal no es válido para {0}.",
+                                                                                                                            "The postal code is not valid for {0}.",
+                                                                                                                            "O código postal não é válido para {0}.",
+                                                                                                                            "邮政编码对 {0} 无效。",
+                                                                                                                            "Le code postal n'est pas valide pour {0}.",
+                                                                                                                            "Die Postleitzahl ist für {0} ungültig.",
+                                                                                                                            "Il CAP non è valido per {0}.",
+                                                                                                                            "De postcode is niet geldig voor {0}."), MOCK_PAYMENT_DISABLED(
+                                                                                                                                    "Los pagos simulados no están permitidos en este entorno.",
+                                                                                                                                    "Simulated payments are not allowed in this environment.",
+                                                                                                                                    "Os pagamentos simulados não são permitidos neste ambiente.",
+                                                                                                                                    "此环境不允许模拟支付。",
+                                                                                                                                    "Les paiements simulés ne sont pas autorisés dans cet environnement.",
+                                                                                                                                    "Simulierte Zahlungen sind in dieser Umgebung nicht erlaubt.",
+                                                                                                                                    "I pagamenti simulati non sono consentiti in questo ambiente.",
+                                                                                                                                    "Gesimuleerde betalingen zijn in deze omgeving niet toegestaan."), PAYMENT_REQUIRES_REAL_CONFIRMATION(
+                                                                                                                                            "Este pago debe completarse en la pasarela de pago real.",
+                                                                                                                                            "This payment must be completed in the real payment gateway.",
+                                                                                                                                            "Este pagamento tem de ser concluído na plataforma de pagamento real.",
+                                                                                                                                            "此付款必须在真实支付网关中完成。",
+                                                                                                                                            "Ce paiement doit être finalisé sur la passerelle de paiement réelle.",
+                                                                                                                                            "Diese Zahlung muss im echten Zahlungsportal abgeschlossen werden.",
+                                                                                                                                            "Questo pagamento deve essere completato nel gateway di pagamento reale.",
+                                                                                                                                            "Deze betaling moet worden voltooid in de echte betaalpoort."), PAYPAL_ALREADY_SAVED(
+                                                                                                                                                    "Esa cuenta de PayPal ya está guardada.",
+                                                                                                                                                    "That PayPal account is already saved.",
+                                                                                                                                                    "Essa conta PayPal já está guardada.",
+                                                                                                                                                    "该 PayPal 账户已保存。",
+                                                                                                                                                    "Ce compte PayPal est déjà enregistré.",
+                                                                                                                                                    "Dieses PayPal-Konto ist bereits gespeichert.",
+                                                                                                                                                    "Quell'account PayPal è già salvato.",
+                                                                                                                                                    "Dat PayPal-account is al opgeslagen."), PM_DELETE_CODE_INVALID(
+                                                                                                                                                            "El código no es válido o ha caducado.",
+                                                                                                                                                            "The code is not valid or has expired.",
+                                                                                                                                                            "O código não é válido ou expirou.",
+                                                                                                                                                            "验证码无效或已过期。",
+                                                                                                                                                            "Le code n'est pas valide ou a expiré.",
+                                                                                                                                                            "Der Code ist ungültig oder abgelaufen.",
+                                                                                                                                                            "Il codice non è valido o è scaduto.",
+                                                                                                                                                            "De code is ongeldig of verlopen."), VE007(
+                                                                                                                                                                    "La petición no es válida: faltan partes o el formato es incorrecto.",
+                                                                                                                                                                    "The request is not valid: parts are missing or the format is wrong.",
+                                                                                                                                                                    "O pedido não é válido: faltam partes ou o formato está incorreto.",
+                                                                                                                                                                    "请求无效：缺少部分内容或格式不正确。",
+                                                                                                                                                                    "La requête n'est pas valide : des parties sont manquantes ou le format est incorrect.",
+                                                                                                                                                                    "Die Anfrage ist ungültig: Teile fehlen oder das Format ist falsch.",
+                                                                                                                                                                    "La richiesta non è valida: mancano delle parti o il formato è errato.",
+                                                                                                                                                                    "Het verzoek is ongeldig: er ontbreken onderdelen of het formaat is onjuist.");
 
     /**
      * Orden EXACTO en el que cada constante declara sus textos. Añadir un idioma es añadirlo aquí y en
@@ -451,11 +610,24 @@ public enum ErrorCode {
 
     /** Mensaje localizado para el {@code code} indicado, o {@code null} si el código no está catalogado. */
     public static String localize(String code, String lang) {
+        return localize(code, lang, List.of());
+    }
+
+    /**
+     * Igual que {@link #localize(String, String)}, sustituyendo {@code {0}}, {@code {1}}… por los datos de la
+     * excepción (código postal, límite de aduana, nombre del producto…). Sustitución literal, no
+     * {@code MessageFormat}: los apóstrofos del francés y del italiano rompen su sintaxis.
+     */
+    public static String localize(String code, String lang, List<String> params) {
         if (code == null || code.isBlank()) {
             return null;
         }
         try {
-            return valueOf(code.trim()).of(lang);
+            String text = valueOf(code.trim()).of(lang);
+            for (int i = 0; params != null && i < params.size(); i++) {
+                text = text.replace("{" + i + "}", String.valueOf(params.get(i)));
+            }
+            return text;
         } catch (IllegalArgumentException e) {
             return null;
         }

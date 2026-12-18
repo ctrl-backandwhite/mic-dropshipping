@@ -315,7 +315,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // enteros del cobro (unitCents * quantity) y rechaza cantidades ≤ 0 aunque el DTO no valide.
         if (itemReq.quantity() <= 0 || itemReq.quantity() > MAX_LINE_QUANTITY) {
             throw new BusinessException("INVALID_QUANTITY",
-                    "La cantidad por línea debe estar entre 1 y " + MAX_LINE_QUANTITY);
+                    "La cantidad por línea debe estar entre 1 y " + MAX_LINE_QUANTITY)
+                    .withParams(String.valueOf(MAX_LINE_QUANTITY));
         }
         ProductEntity product = productRepository.findById(itemReq.productId())
                 .orElseThrow(() -> new NotFoundException("Product not found: " + itemReq.productId()));
@@ -326,7 +327,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // escaparate ni siquiera enseñaba ya el producto.
         if (product.getStatus() != ProductStatus.ACTIVE) {
             throw new BusinessException("PRODUCT_UNAVAILABLE", "«" + orderTitle(product, orderLang)
-                    + "» ya no está disponible. Quítalo del carrito" + " para continuar.");
+                    + "» ya no está disponible. Quítalo del carrito" + " para continuar.")
+                    .withParams(orderTitle(product, orderLang));
         }
         ProductVariantEntity variant = itemReq.variantId() == null
                 ? null
@@ -596,7 +598,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     "El valor de los productos supera el límite de importación de " + order.getShippingCountry()
                             + (limite.isBlank() ? "" : " (" + limite + ")")
                             + ", por encima del cual se aplican aranceles de aduana. Reduce el carrito por"
-                            + " debajo de ese importe para completar la compra.");
+                            + " debajo de ese importe para completar la compra.")
+                    .withParams(order.getShippingCountry(), limite.isBlank() ? "" : " (" + limite + ")");
         }
         order.setSubtotalCents(subtotal);
         order.setDiscountCents(discount);
@@ -957,7 +960,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException("INCOMPLETE_CUSTOMS_DATA",
                     "No se puede enviar al proveedor: faltan datos obligatorios de aduana. "
                             + String.join(". ", problemas)
-                            + ". Complétalos en la ficha del producto y vuelve a intentarlo.");
+                            + ". Complétalos en la ficha del producto y vuelve a intentarlo.")
+                    .withParams(String.join(". ", problemas));
         }
     }
 
@@ -1355,7 +1359,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // pagado que nadie puede despachar.
         if (unserviceableZoneService.isUnserviceable(addr.country(), addr.postalCode())) {
             throw new BusinessException("UNSERVICEABLE_POSTAL_CODE", "El transportista no entrega en el código postal "
-                    + addr.postalCode() + ". Prueba con otra dirección.");
+                    + addr.postalCode() + ". Prueba con otra dirección.").withParams(addr.postalCode());
         }
         return addr;
     }

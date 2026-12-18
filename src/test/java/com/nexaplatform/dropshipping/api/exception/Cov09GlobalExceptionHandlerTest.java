@@ -100,7 +100,7 @@ class Cov09GlobalExceptionHandlerTest {
     @Test
     void unCodigoSinCatalogarConservaElMensajeDeLaExcepcion() {
         // Si no, un error específico (p.ej. "confirma en la pasarela real") se perdería tras un genérico.
-        ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("PAYMENT_REQUIRES_REAL_CONFIRMATION",
+        ApiResponseDtoOut<?> body = subject.handleBusiness(new BusinessException("ALGO_SIN_CATALOGAR",
                 "Esta recarga debe completarse en la pasarela de pago real")).getBody();
 
         assertThat(body.getMessage()).isEqualTo("Esta recarga debe completarse en la pasarela de pago real");
