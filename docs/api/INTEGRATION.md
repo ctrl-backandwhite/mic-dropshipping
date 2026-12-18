@@ -782,6 +782,25 @@ Configurable via env vars, ambas mapeadas en `application.yml`: `STRIPE_PLATFORM
 para Stripe y `PAYPAL_PLATFORM_ID`/`PAYPAL_PLATFORM_ENV` para PayPal. Si no se definen, el platform id por
 defecto es `nx036-dropshipping` y el env `dev`.
 
+### Métodos de pago disponibles: `GET /api/payments/methods`
+
+Público (sin sesión; solo dice sí/no por método). Lo consulta el checkout para ofrecer solo lo que de verdad cobra.
+
+```json
+{ "card": true, "paypal": false, "wallet": true }
+```
+
+- `card` = Stripe habilitado y con clave. `paypal` = PayPal habilitado y con `client-id` y `client-secret` no vacíos.
+  `wallet` es siempre `true`.
+- En **pro/pre** un proveedor deshabilitado o sin credenciales es `false`. En **local/des**, donde lo simulado
+  está permitido, `card` y `paypal` devuelven `true` aunque estén deshabilitados, para poder probar el flujo simulado.
+- Si aun así se crea un pago o recarga con `PAYPAL` en pro/pre con PayPal no disponible (p. ej. la app móvil, que
+  todavía lo enseña), falla al instante, antes de crear el pago, con **HTTP 422** y `code` `PAYPAL_NOT_AVAILABLE`
+  (en vez de devolver una URL simulada que luego se rechaza). Mensaje en español: «PayPal no está disponible por
+  ahora. Paga con tarjeta o con tu saldo.» (traducido a es, en, pt, fr, it, de, nl, zh según el idioma de la petición).
+  Aplica a `POST` de recarga de wallet y a los pagos de pedido (`/api/me/orders/{id}/payments`, partner y demás).
+  Tarjeta, saldo y USDT no cambian.
+
 ---
 
 ## 6 bis. Reseñas de producto (escaparate, con fotos)

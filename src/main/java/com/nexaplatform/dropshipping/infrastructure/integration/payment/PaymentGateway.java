@@ -19,6 +19,14 @@ public interface PaymentGateway {
 
     boolean supports(PaymentMethod method);
 
+    /**
+     * ¿Está esta pasarela lista para cobrar de verdad (habilitada y con credenciales)? Por defecto sí;
+     * PayPal la sobrescribe porque nunca llegó a configurarse en pre/pro.
+     */
+    default boolean isAvailable() {
+        return true;
+    }
+
     /** Provider name, for persistence (stripe, paypal, coinbase, manual). */
     String providerName();
 

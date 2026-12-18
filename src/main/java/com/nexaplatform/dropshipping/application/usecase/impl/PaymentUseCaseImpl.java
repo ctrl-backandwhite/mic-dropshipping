@@ -32,6 +32,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.currency.Currenc
 import com.nexaplatform.dropshipping.infrastructure.integration.payment.PayPalGateway;
 import com.nexaplatform.dropshipping.infrastructure.integration.payment.PaymentClientHolder;
 import com.nexaplatform.dropshipping.infrastructure.integration.payment.PaymentGateway;
+import com.nexaplatform.dropshipping.infrastructure.integration.payment.ProdLikeProfile;
 import com.nexaplatform.dropshipping.infrastructure.integration.payment.StripeGateway;
 import com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
@@ -136,6 +137,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // El importe canónico en USD se calcula EN EL BACKUP a partir de lo que el usuario introdujo en su
         // divisa activa (amountDisplay + currencyDisplay). Solo se usa amountUsdCents del cliente como
         // fallback si no llega importe en divisa (compatibilidad hacia atrás).
+        assertPayPalAvailable(method);
         long usdCents = resolveRechargeUsdCents(amountUsdCents, currencyDisplay, amountDisplay);
         if (usdCents < 100)
             throw new BusinessException("Minimum recharge is $1.00 USD");
@@ -814,6 +816,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private Payment doInitiateOrderPayment(UUID orderId, UUID userId, PaymentMethod method, String idempotencyKey) {
         if (method == null)
             throw new BusinessException("paymentMethod required");
+        assertPayPalAvailable(method);
 
         Optional<Payment> existing = existingByIdempotencyKey(idempotencyKey, userId);
         if (existing.isPresent())
@@ -1141,16 +1144,18 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
     /** ¿Estamos en un entorno productivo (pro/pre)? Ahí los pagos simulados están PROHIBIDOS. */
     private boolean isProdLikeProfile() {
-        if (activeProfiles == null) {
-            return false;
+        return ProdLikeProfile.isActive(activeProfiles);
+    }
+
+    /**
+     * En pro/pre, PayPal sin credenciales solo sabría devolver una aprobación simulada que luego se
+     * rechaza («pagos simulados no permitidos»). Se corta AQUÍ, antes de crear el pago, con un error
+     * claro. No toca tarjeta, saldo ni USDT.
+     */
+    private void assertPayPalAvailable(PaymentMethod method) {
+        if (method == PaymentMethod.PAYPAL && isProdLikeProfile() && !resolveGateway(method).isAvailable()) {
+            throw new BusinessException("PAYPAL_NOT_AVAILABLE", "PayPal is not available in this environment");
         }
-        for (String prof : activeProfiles.split(",")) {
-            String t = prof.trim().toLowerCase();
-            if (t.equals("pro") || t.equals("pre") || t.equals("prod") || t.equals("production")) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
