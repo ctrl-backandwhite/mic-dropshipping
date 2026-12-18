@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.payment;
 
+import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -37,8 +38,6 @@ public class PaymentMethodAvailability {
     }
 
     private boolean paypalAvailable() {
-        return gateways.stream()
-                .filter(g -> g.supports(com.nexaplatform.dropshipping.domain.enums.PaymentMethod.PAYPAL))
-                .anyMatch(PaymentGateway::isAvailable);
+        return gateways.stream().filter(g -> g.supports(PaymentMethod.PAYPAL)).anyMatch(PaymentGateway::isAvailable);
     }
 }
