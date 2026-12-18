@@ -112,6 +112,10 @@ class ActivacionConCodigoTest {
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(emailQueueService).enqueue(anyString(), anyString(), anyString(), vars.capture());
         assertThat(vars.getValue()).doesNotContainKeys("ctaUrl", "ctaLabel");
+        // La plantilla marca <html lang> con esta variable; sin ella el correo se declaraba español aunque el
+        // texto fuera inglés o alemán (PRE, 18-dic-2026), y el traductor de Gmail o un lector de pantalla
+        // lo leían mal.
+        assertThat(vars.getValue()).containsKey("lang");
         assertThat(ana.getActivationCode()).isNotEqualTo(codigo).hasSize(64);
         assertThat(ana.getActivationAttempts()).isZero();
     }

@@ -299,8 +299,9 @@ public class UserUseCaseImpl implements UserUseCase {
                 + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.ACTIVATION_CODE_EXPIRES.of(lang)
                         .replace("{hours}", String.valueOf(ACTIVATION_TTL_HOURS))
                 + "</p>";
-        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME, Map.of(TITLE, title.of(lang), BODYHTML,
-                bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE, tagline));
+        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME,
+                Map.of(TITLE, title.of(lang), BODYHTML, bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE,
+                        OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE, tagline, "lang", lang));
     }
 
     /* ============ Login-failure tracking ============ */
@@ -348,7 +349,7 @@ public class UserUseCaseImpl implements UserUseCase {
                     Map.of(TITLE, AuthEmailLabel.LOGIN_TITLE.of(lang), BODYHTML, body, CTALABEL,
                             AuthEmailLabel.LOGIN_CTA.of(lang), CTAURL, storefrontBaseUrl + "/password-reset", "icon",
                             CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE,
-                            BrandTagline.of(u.getRole(), lang)));
+                            BrandTagline.of(u.getRole(), lang), "lang", lang));
         });
         auditLogger.log("auth.login_notify", normalized, Map.of());
     }
@@ -395,7 +396,7 @@ public class UserUseCaseImpl implements UserUseCase {
                             AuthEmailLabel.RESET_CTA.of(resetLang), CTAURL,
                             storefrontBaseUrl + "/password-reset?token=" + raw, "icon", CIRCLE_CHECK, FOOTERNOTE,
                             OrderEmailLabel.AUTO_NOTE.of(resetLang), TAGLINE,
-                            BrandTagline.of(user.getRole(), resetLang)));
+                            BrandTagline.of(user.getRole(), resetLang), "lang", resetLang));
         });
         auditLogger.log("auth.password_reset.request", normalized, Map.of());
     }

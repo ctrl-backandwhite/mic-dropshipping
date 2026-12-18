@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.service.NewsletterService;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.messaging.NexaTopics;
 import com.nexaplatform.dropshipping.infrastructure.messaging.outbox.EventPublisher;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.NewsletterCampaignEntity;
@@ -16,6 +17,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -178,6 +180,28 @@ class NewsletterServiceTest {
         service.subscribe("a@b.com", null, null);
 
         verify(emailQueueService).enqueue(eq("a@b.com"), anyString(), anyString(), any());
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void subscribe_laConfirmacionSaleEnElIdiomaDeQuienSeSuscribe() {
+        // El suscriptor del boletín no tiene cuenta ni idioma guardado: el único dato es el idioma de la
+        // petición con la que se apunta. Antes la confirmación (asunto, título, texto y botón) salía en
+        // español para todo el mundo, y un alemán recibía «Confirma tu suscripción» (PRE, 18-dic-2026).
+        when(subscriberRepo.findByEmailIgnoreCase("a@b.com")).thenReturn(Optional.empty());
+        when(subscriberRepo.save(any(NewsletterSubscriberEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+        LocaleHolder.set("de");
+        try {
+            service.subscribe("a@b.com", null, null);
+        } finally {
+            LocaleHolder.clear();
+        }
+
+        ArgumentCaptor<String> asunto = ArgumentCaptor.forClass(String.class);
+        ArgumentCaptor<Map<String, Object>> variables = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueueService).enqueue(eq("a@b.com"), asunto.capture(), anyString(), variables.capture());
+        assertThat(asunto.getValue()).isEqualTo("Bestätige dein Abo · NX036");
+        assertThat(variables.getValue()).containsEntry("lang", "de").containsEntry("ctaLabel", "Abo bestätigen");
     }
 
     @Test

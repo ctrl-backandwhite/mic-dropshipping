@@ -1,7 +1,9 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.messaging.NexaTopics;
 import com.nexaplatform.dropshipping.infrastructure.messaging.outbox.EventPublisher;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.NewsletterCampaignEntity;
@@ -98,12 +100,16 @@ public class NewsletterService {
     /** El correo con el enlace de confirmación. Nunca tumba el alta: la fila pendiente ya está guardada. */
     private void sendConfirmation(NewsletterSubscriberEntity sub) {
         try {
-            emailQueueService.enqueue(sub.getEmail(), "Confirma tu suscripción · NX036", "emails/welcome",
-                    Map.of("title", "Un último paso", "bodyHtml",
-                            "Pulsa el botón para confirmar que quieres recibir nuestras novedades."
-                                    + " Si no has sido tú, ignora este correo: sin confirmar no te escribiremos.",
-                            "ctaLabel", "Confirmar suscripción", "ctaUrl",
-                            storefrontBaseUrl + "/newsletter/confirm?token=" + sub.getToken(), "icon", "circle-check"));
+            // El suscriptor no tiene cuenta ni idioma guardado: se escribe en el de la petición con la que se
+            // apunta (X-Lang). Antes salía en español para todo el mundo.
+            String lang = LocaleHolder.get();
+            emailQueueService.enqueue(sub.getEmail(), ServiceNoticeLabel.NEWS_CONFIRM_SUBJECT.of(lang),
+                    "emails/welcome",
+                    Map.of("title", ServiceNoticeLabel.NEWS_CONFIRM_TITLE.of(lang), "bodyHtml",
+                            ServiceNoticeLabel.NEWS_CONFIRM_BODY.of(lang), "ctaLabel",
+                            ServiceNoticeLabel.NEWS_CONFIRM_CTA.of(lang), "ctaUrl",
+                            storefrontBaseUrl + "/newsletter/confirm?token=" + sub.getToken(), "icon", "circle-check",
+                            "lang", lang));
         } catch (RuntimeException e) {
             log.warn("::> [NEWSLETTER] No se pudo enviar la confirmación a un alta pendiente: {}", e.getMessage());
         }
