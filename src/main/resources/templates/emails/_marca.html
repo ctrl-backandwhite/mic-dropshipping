@@ -4,7 +4,7 @@
   Los colores NO se escriben aquí ni en ninguna plantilla: salen de ${tema[...]}, que inyecta
   PlantillaDeCorreo desde ColorDeCorreo (la paleta del escaparate). El logo viaja por CID
   (cid:circle-nodes), nunca por URL: ver la memoria email-imagenes-inline-cid. El descriptor de la
-  cabecera lo decide quien envía (BrandTagline), nunca se escribe a mano.
+  cabecera es solo la marca: sin descriptor comercial alguno, decisión del titular de 18-dic-2026.
 
   Este fichero está entre comentarios de parser: no sale en el correo que recibe el cliente.
 */-->
@@ -42,10 +42,9 @@
        nítido a 4x). `tam` es el cuerpo del texto. */-->
 <span th:fragment="marca(tam)" th:style="|color:${tema['texto']};font-size:${tam}px;font-weight:700;letter-spacing:.3px;|"><img src="cid:circle-nodes" width="28" height="28" alt="" style="vertical-align:-8px;margin-right:8px;border:0;display:inline-block;" />NX036</span>
 
-<!--/* Cabecera: logo y, si se pasa, el descriptor (BrandTagline). */-->
-<tr th:fragment="cabecera(descriptor)"><td th:style="|background:${tema['fondo']};border-bottom:1px solid ${tema['borde']};padding:20px 32px;|">
+<!--/* Cabecera: logo y nombre, nada más. */-->
+<tr th:fragment="cabecera"><td th:style="|background:${tema['fondo']};border-bottom:1px solid ${tema['borde']};padding:20px 32px;|">
   <span th:replace="~{emails/_marca :: marca(19)}"></span>
-  <span th:if="${descriptor != null}" th:style="|color:${tema['texto_secundario']};font-size:14px;font-weight:400;|"> &#183; <span th:text="${descriptor}">Moda y complementos</span></span>
 </td></tr>
 
 <!--/* Botón principal con su gemelo VML para Outlook de escritorio (que ignora border-radius y padding de

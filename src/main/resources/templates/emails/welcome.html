@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html th:replace="~{emails/_marca :: pagina('NX036', null, ${tema['fondo']}, ~{::filas})}" xmlns:th="http://www.thymeleaf.org" lang="es">
+<html th:replace="~{emails/_marca :: pagina('NX036', ${preheader} ?: ${title}, ${tema['fondo']}, ~{::filas})}" xmlns:th="http://www.thymeleaf.org" lang="es">
 <body>
 <th:block th:fragment="filas">
 
-      <th:block th:replace="~{emails/_marca :: cabecera(${tagline} ?: 'Moda y complementos')}"></th:block>
+      <th:block th:replace="~{emails/_marca :: cabecera}"></th:block>
 
       <!-- body (texto en el idioma del usuario, pasado por variables) -->
       <tr><td style="padding:32px 32px 8px;">

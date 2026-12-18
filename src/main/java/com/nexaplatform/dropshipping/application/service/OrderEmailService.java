@@ -1,6 +1,5 @@
 package com.nexaplatform.dropshipping.application.service;
 
-import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethodLabel;
@@ -8,7 +7,6 @@ import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.enums.SourcingStageMessage;
-import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import lombok.RequiredArgsConstructor;
@@ -342,12 +340,6 @@ public class OrderEmailService {
             vars.put("ctaLabel", notice.ctaLabel());
             vars.put("footer", "NX036");
             vars.put("footerNote", OrderEmailLabel.AUTO_NOTE.of(notice.lang())); // pie en el idioma del usuario
-            // El descriptor de la cabecera, en el mismo idioma: «NX036 · Moda y complementos». Si el
-            // pedido entró por una tienda conectada, quien lo recibe es un socio de integración y para
-            // él sí manda la palabra «dropshipping»: es el servicio que tiene contratado.
-            boolean socio = "INTEGRATION".equalsIgnoreCase(o.getSource());
-            vars.put("tagline",
-                    socio ? BrandTagline.of(UserRole.PARTNER, notice.lang()) : BrandTagline.of(notice.lang()));
             if (pdf == null) {
                 emailQueue.enqueue(email, notice.title(), "emails/notification", vars);
             } else {

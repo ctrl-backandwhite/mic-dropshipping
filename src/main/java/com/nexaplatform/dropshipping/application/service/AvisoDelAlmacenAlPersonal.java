@@ -1,11 +1,9 @@
 package com.nexaplatform.dropshipping.application.service;
 
-import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
-import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -47,7 +45,6 @@ public class AvisoDelAlmacenAlPersonal {
                 vars.put("details", List.of());
                 vars.put("footer", "NX036 · Panel de administración");
                 vars.put("footerNote", "Aviso del seguimiento automático del almacén. Entra en Logística → Compras.");
-                vars.put("tagline", BrandTagline.of(LocaleHolder.get()));
                 emailQueue.enqueue(admin.getEmail(), titulo, "emails/notification", vars);
                 sent++;
             }
