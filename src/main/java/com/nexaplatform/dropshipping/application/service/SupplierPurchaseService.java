@@ -102,16 +102,25 @@ public class SupplierPurchaseService {
             return;
         }
         Map<UUID, List<OrderItem>> bySupplier = groupBySupplier(order.getItems());
+        int creadas = 0;
         for (Map.Entry<UUID, List<OrderItem>> e : bySupplier.entrySet()) {
-            SupplierPurchaseEntity purchase = purchaseRepository.save(SupplierPurchaseEntity.builder()
-                    .orderId(order.getId()).supplierId(e.getKey()).status(SupplierPurchaseStatus.PENDING)
-                    .warehouseCode(defaultWarehouseCode).createdAt(Instant.now()).build());
+            // Insertar-si-falta en vez de save: otra transacción puede haber creado esta misma compra entre
+            // la comprobación de arriba y aquí, y un choque con la restricción única dejaría la transacción
+            // del cobro en rollback-only. Si ya existía, sus líneas son de quien la creó.
+            if (purchaseRepository.insertIfAbsent(order.getId(), e.getKey(), defaultWarehouseCode,
+                    Instant.now()) == 0) {
+                continue;
+            }
+            creadas++;
+            SupplierPurchaseEntity purchase = purchaseRepository.findByOrderIdAndSupplierId(order.getId(), e.getKey())
+                    .orElseThrow();
             for (OrderItem item : e.getValue()) {
                 itemRepository.save(SupplierPurchaseItemEntity.builder().purchaseId(purchase.getId())
                         .orderItemId(item.getId()).quantity(item.getQuantity()).build());
             }
         }
-        log.info("Compras planificadas para el pedido {}: {} proveedor(es)", order.getOrderNumber(), bySupplier.size());
+        log.info("Compras planificadas para el pedido {}: {} nueva(s) de {} proveedor(es)", order.getOrderNumber(),
+                creadas, bySupplier.size());
     }
 
     /**

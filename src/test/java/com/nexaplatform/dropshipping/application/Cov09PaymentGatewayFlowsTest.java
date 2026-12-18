@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -130,7 +131,7 @@ class Cov09PaymentGatewayFlowsTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     private Payment payment(PaymentMethod method, PaymentStatus status, String providerRef, boolean forOrder) {
@@ -145,7 +146,7 @@ class Cov09PaymentGatewayFlowsTest {
         if (forOrder) {
             p.setOrderId(orderId);
         }
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         return p;
     }
 
@@ -389,7 +390,7 @@ class Cov09PaymentGatewayFlowsTest {
 
     @Test
     void unPagoInexistenteNoSeInventa() {
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.empty());
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.empty());
 
         assertThatThrownBy(() -> subject.find(paymentId)).isInstanceOf(NotFoundException.class);
     }

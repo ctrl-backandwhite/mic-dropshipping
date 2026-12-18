@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -115,7 +116,7 @@ class PaymentInitiationTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     /** Pedido de 2 × 40,00 $ + 10,00 $ de envío + 5,40 $ de impuesto = 95,40 $. */

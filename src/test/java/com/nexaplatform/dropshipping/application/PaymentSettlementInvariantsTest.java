@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -116,7 +117,7 @@ class PaymentSettlementInvariantsTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     private Payment recharge(PaymentStatus status, String providerRef) {
@@ -128,7 +129,7 @@ class PaymentSettlementInvariantsTest {
         p.setProviderRef(providerRef);
         p.setAmountUsdCents(2500L);
         p.setPurpose("RECHARGE");
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         // JPA asigna el id al persistir; el mock hace lo mismo porque la auditoría lo mete en un Map.of,
         // que no admite valores nulos.
         when(paymentRepository.save(any())).thenAnswer(i -> {

@@ -49,6 +49,8 @@ class Cov03PaymentRepositoryImplTest {
     UserRepository userRepository;
     @Mock
     WalletJpaRepositoryAdapter walletJpaRepositoryAdapter;
+    @Mock
+    jakarta.persistence.EntityManager entityManager;
 
     @InjectMocks
     PaymentRepositoryImpl repository;
@@ -256,5 +258,27 @@ class Cov03PaymentRepositoryImplTest {
 
         verify(paymentJpaRepositoryAdapter).deleteById(id);
         assertThat(repository.existsById(id)).isTrue();
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("la lectura con cerrojo relee la fila: sin eso una copia cargada antes del cerrojo enseñaría el estado viejo")
+    void findByIdForUpdateRelee() {
+        UUID id = UUID.randomUUID();
+        PaymentEntity entity = new PaymentEntity();
+        when(paymentJpaRepositoryAdapter.findByIdForUpdate(id)).thenReturn(java.util.Optional.of(entity));
+        when(paymentEntityMapper.toDomain(entity)).thenReturn(new Payment());
+
+        assertThat(repository.findByIdForUpdate(id)).isPresent();
+
+        org.mockito.Mockito.verify(entityManager).refresh(entity);
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("findByIdForUpdate de un pago inexistente devuelve vacío")
+    void findByIdForUpdateVacio() {
+        UUID id = UUID.randomUUID();
+        when(paymentJpaRepositoryAdapter.findByIdForUpdate(id)).thenReturn(java.util.Optional.empty());
+
+        assertThat(repository.findByIdForUpdate(id)).isEmpty();
     }
 }

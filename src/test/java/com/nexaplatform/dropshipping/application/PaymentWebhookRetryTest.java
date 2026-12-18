@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.WebhookProcessingException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -97,7 +98,7 @@ class PaymentWebhookRetryTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     private static final String STRIPE_PAID = """
@@ -123,7 +124,7 @@ class PaymentWebhookRetryTest {
     void siFallaElProcesadoDelCobroElEventoNoSeDaPorAtendido() {
         UUID paymentId = UUID.randomUUID();
         // Un corte de base de datos en mitad de la confirmación.
-        when(paymentRepository.findById(paymentId)).thenThrow(new IllegalStateException("connection reset"));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenThrow(new IllegalStateException("connection reset"));
         // El cuerpo se compone FUERA de la lambda para que dentro quede una sola llamada capaz de lanzar.
         String event = STRIPE_PAID.formatted(paymentId);
 
@@ -134,7 +135,7 @@ class PaymentWebhookRetryTest {
     @Test
     void unFalloDeProcesadoAvisaAlResponsable() {
         UUID paymentId = UUID.randomUUID();
-        when(paymentRepository.findById(paymentId)).thenThrow(new IllegalStateException("connection reset"));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenThrow(new IllegalStateException("connection reset"));
         String event = STRIPE_PAID.formatted(paymentId);
 
         assertThatThrownBy(() -> subject.handleStripeEvent("payment_intent.succeeded", event))
@@ -186,7 +187,7 @@ class PaymentWebhookRetryTest {
         p.setId(paymentId);
         p.setStatus(PaymentStatus.PENDING);
         p.setMethod(PaymentMethod.CARD);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
 
         assertThat(subject.handleStripeEvent("payment_intent.created", STRIPE_PAID.formatted(paymentId)))
                 .isEqualTo("ok");

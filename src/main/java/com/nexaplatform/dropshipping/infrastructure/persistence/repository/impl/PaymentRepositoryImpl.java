@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.PaymentEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
+import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 
@@ -32,6 +33,7 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     private final PaymentJpaRepositoryAdapter paymentJpaRepositoryAdapter;
     private final UserRepository userRepository;
     private final WalletJpaRepositoryAdapter walletJpaRepositoryAdapter;
+    private final EntityManager entityManager;
 
     @Override
     public Payment save(Payment model) {
@@ -59,6 +61,18 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     @Override
     public Optional<Payment> findById(UUID id) {
         return paymentJpaRepositoryAdapter.findById(id).map(paymentEntityMapper::toDomain);
+    }
+
+    @Override
+    public Optional<Payment> findByIdForUpdate(UUID id) {
+        return paymentJpaRepositoryAdapter.findByIdForUpdate(id).map(entity -> {
+            // Si esta transacción ya había cargado el pago sin cerrojo (el webhook lo busca por referencia
+            // del proveedor), Hibernate devuelve esa copia vieja aunque la fila haya cambiado mientras
+            // esperábamos el cerrojo. Con la fila ya bloqueada, se relee: así se ve el estado confirmado
+            // por la otra transacción.
+            entityManager.refresh(entity);
+            return paymentEntityMapper.toDomain(entity);
+        });
     }
 
     @Override

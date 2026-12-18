@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
+import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -112,7 +113,7 @@ class PaymentStripeRefundTest {
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
                 stockService, mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class));
+                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     /** Pago de pedido ya cobrado, con la respuesta del proveedor tal cual quedó guardada. */
@@ -121,7 +122,7 @@ class PaymentStripeRefundTest {
                 .provider("stripe").providerRef(SESSION_ID).orderId(orderId).userId(UUID.randomUUID())
                 .userEmail("comprador@nx036.test").providerResponse(providerResponse).build();
         p.setId(paymentId);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         return p;
     }
 
@@ -180,7 +181,7 @@ class PaymentStripeRefundTest {
                 .providerResponse(new HashMap<>(Map.of("stripe_payment_intent", REAL_INTENT, "off_session", true)))
                 .build();
         p.setId(paymentId);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         when(stripeGateway.refund(REAL_INTENT, 0)).thenReturn(Map.of("status", "succeeded"));
 
         subject.refundOrderPayment(orderId, paymentId, 0);
@@ -223,7 +224,7 @@ class PaymentStripeRefundTest {
                 .amountUsdCents(2500).provider("stripe").providerRef(SESSION_ID).userId(UUID.randomUUID())
                 .userEmail("comprador@nx036.test").providerResponse(nullSeededResponse()).build();
         p.setId(paymentId);
-        when(paymentRepository.findById(paymentId)).thenReturn(Optional.of(p));
+        when(paymentRepository.findByIdForUpdate(paymentId)).thenReturn(Optional.of(p));
         String evento = """
                 {"data":{"object":{"id":"%s","metadata":{"paymentId":"%s"}}}}""".formatted(REAL_INTENT, paymentId);
 

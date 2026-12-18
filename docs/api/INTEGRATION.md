@@ -552,6 +552,13 @@ factura** (mismo número) pero **anulada**.
   confirmación de— un pago que ya está `REFUNDED`, se ignora con un aviso en el log. Antes un webhook de Stripe
   reenviado tras el reembolso lo devolvía a `SUCCEEDED`, volvía a abonar una recarga y mandaba otra vez el correo
   «pago confirmado».
+- **Confirmar un pago es idempotente también en concurrencia** (18-dic-2026): `POST .../payments/{id}/confirm`
+  (y la confirmación de recarga, PayPal y tarjeta guardada) y los webhooks de Stripe/PayPal/Coinbase bloquean la
+  fila del pago (`SELECT ... FOR UPDATE`) antes de decidir. Si webhook y vuelta del comprador llegan a la vez, la
+  segunda espera a la primera y devuelve el pago ya `SUCCEEDED` (`200`, mismo cuerpo) sin repetir stock, compra
+  al proveedor, abono ni correo. Un evento de fallo tardío no pasa a `FAILED` un pago `SUCCEEDED`/`REFUNDED`.
+  El correo con la factura y el aviso del buzón salen DESPUÉS del commit y su fallo no afecta a la respuesta.
+  Sin cambio de forma en la API: antes, ese cruce devolvía `500` con el dinero ya cobrado.
 
 - **`sourcingStage`** (cadena o `null`) en `GET /api/me/orders/{id}` (y en `POST /api/me/orders/{id}/cancel`):
   etapa del tramo **proveedor -> almacén**, anterior a las fases del envío de 5.9. Valores: `PENDING` (falta
