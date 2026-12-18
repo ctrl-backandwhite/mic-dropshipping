@@ -79,9 +79,8 @@ class CorreosDeServicioPorIdiomaTest {
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(correo).enqueue(eq("hans@example.com"), eq("Problem mit der Zahlung deines Tarifs — NX036"),
                 eq("emails/notification"), v.capture());
-        assertThat(v.getValue()).containsEntry("ctaLabel", "Meine Zahlungsmethode prüfen")
-                .containsEntry("tagline", "Mode und Accessoires").containsEntry("footerNote",
-                        "Dies ist eine automatische Nachricht, bitte antworte nicht auf diese E-Mail.");
+        assertThat(v.getValue()).containsEntry("ctaLabel", "Meine Zahlungsmethode prüfen").containsEntry("footerNote",
+                "Dies ist eine automatische Nachricht, bitte antworte nicht auf diese E-Mail.");
         assertThat(v.getValue().get("bodyHtml").toString()).startsWith("Wir konnten die Abbuchung");
     }
 
@@ -108,7 +107,7 @@ class CorreosDeServicioPorIdiomaTest {
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(correo).enqueue(eq("ana@example.com"), anyString(), eq("emails/notification"), v.capture());
-        assertThat(v.getValue()).containsEntry("tagline", "Moda e acessórios").containsEntry("footerNote",
+        assertThat(v.getValue()).containsEntry("footerNote",
                 "Esta é uma mensagem automática, não responda a este e-mail.");
     }
 
@@ -122,7 +121,7 @@ class CorreosDeServicioPorIdiomaTest {
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(correo).enqueue(eq("li@example.com"), anyString(), eq("emails/notification"), v.capture());
-        assertThat(v.getValue()).containsEntry("tagline", "时尚与配饰");
+        assertThat(v.getValue()).doesNotContainKey("tagline");
     }
 
     @Test
@@ -144,7 +143,7 @@ class CorreosDeServicioPorIdiomaTest {
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(correo).enqueue(eq("ana@example.com"), anyString(), eq("emails/notification"), v.capture());
-        assertThat(v.getValue()).containsEntry("tagline", "Moda e accessori");
+        assertThat(v.getValue()).doesNotContainKey("tagline");
         assertThat(v.getValue().get("footerNote").toString()).startsWith("Questo è un messaggio automatico");
     }
 
@@ -172,8 +171,7 @@ class CorreosDeServicioPorIdiomaTest {
 
         ArgumentCaptor<Map<String, Object>> v = vars();
         verify(correo).enqueue(eq("li@example.com"), eq("新佣金"), eq("emails/notification"), v.capture());
-        assertThat(v.getValue()).containsEntry("tagline", "时尚与配饰").containsEntry("ctaLabel", "查看")
-                .containsEntry("footerNote", "这是一封自动邮件，请勿回复。");
+        assertThat(v.getValue()).containsEntry("ctaLabel", "查看").containsEntry("footerNote", "这是一封自动邮件，请勿回复。");
     }
 
     @Test

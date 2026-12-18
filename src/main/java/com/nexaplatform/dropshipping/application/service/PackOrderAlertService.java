@@ -1,13 +1,11 @@
 package com.nexaplatform.dropshipping.application.service;
 
-import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
-import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import lombok.RequiredArgsConstructor;
@@ -105,7 +103,6 @@ public class PackOrderAlertService {
                             List.of("Sin respuesta del almacén", String.valueOf(sinRespuesta.size()))));
             vars.put("footer", "NX036 · Panel de administración");
             vars.put("footerNote", "Resumen diario. Entra en Logística → Compras para enviar o cancelar.");
-            vars.put("tagline", BrandTagline.of(LocaleHolder.get()));
             emailQueue.enqueue(admin.getEmail(), title, "emails/notification", vars);
             sent++;
         }

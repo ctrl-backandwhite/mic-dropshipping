@@ -82,7 +82,7 @@ class SoporteYContactoPorIdiomaTest {
         Map<String, Object> vars = variablesDelCorreo("Deine Anfrage wurde gelöst");
         assertThat(vars.get("bodyHtml").toString()).contains("Deine Anfrage „Meine Bestellung“ wurde gelöst");
         assertThat(vars.get("footerNote")).isEqualTo("Aktualisierung zum Status deiner Support-Anfrage.");
-        assertThat(vars.get("tagline")).isEqualTo("Mode und Accessoires");
+        assertThat(vars).doesNotContainKey("tagline");
         ArgumentCaptor<PlatformNotification> buzon = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificaciones).save(buzon.capture());
         assertThat(buzon.getValue().getTitle()).isEqualTo("Deine Anfrage wurde gelöst");
@@ -151,7 +151,7 @@ class SoporteYContactoPorIdiomaTest {
         assertThat(vars.getValue().get("greeting")).isEqualTo("Ciao Anna,");
         assertThat(vars.getValue().get("hours")).isEqualTo("24-48 ore");
         assertThat(vars.getValue().get("footerNote").toString()).startsWith("Questo è un messaggio automatico");
-        assertThat(vars.getValue().get("tagline")).isEqualTo("Moda e accessori");
+        assertThat(vars.getValue()).doesNotContainKey("tagline");
     }
 
     @Test
@@ -200,6 +200,6 @@ class SoporteYContactoPorIdiomaTest {
         verify(correo).enqueue(eq("marie@example.com"), eq("Votre colis"), eq("emails/notification"), vars.capture());
         assertThat(vars.getValue().get("footerNote"))
                 .isEqualTo("Réponse de notre équipe d'assistance à votre demande.");
-        assertThat(vars.getValue().get("tagline")).isEqualTo("Mode et accessoires");
+        assertThat(vars.getValue()).doesNotContainKey("tagline");
     }
 }

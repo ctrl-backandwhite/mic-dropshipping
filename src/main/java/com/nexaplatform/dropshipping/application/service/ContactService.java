@@ -1,7 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
-import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
@@ -160,7 +159,6 @@ public class ContactService {
         vars.put("bye", ServiceNoticeLabel.ACK_BYE.of(lang));
         vars.put("team", ServiceNoticeLabel.ACK_TEAM.of(lang));
         vars.put("footerNote", ServiceNoticeLabel.ACK_FOOTER.of(lang));
-        vars.put("tagline", BrandTagline.of(lang));
         vars.put("lang", lang);
         emailQueue.enqueue(senderEmail, title + " — NX036", "emails/contact-ack", vars);
     }

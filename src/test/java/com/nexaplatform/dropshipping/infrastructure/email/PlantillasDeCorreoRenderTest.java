@@ -72,7 +72,6 @@ class PlantillasDeCorreoRenderTest {
     void notificacionConDetalleYBoton() throws IOException {
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("preheader", "Tu pedido NX-100 está en camino");
-        v.put("tagline", "Moda y complementos");
         v.put("icon", "truck");
         v.put("title", "Tu pedido va de camino");
         v.put("bodyHtml", "Hola María, tu pedido <strong>NX-100</strong> ha salido del almacén.");
@@ -99,15 +98,14 @@ class PlantillasDeCorreoRenderTest {
     @Test
     void bienvenida() throws IOException {
         comprobar("welcome",
-                Map.of("tagline", "Moda y complementos", "icon", "circle-check", "title", "Bienvenida a NX036",
-                        "bodyHtml", "Tu cuenta está lista.", "ctaUrl", "https://nx036.com", "ctaLabel",
-                        "Empezar a comprar", "footerNote", "Mensaje automático."));
+                Map.of("icon", "circle-check", "title", "Bienvenida a NX036", "bodyHtml", "Tu cuenta está lista.",
+                        "ctaUrl", "https://nx036.com", "ctaLabel", "Empezar a comprar", "footerNote",
+                        "Mensaje automático."));
     }
 
     @Test
     void acuseDeContacto() throws IOException {
         Map<String, Object> v = new LinkedHashMap<>();
-        v.put("tagline", "Moda y complementos");
         v.put("title", "Hemos recibido tu mensaje");
         v.put("preheader", "Respuesta en 24 a 48 horas.");
         v.put("greeting", "Hola María:");
@@ -129,9 +127,9 @@ class PlantillasDeCorreoRenderTest {
     void codigoDeEliminacionDeCuenta() throws IOException {
         String html = comprobar("account-deletion-code",
                 Map.of("title", "Confirma la eliminación de tu cuenta", "preheader", "Tu código caduca en 30 minutos.",
-                        "tagline", "Moda y complementos", "greeting", "Hola,", "intro", "Introduce este código:",
-                        "code", "482913", "expires", "Caduca en 30 minutos.", "ignoreNote",
-                        "Si no fuiste tú, ignóralo.", "footerNote", "Mensaje automático."));
+                        "greeting", "Hola,", "intro", "Introduce este código:", "code", "482913", "expires",
+                        "Caduca en 30 minutos.", "ignoreNote", "Si no fuiste tú, ignóralo.", "footerNote",
+                        "Mensaje automático."));
         assertThat(html).contains("482913");
     }
 

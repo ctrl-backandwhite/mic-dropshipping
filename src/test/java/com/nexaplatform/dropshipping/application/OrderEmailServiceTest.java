@@ -171,45 +171,17 @@ class OrderEmailServiceTest {
         verifyNoInteractions(emailQueue);
     }
 
-    /* ---------------- descriptor de marca (tagline) ---------------- */
+    /* ---------------- cabecera: solo la marca ---------------- */
 
-    /**
-     * Quien compra en la tienda lee qué se vende, no cómo se cumple el pedido. «Dropshipping» era
-     * vocabulario de operador en la cabecera de un correo de consumo.
-     */
+    /** Decisión del titular (18-dic-2026): la cabecera es «NX036», sin descriptor, ni para el socio. */
     @Test
-    void alCompradorSeLeDiceQueSeVende() {
-        Order o = order("NX-200", "TRK-1", "Cainiao", "USD");
-        o.setSource("PLATFORM");
-
-        service.shipped(o, "buyer@x.com", "en");
-
-        assertThat(vars()).containsEntry("tagline", "Fashion and accessories");
-    }
-
-    /** Un pedido sin origen (los antiguos) se trata como de la tienda propia, no como de un socio. */
-    @Test
-    void sinOrigenSeTrataComoTiendaPropia() {
-        Order o = order("NX-200", "TRK-1", "Cainiao", "USD");
-
-        service.shipped(o, "buyer@x.com", "es");
-
-        assertThat(vars()).containsEntry("tagline", "Moda y complementos");
-    }
-
-    /**
-     * El pedido de una tienda conectada lo recibe el socio de integración, y para él «dropshipping» no
-     * es un demérito: es el servicio contratado. Si aquí se le hablara de moda, el correo describiría
-     * el negocio de su cliente en vez del suyo.
-     */
-    @Test
-    void alSocioDeIntegracionSeLeSigueHablandoDeDropshipping() {
+    void elCorreoDePedidoNoLlevaDescriptorDeMarca() {
         Order o = order("NX-200", "TRK-1", "Cainiao", "USD");
         o.setSource("INTEGRATION");
 
         service.shipped(o, "partner@shop.com", "en");
 
-        assertThat(vars()).containsEntry("tagline", "Dropshipping");
+        assertThat(vars()).doesNotContainKey("tagline");
     }
 
     private Map<String, Object> vars() {

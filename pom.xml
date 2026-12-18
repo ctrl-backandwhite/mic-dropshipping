@@ -13,7 +13,7 @@
 
     <groupId>com.nexaplatform.dropshipping</groupId>
     <artifactId>dropshipping-backend</artifactId>
-    <version>0.0.1-SNAPSHOT</version>
+    <version>0.1.0-alpha.1</version>
     <name>NexaDrop Backend</name>
     <description>Dropshipping platform backend (1688 + multi-supplier)</description>
 
@@ -569,6 +569,15 @@
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <!-- Genera META-INF/build-info.properties: /actuator/info devuelve build.version. -->
+                        <id>build-info</id>
+                        <goals>
+                            <goal>build-info</goal>
+                        </goals>
+                    </execution>
+                </executions>
                 <configuration>
                     <excludes>
                         <exclude>

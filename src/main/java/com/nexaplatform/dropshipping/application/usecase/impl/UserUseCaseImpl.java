@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.application.service.PasswordPolicy;
 import com.nexaplatform.dropshipping.application.usecase.GoogleLoginOutcome;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.enums.AuthEmailLabel;
-import com.nexaplatform.dropshipping.domain.enums.BrandTagline;
 import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
@@ -63,8 +62,6 @@ public class UserUseCaseImpl implements UserUseCase {
     private static final String EMAILS_WELCOME = "emails/welcome";
     private static final String CIRCLE_CHECK = "circle-check";
     private static final String FOOTERNOTE = "footerNote";
-    /** Descriptor de la cabecera del correo: «NX036 · Moda y complementos», en el idioma de quien lee. */
-    private static final String TAGLINE = "tagline";
     private static final String BODYHTML = "bodyHtml";
     private static final String CTALABEL = "ctaLabel";
     private static final String USERID = "userId";
@@ -160,8 +157,7 @@ public class UserUseCaseImpl implements UserUseCase {
 
         String confirmLang = InvoiceLabel.lang(saved.getLanguage());
         enviaCodigoDeActivacion(email, confirmLang, AuthEmailLabel.CONFIRM_SUBJECT, AuthEmailLabel.CONFIRM_TITLE,
-                AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), activationCode,
-                BrandTagline.of(confirmLang));
+                AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), activationCode);
 
         auditLogger.log("auth.register", email, Map.of(USERID, saved.getId(), "role", saved.getRole().name()));
         return saved;
@@ -202,7 +198,7 @@ public class UserUseCaseImpl implements UserUseCase {
             String confirmLang = InvoiceLabel.lang(user.getLanguage());
             enviaCodigoDeActivacion(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
                     AuthEmailLabel.CONFIRM_TITLE, AuthEmailLabel.CONFIRM_BODY.of(confirmLang, user.getDisplayName()),
-                    activationCode, BrandTagline.of(user.getRole(), confirmLang));
+                    activationCode);
             auditLogger.log("auth.activation.resend", user.getEmail(), Map.of(USERID, user.getId()));
         });
     }
@@ -293,15 +289,14 @@ public class UserUseCaseImpl implements UserUseCase {
      * app; un enlace llevaba a la web también a quien se había dado de alta en la app.
      */
     private void enviaCodigoDeActivacion(String to, String lang, AuthEmailLabel subject, AuthEmailLabel title,
-            String saludo, String code, String tagline) {
+            String saludo, String code) {
         String bodyHtml = saludo + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.ACTIVATION_CODE_INTRO.of(lang)
                 + "</p><p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
                 + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.ACTIVATION_CODE_EXPIRES.of(lang)
                         .replace("{hours}", String.valueOf(ACTIVATION_TTL_HOURS))
                 + "</p>";
-        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME,
-                Map.of(TITLE, title.of(lang), BODYHTML, bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                        OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE, tagline, "lang", lang));
+        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME, Map.of(TITLE, title.of(lang), BODYHTML,
+                bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), "lang", lang));
     }
 
     /* ============ Login-failure tracking ============ */
@@ -348,8 +343,7 @@ public class UserUseCaseImpl implements UserUseCase {
             emailQueueService.enqueue(normalized, AuthEmailLabel.LOGIN_SUBJECT.of(lang), EMAILS_WELCOME,
                     Map.of(TITLE, AuthEmailLabel.LOGIN_TITLE.of(lang), BODYHTML, body, CTALABEL,
                             AuthEmailLabel.LOGIN_CTA.of(lang), CTAURL, storefrontBaseUrl + "/password-reset", "icon",
-                            CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), TAGLINE,
-                            BrandTagline.of(u.getRole(), lang), "lang", lang));
+                            CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), "lang", lang));
         });
         auditLogger.log("auth.login_notify", normalized, Map.of());
     }
@@ -395,8 +389,7 @@ public class UserUseCaseImpl implements UserUseCase {
                     Map.of(TITLE, AuthEmailLabel.RESET_TITLE.of(resetLang), BODYHTML, bodyHtml, CTALABEL,
                             AuthEmailLabel.RESET_CTA.of(resetLang), CTAURL,
                             storefrontBaseUrl + "/password-reset?token=" + raw, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                            OrderEmailLabel.AUTO_NOTE.of(resetLang), TAGLINE,
-                            BrandTagline.of(user.getRole(), resetLang), "lang", resetLang));
+                            OrderEmailLabel.AUTO_NOTE.of(resetLang), "lang", resetLang));
         });
         auditLogger.log("auth.password_reset.request", normalized, Map.of());
     }
@@ -516,8 +509,7 @@ public class UserUseCaseImpl implements UserUseCase {
                         AuthEmailLabel.DELETE_EXPIRES.of(deleteLang), "ignoreNote",
                         AuthEmailLabel.DELETE_IGNORE.of(deleteLang), "preheader",
                         AuthEmailLabel.DELETE_PREHEADER.of(deleteLang), "code", code, FOOTERNOTE,
-                        OrderEmailLabel.AUTO_NOTE.of(deleteLang), TAGLINE,
-                        BrandTagline.of(user.getRole(), deleteLang)));
+                        OrderEmailLabel.AUTO_NOTE.of(deleteLang)));
         auditLogger.log("auth.account.delete.request", user.getEmail(), Map.of(USERID, userId));
     }
 
@@ -916,7 +908,7 @@ public class UserUseCaseImpl implements UserUseCase {
         User saved = userRepository.save(user);
         String inviteLang = InvoiceLabel.lang(saved.getLanguage());
         enviaCodigoDeActivacion(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
-                AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), activationCode, BrandTagline.of(r, inviteLang));
+                AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), activationCode);
         auditLogger.log("auth.admin.invite", normalized, Map.of(USERID, saved.getId(), "role", r.name()));
         return saved;
     }
