@@ -279,6 +279,39 @@ class OrderAmountsIsTheSingleSourceTest {
                 .isEqualByComparingTo(d.total());
     }
 
+    /**
+     * Con el arancel cubierto por la subvención y el envío gratis, la ficha decía «Envío −5,34 $ · Arancel 5,34 $»
+     * (pedido PRE NX-1797698723-4552, 19-dic-2026): restaba del envío el arancel ÍNTEGRO, incluida la parte que no
+     * pagó el comprador. Lo que se enseña es lo que se COBRÓ de cada concepto (v210).
+     */
+    @Test
+    @DisplayName("con el arancel subvencionado, el envío no sale negativo y el arancel es el cobrado")
+    void conElArancelSubvencionadoSeEnsenaLoCobrado() {
+        Order pedido = Order.builder().currency("USD").subtotalCents(5271).discountCents(1068).shippingCents(0)
+                .customsDutyCents(534).porteCobradoCents(0).arancelCobradoCents(0).taxCents(883).totalCents(5086)
+                .items(List.of(OrderItem.builder().unitPriceCents(1757).quantity(3).build())).build();
+
+        OrderAmounts.Breakdown d = amounts.of(pedido, "USD");
+
+        assertThat(d.shipping()).isEqualByComparingTo("0.00");
+        assertThat(d.customsDuty()).isEqualByComparingTo("0.00");
+        assertThat(d.total()).isEqualByComparingTo("50.86");
+    }
+
+    /** Un pedido anterior a la v210 (sin lo cobrado guardado) lo deduce: nunca envío negativo. */
+    @Test
+    @DisplayName("un pedido anterior a la v210 tampoco enseña un envío negativo")
+    void unPedidoViejoConArancelSubvencionadoTampoco() {
+        Order pedido = Order.builder().currency("USD").subtotalCents(1757).discountCents(0).shippingCents(0)
+                .customsDutyCents(534).taxCents(369).totalCents(2126)
+                .items(List.of(OrderItem.builder().unitPriceCents(1757).quantity(1).build())).build();
+
+        OrderAmounts.Breakdown d = amounts.of(pedido, "USD");
+
+        assertThat(d.shipping()).isEqualByComparingTo("0.00");
+        assertThat(d.customsDuty()).isEqualByComparingTo("0.00");
+    }
+
     /** Un pedido sin arancel —fuera de la UE, o por debajo del mínimo— no cambia en nada. */
     @Test
     @DisplayName("sin arancel, el envío es todo el envío")

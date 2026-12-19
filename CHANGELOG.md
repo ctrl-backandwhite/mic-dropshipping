@@ -17,6 +17,9 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   que no pagó, y con muchas unidades no se pierden céntimos.
 - **Lo declarado a YunExpress sigue siendo lo que paga el comprador sin impuestos:** el descuento por la compra va sumado al
   descuento del pedido, así que lo restan el total, el cobro, el reembolso, la factura, el reparto por tope y la declaración.
+- **La ficha del pedido y la factura enseñan el arancel COBRADO**, no el íntegro: con el arancel cubierto por la subvención
+  y el envío gratis salía «Envío −5,34 $ · Arancel 5,34 $» (el total era correcto). Los pedidos anteriores a la v210 lo
+  deducen de lo guardado.
 - **Nueva columna `customer_order.descuento_compra_cents`** (v211, nula en pedidos anteriores) para desglosarlo. La
   cotización publica `purchaseDiscountUsdCents` / `purchaseDiscountFormatted`; el pedido, `purchaseDiscount` /
   `purchaseDiscountFormatted` (y `discount` pasa a ser solo el de cupón o referido); la factura lo imprime en su línea, en
