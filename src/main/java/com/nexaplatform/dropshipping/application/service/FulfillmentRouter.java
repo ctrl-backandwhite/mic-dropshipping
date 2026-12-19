@@ -177,6 +177,144 @@ public class FulfillmentRouter {
     }
 
     /**
+     * Las formas de envío de un carrito que MEZCLA mercancía con batería y sin ella (19-dic-2026).
+     *
+     * <p><b>Qué se rompía.</b> Un reloj con pila solo tiene la línea con batería, así que dos bolsos y dos relojes
+     * iban TODOS por ella (99 ¥/kg en vez de 74) o, con el volumen apilado, no tenían ninguna línea. Decisión del
+     * titular: los bultos de cada clase pueden ir por la línea que más barato admite SU mercancía, cada uno con su
+     * guía.
+     *
+     * <p>Se ofrecen dos familias de opciones:
+     * <ul>
+     *   <li><b>Junto</b> (la de siempre): una línea común a todos los bultos, repartidos juntos.</li>
+     *   <li><b>Dividido</b>: cada línea general G del transportista combinada con la opción con batería B más
+     *       barata de ESE mismo transportista ({@link ShippingOption#mixta}). Mismo transportista porque el
+     *       régimen fiscal y el IVA prepagado son del transportista: mezclar dos no tendría un régimen único.</li>
+     * </ul>
+     *
+     * <p>Las combinadas se construyen ANTES del recorte y se deduplican por plazo aparte de las comunes: si
+     * compitieran en el mismo filtro, una combinada que prometiese el mismo plazo que una común borraba a la más
+     * cara de las dos aunque sean cosas distintas (una guía o dos). Y el recorte por precio garantiza que
+     * sobreviva al menos una de cada familia, porque la combinada más barata es justo la razón de este método.
+     *
+     * @param juntos     los bultos del reparto sin separar por clase; {@code null} o vacío = no ofrecer el junto
+     * @param porClase   los bultos del reparto dividido
+     * @param productos  todos los productos del carrito
+     */
+    public ShippingQuote cotizarMixto(String pais, List<FulfillmentProvider.ParcelSpec> juntos,
+            ParcelAggregator.PorClase porClase, List<ProductEntity> productos) {
+        if (!elegibilidad.sinPartida(productos).isEmpty()) {
+            log.warn("Cesta con productos sin partida arancelaria: no se cotiza el envío a {}", pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+        }
+        int totalBultos = porClase.todos().size();
+        if (totalBultos > MAX_BULTOS_POR_PEDIDO || juntos != null && juntos.size() > MAX_BULTOS_POR_PEDIDO) {
+            log.warn("Pedido de {} bultos a {}: por encima del tope, no se cotiza", totalBultos, pais);
+            return ShippingQuote.unsupported(pais, MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        }
+        List<ProductEntity> generales = productos.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList();
+        List<ProductEntity> conBateria = productos.stream().filter(ParcelAggregator::hasBattery).toList();
+
+        Respuesta delJunto = juntos == null || juntos.isEmpty()
+                ? new Respuesta(List.of(), null)
+                : opcionesDe(pais, juntos, productos);
+        Respuesta deGenerales = opcionesDe(pais, porClase.generales(), generales);
+        Respuesta deBateria = opcionesDe(pais, porClase.baterias(), conBateria);
+        // La clase general se trata como una cesta sin batería: fuera las líneas con batería si hay otra.
+        List<ShippingOption> lasGenerales = sinLineasDeBateriaSiHayOtra(deGenerales.opciones());
+
+        java.util.Set<String> divisibles = new java.util.HashSet<>();
+        for (FulfillmentProvider t : transportistas) {
+            if (t.admiteEnvioDividido()) {
+                divisibles.add(t.nombre().toUpperCase(Locale.ROOT));
+            }
+        }
+        List<ShippingOption> mixtas = combinar(lasGenerales.stream()
+                .filter(o -> o.carrier() != null && divisibles.contains(o.carrier().toUpperCase(Locale.ROOT))).toList(),
+                deBateria.opciones());
+        List<ShippingOption> comunes = delJunto.opciones();
+        List<ShippingOption> candidatas = ordenar(concat(sinLineasRepetidas(comunes), sinLineasRepetidas(mixtas)));
+        List<ShippingOption> ofrecibles = conUnaDeCadaFamilia(lasMasBaratas(candidatas), candidatas);
+        if (ofrecibles.isEmpty()) {
+            return new ShippingQuote(false, pais, 0, null, null, 0, 0, null, ofrecibles,
+                    MotivoSinEnvio.SIN_CANAL_ADMISIBLE);
+        }
+        ShippingOption masBarata = ofrecibles.get(0);
+        String zona = delJunto.zona() != null
+                ? delJunto.zona()
+                : deGenerales.zona() != null ? deGenerales.zona() : deBateria.zona();
+        return new ShippingQuote(true, pais, masBarata.amountUsdCents(), masBarata.carrier(), masBarata.name(),
+                masBarata.etaMinDays(), masBarata.etaMaxDays(), zona, ofrecibles);
+    }
+
+    /** Las opciones de todos los transportistas para esos bultos, y la zona que declara alguno. */
+    private record Respuesta(List<ShippingOption> opciones, String zona) {
+    }
+
+    private Respuesta opcionesDe(String pais, List<FulfillmentProvider.ParcelSpec> bultos,
+            List<ProductEntity> productos) {
+        List<ShippingOption> todas = new ArrayList<>();
+        String zona = null;
+        if (bultos != null && !bultos.isEmpty()) {
+            for (FulfillmentProvider transportista : transportistas) {
+                ShippingQuote suma = sumaPorBultos(transportista, pais, bultos, productos);
+                if (suma != null) {
+                    todas.addAll(suma.options());
+                    zona = zona == null ? suma.zone() : zona;
+                }
+            }
+        }
+        return new Respuesta(todas, zona);
+    }
+
+    /**
+     * Cada línea general con la opción con batería más barata de su MISMO transportista. Si es la misma línea
+     * en las dos clases no se combina: esa opción ya existe como envío junto.
+     */
+    private static List<ShippingOption> combinar(List<ShippingOption> generales, List<ShippingOption> baterias) {
+        List<ShippingOption> mixtas = new ArrayList<>();
+        for (ShippingOption general : generales) {
+            baterias.stream()
+                    .filter(b -> b.carrier() != null && b.carrier().equalsIgnoreCase(general.carrier())
+                            && !b.code().equalsIgnoreCase(general.code()))
+                    .min(Comparator.comparingInt(ShippingOption::amountUsdCents)
+                            .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays))
+                    .ifPresent(bateria -> mixtas.add(ShippingOption.mixta(general, bateria)));
+        }
+        return mixtas;
+    }
+
+    private static List<ShippingOption> concat(List<ShippingOption> a, List<ShippingOption> b) {
+        List<ShippingOption> out = new ArrayList<>(a);
+        out.addAll(b);
+        return out;
+    }
+
+    /**
+     * Tras recortar por precio, garantiza que quede al menos una opción combinada y una común si las hubo: se
+     * cambia la última de la familia que tenga más de una por la más barata de la que falta.
+     */
+    private static List<ShippingOption> conUnaDeCadaFamilia(List<ShippingOption> recortadas,
+            List<ShippingOption> candidatas) {
+        List<ShippingOption> out = new ArrayList<>(recortadas);
+        for (boolean mixta : new boolean[]{true, false}) {
+            boolean hay = out.stream().anyMatch(o -> o.esMixta() == mixta);
+            ShippingOption falta = candidatas.stream().filter(o -> o.esMixta() == mixta).findFirst().orElse(null);
+            if (hay || falta == null) {
+                continue;
+            }
+            for (int i = out.size() - 1; i >= 0; i--) {
+                boolean deLaOtra = out.get(i).esMixta() != mixta;
+                if (deLaOtra && out.stream().filter(o -> o.esMixta() != mixta).count() > 1) {
+                    out.set(i, falta);
+                    return ordenar(out);
+                }
+            }
+        }
+        return out;
+    }
+
+    /**
      * Las opciones de UN transportista para varios bultos: la suma canal a canal de lo que cotiza cada uno,
      * solo con los canales que cotizan todos. {@code null} si no puede llevar alguno de los bultos.
      */

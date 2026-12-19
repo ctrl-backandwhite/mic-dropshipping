@@ -134,4 +134,84 @@ class ParcelSplitterTest {
                 .allSatisfy(b -> assertThat(b.valueCents()).isLessThanOrEqualTo(2400));
         assertThat(bins.stream().mapToInt(b -> b.units().size()).sum()).isEqualTo(4);
     }
+
+    // ── Peso volumétrico (19-dic-2026) ───────────────────────────────────────────────────────────
+
+    private static final int DIVISOR = 8000;
+
+    /** Un bolso del caso real: 350 g, 280x200x110 mm de producto, sin batería. */
+    private static Unit bolso(int line) {
+        return new Unit(line, 350, 3000, 280, 200, 110, false);
+    }
+
+    /** Un reloj del caso real: 60 g, 120x100x80 mm, con pila. */
+    private static Unit reloj(int line) {
+        return new Unit(line, 60, 1500, 120, 100, 80, true);
+    }
+
+    @Test
+    void dosBolsosYUnRelojSePartenPorVolumenAunqueSoloPesenOchocientosGramos() {
+        // Qué se rompía en producción: 810 g reales caben en 2 kg, pero apilados miden 280x200x300 mm =
+        // 2.100 g facturables a divisor 8000, y la tarifa guardada solo llega a 2.000 g: el pedido salía
+        // «sin canal admisible». El reparto tiene que contar el peso que tarifa el transportista.
+        List<Unit> carrito = List.of(bolso(0), bolso(0), reloj(1));
+
+        List<Bin> bins = ParcelSplitter.split(carrito, new Limits(2000, 0, 0).conDivisor(DIVISOR));
+
+        assertThat(bins).hasSize(2);
+        assertThat(bins).anySatisfy(b -> assertThat(b.units()).hasSize(2));
+    }
+
+    @Test
+    void conDivisorCeroElReparteEsElDeSiempreYSoloMiraElPesoReal() {
+        List<Unit> carrito = List.of(bolso(0), bolso(0), reloj(1));
+
+        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0))).hasSize(1);
+        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0).conDivisor(0))).hasSize(1);
+        assertThat(ParcelSplitter.split(carrito, new Limits(2000, 0, 0, true))).hasSize(1);
+    }
+
+    @Test
+    void unBolsoYUnRelojCabenJuntosPorqueSuVolumenNoLlegaAlTope() {
+        // 280x200x190 mm / 8000 = 1.330 g: dentro de 2 kg.
+        List<Bin> bins = ParcelSplitter.split(List.of(bolso(0), reloj(1)), new Limits(2000, 0, 0).conDivisor(DIVISOR));
+
+        assertThat(bins).hasSize(1);
+    }
+
+    @Test
+    void dosBolsosYDosRelojesSalenEnDosBultosQueCotizaElCanal() {
+        List<Bin> bins = ParcelSplitter.split(List.of(bolso(0), bolso(0), reloj(1), reloj(1)),
+                new Limits(2000, 0, 0).conDivisor(DIVISOR));
+
+        assertThat(bins).hasSize(2);
+        // Y ninguno pasa de 2 kg facturables: el que se cotiza no pide una tarifa que no existe.
+        assertThat(bins).allSatisfy(b -> assertThat(ParcelSplitter.pesoFacturable(b.units(), List.of(), DIVISOR))
+                .isLessThanOrEqualTo(2000));
+    }
+
+    @Test
+    void unaUnidadSinMedidasNoAportaVolumen() {
+        // Mismo criterio que binDe: solo cuentan las unidades con las tres medidas.
+        Unit sinMedidas = new Unit(0, 900, 100, 0, 0, 0, false);
+
+        assertThat(ParcelSplitter.pesoFacturable(List.of(sinMedidas, sinMedidas), List.of(), DIVISOR)).isEqualTo(1800);
+    }
+
+    @Test
+    void elPesoFacturableEsElMayorEntreElRealYElVolumetrico() {
+        assertThat(ParcelSplitter.pesoFacturable(List.of(bolso(0), bolso(0)), List.of(reloj(1)), DIVISOR))
+                .isEqualTo(2100);
+        // Un bulto denso: el real gana al volumétrico.
+        Unit denso = new Unit(0, 1500, 100, 100, 100, 100, false);
+        assertThat(ParcelSplitter.pesoFacturable(List.of(denso), List.of(), DIVISOR)).isEqualTo(1500);
+    }
+
+    @Test
+    void unaUnidadQueSolaSePasaPorVolumenViajaSolaYNoSeCuelga() {
+        Unit enorme = new Unit(0, 300, 100, 600, 500, 300, false); // 90.000.000 / 8000 = 11.250 g
+        List<Bin> bins = ParcelSplitter.split(List.of(enorme, bolso(1)), new Limits(2000, 0, 0).conDivisor(DIVISOR));
+
+        assertThat(bins).hasSize(2);
+    }
 }

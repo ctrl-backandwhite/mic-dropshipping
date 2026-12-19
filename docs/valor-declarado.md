@@ -74,3 +74,10 @@ El umbral de 150 EUR del checkout se mide sobre la mercancía con el descuento y
 
 No se toca (apagado en producción). Sigue usando `lineasDeBulto(order, bin)` sin valor repartido. Tiene un fallo de índice de
 líneas conocido (`FourPxFulfillmentService` ~793-808 y ~1335-1350) que no se corrige aquí.
+
+## Pedido dividido por clase (19-dic-2026)
+
+Cuando el pedido viaja DIVIDIDO (bolsos por una línea general y relojes con pila por la de batería, `docs/envio-mixto.md`), el
+valor declarado y el reparto del porte se calculan **bulto a bulto con el mismo reparto por clase** (`RepartoPorClase`), y el
+porte de cada bulto se tarifa con el canal de SU clase (`order_shipping_group`). Las reglas de arriba no cambian: lo que cambia es
+qué bultos hay y qué tarifa lleva cada uno.

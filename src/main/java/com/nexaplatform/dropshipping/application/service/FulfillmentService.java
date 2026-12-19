@@ -255,7 +255,9 @@ public class FulfillmentService {
         o.setCarrier(mandaElPrevio ? primeroPrevio.getCarrier() : r.carrier());
         o.setTrackingNumber(mandaElPrevio ? primeroPrevio.getTrackingNumber() : r.trackingNumber());
         o.setFulfillmentRef(mandaElPrevio ? primeroPrevio.getWaybillNumber() : r.fulfillmentRef());
-        int etaMax = r != null ? r.etaMaxDays() : 20;
+        // El plazo del pedido es el del bulto MÁS LENTO: en un pedido dividido cada clase viaja por una línea con su
+        // plazo, y prometer el del primero sería prometer menos de lo que tarda el último.
+        int etaMax = results.isEmpty() ? 20 : results.stream().mapToInt(FulfillmentResult::etaMaxDays).max().orElse(20);
         o.setTrackingStatus(OrderStatus.FORWARDED.name());
         o.setEstimatedDeliveryAt(Instant.now().plus(Duration.ofDays(etaMax)));
         o.setLastTrackedAt(Instant.now());

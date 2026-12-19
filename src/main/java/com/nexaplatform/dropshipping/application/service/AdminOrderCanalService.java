@@ -1,16 +1,19 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto;
 import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
 
 /**
  * Lo que el panel necesita saber del canal de un pedido, calculado con la MISMA función que cotiza y emite
@@ -49,6 +52,7 @@ public class AdminOrderCanalService {
 
     private final CanalDelEnvio canal;
     private final OrderShipmentRepository bultos;
+    private final com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contenidos;
 
     /** El canal del pedido y si hoy podría salir por él. */
     public CanalDelPedido de(Order pedido) {
@@ -63,7 +67,7 @@ public class AdminOrderCanalService {
         return bultos.findByOrderIdOrderBySequenceNoAsc(pedido.getId()).stream()
                 .map(b -> new BultoDelPedido(b.getSequenceNo(), b.getCarrier(), b.getProductCode(),
                         b.getTrackingNumber(), b.getWaybillNumber(), b.getStatus(), b.getWeightGrams(),
-                        b.getDeclaredValueCents(), mismoCanal(pedido, b)))
+                        b.getDeclaredValueCents(), mismoCanal(pedido, b, claseDe(pedido, b))))
                 .toList();
     }
 
@@ -82,8 +86,31 @@ public class AdminOrderCanalService {
         return !canal.verificaPedido(pedido).admisible();
     }
 
-    private static boolean mismoCanal(Order pedido, OrderShipmentEntity bulto) {
-        return pedido.getShippingChannelCode() != null && bulto.getProductCode() != null
-                && pedido.getShippingChannelCode().trim().equalsIgnoreCase(bulto.getProductCode().trim());
+    /** La clase del bulto según lo que lleva; nula si el pedido no es dividido o no se puede saber. */
+    private ClaseDeBulto claseDe(Order pedido, OrderShipmentEntity bulto) {
+        if (pedido.getShippingGroups() == null || pedido.getShippingGroups().isEmpty() || bulto.getId() == null) {
+            return null;
+        }
+        List<UUID> lineas = contenidos.findByShipmentId(bulto.getId()).stream()
+                .map(OrderShipmentItemEntity::getOrderItemId).toList();
+        return lineas.isEmpty() ? null : canal.claseDeLineas(pedido, lineas);
+    }
+
+    /**
+     * ¿Salió el bulto por el canal cobrado? En un pedido dividido por clase, por el del grupo de SU clase: que el bulto de
+     * bolsos salga por la línea de batería es una discrepancia aunque esa línea sea un canal del pedido. Si la clase no
+     * se puede saber, vale el canal de cualquiera de los grupos.
+     */
+    private static boolean mismoCanal(Order pedido, OrderShipmentEntity bulto, ClaseDeBulto clase) {
+        if (bulto.getProductCode() == null) {
+            return false;
+        }
+        String emitido = bulto.getProductCode().trim();
+        if (pedido.getShippingGroups() != null && !pedido.getShippingGroups().isEmpty()) {
+            return pedido.getShippingGroups().stream().filter(g -> clase == null || g.clase() == clase)
+                    .anyMatch(g -> g.channelCode() != null && g.channelCode().trim().equalsIgnoreCase(emitido));
+        }
+        return pedido.getShippingChannelCode() != null
+                && pedido.getShippingChannelCode().trim().equalsIgnoreCase(emitido);
     }
 }

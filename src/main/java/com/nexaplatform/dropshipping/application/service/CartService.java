@@ -34,8 +34,9 @@ import java.util.UUID;
  *       cesta y manda el total resultante.</li>
  *   <li><b>{@link #merge} SUMA</b>: es lo que espera quien llenó la cesta sin sesión y luego entra. No
  *       puede perder ni lo que traía del navegador ni lo que ya tenía en la cuenta.</li>
- *   <li><b>La cantidad nunca baja del MOQ</b> del producto (ni de 1). El mínimo se lee del CATÁLOGO, no
- *       del snapshot que manda el cliente: ese campo es solo de pintado y es manipulable.</li>
+ *   <li><b>Cada línea tiene suelo de 1, no del MOQ</b> (19-dic-2026): el pedido mínimo es del PRODUCTO, sumando
+ *       sus variantes, y lo exige el alta del pedido. El MOQ que se devuelve es el del CATÁLOGO, no el del
+ *       snapshot que manda el cliente: ese campo es solo de pintado y es manipulable.</li>
  *   <li><b>El precio no se recalcula aquí.</b> El snapshot sirve para pintar la línea; el importe que se
  *       cobra lo resuelve el presupuesto ({@code /api/catalog/cart-quote}) con la tarifa y la tasa del
  *       día.</li>
@@ -219,8 +220,9 @@ public class CartService {
     private void save(UUID userId, CartItemDto dto, boolean sumar) {
         ProductEntity producto = productRepository.findById(dto.productId())
                 .orElseThrow(() -> new NotFoundException("Product"));
-        // El mínimo manda sobre lo pedido: por debajo del MOQ el proveedor no sirve el pedido.
-        int minimo = Math.max(1, producto.getMoq());
+        // El pedido mínimo es del PRODUCTO, sumando sus variantes (19-dic-2026): 1 Dorado + 1 Negro cumplen un mínimo
+        // de 2. Aquí cada línea solo tiene suelo de 1; el mínimo lo exige el alta del pedido y el checkout avisa.
+        int moq = Math.max(1, producto.getMoq());
         CartItemEntity linea = repo.findByUserIdAndProductIdAndVariantId(userId, dto.productId(), dto.variantId())
                 .orElseGet(() -> CartItemEntity.builder().userId(userId).productId(dto.productId())
                         .variantId(dto.variantId()).quantity(0).build());
@@ -229,8 +231,8 @@ public class CartService {
         // enorme desbordaría el int, dando una cantidad negativa (el desbordamiento de cantidad ya provocó
         // un cobro incorrecto en el checkout). Con long, el tope de abajo recorta antes de volver a int.
         long deseada = sumar ? (long) linea.getQuantity() + pedida : pedida;
-        linea.setQuantity((int) Math.min(MAX_QTY, Math.max(minimo, deseada)));
-        applySnapshot(linea, dto, minimo);
+        linea.setQuantity((int) Math.min(MAX_QTY, Math.max(1, deseada)));
+        applySnapshot(linea, dto, moq);
         repo.save(linea);
     }
 

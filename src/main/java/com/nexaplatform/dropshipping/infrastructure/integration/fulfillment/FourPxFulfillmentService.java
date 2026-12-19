@@ -627,10 +627,16 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                         + ". Corrige el producto y relanza el envío.");
     }
 
+    /** El reparto del pedido en bultos, para las pruebas. */
+    List<ParcelSplitter.Bin> splitOrderBins(Order order) {
+        return splitOrder(order);
+    }
+
     private List<ParcelSplitter.Bin> splitOrder(Order order) {
         ChannelLimit limite = limitsFor(canalDe(order), order.getShippingCountry());
         return ParcelSplitter.split(declaracion.unidadesDe(order),
-                new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits));
+                new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
+                        .conDivisor(limite.divisorDeReparto()));
     }
 
     /**

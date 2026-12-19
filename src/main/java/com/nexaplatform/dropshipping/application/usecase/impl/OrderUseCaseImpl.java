@@ -19,6 +19,7 @@ import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
+import com.nexaplatform.dropshipping.application.service.PlanDeEnvio;
 import com.nexaplatform.dropshipping.application.service.PostalCodeCheck;
 import com.nexaplatform.dropshipping.application.service.PricingChannelHolder;
 import com.nexaplatform.dropshipping.application.service.PricingService;
@@ -36,6 +37,7 @@ import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
+import com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto;
 import com.nexaplatform.dropshipping.domain.enums.MotivoSinEnvio;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
@@ -45,6 +47,7 @@ import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.OrderShippingGroup;
 import com.nexaplatform.dropshipping.domain.model.Payment;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
@@ -138,6 +141,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /** Valor máximo declarado por bulto: el MISMO tope que usan la aduana y la emisión de guías. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-value-cents:0}")
     private int maxValorPorBulto;
+    /** Divisor del peso volumétrico con que se reparte para cotizar: el MISMO que la vista previa del checkout. */
+    @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
+    private int divisorVolumetrico = 8000;
     private final OrderRepository orderRepository;
     // Repo JPA de la entidad (mismo nombre simple que el puerto de dominio → FQN): se usa
     // solo para la idempotencia a nivel de orden (buscar reutilizable + sellar el idem).
@@ -517,15 +523,26 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // caería a la más barata de quien sí contestó. El cliente elegiría una cosa y se le cobraría y
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
         // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
-        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(maxPesoPorBulto, maxValorPorBulto);
-        ShippingQuote quote = bultos.size() == 1
-                ? router.cotizar(order.getShippingCountry(), bultos.get(0), productosDe(order))
-                : router.cotizarBultos(order.getShippingCountry(), bultos, productosDe(order));
+        ParcelAggregator.Topes topes = new ParcelAggregator.Topes(maxPesoPorBulto, maxValorPorBulto,
+                divisorVolumetrico);
+        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(topes);
+        // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
+        // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
+        // no existe.
+        ShippingQuote quote = parcel.admiteDivision(topes)
+                ? router.cotizarMixto(order.getShippingCountry(), bultos, parcel.bultosPorClase(topes),
+                        productosDe(order))
+                : bultos.size() == 1
+                        ? router.cotizar(order.getShippingCountry(), bultos.get(0), productosDe(order))
+                        : router.cotizarBultos(order.getShippingCountry(), bultos, productosDe(order));
         // El pedido NO nace sin un canal por el que despacharlo. Antes, con una cotización no soportada o
         // sin opciones, se creaba igualmente con envío 0 y sin canal ni transportista, y solo lo frenaba
         // el front: quien llamase a la API directamente obtenía mercancía enviada gratis por un canal que
         // nadie había elegido, y al despachar caía en el transportista por defecto sin mirar qué llevaba.
         requireShippableQuote(quote);
+        // Una combinada pedida que esta cotización no ofrece (p. ej. el reparto por clase dejaría un pedido de almacén
+        // mixto) se rechaza: caer a «la más barata» cobraría y enviaría un plan que el cliente no eligió.
+        ShippingOptionResolver.exigeLaCombinadaPedida(quote, shippingOptionCode);
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
@@ -534,13 +551,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
                 checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, order.getShippingCountry(), subtotal));
         ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
-        order.setShippingChannelCode(chosen.code());
-        // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
-        // transportistas no se parecen en nada y no hay forma de deducirlo del código.
-        order.setShippingCarrier(chosen.carrier());
-        // El nombre, además del código: es lo que el transportista exige para emitir la guía.
-        order.setShippingChannelName(chosen.name());
+        anotaElEnvio(order, chosen);
         int shippingCents = chosen.amountUsdCents();
+        // Con plan DIVIDIDO los bultos con que se cuentan los derechos son los de cada clase (la general, primero):
+        // los mismos que reparte la emisión de guías.
+        List<FulfillmentProvider.ParcelSpec> bultosDelPlan = PlanDeEnvio.de(chosen) != null
+                ? parcel.bultosPorClase(topes).todos()
+                : bultos;
 
         // Descuento de referido para el COMPRADOR: 10% del subtotal de producto si tiene una atribución
         // de afiliado viva (y no es su propio código). El envío y el IVA se calculan sobre (subtotal −
@@ -593,19 +610,23 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // valor declarado: un bulto que con el porte y los derechos llegaría al tope del transportista se
         // parte, y entonces se recotiza (el bulto extra paga su porte) y se cuentan sus derechos.
         String paisDelEnvio = order.getShippingCountry();
+        boolean envioDividido = chosen != null && chosen.esMixta();
         CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(paisDelEnvio,
-                order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, bultos,
+                order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, bultosDelPlan,
                 customsLinesOf(order), new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
-                chosen == null ? null : new CheckoutTotalsService.Envio(chosen.carrier(), chosen.code(), subtotal),
-                specs -> specs.size() == 1
-                        ? router.cotizar(paisDelEnvio, specs.get(0), productosDe(order))
-                        : router.cotizarBultos(paisDelEnvio, specs, productosDe(order)));
+                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, subtotal),
+                specs -> envioDividido
+                        ? router.cotizarMixto(paisDelEnvio, null, ParcelAggregator.PorClase.de(specs),
+                                productosDe(order))
+                        : specs.size() == 1
+                                ? router.cotizar(paisDelEnvio, specs.get(0), productosDe(order))
+                                : router.cotizarBultos(paisDelEnvio, specs, productosDe(order)));
         CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
         if (conTope.opcion() != null && conTope.opcion() != chosen) {
             chosen = conTope.opcion();
-            order.setShippingChannelName(chosen.name());
+            anotaElEnvio(order, chosen);
         }
         // Destino cuya política prohíbe vender por encima del umbral: se rechaza ANTES de cobrar, en vez de
         // aceptar un pedido que costaría aranceles y despacho formal no repercutidos.
@@ -639,6 +660,37 @@ public class OrderUseCaseImpl implements OrderUseCase {
         order.setTaxCents(totals.taxCents());
         order.setTotalCents(totals.totalCents(discountedSubtotal));
         return cuponAplicado;
+    }
+
+    /**
+     * Deja anotado en el pedido por dónde viaja: transportista, canal y nombre, y —si la opción es la combinación
+     * de dos líneas— el plan dividido (un grupo por clase de bultos, con su línea y su porte).
+     *
+     * <p>El canal del pedido es el del grupo GENERAL, así lo que solo mira el pedido (la ficha, los avisos)
+     * sigue funcionando; el de batería vive en el grupo.
+     */
+    private static void anotaElEnvio(Order order, ShippingOption chosen) {
+        PlanDeEnvio plan = PlanDeEnvio.de(chosen);
+        if (plan == null) {
+            order.setShippingChannelCode(chosen.code());
+            // Sin esto, al despachar habría que adivinar a quién pedirle la guía: los códigos de dos
+            // transportistas no se parecen en nada y no hay forma de deducirlo del código.
+            order.setShippingCarrier(chosen.carrier());
+            // El nombre, además del código: es lo que el transportista exige para emitir la guía.
+            order.setShippingChannelName(chosen.name());
+            order.setShippingGroups(new ArrayList<>());
+            return;
+        }
+        ShippingOption general = chosen.componentes().get(0);
+        ShippingOption bateria = chosen.componentes().get(1);
+        order.setShippingChannelCode(general.code());
+        order.setShippingCarrier(chosen.carrier());
+        order.setShippingChannelName(general.name());
+        order.setShippingGroups(new ArrayList<>(List.of(
+                new OrderShippingGroup(ClaseDeBulto.GENERAL, chosen.carrier(), general.code(), general.name(),
+                        general.amountUsdCents()),
+                new OrderShippingGroup(ClaseDeBulto.BATERIA, chosen.carrier(), bateria.code(), bateria.name(),
+                        bateria.amountUsdCents()))));
     }
 
     /**

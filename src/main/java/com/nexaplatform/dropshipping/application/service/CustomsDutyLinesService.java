@@ -154,6 +154,16 @@ public class CustomsDutyLinesService {
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
             UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, ajusteDeBultos);
+    }
+
+    /**
+     * Igual, con el plan de envío del pedido: si es DIVIDIDO, los bultos se reparten por clase
+     * ({@link RepartoPorClase}) y cada clase con el peso máximo y el divisor volumétrico de SU canal. Es el
+     * mismo reparto que la emisión de guías; con plan nulo, el de siempre por {@code channelCode}.
+     */
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, PlanDeEnvio plan,
+            String countryCode, UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
@@ -175,9 +185,12 @@ public class CustomsDutyLinesService {
                         l.heightMm(), l.withBattery(), l.grupo(), classificationKey(l)));
             }
         }
-        int maxPeso = maxWeightGramsFor(carrier, channelCode, countryCode);
-        List<ParcelSplitter.Bin> bins = ajusteDeBultos.apply(
-                ParcelSplitter.split(units, new ParcelSplitter.Limits(maxPeso, maxParcelValueCents, maxParcelUnits)));
+        ParcelSplitter.Limits limites = limitesDe(carrier, plan != null ? plan.canalGeneral() : channelCode,
+                countryCode);
+        int maxPeso = limites.maxWeightGrams();
+        List<ParcelSplitter.Bin> bins = ajusteDeBultos.apply(plan == null
+                ? ParcelSplitter.split(units, limites)
+                : RepartoPorClase.reparte(units, limites, limitesDe(carrier, plan.canalBateria(), countryCode)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {
@@ -216,15 +229,20 @@ public class CustomsDutyLinesService {
     }
 
     /**
-     * Peso máximo por bulto de ese canal en ese destino, con la configuración global como último recurso
-     * (canal sin sembrar, o resolutor ausente en pruebas unitarias).
+     * Los límites de reparto de ese canal en ese destino —peso máximo y divisor volumétrico—, con la
+     * configuración global como último recurso (canal sin sembrar, o resolutor ausente en pruebas unitarias).
+     *
+     * <p>El divisor solo se aplica si el canal está SEMBRADO: el escalar global (6000) es un valor de reserva que
+     * no describe a ninguna línea contratada, y partir con él por un canal que nadie ha medido cambiaría los
+     * bultos de pedidos que hoy salen bien (el {@code BPA} del sandbox no lo aplica).
      */
-    private int maxWeightGramsFor(String carrier, String channelCode, String countryCode) {
+    private ParcelSplitter.Limits limitesDe(String carrier, String channelCode, String countryCode) {
         if (channelLimits == null) {
-            return maxParcelWeightGrams;
+            return new ParcelSplitter.Limits(maxParcelWeightGrams, maxParcelValueCents, maxParcelUnits);
         }
         ChannelLimit limite = channelLimits.resolve(carrier, channelCode, countryCode);
-        return limite.maxWeightGrams();
+        return new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
+                .conDivisor(limite.divisorDeReparto());
     }
 
     /** Partidas distintas dentro de un bulto: las clasificaciones que de verdad viajan en ÉL, no en el pedido. */

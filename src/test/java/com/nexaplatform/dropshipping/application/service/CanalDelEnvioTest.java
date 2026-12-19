@@ -295,4 +295,54 @@ class CanalDelEnvioTest {
         assertThat(canal.tipoDeLinea(pedido("YUNEXPRESS", "NUEVO", CAMISETA))).isEqualTo(TipoDeLinea.DESCONOCIDA);
         assertThat(canal.tipoDeLinea(pedido(null, null, CAMISETA))).isEqualTo(TipoDeLinea.DESCONOCIDA);
     }
+
+    // ------------------------------------------------------------------ pedido dividido por clase (19-dic-2026)
+
+    /** El pedido del caso real: una camiseta (general) y un reloj con pila, con su plan dividido guardado. */
+    private static Order pedidoDividido() {
+        Order p = pedido("YUNEXPRESS", "THPHR", CAMISETA, RELOJ);
+        p.setShippingGroups(new ArrayList<>(List.of(new com.nexaplatform.dropshipping.domain.model.OrderShippingGroup(
+                com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
+                new com.nexaplatform.dropshipping.domain.model.OrderShippingGroup(
+                        com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.BATERIA, "YUNEXPRESS", "THZXR", "b",
+                        990))));
+        return p;
+    }
+
+    @Test
+    @DisplayName("el bulto con pila sale por la línea de batería aunque el pedido anote la general")
+    void elBultoConPilaSeVerificaContraSuCanal() {
+        Order p = pedidoDividido();
+        ParcelSplitter.Bin conPila = new ParcelSplitter.Bin(
+                List.of(new ParcelSplitter.Unit(1, 60, 1500, 0, 0, 0, true)), new ParcelSpec(60, 0, 0, 0, true), 1500);
+
+        // Por el canal del pedido (THPHR, 普货) un reloj con pila no es admisible: es el fallo que se evita.
+        assertThat(canal.verifica(p, "YUNEXPRESS", conPila).admisible()).isFalse();
+        // Contra el canal de SU clase sí.
+        assertThat(canal.verifica(p, "YUNEXPRESS", conPila, "THZXR").admisible()).isTrue();
+    }
+
+    @Test
+    @DisplayName("la comprobación del pedido entero mira cada clase contra la línea de su grupo")
+    void verificaPedidoDivididoMiraCadaClaseContraSuLinea() {
+        assertThat(canal.verificaPedido(pedidoDividido()).admisible()).isTrue();
+        // Sin plan, el mismo carrito por la línea general no admite el reloj con pila.
+        Order sinPlan = pedidoDividido();
+        sinPlan.setShippingGroups(new ArrayList<>());
+        assertThat(canal.verificaPedido(sinPlan).admisible()).isFalse();
+    }
+
+    @Test
+    @DisplayName("el plan sale de los dos grupos del pedido y es nulo si el pedido viaja junto")
+    void elPlanSaleDeLosGruposDelPedido() {
+        assertThat(PlanDeEnvio.de(pedidoDividido().getShippingGroups()))
+                .isEqualTo(new PlanDeEnvio("YUNEXPRESS", "THPHR", "THZXR"));
+        assertThat(PlanDeEnvio.de(new ArrayList<com.nexaplatform.dropshipping.domain.model.OrderShippingGroup>()))
+                .isNull();
+        assertThat(PlanDeEnvio.de((List<com.nexaplatform.dropshipping.domain.model.OrderShippingGroup>) null)).isNull();
+        assertThat(PlanDeEnvio.de((com.nexaplatform.dropshipping.domain.model.ShippingOption) null)).isNull();
+        assertThat(PlanDeEnvio
+                .de(new com.nexaplatform.dropshipping.domain.model.ShippingOption("THZXR", "x", 1, 1, 2, "YUNEXPRESS")))
+                .isNull();
+    }
 }

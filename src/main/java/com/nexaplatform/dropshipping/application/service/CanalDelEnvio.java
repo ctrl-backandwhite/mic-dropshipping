@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto;
 import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -66,6 +67,16 @@ public class CanalDelEnvio {
             }
             deLaCesta.add(producto.get());
         }
+        PlanDeEnvio plan = PlanDeEnvio.de(pedido.getShippingGroups());
+        if (plan != null) {
+            // Pedido dividido: cada clase de mercancía se comprueba contra la línea de SU grupo.
+            Verificacion general = mercancia(pedido, plan.canalGeneral(),
+                    deLaCesta.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList(), false);
+            return general.admisible()
+                    ? mercancia(pedido, plan.canalBateria(),
+                            deLaCesta.stream().filter(ParcelAggregator::hasBattery).toList(), true)
+                    : general;
+        }
         boolean conBateria = deLaCesta.stream().anyMatch(ParcelAggregator::hasBattery);
         return mercancia(pedido, deLaCesta, conBateria);
     }
@@ -77,6 +88,14 @@ public class CanalDelEnvio {
      * @param emisor quien va a emitir la guía ({@code YUNEXPRESS}, {@code FOURPX})
      */
     public Verificacion verifica(Order pedido, String emisor, ParcelSplitter.Bin bulto) {
+        return verifica(pedido, emisor, bulto, pedido.getShippingChannelCode());
+    }
+
+    /**
+     * Igual, comprobando el bulto contra {@code canal}: en un pedido dividido cada bulto viaja por el canal de su
+     * clase, no por el del pedido.
+     */
+    public Verificacion verifica(Order pedido, String emisor, ParcelSplitter.Bin bulto, String canal) {
         Verificacion delPedido = delPedido(pedido, emisor);
         if (!delPedido.admisible()) {
             return delPedido;
@@ -91,11 +110,11 @@ public class CanalDelEnvio {
             }
             delBulto.add(producto.get());
         }
-        Verificacion mercancia = mercancia(pedido, delBulto, bulto.spec().withBattery());
+        Verificacion mercancia = mercancia(pedido, canal, delBulto, bulto.spec().withBattery());
         if (!mercancia.admisible()) {
             return mercancia;
         }
-        Optional<String> limite = contrato.rechazoPorValor(pedido.getShippingCarrier(), pedido.getShippingChannelCode(),
+        Optional<String> limite = contrato.rechazoPorValor(pedido.getShippingCarrier(), canal,
                 pedido.getShippingCountry(), bulto.valueCents());
         return limite.map(l -> Verificacion.rechazo(MotivoCanalNoAdmisible.VALOR_FUERA_DEL_TOPE,
                 "El valor declarado del bulto (" + bulto.valueCents() + " céntimos de dólar) queda fuera del límite "
@@ -127,14 +146,25 @@ public class CanalDelEnvio {
      * @throws FulfillmentFailure permanente, con el motivo {@code CANAL_NO_ADMISIBLE}
      */
     public void exige(Order pedido, String emisor, ParcelSplitter.Bin bulto) {
-        Verificacion resultado = verifica(pedido, emisor, bulto);
+        exige(pedido, emisor, bulto, pedido.getShippingChannelCode());
+    }
+
+    /** Igual, contra el canal de la clase del bulto (pedido dividido). */
+    public void exige(Order pedido, String emisor, ParcelSplitter.Bin bulto, String canal) {
+        Verificacion resultado = verifica(pedido, emisor, bulto, canal);
         if (!resultado.admisible()) {
             throw FulfillmentFailure.canalNoAdmisible(pedido.getOrderNumber(), resultado.detalle());
         }
     }
 
-    /** El tipo de línea del canal del pedido, o {@link TipoDeLinea#DESCONOCIDA} si el pedido no lo anota. */
+    /**
+     * El tipo de línea del canal del pedido, o {@link TipoDeLinea#DESCONOCIDA} si el pedido no lo anota. Un pedido
+     * dividido por clase es {@link TipoDeLinea#MIXTA}.
+     */
     public TipoDeLinea tipoDeLinea(Order pedido) {
+        if (PlanDeEnvio.de(pedido.getShippingGroups()) != null) {
+            return TipoDeLinea.MIXTA;
+        }
         if (estaVacio(pedido.getShippingCarrier()) || estaVacio(pedido.getShippingChannelCode())) {
             return TipoDeLinea.DESCONOCIDA;
         }
@@ -158,12 +188,15 @@ public class CanalDelEnvio {
     }
 
     private Verificacion mercancia(Order pedido, List<ProductEntity> deLaCesta, boolean conBateria) {
-        if (elegibilidad.admiteCanal(pedido.getShippingCarrier(), pedido.getShippingChannelCode(), deLaCesta,
-                conBateria)) {
+        return mercancia(pedido, pedido.getShippingChannelCode(), deLaCesta, conBateria);
+    }
+
+    private Verificacion mercancia(Order pedido, String canal, List<ProductEntity> deLaCesta, boolean conBateria) {
+        if (elegibilidad.admiteCanal(pedido.getShippingCarrier(), canal, deLaCesta, conBateria)) {
             return Verificacion.ADMISIBLE;
         }
         return Verificacion.rechazo(MotivoCanalNoAdmisible.MERCANCIA_NO_ADMITIDA,
-                "El canal " + pedido.getShippingChannelCode() + " de " + pedido.getShippingCarrier()
+                "El canal " + canal + " de " + pedido.getShippingCarrier()
                         + " no admite esta mercancía (partida, batería o canal sin regla en el contrato)");
     }
 
@@ -179,5 +212,24 @@ public class CanalDelEnvio {
 
     private static boolean estaVacio(String texto) {
         return texto == null || texto.isBlank();
+    }
+
+    /**
+     * La clase de un bulto por lo que lleva: con batería si alguna de sus líneas es de un producto con batería. Nulo si
+     * no se puede saber (línea o producto que ya no existen).
+     */
+    public ClaseDeBulto claseDeLineas(Order pedido, java.util.Collection<java.util.UUID> lineas) {
+        boolean conBateria = false;
+        for (OrderItem linea : pedido.getItems()) {
+            if (linea.getId() == null || !lineas.contains(linea.getId())) {
+                continue;
+            }
+            Optional<ProductEntity> producto = productoDe(linea);
+            if (producto.isEmpty()) {
+                return null;
+            }
+            conBateria |= ParcelAggregator.hasBattery(producto.get());
+        }
+        return RepartoPorClase.claseDe(conBateria);
     }
 }

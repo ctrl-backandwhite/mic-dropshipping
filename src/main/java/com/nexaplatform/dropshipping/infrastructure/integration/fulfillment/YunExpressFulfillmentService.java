@@ -12,6 +12,8 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
+import com.nexaplatform.dropshipping.application.service.PlanDeEnvio;
+import com.nexaplatform.dropshipping.application.service.RepartoPorClase;
 import com.nexaplatform.dropshipping.application.service.RepartoPorTopeDeclarado;
 import com.nexaplatform.dropshipping.application.service.ValorDeclaradoDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
@@ -352,6 +354,12 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     @Override
     public String nombre() {
         return NOMBRE;
+    }
+
+    /** YunExpress emite cada bulto por su canal: soporta el pedido dividido por clase. */
+    @Override
+    public boolean admiteEnvioDividido() {
+        return true;
     }
 
     @Override
@@ -822,8 +830,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         List<ParcelSplitter.Bin> bins = splitOrder(order);
         // TODOS los bultos se revalidan antes de emitir NINGUNA guía: si el segundo no es admisible y el
         // primero ya se emitió, esa guía está pagada y hay que anularla a mano.
+        boolean dividido = PlanDeEnvio.de(order.getShippingGroups()) != null;
         for (ParcelSplitter.Bin bin : bins) {
-            canalDelEnvio.exige(order, NOMBRE, bin);
+            if (dividido) {
+                // Cada bulto contra el canal de SU clase, no contra el del pedido (que es el del grupo general).
+                canalDelEnvio.exige(order, NOMBRE, bin, channelFor(order, bin));
+            } else {
+                canalDelEnvio.exige(order, NOMBRE, bin);
+            }
         }
         if (bins.size() > 1) {
             log.info("YunExpress: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
@@ -903,9 +917,17 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // El peso máximo NO es el escalar de configuración: lo fija el canal por el que va a salir la
         // guía y el país al que va. Los topes de valor y de unidades siguen siendo de configuración
         // porque el transportista no los publica por país.
-        ChannelLimit limite = limitsFor(limitChannelOf(order), order.getShippingCountry());
-        List<ParcelSplitter.Bin> porPeso = ParcelSplitter.split(declaracion.unidadesDe(order),
-                new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits));
+        //
+        // PEDIDO DIVIDIDO (v212): si el pedido guarda un plan con una línea por clase de bultos, cada clase se
+        // reparte con los límites de SU canal (peso máximo y divisor volumétrico) y sin mezclar clases: es el
+        // mismo reparto, función pura, con el que la cotización y la aduana contaron los bultos.
+        PlanDeEnvio plan = PlanDeEnvio.de(order.getShippingGroups());
+        List<ParcelSplitter.Bin> porPeso = plan == null
+                ? ParcelSplitter.split(declaracion.unidadesDe(order),
+                        limitesDeReparto(limitChannelOf(order), order.getShippingCountry()))
+                : RepartoPorClase.reparte(declaracion.unidadesDe(order),
+                        limitesDeReparto(plan.canalGeneral(), order.getShippingCountry()),
+                        limitesDeReparto(plan.canalBateria(), order.getShippingCountry()));
         // El bulto que con el porte y los derechos cobrados llegaría al tope del transportista se parte. Es
         // la MISMA función, con los mismos totales guardados en el pedido, que usó el checkout para cobrar
         // el porte y los 5 EUR del bulto extra: lo cobrado y lo emitido no pueden contar bultos distintos.
@@ -917,6 +939,16 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 order.getArancelCobradoCents(), order.getShippingCents(), order.getCustomsDutyCents());
         return RepartoPorTopeDeclarado.aplica(porPeso, regla.topeCents(), order.getDiscountCents(),
                 cobrados.porteCents(), cobrados.arancelCents());
+    }
+
+    /**
+     * Los límites con que se parte un bulto de ese canal en ese destino: peso máximo, valor y unidades, y el
+     * divisor volumétrico del canal (0 si no lo aplica o no está sembrado). Es lo que cuenta también la aduana.
+     */
+    private ParcelSplitter.Limits limitesDeReparto(String canal, String pais) {
+        ChannelLimit limite = limitsFor(canal, pais);
+        return new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits)
+                .conDivisor(limite.divisorDeReparto());
     }
 
     /** Cómo se declara a ese destino; sin reglas (pruebas) se declara solo la mercancía neta. */
@@ -935,9 +967,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (carrierRateService == null || bins.size() < 2) {
             return null;
         }
-        String canal = order.getShippingChannelCode() == null ? "" : order.getShippingChannelCode().trim();
         List<Integer> tarifas = new ArrayList<>();
         for (ParcelSplitter.Bin bin : bins) {
+            // Cada bulto se tarifa por el canal de SU clase (en un pedido dividido no es el mismo para todos).
+            String canal = channelFor(order, bin);
             Integer tarifa = opcionesDeLaTarifaGuardada(order.getShippingCountry(), bin.spec()).stream()
                     .filter(o -> o.code().equalsIgnoreCase(canal)).map(ShippingOption::amountUsdCents).findFirst()
                     .orElse(null);
@@ -969,7 +1002,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     /** Crea la guía de UN bulto concreto del pedido. */
     private FulfillmentResult createShipmentForBin(Order order, ParcelSplitter.Bin bin, int sequenceNo,
             ValorDeclaradoDelPedido.Bulto valor) {
-        int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
+        int etaMax = etaMaxDelBulto(order, bin);
         CustomsValuation valuation = declarationFor(order);
         // Destinatario y líneas se arman UNA vez y sirven para dos cosas: mandarlos y dejar constancia de
         // lo mandado. Construirlos dos veces abriría la puerta a que lo archivado no fuese lo transmitido,
@@ -988,9 +1021,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // en desarrollo, y el mock está prohibido en pre/pro, así que no puede confundir a nadie.
             String hex = order.getId().toString().replace("-", "").substring(0, 10).toUpperCase() + sequenceNo;
             return new FulfillmentResult(CARRIER_NAME, "YT" + hex + "YE", "YE" + hex, etaMax, sequenceNo,
-                    bin.spec().weightGrams(), declaredValueCents, channelFor(order), contentsOf(bin), declared);
+                    bin.spec().weightGrams(), declaredValueCents, channelFor(order, bin), contentsOf(bin), declared);
         }
-        String channel = channelFor(order);
+        String channel = channelFor(order, bin);
         // El número de cliente debe ser único por guía: el mismo para dos envíos lo rechaza el carrier.
         YunExpressRequests.CreateShipment payload = createPayload(order, bin.spec(), channel, valuation,
                 order.getOrderNumber() + "-" + sequenceNo, lines, receiver);
@@ -1014,6 +1047,22 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         subscribeTracking(waybill);
         return new FulfillmentResult(CARRIER_NAME, trackingOf(result, waybill), waybill, etaMax, sequenceNo,
                 bin.spec().weightGrams(), declaredValueCents, channel, contentsOf(bin), declared);
+    }
+
+    /**
+     * Plazo máximo de entrega del bulto. Con el pedido junto es el de la zona, como siempre; en uno DIVIDIDO cada
+     * clase viaja por una línea con su propio plazo, y es el de la línea del bulto si la tarifa guardada lo da
+     * (el del pedido es después el MAYOR de todos los bultos).
+     */
+    private int etaMaxDelBulto(Order order, ParcelSplitter.Bin bin) {
+        int deLaZona = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
+        if (PlanDeEnvio.de(order.getShippingGroups()) == null) {
+            return deLaZona;
+        }
+        String canal = channelFor(order, bin);
+        return opcionesDeLaTarifaGuardada(order.getShippingCountry(), bin.spec()).stream()
+                .filter(o -> o.code().equalsIgnoreCase(canal)).map(ShippingOption::etaMaxDays).findFirst()
+                .orElse(deLaZona);
     }
 
     /**
@@ -1524,6 +1573,18 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                     "El pedido no anota por qué canal se cobró el envío");
         }
         return chosen.trim();
+    }
+
+    /**
+     * El canal por el que sale la guía de UN bulto: en un pedido dividido el de su clase (general o con batería);
+     * si no, el único del pedido ({@link #channelFor(Order)}).
+     */
+    String channelFor(Order order, ParcelSplitter.Bin bin) {
+        PlanDeEnvio plan = PlanDeEnvio.de(order.getShippingGroups());
+        if (plan == null) {
+            return channelFor(order);
+        }
+        return plan.canalDe(RepartoPorClase.claseDe(bin)).trim();
     }
 
     /** Canal fijado en configuración, o vacío si se deja elegir al transportista. Solo sirve para cotizar. */

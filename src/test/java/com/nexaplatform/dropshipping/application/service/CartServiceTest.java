@@ -155,15 +155,20 @@ class CartServiceTest {
         verify(repo, never()).save(any());
     }
 
+    /**
+     * El pedido mínimo es del PRODUCTO, no de cada línea (19-dic-2026, decisión del titular): 1 reloj Dorado + 1
+     * Negro cumplen un mínimo de 2. Subir cada línea al MOQ convertía esa compra en 2 + 2. El mínimo se exige al
+     * crear el pedido, sumando las variantes (OrderUseCaseImpl.requireMinimumOrderQuantities).
+     */
     @Test
-    @DisplayName("la cantidad nunca baja del MOQ del catálogo")
-    void laCantidadNuncaBajaDelMoq() {
+    @DisplayName("una línea guarda la cantidad pedida aunque quede por debajo del MOQ del producto")
+    void unaLineaPuedeQuedarPorDebajoDelMoq() {
         catalogoConMoq(10);
         when(repo.findByUserIdAndProductIdAndVariantId(userId, productId, variantId)).thenReturn(Optional.empty());
 
         service.upsert(userId, dto(productId, variantId, 4));
 
-        assertThat(capturarGuardado().getQuantity()).isEqualTo(10);
+        assertThat(capturarGuardado().getQuantity()).isEqualTo(4);
     }
 
     /**

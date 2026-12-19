@@ -3,9 +3,11 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.mapper;
 import com.nexaplatform.dropshipping.application.service.TextoDelProveedor;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.OrderShippingGroup;
 import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShippingGroupEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
@@ -56,6 +58,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "deliveredAt", source = "deliveredAt")
     @Mapping(target = "cancelledAt", source = "cancelledAt")
     @Mapping(target = "items", source = "items")
+    @Mapping(target = "shippingGroups", source = "shippingGroups")
     // Read-only enrichment filled by the use case; no entity counterpart.
     @Mapping(target = "customerEmail", ignore = true)
     @Mapping(target = "shopName", ignore = true)
@@ -110,6 +113,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "deliveredAt", source = "deliveredAt")
     @Mapping(target = "cancelledAt", source = "cancelledAt")
     @Mapping(target = "items", ignore = true)
+    @Mapping(target = "shippingGroups", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
@@ -125,6 +129,7 @@ public interface OrderEntityMapper {
     @Mapping(target = "shippingAddress", ignore = true)
     @Mapping(target = "billingAddress", ignore = true)
     @Mapping(target = "items", ignore = true)
+    @Mapping(target = "shippingGroups", ignore = true)
     @Mapping(target = "createdAt", ignore = true)
     @Mapping(target = "updatedAt", ignore = true)
     @Mapping(target = "createdBy", ignore = true)
@@ -156,6 +161,15 @@ public interface OrderEntityMapper {
     OrderItem toItemDomain(OrderItemEntity item);
 
     List<OrderItem> toItemDomainList(List<OrderItemEntity> items);
+
+    @Mapping(target = "clase", source = "clase")
+    @Mapping(target = "carrier", source = "carrier")
+    @Mapping(target = "channelCode", source = "channelCode")
+    @Mapping(target = "channelName", source = "channelName")
+    @Mapping(target = "amountCents", source = "amountCents")
+    OrderShippingGroup toGroupDomain(OrderShippingGroupEntity grupo);
+
+    List<OrderShippingGroup> toGroupDomainList(List<OrderShippingGroupEntity> grupos);
 
     /**
      * Nombre legible de la variante para mostrar en carrito/checkout/factura.

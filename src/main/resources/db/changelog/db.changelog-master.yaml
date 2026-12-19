@@ -431,3 +431,5 @@ databaseChangeLog:
       file: db/changelog/schema-v210-porte-y-arancel-cobrados.sql
   - include:
       file: db/changelog/schema-v211-descuento-por-la-compra.sql
+  - include:
+      file: db/changelog/schema-v212-grupos-de-envio-del-pedido.sql

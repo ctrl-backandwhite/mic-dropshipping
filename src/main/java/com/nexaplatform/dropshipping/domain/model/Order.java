@@ -110,6 +110,14 @@ public class Order {
     @Builder.Default
     private List<OrderItem> items = new ArrayList<>();
 
+    /**
+     * Cómo viaja cada clase de bultos cuando el pedido salió DIVIDIDO (mercancía general por una línea y con
+     * batería por otra, v212). Vacía en un pedido que viaja junto: entonces manda {@code shippingChannelCode}. En
+     * uno dividido, {@code shippingChannelCode} es el canal del grupo general.
+     */
+    @Builder.Default
+    private List<OrderShippingGroup> shippingGroups = new ArrayList<>();
+
     // Read-only enrichment (filled by the use case from cross-aggregate relations).
     private String customerEmail;
     private String shopName;

@@ -5,10 +5,12 @@ import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
+import com.nexaplatform.dropshipping.domain.model.OrderShippingGroup;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AddressEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShippingGroupEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.mapper.OrderEntityMapper;
@@ -182,6 +184,16 @@ public class OrderRepositoryImpl implements OrderRepository {
         if (model.getItems() != null && !model.getItems().isEmpty() && entity.getItems().isEmpty()) {
             for (OrderItem itemModel : model.getItems()) {
                 entity.getItems().add(buildItem(entity, itemModel));
+            }
+        }
+        // El plan de envío dividido se guarda al crear el pedido y no cambia después.
+        if (model.getShippingGroups() != null && !model.getShippingGroups().isEmpty()
+                && entity.getShippingGroups().isEmpty()) {
+            for (OrderShippingGroup grupo : model.getShippingGroups()) {
+                entity.getShippingGroups()
+                        .add(OrderShippingGroupEntity.builder().order(entity).clase(grupo.clase())
+                                .carrier(grupo.carrier()).channelCode(grupo.channelCode())
+                                .channelName(grupo.channelName()).amountCents(grupo.amountCents()).build());
             }
         }
     }

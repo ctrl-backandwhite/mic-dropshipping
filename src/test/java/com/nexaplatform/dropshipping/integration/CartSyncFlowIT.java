@@ -147,15 +147,19 @@ class CartSyncFlowIT extends BaseIntegration {
 
     /* ============================== Reglas de negocio ============================== */
 
-    /** Por debajo del MOQ el proveedor no sirve el pedido: el mínimo manda sobre lo que pida el cliente. */
+    /**
+     * El pedido mínimo es del PRODUCTO, sumando sus variantes (19-dic-2026): una línea puede quedar por debajo
+     * mientras el comprador compone el mínimo con otras variantes. Se guarda lo pedido y se devuelve el MOQ del
+     * catálogo para que el cliente avise; el alta del pedido lo exige.
+     */
     @Test
-    @DisplayName("la cantidad nunca baja del MOQ del producto")
-    void laCantidadNuncaBajaDelMoq() {
+    @DisplayName("una línea guarda lo pedido aunque quede por debajo del MOQ del producto")
+    void unaLineaPuedeQuedarPorDebajoDelMoq() {
         UUID conMinimo = crearProducto(10);
 
         List<Map<String, Object>> tras = guardar(tokenWeb, linea(conMinimo, null, 4));
 
-        assertThat(tras.get(0)).containsEntry("quantity", 10).containsEntry("moq", 10);
+        assertThat(tras.get(0)).containsEntry("quantity", 4).containsEntry("moq", 10);
     }
 
     @Test

@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
 
@@ -76,5 +78,25 @@ public final class ShippingOptionResolver {
         ShippingOption primera = quedan.getFirst();
         return new ShippingQuote(quote.supported(), quote.countryCode(), primera.amountUsdCents(), quote.carrier(),
                 quote.serviceName(), primera.etaMinDays(), primera.etaMaxDays(), quote.zone(), quedan);
+    }
+
+    /**
+     * Si el cliente pide una opción COMBINADA (código compuesto) que la cotización de ahora no ofrece, se rechaza en vez
+     * de caer a la más barata: la combinada es un plan distinto (dos guías, dos líneas), no un canal más. Pasa si el
+     * carrito dejaría un pedido de almacén mixto (decisión del titular) o si la combinada ya no se cotiza.
+     *
+     * @throws BusinessException {@code SHIPPING_NOT_AVAILABLE}
+     */
+    public static void exigeLaCombinadaPedida(ShippingQuote quote, String requestedCode) {
+        if (requestedCode == null || !requestedCode.contains(ShippingOption.SEPARADOR_MIXTA)) {
+            return;
+        }
+        String pedida = requestedCode.trim();
+        boolean ofrecida = quote != null && quote.options() != null
+                && quote.options().stream().anyMatch(o -> o.esMixta() && o.code().equalsIgnoreCase(pedida));
+        if (!ofrecida) {
+            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
+                    "Ningún canal de transporte admite este pedido para el destino indicado.");
+        }
     }
 }

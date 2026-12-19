@@ -86,12 +86,33 @@ public final class ParcelAggregator {
 
     /** Igual, partiendo también por el valor declarado máximo por bulto (0 = sin tope de valor). */
     public java.util.List<ParcelSpec> bultos(int maxPesoGramos, int maxValorCentimos) {
+        return bultos(new Topes(maxPesoGramos, maxValorCentimos, 0));
+    }
+
+    /**
+     * Los topes por bulto con que se reparte para COTIZAR.
+     *
+     * @param maxPesoGramos       peso máximo por bulto; 0 = sin tope
+     * @param maxValorCentimos    valor declarado máximo por bulto; 0 = sin tope
+     * @param divisorVolumetrico  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real. La
+     *                            cotización usa el MÁS restrictivo de las líneas contratadas
+     *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
+     */
+    public record Topes(int maxPesoGramos, int maxValorCentimos, int divisorVolumetrico) {
+
+        ParcelSplitter.Limits limites() {
+            return new ParcelSplitter.Limits(maxPesoGramos, maxValorCentimos, 0).conDivisor(divisorVolumetrico);
+        }
+    }
+
+    /** Los bultos de la cotización con esos topes: el reparto JUNTO, sin separar por clase. */
+    public java.util.List<ParcelSpec> bultos(Topes topes) {
+        int maxPesoGramos = topes.maxPesoGramos();
         if (unidades.isEmpty() || maxPesoGramos <= 0) {
             return java.util.List.of(build());
         }
         java.util.List<ParcelSpec> bultos = new java.util.ArrayList<>(
-                ParcelSplitter.split(unidades, new ParcelSplitter.Limits(maxPesoGramos, maxValorCentimos, 0)).stream()
-                        .map(ParcelSplitter.Bin::spec).toList());
+                ParcelSplitter.split(unidades, topes.limites()).stream().map(ParcelSplitter.Bin::spec).toList());
         // Pasado el tope de artículos expandidos, el peso que queda va en bultos llenos: los bultos tienen que
         // sumar SIEMPRE el peso del carrito, o se cotizaría (y cobraría) menos envío del que se paga.
         int expandido = unidades.stream().mapToInt(ParcelSplitter.Unit::weightGrams).sum();
@@ -102,6 +123,57 @@ public final class ParcelAggregator {
             bultos.add(new ParcelSpec(Math.min(resto, maxPesoGramos), 0, 0, 0, withBattery));
         }
         return bultos;
+    }
+
+    /**
+     * ¿Mezcla el carrito mercancía con batería y sin ella? Solo entonces cabe un plan DIVIDIDO. Con más
+     * artículos de los que se expanden no se ofrece: el reparto por clase trabaja sobre las unidades
+     * expandidas y el resto sin expandir no tiene clase conocida.
+     */
+    public boolean hayMezcla() {
+        return unidades.size() < MAX_UNIDADES && RepartoPorClase.hayMezcla(unidades);
+    }
+
+    /**
+     * ¿Se puede ofrecer el envío DIVIDIDO por clase? Hace falta que el carrito mezcle las dos clases y que el reparto no
+     * deje un pedido de almacén {@code mixto} ({@link RepartoPorClase#dejaPedidoMixto}): decisión del titular, 19-dic-2026.
+     */
+    public boolean admiteDivision(Topes topes) {
+        return hayMezcla() && !RepartoPorClase.dejaPedidoMixto(unidades, topes.limites(), topes.limites());
+    }
+
+    /** Los bultos del plan dividido, ya separados por clase (la general, primero). */
+    public record PorClase(java.util.List<ParcelSpec> generales, java.util.List<ParcelSpec> baterias) {
+
+        /** Reparte una lista de bultos ya formados por clase: con batería o sin ella, conservando el orden. */
+        public static PorClase de(java.util.List<ParcelSpec> bultos) {
+            java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
+            java.util.List<ParcelSpec> baterias = new java.util.ArrayList<>();
+            for (ParcelSpec b : bultos) {
+                (b.withBattery() ? baterias : generales).add(b);
+            }
+            return new PorClase(generales, baterias);
+        }
+
+        /** Todos los bultos, en el orden en que se emiten: primero los generales. */
+        public java.util.List<ParcelSpec> todos() {
+            java.util.List<ParcelSpec> todos = new java.util.ArrayList<>(generales);
+            todos.addAll(baterias);
+            return todos;
+        }
+    }
+
+    /**
+     * Los bultos del plan DIVIDIDO: cada clase repartida por separado con los mismos topes. Es el reparto
+     * ({@link RepartoPorClase}) que usan también la aduana y la emisión.
+     */
+    public PorClase bultosPorClase(Topes topes) {
+        java.util.List<ParcelSpec> generales = new java.util.ArrayList<>();
+        java.util.List<ParcelSpec> baterias = new java.util.ArrayList<>();
+        for (ParcelSplitter.Bin bin : RepartoPorClase.reparte(unidades, topes.limites(), topes.limites())) {
+            (bin.spec().withBattery() ? baterias : generales).add(bin.spec());
+        }
+        return new PorClase(generales, baterias);
     }
 
     /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */
