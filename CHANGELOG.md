@@ -4,6 +4,27 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.7] — 2026-12-19
+
+- **El pedido mínimo se cumple sumando variantes** (decisión del titular): el carrito sincronizado ya no sube cada línea al
+  MOQ (1 reloj dorado + 1 negro acababan en 2 + 2). El mínimo lo exige el alta del pedido sumando las variantes del producto.
+- **Envío mixto: un carrito con mercancía con batería y sin ella ya tiene canal.** Dos bolsos + dos relojes con pila a España
+  devolvían `SIN_CANAL_ADMISIBLE`: el bulto apilado medía 280×200×300 mm (2.100 g facturables a divisor 8000) y la tarifa guardada
+  solo llega a 2.000 g, pero el reparto en bultos de 2 kg miraba solo el peso real. (1) **El reparto cuenta el peso volumétrico**
+  (`Limits.volumetricDivisor`; la cotización usa `nexadrop.envio.divisor-volumetrico-por-bulto`, 8000; la aduana y la emisión, el
+  divisor del canal). (2) **Reparto por clase** (`RepartoPorClase`): bultos generales y de batería por separado, general primero,
+  orden estable. (3) **La cotización ofrece, además del envío junto, el dividido**: cada línea general combinada con la línea con
+  batería más barata del mismo transportista (código compuesto `THPHR+THZXR`, `lineType` nuevo `MIXTA`), cada bulto con su guía y
+  por la línea más barata que admite su mercancía. (4) **Nueva tabla `order_shipping_group`** (v212): el plan del pedido dividido.
+  (5) El cobro (`CheckoutTotalsService`), la aduana y la emisión de guías (`YunExpressFulfillmentService`) cuentan los mismos
+  bultos y usan el canal de cada clase; el plazo del pedido es el del bulto más lento. Un carrito sin mezcla no cambia. Ver
+  `docs/envio-mixto.md`.
+- **Revisión de seguridad del envío mixto.** 4PX reparte en la emisión con el mismo divisor volumétrico que la aduana y el cobro;
+  un canal sin fila en `carrier_channel_limit` reparte con el mismo divisor con que se tarifa; si al recotizar desaparece la opción
+  elegida el cobro falla cerrado (`SHIPPING_NOT_AVAILABLE`) en vez de caer a otra; la vista previa conserva la otra familia de
+  opciones; `coincideConElCanal` mira el canal de la clase del bulto; y, por decisión del titular, un proveedor que cruza las dos
+  clases con otro de mercancía general no ofrece la opción dividida (solo el envío junto).
+
 ## [0.1.0-alpha.6] — 2026-12-19
 
 - **El comprador paga exactamente el arancel que cobra la aduana.** La subvención del arancel de cada producto
@@ -24,23 +45,6 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   cotización publica `purchaseDiscountUsdCents` / `purchaseDiscountFormatted`; el pedido, `purchaseDiscount` /
   `purchaseDiscountFormatted` (y `discount` pasa a ser solo el de cupón o referido); la factura lo imprime en su línea, en
   los 8 idiomas.
-- **Envío mixto: un carrito con mercancía con batería y sin ella ya tiene canal.** Dos bolsos + dos relojes con pila a España
-  devolvían `SIN_CANAL_ADMISIBLE`: el bulto apilado medía 280×200×300 mm (2.100 g facturables a divisor 8000) y la tarifa guardada
-  solo llega a 2.000 g, pero el reparto en bultos de 2 kg miraba solo el peso real. (1) **El reparto cuenta el peso volumétrico**
-  (`Limits.volumetricDivisor`; la cotización usa `nexadrop.envio.divisor-volumetrico-por-bulto`, 8000; la aduana y la emisión, el
-  divisor del canal). (2) **Reparto por clase** (`RepartoPorClase`): bultos generales y de batería por separado, general primero,
-  orden estable. (3) **La cotización ofrece, además del envío junto, el dividido**: cada línea general combinada con la línea con
-  batería más barata del mismo transportista (código compuesto `THPHR+THZXR`, `lineType` nuevo `MIXTA`), cada bulto con su guía y
-  por la línea más barata que admite su mercancía. (4) **Nueva tabla `order_shipping_group`** (v212): el plan del pedido dividido.
-  (5) El cobro (`CheckoutTotalsService`), la aduana y la emisión de guías (`YunExpressFulfillmentService`) cuentan los mismos
-  bultos y usan el canal de cada clase; el plazo del pedido es el del bulto más lento. Un carrito sin mezcla no cambia. Ver
-  `docs/envio-mixto.md`.
-- **Revisión de seguridad del envío mixto.** 4PX reparte en la emisión con el mismo divisor volumétrico que la aduana y el cobro;
-  un canal sin fila en `carrier_channel_limit` reparte con el mismo divisor con que se tarifa; si al recotizar desaparece la opción
-  elegida el cobro falla cerrado (`SHIPPING_NOT_AVAILABLE`) en vez de caer a otra; la vista previa conserva la otra familia de
-  opciones; `coincideConElCanal` mira el canal de la clase del bulto; y, por decisión del titular, un proveedor que cruza las dos
-  clases con otro de mercancía general no ofrece la opción dividida (solo el envío junto).
-
 ## [0.1.0-alpha.5] — 2026-12-19
 
 - **El valor declarado a YunExpress es lo que paga el comprador sin su propio impuesto.** YunExpress liquida el IVA de la UE
