@@ -95,10 +95,28 @@ class RepartoPorTopeDeclaradoTest {
         List<Bin> bultos = porPeso(unidades);
 
         long inicio = System.nanoTime();
-        List<Bin> r = RepartoPorTopeDeclarado.aplica(bultos, 15500, 0, 1599, 543);
+        List<Bin> r;
+        try {
+            r = RepartoPorTopeDeclarado.aplica(bultos, 15500, 0, 1599, 543);
+        } catch (com.nexaplatform.dropshipping.api.exception.BusinessException rechazado) {
+            r = List.of();
+        }
         long ms = (System.nanoTime() - inicio) / 1_000_000;
 
         assertThat(r.size()).isLessThanOrEqualTo(FulfillmentRouter.MAX_BULTOS_POR_PEDIDO);
         assertThat(ms).isLessThan(5_000);
+    }
+
+    /** Al tope de bultos y aún con uno por encima del valor: se rechaza, nunca se devuelve un reparto que incumple. */
+    @Test
+    void siAlTopeDeBultosSigueHabiendoUnoPorEncimaSeRechaza() {
+        List<Unit> unidades = new java.util.ArrayList<>();
+        for (int i = 0; i < 3000; i++) {
+            unidades.add(unidad(10, 14000, "A"));
+        }
+        // Porte enorme: ningún reparto en 200 bultos deja cada uno por debajo de 155 $.
+        org.assertj.core.api.Assertions.assertThatThrownBy(
+                () -> RepartoPorTopeDeclarado.aplica(porPeso(unidades), 15500, 0, 10_000_000, 543))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class);
     }
 }
