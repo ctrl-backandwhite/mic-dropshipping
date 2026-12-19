@@ -149,7 +149,7 @@ class SoporteYContactoPorIdiomaTest {
         verify(correo).enqueue(eq("anna@example.com"), eq("Abbiamo ricevuto il tuo messaggio — NX036"),
                 eq("emails/contact-ack"), vars.capture());
         assertThat(vars.getValue().get("greeting")).isEqualTo("Ciao Anna,");
-        assertThat(vars.getValue().get("hours")).isEqualTo("24-48 ore");
+        assertThat(vars.getValue().get("hours")).isEqualTo("il prima possibile");
         assertThat(vars.getValue().get("footerNote").toString()).startsWith("Questo è un messaggio automatico");
         assertThat(vars.getValue()).doesNotContainKey("tagline");
     }

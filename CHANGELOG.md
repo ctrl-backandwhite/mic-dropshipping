@@ -1,8 +1,15 @@
 # Registro de cambios
 
 Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el titular lo diga, se publican
-versiones **alfa** (`0.1.0-alpha.N`): cada entrega sube la `N` en web, servidor y app, se apunta aquí y se etiqueta en
+versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
+
+## [0.1.0-alpha.4] — 2026-12-19
+
+- **El acuse del formulario de contacto ya no promete «24 a 48 horas»:** dice que respondemos **lo antes posible**, en los
+  8 idiomas (correo y aviso del buzón). Decisión del titular.
+
+**Norma de versiones desde el 19-dic-2026:** cada repositorio sube su versión solo cuando cambia.
 
 ## [0.1.0-alpha.3] — 2026-12-19
 
