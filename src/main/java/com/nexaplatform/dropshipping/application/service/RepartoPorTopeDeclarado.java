@@ -70,8 +70,9 @@ public final class RepartoPorTopeDeclarado {
                 break;
             }
             List<Unit> origen = bultos.get(exceso);
-            // A igual valor, SIEMPRE la de menor lineIndex y luego la de menor clave: el céntimo que deja el prorrateo del
-            // descuento no puede decidir qué unidad se mueve, ni el orden en que lleguen.
+            // Se mueve la de MAYOR valor neto; a igual valor exacto, la de menor lineIndex y luego la de menor clave, para
+            // que no decida el orden en que lleguen. El céntimo del prorrateo sí puede romper un empate entre unidades de
+            // igual precio, y no importa: cobro y emisión reparten las MISMAS unidades netas.
             Unit mover = origen
                     .stream().max(
                             Comparator.comparingInt(Unit::valueCents)
