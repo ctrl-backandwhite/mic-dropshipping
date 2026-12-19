@@ -165,8 +165,10 @@ class Cov06OrderUseCaseImplTest {
         when(router.cotizar(any(), any(FulfillmentProvider.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
-                .thenAnswer(inv -> totalesNeutros(inv.getArgument(3)));
+        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+                any(), any(), any()))
+                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totalesNeutros(inv.getArgument(5)),
+                        inv.getArgument(4), null, 1));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> {
             Order o = inv.getArgument(0);
             if (o.getId() == null) {

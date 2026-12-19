@@ -157,6 +157,12 @@ class CheckoutFlowIT extends BaseIntegration {
         assertThat(saldoEnBd()).as("del monedero tiene que salir EXACTAMENTE el total del pedido")
                 .isEqualTo(saldoAntes - totalEsperado);
         assertThat(cargosAlMonedero()).isEqualTo(totalEsperado);
+        // El pedido guarda por separado el porte y el arancel que cobró (v210): son la base del valor que se
+        // declara al transportista. Sin arancel configurado, todo el envío es porte.
+        assertThat(jdbcTemplate.queryForObject("SELECT porte_cobrado_cents FROM customer_order", Integer.class))
+                .as("porte cobrado guardado").isEqualTo(ENVIO_CENTS);
+        assertThat(jdbcTemplate.queryForObject("SELECT arancel_cobrado_cents FROM customer_order", Integer.class))
+                .as("arancel cobrado guardado").isZero();
     }
 
     @Test

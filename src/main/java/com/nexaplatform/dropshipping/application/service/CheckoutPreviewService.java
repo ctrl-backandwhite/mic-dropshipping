@@ -305,21 +305,33 @@ public class CheckoutPreviewService {
         // mostrado y el liquidado contarían bultos distintos.
         // Y con SU transportista: dos transportistas pueden tener canales con el mismo código y límites
         // distintos, así que el canal suelto no identifica el tope de peso.
-        List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLinesService.parcelsOf(lineasDeAduana,
-                shippingOption != null ? shippingOption.carrier() : null,
-                shippingOption != null ? shippingOption.code() : null, country);
         // Impuesto + despacho aduanero por el MISMO servicio que usa el cobro (CheckoutTotalsService), para
-        // que el desglose mostrado coincida al céntimo con el pedido.
+        // que el desglose mostrado coincida al céntimo con el pedido. Con el MISMO reparto en bultos que el
+        // cobro y la emisión, incluido el tope de valor declarado: si un bulto con su porte y sus derechos
+        // llegara al tope del transportista se parte y se recotiza.
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDeLasLineas(items));
-        CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(country, region,
-                discountedSubtotalUsdCents, shippingBaseUsdCents, parcels,
+        List<ShippingQuoteService.Line> lineasDeEnvio = lines.stream()
+                .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
+                        valorPorLinea.getOrDefault(i, 0)))
+                .toList();
+        CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(country, region,
+                discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
+                shippingQuoteService.bultosDe(lineasDeEnvio), lineasDeAduana,
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
                 shippingOption == null
                         ? null
                         : new CheckoutTotalsService.Envio(shippingOption.carrier(), shippingOption.code(),
-                                subtotalUsdCents));
+                                subtotalUsdCents),
+                bultos -> shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));
+        CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
+        if (conTope.cotizacion() != null) {
+            quote = conTope.cotizacion();
+        }
+        if (conTope.opcion() != null) {
+            shippingOption = conTope.opcion();
+        }
 
         // Importes en la moneda activa: cada componente convertido y REDONDEADO a 2 decimales; el total
         // es la SUMA de esos componentes redondeados (igual que el detalle del pedido), para que el

@@ -138,8 +138,11 @@ class OrderUseCaseImplTest {
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         // Por defecto, sin impuesto ni recargo de despacho: total = subtotal + envío, como en los
         // tests de billing existentes. El envío devuelto es el mismo que entra (sin handling fee).
-        lenient().when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
-                .thenAnswer(inv -> noCustomsTotals(inv.getArgument(3)));
+        lenient()
+                .when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(),
+                        anyList(), any(), any(), any()))
+                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(noCustomsTotals(inv.getArgument(5)),
+                        inv.getArgument(4), null, 1));
     }
 
     /**
@@ -197,8 +200,10 @@ class OrderUseCaseImplTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(priced("12.50"));
         CustomsValuationService.CustomsValuation blocked = new CustomsValuationService.CustomsValuation("MX",
                 TaxMode.DDP, 0, true, OverThresholdPolicy.BLOCK, 0, true, "150 EUR", false);
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
-                .thenReturn(new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked));
+        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+                any(), any(), any()))
+                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(
+                        new CheckoutTotalsService.CheckoutTotals(0, 0, 0, 0, 0, blocked), inv.getArgument(4), null, 1));
 
         var req = new CreateOrderRequest("EXT-002",
                 new AddressInput("John Doe", "555", "j@x.com", "Line 1", null, "CDMX", null, "01000", "MX"), null,

@@ -169,7 +169,7 @@ public final class ParcelAggregator {
     }
 
     /** Medida del embalaje: manda la del producto (es la del paquete) y la variante solo suple. */
-    private static int dimension(Integer productValue, Integer variantValue) {
+    public static int dimension(Integer productValue, Integer variantValue) {
         return firstPositive(productValue, variantValue);
     }
 }

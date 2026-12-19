@@ -4,12 +4,14 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
 import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.function.Function;
 
 /**
  * Desglose monetario del checkout (envío, recargo de despacho, impuesto y total) en un ÚNICO sitio.
@@ -38,6 +40,7 @@ public class CheckoutTotalsService {
     private final CustomsValuationService customsValuationService;
     private final FulfillmentProviderSelector transportistas;
     private final CarrierContractService contrato;
+    private final CustomsDutyLinesService customsDutyLines;
 
     /**
      * Por dónde sale el pedido: quién lo lleva, por qué línea y con qué valor declarado.
@@ -292,6 +295,118 @@ public class CheckoutTotalsService {
 
         return new CheckoutTotals(base, handling, porteCobrado + (handling - subvencionArancel), taxCentsFinal,
                 taxRateBps, customs, subvencionPorte, subvencionArancel);
+    }
+
+    /** Vueltas máximas del ajuste por tope de valor declarado; en la práctica converge en 1 o 2. */
+    private static final int MAX_VUELTAS_TOPE = 5;
+
+    /**
+     * El desglose y los bultos con que se cobra, tras aplicar el tope de valor declarado.
+     *
+     * @param totals     el desglose, contado sobre el reparto FINAL
+     * @param opcion     la opción de envío con su tarifa, recotizada si el reparto cambió los bultos; la
+     *                   misma que se pasó si no hizo falta
+     * @param cotizacion la cotización nueva (con todas las opciones) si hubo que repetirla; nulo si no
+     * @param bultos     cuántos bultos salen
+     */
+    public record ConTope(CheckoutTotals totals, ShippingOption opcion, ShippingQuote cotizacion, int bultos) {
+    }
+
+    /**
+     * El desglose contando con el MISMO reparto en bultos que hará la emisión de guías, incluido el tope de
+     * valor declarado por bulto (19-dic-2026).
+     *
+     * <p>El valor declarado de un bulto incluye el porte y los derechos que se le cobran al comprador
+     * ({@link ValorDeclaradoDelPedido}); en la UE y México un bulto que con eso llega al tope del
+     * transportista se PARTE ({@link RepartoPorTopeDeclarado}), y el bulto extra paga su porte y sus
+     * derechos. Eso exige recotizar los bultos resultantes y volver a contar las partidas; como los totales
+     * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (el reparto solo crece, así
+     * que acaba; con un tope de vueltas por si acaso).
+     *
+     * <p>Los totales guardados en el pedido son los de la última vuelta: con ellos
+     * {@link RepartoPorTopeDeclarado#aplica} reproduce en la emisión exactamente el reparto cobrado.
+     *
+     * @param elegida     la opción cotizada; si es nula no hay nada que recotizar y se calcula una vez
+     * @param cotizados   los bultos con los que se cotizó {@code elegida}; si el reparto final es otro se recotiza
+     * @param recotiza    cotiza esos bultos; nulo = no se recotiza nunca
+     * @param lineas      las líneas con peso y medidas REALES
+     */
+    @Transactional(readOnly = true)
+    public ConTope computeConTope(String country, String region, int discountedSubtotalCents, int discountCents,
+            ShippingOption elegida, int shippingBaseCents, List<ParcelSpec> cotizados,
+            List<CustomsDutyLinesService.Line> lineas, Subsidy subsidy, Envio envio,
+            Function<List<ParcelSpec>, ShippingQuote> recotiza) {
+        CustomsValuationService.ReglaDeDeclarado regla = customsValuationService.reglaDeDeclarado(country);
+        int tope = regla.cobraSobreLoDeclarado() ? regla.topeCents() : 0;
+        String carrier = elegida != null ? elegida.carrier() : null;
+        String canal = elegida != null ? elegida.code() : null;
+        ShippingOption opcion = elegida;
+        ShippingQuote cotizacionNueva = null;
+        List<ParcelSpec> yaCotizados = cotizados;
+        int porteSupuesto = 0;
+        int arancelSupuesto = 0;
+        CheckoutTotals totals = null;
+        int bultos = 0;
+        for (int vuelta = 0; vuelta < MAX_VUELTAS_TOPE; vuelta++) {
+            RepartoCapturado capturado = new RepartoCapturado();
+            int porte = porteSupuesto;
+            int arancel = arancelSupuesto;
+            List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal,
+                    country, porPeso -> capturado.registra(porPeso,
+                            RepartoPorTopeDeclarado.aplica(porPeso, tope, discountCents, porte, arancel)));
+            bultos = capturado.usados == null ? 0 : capturado.usados.size();
+            if (opcion != null && recotiza != null && capturado.usados != null) {
+                List<ParcelSpec> especificaciones = capturado.usados.stream().map(ParcelSplitter.Bin::spec).toList();
+                if (!especificaciones.equals(yaCotizados)) {
+                    ShippingQuote nueva = recotiza.apply(especificaciones);
+                    yaCotizados = especificaciones;
+                    ShippingOption otra = opcionDe(nueva, opcion, country, envio);
+                    if (otra != null) {
+                        cotizacionNueva = nueva;
+                        opcion = otra;
+                    }
+                }
+            }
+            int base = opcion != null ? opcion.amountUsdCents() : shippingBaseCents;
+            totals = compute(country, region, discountedSubtotalCents, base, parcels, subsidy, envio);
+            if (tope <= 0 || capturado.porPeso == null) {
+                break;
+            }
+            List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope, discountCents,
+                    totals.shippingNetCents(), totals.customsNetCents());
+            if (siguientes.equals(capturado.usados)) {
+                break;
+            }
+            porteSupuesto = totals.shippingNetCents();
+            arancelSupuesto = totals.customsNetCents();
+            if (vuelta == MAX_VUELTAS_TOPE - 1) {
+                log.warn("Reparto por tope de valor declarado sin converger en {} vueltas ({}): se cobra el último",
+                        MAX_VUELTAS_TOPE, country);
+            }
+        }
+        return new ConTope(totals, opcion, cotizacionNueva, bultos);
+    }
+
+    /** La misma opción (por código y transportista) en la cotización repetida, o nula si ya no se ofrece. */
+    private ShippingOption opcionDe(ShippingQuote nueva, ShippingOption anterior, String country, Envio envio) {
+        if (nueva == null || !nueva.supported() || nueva.options() == null || nueva.options().isEmpty()) {
+            return null;
+        }
+        int valor = envio == null ? 0 : envio.valorDeclaradoCents();
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(nueva, opcionesQueNoAdmitenElValor(nueva, country, valor));
+        return ShippingOptionResolver.resolve(ofrecible, anterior.code(), anterior.carrier());
+    }
+
+    /** Lo que el gancho del reparto vio: los bultos por peso y los que quedaron tras el tope. */
+    private static final class RepartoCapturado {
+        private List<ParcelSplitter.Bin> porPeso;
+        private List<ParcelSplitter.Bin> usados;
+
+        private List<ParcelSplitter.Bin> registra(List<ParcelSplitter.Bin> porPeso, List<ParcelSplitter.Bin> usados) {
+            this.porPeso = porPeso;
+            this.usados = usados;
+            return usados;
+        }
     }
 
     /** El régimen del transportista que lleva el paquete; si no se sabe quién es, el del país. */

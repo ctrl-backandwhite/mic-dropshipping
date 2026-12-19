@@ -587,12 +587,24 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // y el cobro otro, el cliente pagaría distinto de lo que aceptó. Cada una cubre su concepto —una
         // el porte y la otra el arancel—, sin mezclarse.
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDelPedido(order));
-        CheckoutTotalsService.CheckoutTotals totals = checkoutTotalsService.compute(order.getShippingCountry(),
-                order.getShippingState(), discountedSubtotal, shippingCents, customsParcelsOf(order),
-                new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
+        // El MISMO reparto en bultos que hará la emisión de guías, con peso y medidas reales y con el tope de
+        // valor declarado: un bulto que con el porte y los derechos llegaría al tope del transportista se
+        // parte, y entonces se recotiza (el bulto extra paga su porte) y se cuentan sus derechos.
+        String paisDelEnvio = order.getShippingCountry();
+        CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(paisDelEnvio,
+                order.getShippingState(), discountedSubtotal, discount, chosen, shippingCents, bultos,
+                customsLinesOf(order), new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
-                chosen == null ? null : new CheckoutTotalsService.Envio(chosen.carrier(), chosen.code(), subtotal));
+                chosen == null ? null : new CheckoutTotalsService.Envio(chosen.carrier(), chosen.code(), subtotal),
+                specs -> specs.size() == 1
+                        ? router.cotizar(paisDelEnvio, specs.get(0), productosDe(order))
+                        : router.cotizarBultos(paisDelEnvio, specs, productosDe(order)));
+        CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
+        if (conTope.opcion() != null && conTope.opcion() != chosen) {
+            chosen = conTope.opcion();
+            order.setShippingChannelName(chosen.name());
+        }
         // Destino cuya política prohíbe vender por encima del umbral: se rechaza ANTES de cobrar, en vez de
         // aceptar un pedido que costaría aranceles y despacho formal no repercutidos.
         if (totals.blocked()) {
@@ -613,6 +625,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El arancel viaja dentro del envío para el cobro, pero se guarda aparte: la factura lo desglosa y
         // tiene que reflejar lo que se cobró ENTONCES, no lo que la tarifa diga al reimprimirla.
         order.setCustomsDutyCents(totals.customsHandlingCents());
+        // Lo que de verdad se cobró de cada concepto, tras las subvenciones: el valor declarado al transportista
+        // reparte estas dos cifras (ValorDeclaradoDelPedido), y el impuesto se cobró sobre ellas.
+        order.setPorteCobradoCents(totals.shippingNetCents());
+        order.setArancelCobradoCents(totals.customsNetCents());
         order.setTaxCents(totals.taxCents());
         order.setTotalCents(totals.totalCents(discountedSubtotal));
         return cuponAplicado;
@@ -1833,10 +1849,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
     }
 
     /**
-     * Bultos a declarar de un pedido, con sus partidas arancelarias. Es el mismo cálculo que se le mostró al
-     * cliente en el checkout, para que lo cobrado y lo declarado coincidan.
+     * Las líneas del pedido para repartirlas en bultos y contar sus partidas arancelarias. Es el mismo cálculo
+     * que se le mostró al cliente en el checkout y el que hace la emisión, para que lo cobrado y lo declarado
+     * coincidan: con el peso Y LAS MEDIDAS reales (antes iban a cero, y el reparto podía contar otros bultos
+     * que la emisión).
      */
-    private java.util.List<CustomsDutyLinesService.DutyParcel> customsParcelsOf(Order order) {
+    private java.util.List<CustomsDutyLinesService.Line> customsLinesOf(Order order) {
         java.util.List<CustomsDutyLinesService.Line> lines = new java.util.ArrayList<>();
         for (OrderItem item : order.getItems()) {
             if (item.getProductId() == null) {
@@ -1867,14 +1885,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
                                             : CustomsDutyLinesService.declaredDescriptionOf(p);
             lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), descripcionDeclarada,
                     p.getCountryOfOrigin(), Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ParcelAggregator.unitWeightGrams(p, v), 0, 0, 0, ParcelAggregator.hasBattery(p),
-                    CustomsDutyLinesService.grupoDe(p)));
+                    ParcelAggregator.unitWeightGrams(p, v),
+                    ParcelAggregator.dimension(p.getLengthMm(), v != null ? v.getLengthMm() : null),
+                    ParcelAggregator.dimension(p.getWidthMm(), v != null ? v.getWidthMm() : null),
+                    ParcelAggregator.dimension(p.getHeightMm(), v != null ? v.getHeightMm() : null),
+                    ParcelAggregator.hasBattery(p), CustomsDutyLinesService.grupoDe(p)));
         }
-        // Mismo canal y mismo país que usará el despacho: el peso máximo por bulto sale de ese par y, si
-        // aquí se contasen menos bultos, el derecho por partida cobrado se quedaría corto respecto al que
-        // liquida la aduana — y la diferencia la pone el comercio.
-        return customsDutyLinesService.parcelsOf(lines, order.getShippingCarrier(), order.getShippingChannelCode(),
-                order.getShippingCountry());
+        return lines;
     }
 
     /**

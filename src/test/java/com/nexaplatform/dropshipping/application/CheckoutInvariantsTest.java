@@ -201,8 +201,9 @@ class CheckoutInvariantsTest {
         when(totals.shippingCents()).thenReturn(0);
         when(totals.taxCents()).thenReturn(0);
         when(totals.totalCents(anyInt())).thenReturn(totalCents);
-        when(checkoutTotalsService.compute(any(), any(), anyInt(), anyInt(), anyList(), any(), any()))
-                .thenReturn(totals);
+        when(checkoutTotalsService.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), anyList(),
+                any(), any(), any()))
+                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(totals, inv.getArgument(4), null, 1));
         when(orderRepository.save(any())).thenAnswer(i -> {
             Order o = i.getArgument(0);
             if (o.getId() == null) {

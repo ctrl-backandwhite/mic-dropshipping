@@ -1,0 +1,65 @@
+# Valor declarado al transportista (19-dic-2026)
+
+## El problema
+
+YunExpress liquida el IVA de la UE (prepago V1) y el 33,5 % de México **solo sobre el valor declarado**. Hasta la alpha.4
+se declaraba la mercancía a precio de lista (sin descuento), mientras que al comprador se le cobra el impuesto sobre
+mercancía neta + porte cobrado + derechos cobrados (5 EUR por partida arancelaria y bulto en la UE).
+
+Comprobado en el OMS el 19-dic-2026 con NX-1796735158-7081 (botas a España): subtotal 795, descuento 0,
+`shipping_cents` 2142 (= porte 1599 + derechos 543); YunExpress cobró 增值税 1,67 $ = 21 % de 7,95.
+
+## La regla (decisión del titular, art. 78 de la Directiva del IVA)
+
+El valor declarado es lo que paga el comprador **sin el propio impuesto**: `subtotal − descuento + shipping_cents`
+(= `total − tax`), repartido por bulto y por partida. Implementado en `ValorDeclaradoDelPedido` (función pura):
+
+| Concepto | Reparto |
+|---|---|
+| Mercancía | descuento prorrateado entre unidades por su valor; cada bulto lleva la mercancía neta de sus unidades |
+| Derechos (`arancel_cobrado`) | a partes iguales entre TODAS las partidas de todos los bultos; cada partida lo suma a SU línea |
+| Porte (`porte_cobrado`) | entre bultos en proporción a la tarifa de cada uno (tabla guardada del canal) y, sin tarifa, por peso; dentro del bulto, entre líneas por su mercancía |
+| Unitario | total de línea / unidades, **redondeado hacia arriba** al céntimo (nunca se declara menos de lo cobrado) |
+
+Botas: 795 + 1599 + 543 = **2937** declarado.
+
+Solo donde el transportista cobra sobre lo declarado: `CustomsValuationService.reglaDeDeclarado(país)` →
+UE con `vat_prepay_service_code = 'V1'` y **México**. En el resto, mercancía neta de descuento sin añadidos.
+
+### AE, SA y CA: no incluidos
+
+`schema-v149` dice que prepagan Emiratos (5 % «del valor declarado», tope 270 USD), Arabia Saudí (15 % + 34 RMB, valor
+5–260 USD) y Canadá (18 % «del valor declarado», tope 99 USD), pero solo para México hay cita literal del contrato
+(«依据客户申报的产品价值收取33.5%的税金») y para los otros tres no hay tope por paquete fiable. Declarar de más donde no
+hace falta sobrepaga impuesto y, con topes como los 99 USD de Canadá, partiría bultos sin motivo. **Pendiente de confirmar
+con YunExpress**; si lo confirman basta añadirlos en `reglaDeDeclarado` con su tope.
+
+## El tope por bulto y la circularidad
+
+El transportista rechaza un bulto cuyo valor declarado alcanza su tope (UE: `min(150 EUR, 155 USD)` desde
+`country_customs_rule.carrier_max_*`; México: 300 USD, constante `TOPE_MEXICO_USD_CENTS`). Con porte y derechos añadidos un bulto
+puede llegar al tope aunque la mercancía no: se **parte** (nunca se bloquea la compra) y el bulto extra paga su porte y sus 5 EUR.
+
+El valor declarado de un bulto depende del porte y los derechos, y estos del número de bultos:
+
+* `RepartoPorTopeDeclarado.aplica(bultosPorPeso, tope, descuento, porteCobrado, arancelCobrado)` es pura y parte SIEMPRE del
+  reparto por peso. El porte se atribuye por peso (la tarifa por bulto solo se conoce al cotizar) y los derechos por partidas.
+* **Checkout** (`CheckoutTotalsService.computeConTope`, usado por el cobro y por la vista previa): itera «reparte con los totales
+  conocidos → recotiza los bultos resultantes → recalcula derechos» hasta que el reparto no cambia (monótono: solo crece; tope de 5 vueltas).
+  Guarda en el pedido los totales de la última vuelta.
+* **Emisión** (`YunExpressFulfillmentService.splitOrder`): aplica la misma función con `porte_cobrado_cents` y
+  `arancel_cobrado_cents` guardados → reproduce el reparto cobrado.
+
+Residuo conocido: el test del tope usa el porte por peso, y la declaración final el porte por tarifa; si divergieran, un bulto podría
+quedar unos céntimos por encima/debajo del tope. En ese caso el transportista lo rechazaría en la creación de guía (falla
+permanente visible en el panel), no se pierde dinero en silencio.
+
+## Pedidos anteriores a la v210
+
+`porte_cobrado_cents` y `arancel_cobrado_cents` son NULL: `arancel = min(customs_duty_cents, shipping_cents)`,
+`porte = shipping_cents − arancel`.
+
+## 4PX
+
+No se toca (apagado en producción). Sigue usando `lineasDeBulto(order, bin)` sin valor repartido. Tiene un fallo de índice de
+líneas conocido (`FourPxFulfillmentService` ~793-808 y ~1335-1350) que no se corrige aquí.

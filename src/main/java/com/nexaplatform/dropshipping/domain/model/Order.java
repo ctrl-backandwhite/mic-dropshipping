@@ -67,6 +67,13 @@ public class Order {
      * puede figurar escondido dentro del precio del transporte.
      */
     private int customsDutyCents;
+    /**
+     * Porte que se cobró al comprador (tarifa menos la subvención del porte). {@code null} en los pedidos
+     * anteriores a la v210: ver {@code ValorDeclaradoDelPedido#cobrados}.
+     */
+    private Integer porteCobradoCents;
+    /** Arancel y tasa de gestión cobrados (menos la subvención del arancel); {@code null} en pedidos viejos. */
+    private Integer arancelCobradoCents;
     private int totalCents;
     // Descuento de referido aplicado al comprador (céntimos USD). totalCents ya lo resta.
     private int discountCents;

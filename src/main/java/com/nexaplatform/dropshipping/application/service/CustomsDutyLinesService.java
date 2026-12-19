@@ -14,6 +14,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 
 /**
  * Cuenta las <b>partidas arancelarias</b> de cada bulto — la base sobre la que se cobra el derecho
@@ -141,6 +142,18 @@ public class CustomsDutyLinesService {
      * @param countryCode país de destino (ISO-2)
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode) {
+        return parcelsOf(lines, carrier, channelCode, countryCode, UnaryOperator.identity());
+    }
+
+    /**
+     * Igual, aplicando {@code ajusteDeBultos} al reparto por límites físicos antes de contar las partidas.
+     *
+     * <p>Es el gancho del tope de valor declarado ({@link RepartoPorTopeDeclarado}): el bulto que con el
+     * porte y los derechos añadidos llegaría al tope del transportista se parte, y los derechos por partida
+     * se cuentan sobre ESE reparto, que es el que emitirá la guía.
+     */
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
+            UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
@@ -163,8 +176,8 @@ public class CustomsDutyLinesService {
             }
         }
         int maxPeso = maxWeightGramsFor(carrier, channelCode, countryCode);
-        List<ParcelSplitter.Bin> bins = ParcelSplitter.split(units,
-                new ParcelSplitter.Limits(maxPeso, maxParcelValueCents, maxParcelUnits));
+        List<ParcelSplitter.Bin> bins = ajusteDeBultos.apply(
+                ParcelSplitter.split(units, new ParcelSplitter.Limits(maxPeso, maxParcelValueCents, maxParcelUnits)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {

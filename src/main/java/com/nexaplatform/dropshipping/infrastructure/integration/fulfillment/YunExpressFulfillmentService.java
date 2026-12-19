@@ -12,6 +12,8 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
+import com.nexaplatform.dropshipping.application.service.RepartoPorTopeDeclarado;
+import com.nexaplatform.dropshipping.application.service.ValorDeclaradoDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.PaymentStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
@@ -827,6 +829,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             log.info("YunExpress: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
                     bins.size());
         }
+        // Lo que se declara de cada bulto: mercancía neta de descuento y, donde el transportista cobra su
+        // impuesto sobre lo declarado (UE con V1, México), también el porte y los derechos cobrados.
+        List<ValorDeclaradoDelPedido.Bulto> valores = declaracion.valorDeclarado(order, bins,
+                tarifasDeLosBultos(order, bins), reglaDeDeclarado(order).cobraSobreLoDeclarado());
         // También con un solo bulto se pasa por createShipmentForBin: así el envío guarda su peso y su
         // valor declarado. Delegar en createShipment() los dejaba a cero y el dato se perdía.
         List<FulfillmentResult> results = new ArrayList<>();
@@ -837,7 +843,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 continue;
             }
             try {
-                results.add(createShipmentForBin(order, bins.get(i), i + 1));
+                results.add(createShipmentForBin(order, bins.get(i), i + 1, valores.get(i)));
             } catch (RuntimeException e) {
                 // Las guías de los bultos anteriores YA existen y están pagadas en el transportista. Antes
                 // esta excepción se las llevaba por delante: no se persistía ninguna, así que no aparecían
@@ -898,8 +904,49 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // guía y el país al que va. Los topes de valor y de unidades siguen siendo de configuración
         // porque el transportista no los publica por país.
         ChannelLimit limite = limitsFor(limitChannelOf(order), order.getShippingCountry());
-        return ParcelSplitter.split(declaracion.unidadesDe(order),
+        List<ParcelSplitter.Bin> porPeso = ParcelSplitter.split(declaracion.unidadesDe(order),
                 new ParcelSplitter.Limits(limite.maxWeightGrams(), maxParcelValueCents, maxParcelUnits));
+        // El bulto que con el porte y los derechos cobrados llegaría al tope del transportista se parte. Es
+        // la MISMA función, con los mismos totales guardados en el pedido, que usó el checkout para cobrar
+        // el porte y los 5 EUR del bulto extra: lo cobrado y lo emitido no pueden contar bultos distintos.
+        CustomsValuationService.ReglaDeDeclarado regla = reglaDeDeclarado(order);
+        if (!regla.cobraSobreLoDeclarado() || regla.topeCents() <= 0) {
+            return porPeso;
+        }
+        ValorDeclaradoDelPedido.Cobrados cobrados = ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(),
+                order.getArancelCobradoCents(), order.getShippingCents(), order.getCustomsDutyCents());
+        return RepartoPorTopeDeclarado.aplica(porPeso, regla.topeCents(), order.getDiscountCents(),
+                cobrados.porteCents(), cobrados.arancelCents());
+    }
+
+    /** Cómo se declara a ese destino; sin reglas (pruebas) se declara solo la mercancía neta. */
+    private CustomsValuationService.ReglaDeDeclarado reglaDeDeclarado(Order order) {
+        CustomsValuationService.ReglaDeDeclarado regla = customsValuation == null
+                ? null
+                : customsValuation.reglaDeDeclarado(order.getShippingCountry());
+        return regla != null ? regla : CustomsValuationService.ReglaDeDeclarado.SOLO_MERCANCIA;
+    }
+
+    /**
+     * La tarifa de cada bulto en el canal del pedido, de la tabla guardada, para repartir el porte entre
+     * bultos en proporción a lo que cuesta cada uno. Nulo si falta la de alguno: entonces se reparte por peso.
+     */
+    private List<Integer> tarifasDeLosBultos(Order order, List<ParcelSplitter.Bin> bins) {
+        if (carrierRateService == null || bins.size() < 2) {
+            return null;
+        }
+        String canal = order.getShippingChannelCode() == null ? "" : order.getShippingChannelCode().trim();
+        List<Integer> tarifas = new ArrayList<>();
+        for (ParcelSplitter.Bin bin : bins) {
+            Integer tarifa = opcionesDeLaTarifaGuardada(order.getShippingCountry(), bin.spec()).stream()
+                    .filter(o -> o.code().equalsIgnoreCase(canal)).map(ShippingOption::amountUsdCents).findFirst()
+                    .orElse(null);
+            if (tarifa == null) {
+                return null;
+            }
+            tarifas.add(tarifa);
+        }
+        return tarifas;
     }
 
     /**
@@ -920,14 +967,17 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     }
 
     /** Crea la guía de UN bulto concreto del pedido. */
-    private FulfillmentResult createShipmentForBin(Order order, ParcelSplitter.Bin bin, int sequenceNo) {
+    private FulfillmentResult createShipmentForBin(Order order, ParcelSplitter.Bin bin, int sequenceNo,
+            ValorDeclaradoDelPedido.Bulto valor) {
         int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         CustomsValuation valuation = declarationFor(order);
         // Destinatario y líneas se arman UNA vez y sirven para dos cosas: mandarlos y dejar constancia de
         // lo mandado. Construirlos dos veces abriría la puerta a que lo archivado no fuese lo transmitido,
         // que es justo lo que este registro viene a evitar.
         YunExpressRequests.Receiver receiver = receiverOf(order);
-        List<YunExpressRequests.DeclarationLine> lines = declarationInfoOfBin(order, bin);
+        List<YunExpressRequests.DeclarationLine> lines = declarationInfoOfBin(order, bin, valor);
+        // Lo que se declara de verdad, que es lo que se guarda: la suma de las líneas transmitidas.
+        int declaredValueCents = declaredCentsOf(lines);
         FulfillmentProvider.ShipmentDeclaration declared = declaredCopy(receiver, lines);
         if (!isActive()) {
             if (!mockAllowed()) {
@@ -938,7 +988,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // en desarrollo, y el mock está prohibido en pre/pro, así que no puede confundir a nadie.
             String hex = order.getId().toString().replace("-", "").substring(0, 10).toUpperCase() + sequenceNo;
             return new FulfillmentResult(CARRIER_NAME, "YT" + hex + "YE", "YE" + hex, etaMax, sequenceNo,
-                    bin.spec().weightGrams(), bin.valueCents(), channelFor(order), contentsOf(bin), declared);
+                    bin.spec().weightGrams(), declaredValueCents, channelFor(order), contentsOf(bin), declared);
         }
         String channel = channelFor(order);
         // El número de cliente debe ser único por guía: el mismo para dos envíos lo rechaza el carrier.
@@ -963,7 +1013,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         }
         subscribeTracking(waybill);
         return new FulfillmentResult(CARRIER_NAME, trackingOf(result, waybill), waybill, etaMax, sequenceNo,
-                bin.spec().weightGrams(), bin.valueCents(), channel, contentsOf(bin), declared);
+                bin.spec().weightGrams(), declaredValueCents, channel, contentsOf(bin), declared);
     }
 
     /**
@@ -1017,13 +1067,23 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * artículos (o un PID partía una línea) los índices dejaban de coincidir y el bulto declaraba las
      * cantidades de otro artículo. Así cada bulto declara exactamente lo que lleva, con sus PID.
      */
-    private List<YunExpressRequests.DeclarationLine> declarationInfoOfBin(Order order, ParcelSplitter.Bin bin) {
+    private List<YunExpressRequests.DeclarationLine> declarationInfoOfBin(Order order, ParcelSplitter.Bin bin,
+            ValorDeclaradoDelPedido.Bulto valor) {
         List<YunExpressRequests.DeclarationLine> lines = new ArrayList<>();
-        for (DeclaracionDelPedido.Linea linea : declaracion.lineasDeBulto(order, bin)) {
+        for (DeclaracionDelPedido.Linea linea : declaracion.lineasDeBulto(order, bin, valor)) {
             ParcelDeclaration parcel = toParcel(linea);
             lines.add(toDeclarationLine(parcel, parcel.quantity()));
         }
         return lines;
+    }
+
+    /** Valor declarado de un bulto en céntimos: la suma de {@code unit_price × cantidad} de lo que se transmite. */
+    private static int declaredCentsOf(List<YunExpressRequests.DeclarationLine> lines) {
+        BigDecimal total = BigDecimal.ZERO;
+        for (YunExpressRequests.DeclarationLine line : lines) {
+            total = total.add(line.unitPrice().multiply(BigDecimal.valueOf(line.quantity())));
+        }
+        return total.movePointRight(2).setScale(0, RoundingMode.HALF_UP).intValueExact();
     }
 
     /**

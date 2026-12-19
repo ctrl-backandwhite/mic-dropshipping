@@ -4,6 +4,21 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.5] — 2026-12-19
+
+- **El valor declarado a YunExpress es lo que paga el comprador sin su propio impuesto.** YunExpress liquida el IVA de la UE
+  (prepago V1) y el 33,5 % de México solo sobre el valor declarado, y se declaraba únicamente la mercancía a precio de lista:
+  en el pedido NX-1796735158-7081 (botas a España) el comprador pagó IVA sobre 29,37 $ y YunExpress liquidó el 21 % de 7,95 $.
+  Ahora, en la UE (V1) y en México, cada línea declara su mercancía neta de descuento más su parte del porte cobrado (por
+  bulto, en proporción a su tarifa) y de los derechos cobrados (a partes iguales por partida arancelaria), con el unitario
+  redondeado hacia arriba al céntimo. En el resto de países, la mercancía neta de descuento. `declared_value_cents` y
+  `declaration_json` de cada guía reflejan lo transmitido. Ver `docs/valor-declarado.md`.
+- **El bulto que con lo añadido llegaría al tope del transportista se parte** (UE: el menor de 150 EUR y 155 USD; México: 300 USD),
+  nunca se bloquea la compra, y el checkout (y su vista previa) cobran el porte y los 5 EUR del bulto extra: checkout y emisión
+  usan ya el mismo reparto, con peso y medidas reales (antes el checkout contaba con medidas a cero).
+- **Nuevas columnas `customer_order.porte_cobrado_cents` y `arancel_cobrado_cents`** (v210, nulas en pedidos anteriores, que
+  se derivan de `shipping_cents` y `customs_duty_cents`).
+
 ## [0.1.0-alpha.4] — 2026-12-19
 
 - **El acuse del formulario de contacto ya no promete «24 a 48 horas»:** dice que respondemos **lo antes posible**, en los

@@ -117,11 +117,57 @@ public class DeclaracionDelPedido {
      * desde sus propias unidades, así que no hay índice que se pueda descuadrar.
      */
     public List<Linea> lineasDeBulto(Order order, ParcelSplitter.Bin bulto) {
-        return lineas(order, bulto);
+        return lineas(order, bulto, null);
+    }
+
+    /**
+     * La declaración de UN bulto con el valor que le toca ({@link #valorDeclarado}): cada línea declara su
+     * mercancía neta de descuento más, donde el transportista cobra sobre lo declarado, su parte del porte y
+     * de los derechos, con el unitario redondeado hacia arriba.
+     */
+    public List<Linea> lineasDeBulto(Order order, ParcelSplitter.Bin bulto, ValorDeclaradoDelPedido.Bulto valor) {
+        return lineas(order, bulto, valor);
+    }
+
+    /**
+     * El valor declarado de cada bulto del pedido ({@link ValorDeclaradoDelPedido}): lo que paga el comprador
+     * sin su impuesto, repartido por bulto y partida. Con {@code conAnadidos} falso (el transportista no
+     * cobra sobre lo declarado) solo la mercancía neta de descuento.
+     *
+     * @param tarifasCents la tarifa de cada bulto en el mismo orden, para repartir el porte; nulo = por peso
+     */
+    public List<ValorDeclaradoDelPedido.Bulto> valorDeclarado(Order order, List<ParcelSplitter.Bin> bultos,
+            List<Integer> tarifasCents, boolean conAnadidos) {
+        List<OrderItem> items = order.getItems();
+        String[] claves = new String[items.size()];
+        for (int i = 0; i < claves.length; i++) {
+            claves[i] = claveDeLinea(items.get(i), productoDe(items.get(i)));
+        }
+        List<List<ValorDeclaradoDelPedido.Unidad>> unidades = new ArrayList<>();
+        for (ParcelSplitter.Bin bin : bultos) {
+            unidades.add(bin.units().stream().map(
+                    u -> new ValorDeclaradoDelPedido.Unidad(u.weightGrams(), u.valueCents(), claves[u.lineIndex()]))
+                    .toList());
+        }
+        ValorDeclaradoDelPedido.Cobrados cobrados = ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(),
+                order.getArancelCobradoCents(), order.getShippingCents(), order.getCustomsDutyCents());
+        return ValorDeclaradoDelPedido.reparte(new ValorDeclaradoDelPedido.Entrada(unidades, tarifasCents,
+                order.getDiscountCents(), cobrados.porteCents(), cobrados.arancelCents(), conAnadidos));
+    }
+
+    /** La clave de la línea de declaración de un artículo: la misma con la que se cuentan los derechos. */
+    private String claveDeLinea(OrderItem item, ProductEntity product) {
+        return CustomsDutyLinesService.claveDeLineaDeDeclaracion(product != null ? product.getHsCode() : null,
+                nombreEnIngles(item, product), product != null ? product.getCountryOfOrigin() : null,
+                item.getProductId());
     }
 
     /** Fusiona los artículos (o, con bulto, solo sus unidades presentes en él) en líneas de declaración. */
     private List<Linea> lineas(Order order, ParcelSplitter.Bin bulto) {
+        return lineas(order, bulto, null);
+    }
+
+    private List<Linea> lineas(Order order, ParcelSplitter.Bin bulto, ValorDeclaradoDelPedido.Bulto valor) {
         String moneda = order.getCurrency() != null && !order.getCurrency().isBlank()
                 ? order.getCurrency().toUpperCase()
                 : "USD";
@@ -150,8 +196,8 @@ public class DeclaracionDelPedido {
                             especificacionEnIngles(product, varianteDe(product, item)));
         }
         List<Linea> out = new ArrayList<>();
-        for (Acumulador acumulado : porLinea.values()) {
-            out.addAll(acumulado.cierra());
+        for (Map.Entry<String, Acumulador> e : porLinea.entrySet()) {
+            out.addAll(e.getValue().cierra(valor == null ? null : valor.de(e.getKey())));
         }
         return out;
     }
@@ -269,11 +315,9 @@ public class DeclaracionDelPedido {
             // El proveedor (paquete de entrada al almacén) y la línea de declaración: con ellos el reparto
             // respeta lo que el almacén sabe hacer y junta las partidas iguales (13-dic-2026).
             String grupo = CustomsDutyLinesService.grupoDe(product);
-            String clave = product == null
-                    ? null
-                    : CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
-                            CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(),
-                            product.getId());
+            // La clave es la de la LÍNEA DE DECLARACIÓN del pedido (la misma que usa el checkout, con el
+            // snapshot del pedido por delante): con ella se cuentan los derechos y se reparte el valor.
+            String clave = claveDeLinea(item, product);
             for (int q = 0; q < Math.max(1, item.getQuantity()); q++) {
                 unidades.add(new ParcelSplitter.Unit(linea, pesoUnidad, item.getUnitPriceCents(),
                         medida(product, variante, Medida.LARGO), medida(product, variante, Medida.ANCHO),
@@ -448,17 +492,27 @@ public class DeclaracionDelPedido {
          * en tantas líneas como haga falta: cada trozo conserva su cantidad y su valor, así que el total
          * declarado no cambia.
          */
-        private List<Linea> cierra() {
-            List<Linea> out = new ArrayList<>();
+        private List<Linea> cierra(ValorDeclaradoDelPedido.Linea declarada) {
+            List<List<Aporte>> trozos = new ArrayList<>();
             List<Aporte> trozo = new ArrayList<>();
             for (Aporte aporte : aportes) {
                 if (!trozo.isEmpty() && !cabe(trozo, aporte)) {
-                    out.add(linea(trozo));
+                    trozos.add(trozo);
                     trozo = new ArrayList<>();
                 }
                 trozo.add(aporte);
             }
-            out.add(linea(trozo));
+            trozos.add(trozo);
+            // Con valor declarado, el total de la línea se reparte entre los trozos por su mercancía (resto
+            // mayor), de modo que partir una línea por sus PID no cambia lo que se declara.
+            long[] totales = declarada == null
+                    ? null
+                    : ValorDeclaradoDelPedido.reparteProporcional(declarada.totalCents(),
+                            trozos.stream().mapToLong(t -> t.stream().mapToLong(Aporte::valorCents).sum()).toArray());
+            List<Linea> out = new ArrayList<>();
+            for (int i = 0; i < trozos.size(); i++) {
+                out.add(linea(trozos.get(i), totales == null ? null : totales[i]));
+            }
             return out;
         }
 
@@ -473,10 +527,16 @@ public class DeclaracionDelPedido {
                             con.stream().map(a -> a.pid().spid()).toList()) <= IdentificadoresDeProducto.MAX_CAMPO;
         }
 
-        private Linea linea(List<Aporte> trozo) {
+        private Linea linea(List<Aporte> trozo, Long totalDeclaradoCents) {
             int cantidad = trozo.stream().mapToInt(Aporte::cantidad).sum();
             long valorCents = trozo.stream().mapToLong(Aporte::valorCents).sum();
-            double unitario = cantidad == 0 ? 0.0 : valorCents / 100.0 / cantidad;
+            // Con valor declarado, el unitario se redondea HACIA ARRIBA al céntimo: nunca se declara menos
+            // de lo cobrado. Sin él (declaración antigua, 4PX) se conserva el promedio sin redondear.
+            double unitario = cantidad == 0
+                    ? 0.0
+                    : totalDeclaradoCents != null
+                            ? Math.ceilDiv(totalDeclaradoCents, (long) cantidad) / 100.0
+                            : valorCents / 100.0 / cantidad;
             return new Linea(plantilla.nombreEn(), plantilla.nombreLocal(), plantilla.partida(), plantilla.marca(),
                     plantilla.origen(), cantidad, unitario, plantilla.moneda(), plantilla.pesoUnitarioKg(),
                     plantilla.material(), plantilla.uso(), plantilla.sku(), plantilla.urlVenta(),

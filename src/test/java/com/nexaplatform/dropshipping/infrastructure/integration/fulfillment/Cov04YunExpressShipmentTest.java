@@ -256,8 +256,62 @@ class Cov04YunExpressShipmentTest {
         List<FulfillmentResult> results = service.createShipments(pedido(linea(3, 1000)));
 
         assertThat(results).extracting(FulfillmentResult::weightGrams).containsExactly(1000, 500);
-        assertThat(results).extracting(FulfillmentResult::declaredValueCents).containsExactly(2000, 1000);
+        // El pedido lleva 5,00 $ de descuento: se prorratea entre las 3 unidades (1,67 + 1,67 + 1,66) y cada
+        // bulto declara su mercancía NETA (2 x 8,33 = 16,66 y 8,34), no el precio de lista (20,00 y 10,00).
+        // ES no cobra sobre lo declarado en esta prueba (sin reglas de país): no se añade porte ni derechos.
+        assertThat(results).extracting(FulfillmentResult::declaredValueCents).containsExactly(1666, 834);
         assertThat(results).extracting(FulfillmentResult::productCode).containsOnly("BPA");
+    }
+
+    @Test
+    void enLaUeLaGuiaDeclaraLoQuePagaElCompradorSinSuImpuesto() {
+        // NX-1796735158-7081 (botas a España): 7,95 $ de mercancía, 15,99 $ de porte y 5,43 $ de derechos.
+        // Se declaraban 7,95 $ y YunExpress liquidó el 21 % de eso en vez del 21 % de 29,37 $.
+        when(customsValuation.reglaDeDeclarado(anyString()))
+                .thenReturn(new CustomsValuationService.ReglaDeDeclarado(true, 15500));
+        when(client.post(eq(PATH_CREATE), any(Object.class)))
+                .thenReturn(ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-A\"}}"));
+        Order order = pedido(linea(1, 795));
+        order.setDiscountCents(0);
+        order.setShippingCents(2142);
+        order.setCustomsDutyCents(543);
+        order.setPorteCobradoCents(1599);
+        order.setArancelCobradoCents(543);
+
+        List<FulfillmentResult> results = service.createShipments(order);
+
+        assertThat(results).extracting(FulfillmentResult::declaredValueCents).containsExactly(2937);
+        ArgumentCaptor<Object> captor = payloadCaptor();
+        verify(client).post(eq(PATH_CREATE), captor.capture());
+        YunExpressRequests.CreateShipment enviado = (YunExpressRequests.CreateShipment) captor.getValue();
+        assertThat(enviado.declarationInfo()).hasSize(1);
+        assertThat(enviado.declarationInfo().get(0).unitPrice()).isEqualByComparingTo("29.37");
+    }
+
+    @Test
+    void elBultoQueConLoAnadidoLlegariaAlTopeSePartePeroNoSeBloquea() {
+        // Dos artículos de 140 $ caben juntos en el peso del canal (sin tope de peso en la prueba) pero con el
+        // porte y los derechos declararían 308 $ en un solo paquete: el transportista rechaza desde 155 $.
+        // Se parten en dos guías y ninguna alcanza el tope; la compra no se bloquea.
+        when(customsValuation.reglaDeDeclarado(anyString()))
+                .thenReturn(new CustomsValuationService.ReglaDeDeclarado(true, 15500));
+        when(client.post(eq(PATH_CREATE), any(Object.class))).thenReturn(
+                ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-A\"}}"),
+                ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-B\"}}"));
+        Order order = pedido(linea(1, 14000), linea(1, 14000));
+        order.setDiscountCents(0);
+        order.setShippingCents(1599 + 1000);
+        order.setCustomsDutyCents(1000);
+        order.setPorteCobradoCents(1599);
+        order.setArancelCobradoCents(1000);
+
+        List<FulfillmentResult> results = service.createShipments(order);
+
+        assertThat(results).hasSize(2);
+        assertThat(results).extracting(FulfillmentResult::declaredValueCents)
+                .allSatisfy(v -> assertThat(v).isLessThan(15500));
+        // Nada se pierde: 280 $ de mercancía + 15,99 $ de porte + 10 $ de derechos.
+        assertThat(results.stream().mapToInt(FulfillmentResult::declaredValueCents).sum()).isEqualTo(30599);
     }
 
     @Test
