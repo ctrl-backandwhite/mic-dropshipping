@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.ShippingOption;
@@ -361,10 +363,15 @@ public class CheckoutTotalsService {
                     ShippingQuote nueva = recotiza.apply(especificaciones);
                     yaCotizados = especificaciones;
                     ShippingOption otra = opcionDe(nueva, opcion, country, envio);
-                    if (otra != null) {
-                        cotizacionNueva = nueva;
-                        opcion = otra;
+                    if (otra == null) {
+                        // FALLA CERRADO (revisión de seguridad, 19-dic-2026). El reparto cambió y la opción elegida
+                        // ya no se cotiza para él: seguir con su importe cobraría el porte de MENOS bultos y el resto
+                        // lo pondría el comercio. Se pide elegir otra opción, como cuando ningún canal la admite.
+                        throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
+                                "Ningún canal de transporte admite este pedido para el destino indicado.");
                     }
+                    cotizacionNueva = nueva;
+                    opcion = otra;
                 }
             }
             int base = opcion != null ? opcion.amountUsdCents() : shippingBaseCents;

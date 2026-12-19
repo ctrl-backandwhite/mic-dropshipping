@@ -58,9 +58,11 @@ public final class RepartoPorTopeDeclarado {
             bultos.add(new ArrayList<>(bin.units()));
         }
         boolean partido = false;
-        // Cada vuelta pasa UNA unidad a un bulto nuevo: como mucho tantas vueltas como unidades.
-        int vueltas = bultos.stream().mapToInt(List::size).sum();
-        for (int v = 0; v < vueltas; v++) {
+        // Cada vuelta pasa UNA unidad a un bulto nuevo y recalcula el valor declarado de todo el pedido. Sin
+        // tope, miles de unidades caras volvían el checkout cuadrático (revisión de seguridad, 19-dic-2026): se
+        // para al llegar al tope de bultos de la cotización, que por encima rechaza el pedido de todos modos.
+        int vueltas = Math.min(bultos.stream().mapToInt(List::size).sum(), FulfillmentRouter.MAX_BULTOS_POR_PEDIDO);
+        for (int v = 0; v < vueltas && bultos.size() < FulfillmentRouter.MAX_BULTOS_POR_PEDIDO; v++) {
             int exceso = bultoQueLlegaAlTope(bultos, topeCents, descuentoCents, porteCobradoCents, arancelCobradoCents);
             if (exceso < 0) {
                 break;

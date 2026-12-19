@@ -80,4 +80,25 @@ class RepartoPorTopeDeclaradoTest {
         assertThat(r.stream().mapToInt(b -> b.units().size()).sum()).isEqualTo(4);
         assertThat(r.stream().mapToInt(Bin::valueCents).sum()).isEqualTo(18100);
     }
+
+    /**
+     * Revisión de seguridad (19-dic-2026): cada vuelta del reparto recalcula el valor declarado de TODO el pedido,
+     * así que con miles de unidades caras el checkout se volvía cuadrático. Se acota al tope de bultos que ya
+     * existe ({@link FulfillmentRouter#MAX_BULTOS_POR_PEDIDO}): por encima, la cotización rechaza el pedido igual.
+     */
+    @Test
+    void conMilesDeUnidadesCarasNoPasaDelTopeDeBultosYTerminaPronto() {
+        List<Unit> unidades = new java.util.ArrayList<>();
+        for (int i = 0; i < 3000; i++) {
+            unidades.add(unidad(10, 14000, "A"));
+        }
+        List<Bin> bultos = porPeso(unidades);
+
+        long inicio = System.nanoTime();
+        List<Bin> r = RepartoPorTopeDeclarado.aplica(bultos, 15500, 0, 1599, 543);
+        long ms = (System.nanoTime() - inicio) / 1_000_000;
+
+        assertThat(r.size()).isLessThanOrEqualTo(FulfillmentRouter.MAX_BULTOS_POR_PEDIDO);
+        assertThat(ms).isLessThan(5_000);
+    }
 }
