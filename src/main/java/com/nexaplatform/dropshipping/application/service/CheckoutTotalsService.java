@@ -272,7 +272,12 @@ public class CheckoutTotalsService {
             List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, Envio envio) {
         String carrier = envio == null ? null : envio.carrier();
         TaxMode regimen = regimenDe(country, carrier);
-        String topeDelTransportista = envio == null ? null : rechazoPorValor(envio, country);
+        // El tope del contrato es POR BULTO y se mide en NETO: los bultos que llegan aquí ya llevan el valor menos el
+        // descuento que se está suponiendo (ver CustomsDutyLinesService.parcelsOf), y manda el mayor. El valor del
+        // pedido bruto que traía el envío solo vale si no hay bultos que medir.
+        String topeDelTransportista = envio == null
+                ? null
+                : rechazoPorValor(envio, country, valorDelMayorBulto(parcels, envio));
         int base = Math.max(0, shippingBaseCents);
         int intrinsic = Math.max(0, discountedSubtotalCents);
         int taxableBase = Math.addExact(intrinsic, base);
@@ -332,8 +337,12 @@ public class CheckoutTotalsService {
         int descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
         if (descuentoCompra > 0) {
             // El umbral de 150 EUR y el recargo de prepago se miden sobre la mercancía que de verdad se paga y se
-            // declara: sin el descuento, un pedido legítimo podía quedar bloqueado por encima del umbral. Una vuelta
-            // basta: el derecho por partida no depende del valor, y si el recargo baja el descuento solo crece.
+            // declara: sin el descuento, un pedido legítimo podía quedar bloqueado por encima del umbral.
+            //
+            // OJO: aquí NO basta una vuelta. El derecho fijo por partida SÍ depende del valor del bulto (la franquicia
+            // por bulto se mide sobre su valor), y los bultos de `parcels` llevan el descuento que se SUPUSO fuera.
+            // Si el descuento real difiere del supuesto, quien llama (computeConTope) vuelve a repartir y a contar con
+            // el real, y se queda con el estado en que la partida se cuenta si oscila.
             customs = customsValuationService.valuate(country, intrinsic - descuentoCompra, taxCents, parcels, regimen,
                     topeDelTransportista);
             handling = customs.handlingFeeCents();
@@ -350,14 +359,20 @@ public class CheckoutTotalsService {
                 taxRateBps, customs, subvencionPorte, subvencionArancel, descuentoCompra);
     }
 
+    /** El valor neto del mayor bulto; sin bultos, el valor que traía el envío. */
+    private static int valorDelMayorBulto(List<CustomsDutyLinesService.DutyParcel> parcels, Envio envio) {
+        return parcels == null || parcels.isEmpty()
+                ? envio.valorDeclaradoCents()
+                : parcels.stream().mapToInt(CustomsDutyLinesService.DutyParcel::valueCents).max().orElse(0);
+    }
+
     /** El límite de valor del contrato que se supera, mirando la línea de cada clase si el plan es dividido. */
-    private String rechazoPorValor(Envio envio, String country) {
+    private String rechazoPorValor(Envio envio, String country, int valorCents) {
         if (envio.plan() == null) {
-            return contrato.rechazoPorValor(envio.carrier(), envio.canal(), country, envio.valorDeclaradoCents())
-                    .orElse(null);
+            return contrato.rechazoPorValor(envio.carrier(), envio.canal(), country, valorCents).orElse(null);
         }
         return java.util.stream.Stream.of(envio.plan().canalGeneral(), envio.plan().canalBateria())
-                .map(canal -> contrato.rechazoPorValor(envio.carrier(), canal, country, envio.valorDeclaradoCents()))
+                .map(canal -> contrato.rechazoPorValor(envio.carrier(), canal, country, valorCents))
                 .flatMap(java.util.Optional::stream).findFirst().orElse(null);
     }
 
@@ -419,16 +434,18 @@ public class CheckoutTotalsService {
                 Math.max(0, discountedSubtotalCents));
         CheckoutTotals totals = null;
         int bultos = 0;
+        // Los estados ya vistos por el descuento que se supuso: si la iteración vuelve a uno, oscila.
+        java.util.Map<Integer, ConTope> vistos = new java.util.LinkedHashMap<>();
         for (int vuelta = 0; vuelta < MAX_VUELTAS_TOPE; vuelta++) {
             RepartoCapturado capturado = new RepartoCapturado();
             int porte = porteSupuesto;
             int arancel = arancelSupuesto;
             int descuento = discountCents + descuentoCompraSupuesto;
+            // Descuento 0 al tope: parcelsOf ya entrega los bultos NETOS del descuento supuesto.
             UnaryOperator<List<ParcelSplitter.Bin>> ajuste = porPeso -> capturado.registra(porPeso,
-                    RepartoPorTopeDeclarado.aplica(porPeso, tope, descuento, porte, arancel));
-            List<CustomsDutyLinesService.DutyParcel> parcels = plan == null
-                    ? customsDutyLines.parcelsOf(lineas, carrier, canal, country, ajuste)
-                    : customsDutyLines.parcelsOf(lineas, carrier, canal, plan, country, ajuste);
+                    RepartoPorTopeDeclarado.aplica(porPeso, tope, 0, porte, arancel));
+            List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal, plan,
+                    country, descuento, ajuste);
             bultos = capturado.usados == null ? 0 : capturado.usados.size();
             if (opcion != null && recotiza != null && capturado.usados != null) {
                 List<ParcelSpec> especificaciones = capturado.usados.stream().map(ParcelSplitter.Bin::spec).toList();
@@ -449,13 +466,27 @@ public class CheckoutTotalsService {
             }
             int base = opcion != null ? opcion.amountUsdCents() : shippingBaseCents;
             totals = compute(country, region, discountedSubtotalCents, base, parcels, subsidy, envio);
-            if (tope <= 0 || capturado.porPeso == null) {
+            vistos.put(descuentoCompraSupuesto, new ConTope(totals, opcion, cotizacionNueva, bultos));
+            boolean repartoCambia = false;
+            if (tope > 0 && capturado.porPeso != null) {
+                List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope, 0,
+                        totals.shippingNetCents(), totals.customsNetCents());
+                repartoCambia = !siguientes.equals(capturado.usados);
+            }
+            // Converge cuando ni el reparto ni el descuento por la compra cambian: el descuento real es el supuesto.
+            boolean descuentoCambia = totals.descuentoCompraCents() != descuentoCompraSupuesto;
+            if (!repartoCambia && !descuentoCambia) {
                 break;
             }
-            List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope,
-                    discountCents + totals.descuentoCompraCents(), totals.shippingNetCents(), totals.customsNetCents());
-            if (siguientes.equals(capturado.usados)) {
-                break;
+            if (vistos.containsKey(totals.descuentoCompraCents())) {
+                // OSCILA: contar la partida sube el neto por encima de la franquicia y dejar de contarla lo baja. Se
+                // queda el estado en que la partida SÍ se cuenta, el de MENOS descuento: nunca se regala arancel.
+                ConTope elegido = vistos.values().stream()
+                        .min(java.util.Comparator.comparingInt((ConTope c) -> c.totals().descuentoCompraCents()))
+                        .orElseThrow();
+                log.warn("El descuento por la compra oscila contra la franquicia ({}): se cobra con la partida contada",
+                        country);
+                return elegido;
             }
             porteSupuesto = totals.shippingNetCents();
             arancelSupuesto = totals.customsNetCents();

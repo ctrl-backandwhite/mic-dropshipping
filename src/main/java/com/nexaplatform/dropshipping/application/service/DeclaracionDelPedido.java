@@ -151,8 +151,10 @@ public class DeclaracionDelPedido {
         }
         ValorDeclaradoDelPedido.Cobrados cobrados = ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(),
                 order.getArancelCobradoCents(), order.getShippingCents(), order.getCustomsDutyCents());
-        return ValorDeclaradoDelPedido.reparte(new ValorDeclaradoDelPedido.Entrada(unidades, tarifasCents,
-                order.getDiscountCents(), cobrados.porteCents(), cobrados.arancelCents(), conAnadidos));
+        // Descuento 0: los bultos salen de unidadesDe(), cuyas unidades YA son netas. Restarlo otra vez sería un doble
+        // descuento y se declararía de menos.
+        return ValorDeclaradoDelPedido.reparte(new ValorDeclaradoDelPedido.Entrada(unidades, tarifasCents, 0,
+                cobrados.porteCents(), cobrados.arancelCents(), conAnadidos));
     }
 
     /** La clave de la línea de declaración de un artículo: la misma con la que se cuentan los derechos. */
@@ -295,7 +297,8 @@ public class DeclaracionDelPedido {
     }
 
     /**
-     * Las unidades físicas del pedido, una por artículo comprado, listas para repartir en bultos.
+     * Las unidades físicas del pedido, una por artículo comprado, listas para repartir en bultos, con su valor NETO de
+     * descuento ({@link ValorDeclaradoDelPedido#unidadesNetas}).
      *
      * <p>Cada unidad recuerda de qué línea del pedido salió, que es lo que permite después saber qué
      * lleva cada paquete. Los <b>topes</b> del reparto no se aplican aquí: los pone cada transportista,
@@ -324,7 +327,10 @@ public class DeclaracionDelPedido {
                         medida(product, variante, Medida.ALTO), bateria, grupo, clave));
             }
         }
-        return unidades;
+        // NETAS: cada unidad lleva el precio menos su parte del descuento TOTAL del pedido (cupón o referido más el
+        // descuento por la compra). El checkout reparte con las mismas unidades netas, y por eso el umbral de 150 EUR,
+        // el tope del contrato y el tope de valor declarado miden aquí lo mismo que midió el cobro.
+        return ValorDeclaradoDelPedido.unidadesNetas(unidades, order.getDiscountCents());
     }
 
     /**
@@ -349,10 +355,9 @@ public class DeclaracionDelPedido {
                     ParcelAggregator.hasBattery(product), CustomsDutyLinesService.grupoDe(product)));
         }
         PlanDeEnvio plan = PlanDeEnvio.de(order.getShippingGroups());
-        return plan == null
-                ? customsDutyLines.parcelsOf(lineas, carrier, canal, order.getShippingCountry())
-                : customsDutyLines.parcelsOf(lineas, carrier, canal, plan, order.getShippingCountry(),
-                        java.util.function.UnaryOperator.identity());
+        // Con el descuento TOTAL del pedido, como el cobro: la franquicia por bulto se mide en neto.
+        return customsDutyLines.parcelsOf(lineas, carrier, canal, plan, order.getShippingCountry(),
+                Math.max(0, order.getDiscountCents()), java.util.function.UnaryOperator.identity());
     }
 
     // ── Resolución de cada dato declarado ────────────────────────────────────────────────────────

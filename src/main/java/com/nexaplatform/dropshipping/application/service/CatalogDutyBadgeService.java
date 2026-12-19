@@ -148,9 +148,8 @@ public class CatalogDutyBadgeService {
      */
     private boolean cubierto(ProductEntity producto, String countryCode) {
         int derecho = customsValuation.perArticleFeeUsdCents(countryCode);
-        return derecho > 0
-                && subsidies.bagsFor(List.of(new ProductSubsidyService.Unidades(producto, 1)), countryCode)
-                        .dutyCents() >= derecho;
+        return derecho > 0 && subsidies.bagsFor(List.of(new ProductSubsidyService.Unidades(producto, 1)), countryCode)
+                .dutyCents() >= derecho;
     }
 
     /**
@@ -183,7 +182,15 @@ public class CatalogDutyBadgeService {
         return origen == null ? "" : origen.trim().toUpperCase(java.util.Locale.ROOT);
     }
 
-    /** El derecho por línea de esas mercancías, repartidas en bultos como las repartirá el transportista. */
+    /**
+     * El derecho por línea de esas mercancías, repartidas en bultos como las repartirá el transportista.
+     *
+     * <p>Las líneas del distintivo llevan valor 0 a propósito (el catálogo no tiene un carrito con precios: ver
+     * {@link #lineaDe}), así que aquí la franquicia de 150 EUR por bulto no interviene y el descuento por la compra no
+     * tiene nada que descontar: el criterio NETO del cobro ({@code parcelsOf} con descuento) y este coinciden, porque
+     * 0 menos cualquier descuento sigue siendo 0. El distintivo compara el derecho con y sin el producto, y esa
+     * diferencia es la misma en bruto y en neto. Si algún día se le dan precios, hay que pasar aquí la bolsa estimada.
+     */
     private int arancelDe(List<Line> lineas, String countryCode) {
         List<DutyParcel> bultos = customsDutyLines.parcelsOf(lineas, null, null, countryCode);
         return customsValuation.perLineDutyUsdCents(countryCode, bultos);

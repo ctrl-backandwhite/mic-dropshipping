@@ -686,10 +686,11 @@ class CheckoutTotalsServiceTest {
     @Test
     void elTopeDelTransportistaLlegaALaValoracionParaQueElPedidoSeRechace() {
         // Serbia por 4PX admite 50 EUR. Si el límite no llegara a la valoración, el pedido se cobraría y
-        // el transportista lo rechazaría al recibirlo.
+        // el transportista lo rechazaría al recibirlo. El tope es POR BULTO y en neto: se pregunta con el valor del bulto
+        // (100,00), no con el del pedido que traía el envío (116,00).
         givenTax(2000, 24_00);
         givenCustoms(0, false, false);
-        when(contrato.rechazoPorValor("FOURPX", "QC", "RS", 116_00)).thenReturn(Optional.of("50 EUR"));
+        when(contrato.rechazoPorValor("FOURPX", "QC", "RS", 100_00)).thenReturn(Optional.of("50 EUR"));
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 116_00));

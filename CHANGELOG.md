@@ -4,6 +4,28 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.8] — 2026-12-19
+
+- **Los 150 EUR se cuentan sobre lo que el comprador PAGA, descuento por la compra incluido** (petición del titular). El
+  derecho fijo de la UE no se aplica a un bulto que supera la franquicia, y esa franquicia se medía sobre el precio de lista:
+  diez relojes de 15,50 con 5 de subvención cada uno sumaban 155 brutos (> 150), la partida no se contaba, el arancel salía 0
+  y se «devolvían» 50. Neto son 110: la aduana sí cobra los 5 y solo sobran 45. Con cupones pasaba igual.
+  `ValorDeclaradoDelPedido.unidadesNetas` prorratea el descuento TOTAL (cupón o referido + descuento por la compra) entre las
+  unidades con el mismo resto mayor de la declaración; así `Unit.valueCents`, `Bin.valueCents` y `DutyParcel.valueCents` son
+  netos en cobro, aduana y emisión, y nadie vuelve a restar el descuento (el tope de valor declarado y la declaración reciben
+  descuento 0). Lo declarado no cambia: neto + porte + derechos.
+- **El cobro converge con el descuento real.** `computeConTope` vuelve a repartir y a contar partidas hasta que el descuento
+  supuesto es el real; si contar la partida sube el neto por encima de 150 y dejar de contarla lo baja (oscilación), se queda con
+  el estado en que la partida SÍ se cuenta (el de menos descuento): nunca se regala arancel. Se corrige el comentario falso de
+  que el derecho por partida «no depende del valor».
+- **El tope del contrato del transportista es por bulto y en neto.** `compute` lo evalúa con el mayor bulto neto; el filtro
+  previo de opciones (cobro, vista previa y recotización) usa el neto estimado `subtotal − descuento − bolsa del arancel`. La
+  emisión (`CanalDelEnvio.verifica`) mide lo mismo porque sus bultos salen de las mismas unidades netas.
+- **4PX declara en neto, por bulto y por línea**, con `valorDeclarado`/`lineasDeBulto` como YunExpress; se corrige que las
+  líneas se indexaran con el `lineIndex` del artículo sobre las líneas ya fusionadas.
+- **El aviso del umbral de las sugerencias del carrito** (`CartSuggestionService`) mide el neto: subtotal − descuento − descuento
+  por la compra.
+
 ## [0.1.0-alpha.7] — 2026-12-19
 
 - **El pedido mínimo se cumple sumando variantes** (decisión del titular): el carrito sincronizado ya no sube cada línea al

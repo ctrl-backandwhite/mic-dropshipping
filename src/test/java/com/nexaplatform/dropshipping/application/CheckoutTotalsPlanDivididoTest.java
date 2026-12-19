@@ -130,7 +130,8 @@ class CheckoutTotalsPlanDivididoTest {
 
     @Test
     void elTopeDeValorDelContratoSeCompruebaConLaLineaDeCadaGrupo() {
-        when(contrato.rechazoPorValor("YUNEXPRESS", "THZXR", "ES", 4_500)).thenReturn(Optional.of("40 EUR"));
+        // El tope es POR BULTO y en neto: el mayor bulto es el de bolsos (30,00), no el pedido (45,00).
+        when(contrato.rechazoPorValor("YUNEXPRESS", "THZXR", "ES", 3_000)).thenReturn(Optional.of("40 EUR"));
         ShippingOption combinada = combinada();
 
         CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 4_500, 0, combinada, 1_590,
@@ -138,8 +139,8 @@ class CheckoutTotalsPlanDivididoTest {
                 List.of(bolsos(1), relojes(1)), CheckoutTotalsService.Subsidy.NONE,
                 CheckoutTotalsService.Envio.de(combinada, 4_500), bultos -> null);
 
-        verify(contrato).rechazoPorValor("YUNEXPRESS", "THPHR", "ES", 4_500);
-        verify(contrato).rechazoPorValor("YUNEXPRESS", "THZXR", "ES", 4_500);
+        verify(contrato).rechazoPorValor("YUNEXPRESS", "THPHR", "ES", 3_000);
+        verify(contrato).rechazoPorValor("YUNEXPRESS", "THZXR", "ES", 3_000);
         // El límite de la línea de batería llega al valorador de aduana, que bloquea la venta si lo supera.
         verify(aduana, org.mockito.Mockito.atLeastOnce()).valuate(any(), anyInt(), anyInt(), anyList(), any(),
                 eq("40 EUR"));

@@ -188,9 +188,15 @@ public class CartSuggestionService {
      */
     private int valorDe(List<Linea> carrito) {
         try {
-            return checkoutPreview.compute(PricingCountryHolder.get(), null, carrito.stream()
-                    .map(l -> new CheckoutPreviewService.Line(l.productId(), l.variantId(), l.quantity())).toList(),
-                    null).subtotalUsdCents();
+            CheckoutPreviewService.Preview preview = checkoutPreview.compute(PricingCountryHolder.get(), null,
+                    carrito.stream()
+                            .map(l -> new CheckoutPreviewService.Line(l.productId(), l.variantId(), l.quantity()))
+                            .toList(),
+                    null);
+            // NETO: lo que el comprador paga por la mercancía, sin cupón ni referido y sin el descuento por la compra.
+            // Los 150 EUR se cuentan así (decisión del titular, 19-dic-2026).
+            int descuentoCompra = preview.totals() == null ? 0 : preview.totals().descuentoCompraCents();
+            return Math.max(0, preview.subtotalUsdCents() - preview.discountUsdCents() - descuentoCompra);
         } catch (RuntimeException e) {
             log.warn("No se pudo valorar el carrito para el umbral: {}", e.getMessage());
             // Sin valor no se puede garantizar que no se cruce la raya: se prefiere no sugerir.

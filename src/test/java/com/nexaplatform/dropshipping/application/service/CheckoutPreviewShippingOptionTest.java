@@ -191,4 +191,29 @@ class CheckoutPreviewShippingOptionTest {
                 .thenReturn(500);
         return new com.nexaplatform.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
     }
+
+    @Test
+    @DisplayName("el tope del contrato se filtra con el valor NETO estimado, no con el subtotal bruto")
+    void elFiltroDeOpcionesUsaElNetoEstimado() {
+        // Qué se rompía: opcionesQueNoAdmitenElValor y el Envio recibían el subtotal de lista (10,00), sin el descuento
+        // (2,00): un pedido que el comprador paga por 8,00 se rechazaba por un tope de 9,00.
+        org.mockito.Mockito.when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(200L);
+        // Sin subvención de arancel en el producto: la bolsa es 0 y el neto estimado es subtotal menos descuento.
+        ProductEntity sinSubvencion = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        lenient().when(sinSubvencion.getDutyUserEur()).thenReturn(null);
+        lenient().when(products.findById(productId)).thenReturn(Optional.of(sinSubvencion));
+        lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd()).thenReturn(new BigDecimal("10.00"));
+        lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).displayAmount())
+                .thenReturn(new BigDecimal("10.00"));
+
+        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 1)), UUID.randomUUID(),
+                null, "THPHR", null);
+
+        verify(totals, org.mockito.Mockito.atLeastOnce()).opcionesQueNoAdmitenElValor(any(), anyString(),
+                org.mockito.ArgumentMatchers.eq(800));
+        ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
+        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+                envio.capture(), any());
+        assertThat(envio.getValue().valorDeclaradoCents()).isEqualTo(800);
+    }
 }

@@ -81,3 +81,30 @@ Cuando el pedido viaja DIVIDIDO (bolsos por una línea general y relojes con pil
 valor declarado y el reparto del porte se calculan **bulto a bulto con el mismo reparto por clase** (`RepartoPorClase`), y el
 porte de cada bulto se tarifa con el canal de SU clase (`order_shipping_group`). Las reglas de arriba no cambian: lo que cambia es
 qué bultos hay y qué tarifa lleva cada uno.
+
+## Los topes se miden en NETO (19-dic-2026, 0.1.0-alpha.8)
+
+Petición del titular: «los 150 euros se deben contar considerando el Descuento por tu compra, para hacer el cálculo y dividir
+los paquetes». El valor de cada bulto contra el que se mide la franquicia del derecho fijo, el tope del contrato del transportista
+y el tope de valor declarado es **lo que el comprador paga por la mercancía**: precio de lista menos su parte del descuento total
+del pedido (cupón o referido + descuento por la compra, que ya va sumado en `discount_cents`).
+
+- **Una sola función:** `ValorDeclaradoDelPedido.unidadesNetas(unidades, descuento)` prorratea el descuento entre las unidades con
+  el mismo resto mayor que la declaración. `CustomsDutyLinesService.parcelsOf(..., descuento, ...)` (cobro) y
+  `DeclaracionDelPedido.unidadesDe(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
+  igual. Quien recibe unidades ya netas pasa descuento 0 a lo que descuenta por su cuenta (`RepartoPorTopeDeclarado.aplica`,
+  `DeclaracionDelPedido.valorDeclarado`): restarlo dos veces declararía de menos.
+- **Ejemplo:** diez relojes de 15,50 con 5,00 de subvención por unidad a España. Bruto 155 (> 150) pero neto 110: la partida se
+  cuenta, el arancel es 5 y el descuento por la compra 45 (antes: arancel 0 y descuento 50).
+- **Convergencia.** El descuento por la compra depende de si la partida se cuenta, y esto de cuánto es el neto. `computeConTope`
+  itera hasta que el descuento supuesto es el real. Si oscila (197 de lista y 50 de bolsa: contar la partida deja 152 > 150 y no
+  contarla 147), se queda con el estado en que la partida SÍ se cuenta —el de menos descuento—, para no regalar nunca arancel. En
+  ese borde exacto la emisión, que recalcula con el descuento guardado, puede ver 152 y no contar la partida al armar la
+  declaración; lo cobrado ya es el de la partida contada y es lo que manda.
+- **Contrato del transportista.** El tope (p. ej. 50 EUR a Serbia por 4PX) es POR BULTO: `compute` lo comprueba con el mayor bulto
+  neto, no con el subtotal del pedido. El filtro previo de opciones usa la estimación neta `subtotal − descuento − bolsa del
+  arancel` (una cota optimista; el cálculo exacto lo cierra `compute`).
+- **4PX** declara por bulto y por línea con `valorDeclarado`/`lineasDeBulto`, como YunExpress (solo la mercancía neta, sin porte ni
+  derechos: 4PX no cobra sobre lo declarado).
+- **Distintivo del catálogo.** Sus líneas llevan valor 0 a propósito (no hay carrito con precios), así que la franquicia no
+  interviene y no cambia.

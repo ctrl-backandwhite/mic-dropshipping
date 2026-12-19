@@ -407,6 +407,27 @@ class FourPxFulfillmentServiceTest {
                     new ParcelSplitter.Unit(0, 300, 1500, 0, 0, 0, false)), ParcelSpec.ofWeight(600), 3000);
         }
 
+        /**
+         * 4PX declara en NETO, bulto y línea, igual que YunExpress (19-dic-2026): lo declarado es lo que el comprador paga
+         * por la mercancía sin su impuesto. Antes el bulto iba con un valor y las líneas con el precio de lista; y la
+         * línea se buscaba por el índice del artículo en las líneas ya fusionadas.
+         */
+        @Test
+        void declaraEnNetoElBultoYCadaLinea() {
+            Order o = pedido("KE");
+            o.setDiscountCents(500);
+            conCompraEnCamino(o);
+            sinValoracionEspecial("KE");
+            ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
+
+            FourPxRequests.Parcel paquete = service.cuerpoDelAlta(o, bin, "NX-900-1", "QC").parcelList().getFirst();
+
+            // 2 camisetas de 15,00 con 5,00 de descuento: 25,00 en el bulto y 12,50 por unidad.
+            assertThat(paquete.parcelValue()).isEqualByComparingTo("25.00");
+            assertThat(paquete.declareProductInfo().getFirst().declareUnitPriceExport()).isEqualByComparingTo("12.50");
+            assertThat(paquete.declareProductInfo().getFirst().declareUnitPriceImport()).isEqualByComparingTo("12.50");
+        }
+
         private void sinValoracionEspecial(String pais) {
             when(valoracionAduanera.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
                     pais, TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));

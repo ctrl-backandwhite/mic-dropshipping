@@ -238,4 +238,46 @@ class CustomsDutyLinesServiceTest {
         assertThat(bultos).hasSizeGreaterThan(1);
         assertThat(bultos.stream().mapToInt(DutyParcel::tariffLines).sum()).isGreaterThanOrEqualTo(2);
     }
+
+    // ── Valores netos (19-dic-2026) ──────────────────────────────────────────────────────────────────────
+
+    @Test
+    void conDescuentoLosBultosLlevanElValorNetoNoElPrecioDeLista() {
+        // Qué se rompía: el umbral de 150 EUR por bulto se medía sobre el precio de lista y el descuento por la compra
+        // y los cupones no contaban (10 relojes de 15,50 con 5 de bolsa sumaban 155 brutos y 110 netos).
+        Line relojes = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
+
+        List<DutyParcel> bultos = service.parcelsOf(List.of(relojes), null, null, "ES", 5_000);
+
+        assertThat(bultos).hasSize(1);
+        assertThat(bultos.get(0).valueCents()).isEqualTo(10 * 1550 - 5_000);
+    }
+
+    @Test
+    void sinDescuentoElValorSigueSiendoElDeLista() {
+        Line relojes = new Line(UUID.randomUUID(), "910211", "Wrist watch", "CN", 10, 1550, 60, 0, 0, 0, false);
+
+        assertThat(service.parcelsOf(List.of(relojes)).get(0).valueCents()).isEqualTo(15_500);
+        assertThat(service.parcelsOf(List.of(relojes), null, null, "ES", 0).get(0).valueCents()).isEqualTo(15_500);
+    }
+
+    @Test
+    void elDescuentoSeReparteEntreLosBultosYSumaLoMismoQueElPedidoNeto() {
+        // 2 kg por bulto con unidades de 900 g: tres bultos. El descuento se reparte entre las unidades y la suma de los
+        // bultos es la mercancía menos el descuento.
+        ReflectionTestUtils.setField(service, "maxParcelWeightGrams", 2000);
+        Line pesadas = new Line(UUID.randomUUID(), "610910", "Shirt", "CN", 5, 1000, 900, 0, 0, 0, false);
+
+        List<DutyParcel> bultos = service.parcelsOf(List.of(pesadas), null, null, "ES", 700);
+
+        assertThat(bultos).hasSizeGreaterThan(1);
+        assertThat(bultos.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(5 * 1000 - 700);
+    }
+
+    @Test
+    void unDescuentoMayorQueElPedidoDejaLosBultosACero() {
+        Line l = new Line(UUID.randomUUID(), "610910", "Shirt", "CN", 2, 1000, 500, 0, 0, 0, false);
+
+        assertThat(service.parcelsOf(List.of(l), null, null, "ES", 99_999).get(0).valueCents()).isZero();
+    }
 }

@@ -51,8 +51,7 @@ class ValorDeclaradoDelPedidoTest {
     @Test
     void conElDescuentoPorLaCompraSeDeclaraLoQuePagaElCompradorSinIva() {
         List<Bulto> r = ValorDeclaradoDelPedido.reparte(entrada(
-                List.of(List.of(u(200, 1500, "A"), u(200, 1500, "A"), u(200, 1500, "A"))), null, 1000, 400, 0,
-                true));
+                List.of(List.of(u(200, 1500, "A"), u(200, 1500, "A"), u(200, 1500, "A"))), null, 1000, 400, 0, true));
 
         assertThat(totalDeclarado(r)).isEqualTo(3900);
         assertThat(r.get(0).de("A").unitarioCents()).isEqualTo(1300);
@@ -187,5 +186,55 @@ class ValorDeclaradoDelPedidoTest {
         Cobrados c = ValorDeclaradoDelPedido.cobrados(1000, 200, 1200, 543);
         assertThat(c.porteCents()).isEqualTo(1000);
         assertThat(c.arancelCents()).isEqualTo(200);
+    }
+
+    // ── Unidades netas (19-dic-2026): lo que miden los topes y la franquicia ───────────────────────────────
+
+    private static com.nexaplatform.dropshipping.application.service.ParcelSplitter.Unit unidad(int linea, int valor) {
+        return new com.nexaplatform.dropshipping.application.service.ParcelSplitter.Unit(linea, 100, valor, 0, 0, 0,
+                false);
+    }
+
+    @org.junit.jupiter.api.Test
+    void lasUnidadesNetasRepartenElDescuentoYSuSumaEsLaMercanciaMenosElDescuento() {
+        var netas = ValorDeclaradoDelPedido
+                .unidadesNetas(java.util.List.of(unidad(0, 1000), unidad(0, 1000), unidad(1, 1000)), 500);
+
+        assertThat(netas).extracting(u -> u.valueCents()).containsExactly(833, 833, 834);
+        assertThat(netas.stream().mapToInt(u -> u.valueCents()).sum()).isEqualTo(3000 - 500);
+        // Lo demás de la unidad no cambia: es la misma unidad con otro valor.
+        assertThat(netas).extracting(u -> u.lineIndex()).containsExactly(0, 0, 1);
+    }
+
+    @org.junit.jupiter.api.Test
+    void unDescuentoMayorQueLaMercanciaDejaLasUnidadesACeroSinNegativos() {
+        var netas = ValorDeclaradoDelPedido.unidadesNetas(java.util.List.of(unidad(0, 400), unidad(0, 600)), 5_000);
+
+        assertThat(netas).extracting(u -> u.valueCents()).containsExactly(0, 0);
+    }
+
+    @org.junit.jupiter.api.Test
+    void sinDescuentoLasUnidadesQuedanIgual() {
+        var unidades = java.util.List.of(unidad(0, 1000), unidad(1, 250));
+
+        assertThat(ValorDeclaradoDelPedido.unidadesNetas(unidades, 0)).isEqualTo(unidades);
+        assertThat(ValorDeclaradoDelPedido.unidadesNetas(unidades, -10)).isEqualTo(unidades);
+    }
+
+    @org.junit.jupiter.api.Test
+    void elRestoMayorEsElMismoQueEnLaDeclaracionParaQueLoCobradoYLoDeclaradoCuadren() {
+        // Tres unidades distintas con un descuento que deja restos: el neto de cada una tiene que ser el mismo que el
+        // que luego declara la guía, o el tope se medirá sobre una cifra y se declarará otra.
+        var unidades = java.util.List.of(unidad(0, 1001), unidad(1, 777), unidad(2, 333));
+        var netas = ValorDeclaradoDelPedido.unidadesNetas(unidades, 501);
+
+        var bultos = java.util.List.of(java.util.List.of(new ValorDeclaradoDelPedido.Unidad(100, 1001, "A"),
+                new ValorDeclaradoDelPedido.Unidad(100, 777, "B"), new ValorDeclaradoDelPedido.Unidad(100, 333, "C")));
+        var declarado = ValorDeclaradoDelPedido
+                .reparte(new ValorDeclaradoDelPedido.Entrada(bultos, null, 501, 0, 0, false)).get(0);
+
+        assertThat(netas.get(0).valueCents()).isEqualTo((int) declarado.de("A").totalCents());
+        assertThat(netas.get(1).valueCents()).isEqualTo((int) declarado.de("B").totalCents());
+        assertThat(netas.get(2).valueCents()).isEqualTo((int) declarado.de("C").totalCents());
     }
 }
