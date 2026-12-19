@@ -4,6 +4,12 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada entrega sube la `N` en web, servidor y app, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.3] — 2026-12-19
+
+Sin cambios de comportamiento en el servidor: sube la versión para ir a la par con la web y la app (decisión del
+titular, 19-dic-2026). La alpha.2 y la alpha.3 fueron solo de la web: elegir un color por su foto en la ficha y ofrecer
+en las direcciones únicamente los países con envío (lista que ya da `GET /api/shipping/countries`).
+
 ## [0.1.0-alpha.1] — 2026-12-18
 
 Primera versión alfa.
