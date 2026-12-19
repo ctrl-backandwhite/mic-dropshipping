@@ -32,6 +32,11 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   (5) El cobro (`CheckoutTotalsService`), la aduana y la emisión de guías (`YunExpressFulfillmentService`) cuentan los mismos
   bultos y usan el canal de cada clase; el plazo del pedido es el del bulto más lento. Un carrito sin mezcla no cambia. Ver
   `docs/envio-mixto.md`.
+- **Revisión de seguridad del envío mixto.** 4PX reparte en la emisión con el mismo divisor volumétrico que la aduana y el cobro;
+  un canal sin fila en `carrier_channel_limit` reparte con el mismo divisor con que se tarifa; si al recotizar desaparece la opción
+  elegida el cobro falla cerrado (`SHIPPING_NOT_AVAILABLE`) en vez de caer a otra; la vista previa conserva la otra familia de
+  opciones; `coincideConElCanal` mira el canal de la clase del bulto; y, por decisión del titular, un proveedor que cruza las dos
+  clases con otro de mercancía general no ofrece la opción dividida (solo el envío junto).
 
 ## [0.1.0-alpha.5] — 2026-12-19
 

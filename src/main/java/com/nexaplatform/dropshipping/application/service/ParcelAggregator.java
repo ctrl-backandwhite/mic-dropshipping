@@ -134,6 +134,14 @@ public final class ParcelAggregator {
         return unidades.size() < MAX_UNIDADES && RepartoPorClase.hayMezcla(unidades);
     }
 
+    /**
+     * ¿Se puede ofrecer el envío DIVIDIDO por clase? Hace falta que el carrito mezcle las dos clases y que el reparto no
+     * deje un pedido de almacén {@code mixto} ({@link RepartoPorClase#dejaPedidoMixto}): decisión del titular, 19-dic-2026.
+     */
+    public boolean admiteDivision(Topes topes) {
+        return hayMezcla() && !RepartoPorClase.dejaPedidoMixto(unidades, topes.limites(), topes.limites());
+    }
+
     /** Los bultos del plan dividido, ya separados por clase (la general, primero). */
     public record PorClase(java.util.List<ParcelSpec> generales, java.util.List<ParcelSpec> baterias) {
 

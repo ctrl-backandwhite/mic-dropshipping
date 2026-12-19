@@ -75,6 +75,10 @@ class CheckoutPreviewQuantityTest {
 
     private void stubUnitPriceOf(String retailUsd) {
         ProductEntity product = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
+        lenient().when(totals
+                .computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .cotizacion()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));
@@ -131,6 +135,10 @@ class CheckoutPreviewQuantityTest {
      */
     private void stubProductoEnEuros(String retailUsd) {
         ProductEntity product = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
+        lenient().when(totals
+                .computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .cotizacion()).thenReturn(null);
         lenient().when(products.findById(productId)).thenReturn(Optional.of(product));
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd())
                 .thenReturn(new BigDecimal(retailUsd));

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto;
 import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import com.nexaplatform.dropshipping.domain.enums.TipoDeLinea;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -211,5 +212,24 @@ public class CanalDelEnvio {
 
     private static boolean estaVacio(String texto) {
         return texto == null || texto.isBlank();
+    }
+
+    /**
+     * La clase de un bulto por lo que lleva: con batería si alguna de sus líneas es de un producto con batería. Nulo si
+     * no se puede saber (línea o producto que ya no existen).
+     */
+    public ClaseDeBulto claseDeLineas(Order pedido, java.util.Collection<java.util.UUID> lineas) {
+        boolean conBateria = false;
+        for (OrderItem linea : pedido.getItems()) {
+            if (linea.getId() == null || !lineas.contains(linea.getId())) {
+                continue;
+            }
+            Optional<ProductEntity> producto = productoDe(linea);
+            if (producto.isEmpty()) {
+                return null;
+            }
+            conBateria |= ParcelAggregator.hasBattery(producto.get());
+        }
+        return RepartoPorClase.claseDe(conBateria);
     }
 }

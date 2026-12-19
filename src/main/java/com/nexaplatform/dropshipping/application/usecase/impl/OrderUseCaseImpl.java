@@ -529,7 +529,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
         // no existe.
-        ShippingQuote quote = parcel.hayMezcla()
+        ShippingQuote quote = parcel.admiteDivision(topes)
                 ? router.cotizarMixto(order.getShippingCountry(), bultos, parcel.bultosPorClase(topes),
                         productosDe(order))
                 : bultos.size() == 1
@@ -540,6 +540,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // el front: quien llamase a la API directamente obtenía mercancía enviada gratis por un canal que
         // nadie había elegido, y al despachar caía en el transportista por defecto sin mirar qué llevaba.
         requireShippableQuote(quote);
+        // Una combinada pedida que esta cotización no ofrece (p. ej. el reparto por clase dejaría un pedido de almacén
+        // mixto) se rechaza: caer a «la más barata» cobraría y enviaría un plan que el cliente no eligió.
+        ShippingOptionResolver.exigeLaCombinadaPedida(quote, shippingOptionCode);
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.

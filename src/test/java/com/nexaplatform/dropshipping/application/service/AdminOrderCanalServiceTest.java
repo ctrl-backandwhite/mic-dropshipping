@@ -30,7 +30,9 @@ class AdminOrderCanalServiceTest {
 
     private final CanalDelEnvio canal = mock(CanalDelEnvio.class);
     private final OrderShipmentRepository bultos = mock(OrderShipmentRepository.class);
-    private final AdminOrderCanalService servicio = new AdminOrderCanalService(canal, bultos);
+    private final com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository contenidos = mock(
+            com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository.class);
+    private final AdminOrderCanalService servicio = new AdminOrderCanalService(canal, bultos, contenidos);
 
     private static Order pedido(String transportista, String codigo, OrderStatus estado, String tracking) {
         Order o = new Order();
@@ -128,5 +130,45 @@ class AdminOrderCanalServiceTest {
         assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.REFUNDED, null))).isFalse();
         assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.SHIPPED, "T1"))).isFalse();
         assertThat(servicio.tieneProblemaDeCanal(pedido(null, null, OrderStatus.DELIVERED, "T1"))).isFalse();
+    }
+
+    // ------------------------------------------------------------------ pedido dividido: el canal de la CLASE del bulto
+
+    @Test
+    @DisplayName("en un pedido dividido cada bulto se compara con el canal del grupo de SU clase, no con cualquiera")
+    void cadaBultoSeComparaConElGrupoDeSuClase() {
+        Order o = pedido("YUNEXPRESS", "THPHR", OrderStatus.SHIPPED, "T1");
+        o.setShippingGroups(new java.util.ArrayList<>(List.of(
+                new com.nexaplatform.dropshipping.domain.model.OrderShippingGroup(
+                        com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.GENERAL, "YUNEXPRESS", "THPHR", "g",
+                        600),
+                new com.nexaplatform.dropshipping.domain.model.OrderShippingGroup(
+                        com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.BATERIA, "YUNEXPRESS", "THZXR", "b",
+                        990))));
+        UUID idGeneral = UUID.randomUUID();
+        UUID idBateria = UUID.randomUUID();
+        OrderShipmentEntity deBolsos = OrderShipmentEntity.builder().id(idGeneral).sequenceNo(1).productCode("THZXR")
+                .build();
+        OrderShipmentEntity deRelojes = OrderShipmentEntity.builder().id(idBateria).sequenceNo(2).productCode("THZXR")
+                .build();
+        when(bultos.findByOrderIdOrderBySequenceNoAsc(o.getId())).thenReturn(List.of(deBolsos, deRelojes));
+        UUID lineaBolso = UUID.randomUUID();
+        UUID lineaReloj = UUID.randomUUID();
+        when(contenidos.findByShipmentId(idGeneral)).thenReturn(
+                List.of(com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
+                        .builder().orderItemId(lineaBolso).quantity(2).build()));
+        when(contenidos.findByShipmentId(idBateria)).thenReturn(
+                List.of(com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
+                        .builder().orderItemId(lineaReloj).quantity(2).build()));
+        when(canal.claseDeLineas(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(lineaBolso))))
+                .thenReturn(com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.GENERAL);
+        when(canal.claseDeLineas(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(lineaReloj))))
+                .thenReturn(com.nexaplatform.dropshipping.domain.enums.ClaseDeBulto.BATERIA);
+
+        var vistas = servicio.bultosDe(o);
+
+        // El bulto de bolsos salió por THZXR (línea de batería): NO es la de su clase, aunque THZXR sea un canal del pedido.
+        assertThat(vistas).extracting(AdminOrderCanalService.BultoDelPedido::coincideConElCanal).containsExactly(false,
+                true);
     }
 }

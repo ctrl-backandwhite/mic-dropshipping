@@ -475,7 +475,31 @@ public class CheckoutTotalsService {
         }
         int valor = envio == null ? 0 : envio.valorDeclaradoCents();
         ShippingQuote ofrecible = ShippingOptionResolver.sin(nueva, opcionesQueNoAdmitenElValor(nueva, country, valor));
-        return ShippingOptionResolver.resolve(ofrecible, anterior.code(), anterior.carrier());
+        // EXACTA, nunca «la más barata»: plan, canal, transportista y envío ya están fijados con la opción elegida, y
+        // caer a otra cobraría con un plan y guardaría el pedido con otro (revisión de seguridad, 19-dic-2026). En una
+        // combinada, además, han de ser los mismos componentes.
+        return ofrecible.options().stream().filter(o -> mismaOpcion(o, anterior)).findFirst().orElse(null);
+    }
+
+    private static boolean mismaOpcion(ShippingOption o, ShippingOption anterior) {
+        if (o.code() == null || anterior.code() == null || !o.code().equalsIgnoreCase(anterior.code())) {
+            return false;
+        }
+        if (o.carrier() == null || anterior.carrier() == null || !o.carrier().equalsIgnoreCase(anterior.carrier())) {
+            return false;
+        }
+        if (o.esMixta() != anterior.esMixta()) {
+            return false;
+        }
+        if (!o.esMixta()) {
+            return true;
+        }
+        for (int i = 0; i < 2; i++) {
+            if (!o.componentes().get(i).code().equalsIgnoreCase(anterior.componentes().get(i).code())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** Lo que el gancho del reparto vio: los bultos por peso y los que quedaron tras el tope. */

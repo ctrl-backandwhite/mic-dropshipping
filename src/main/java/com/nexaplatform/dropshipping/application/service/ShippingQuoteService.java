@@ -71,7 +71,7 @@ public class ShippingQuoteService {
         List<ProductEntity> productos = new ArrayList<>();
         ParcelAggregator parcel = agregar(lines, productos);
         List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(topes());
-        if (parcel.hayMezcla()) {
+        if (parcel.admiteDivision(topes())) {
             // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
             return router.cotizarMixto(country, bultos, parcel.bultosPorClase(topes()), productos);
         }

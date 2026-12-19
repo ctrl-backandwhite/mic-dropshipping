@@ -311,6 +311,8 @@ public class CheckoutPreviewService {
         // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
         ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
                 checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, country, subtotalUsdCents));
+        // Una combinada pedida que la cotización no ofrece se rechaza, igual que en el cobro: nunca se cae a otra.
+        ShippingOptionResolver.exigeLaCombinadaPedida(ofrecible, shippingOptionCode);
         ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         int shippingBaseUsdCents = quote.supported()
                 ? (shippingOption != null ? shippingOption.amountUsdCents() : quote.amountUsdCents())
@@ -344,7 +346,7 @@ public class CheckoutPreviewService {
                         : shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));
         CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
         if (conTope.cotizacion() != null) {
-            quote = conTope.cotizacion();
+            quote = conLaOtraFamilia(conTope.cotizacion(), quote, envioDividido);
         }
         if (conTope.opcion() != null) {
             shippingOption = conTope.opcion();
@@ -597,4 +599,27 @@ public class CheckoutPreviewService {
         return fromVariant != null && fromVariant > 0 ? fromVariant : 0;
     }
 
+    /**
+     * La cotización recotizada, sin perder la otra familia de opciones (combinadas o envío junto) de la original: la
+     * recotización de una combinada solo trae combinadas, y la de un envío junto solo trae comunes, y la lista del
+     * checkout perdía la mitad de lo que se ofrecía. Las opciones de la familia elegida son las recotizadas; las de la
+     * otra, las de la cotización original.
+     */
+    static ShippingQuote conLaOtraFamilia(ShippingQuote nueva, ShippingQuote original, boolean eligioMixta) {
+        if (original == null || original.options() == null || nueva == null || nueva.options() == null) {
+            return nueva;
+        }
+        List<ShippingOption> deLaOtraFamilia = original.options().stream().filter(o -> o.esMixta() != eligioMixta)
+                .toList();
+        if (deLaOtraFamilia.isEmpty()) {
+            return nueva;
+        }
+        List<ShippingOption> unidas = new java.util.ArrayList<>(nueva.options());
+        unidas.addAll(deLaOtraFamilia);
+        unidas.sort(java.util.Comparator.comparingInt(ShippingOption::amountUsdCents)
+                .thenComparingInt(ShippingOption::etaMaxDays).thenComparingInt(ShippingOption::etaMinDays));
+        return new ShippingQuote(nueva.supported(), nueva.countryCode(), nueva.amountUsdCents(), nueva.carrier(),
+                nueva.serviceName(), nueva.etaMinDays(), nueva.etaMaxDays(), nueva.zone(), unidas,
+                nueva.blockedReason());
+    }
 }

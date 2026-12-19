@@ -69,6 +69,10 @@ class CuponNoAlcanzaElMayoreoTest {
     @BeforeEach
     void setup() {
         ProductEntity cualquiera = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        // La recotización por tope de valor no interesa aquí: sin ella la vista previa no toca la lista de opciones.
+        lenient().when(totals
+                .computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(), any(), any())
+                .cotizacion()).thenReturn(null);
         lenient().when(products.findById(any())).thenReturn(Optional.of(cualquiera));
         // Un dólar la unidad en los dos, para que las cuentas se lean de un vistazo.
         lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd()).thenReturn(BigDecimal.ONE);

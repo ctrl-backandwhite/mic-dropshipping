@@ -184,4 +184,79 @@ class CheckoutTotalsPlanDivididoTest {
         assertThat(CheckoutTotalsService.Envio.de(combinada(), 4_500).plan()).isEqualTo(PLAN);
         assertThat(CheckoutTotalsService.Envio.de(combinada(), 4_500).canal()).isEqualTo("THPHR");
     }
+
+    // ── Fallar cerrado si la opción elegida desaparece al recotizar (revisión de seguridad, 19-dic-2026) ──
+
+    private static ShippingQuote cotizacionCon(ShippingOption... opciones) {
+        return new ShippingQuote(true, "ES", opciones[0].amountUsdCents(), "YUNEXPRESS", "x", 6, 10, "EU",
+                List.of(opciones));
+    }
+
+    @Test
+    void siLaCombinadaElegidaDesapareceAlRecotizarNoSeCobraOtraDistinta() {
+        // Qué se rompía: opcionDe caía a «la más barata» vía el resolutor, pero plan, canal y envío ya estaban fijados
+        // con la combinada elegida: se cobraba con el plan THPHR+THZXR y el pedido guardaba otro (ZBZXRPH+THZXR).
+        when(limites.resolve(any(), eq("THZXR"), any())).thenReturn(
+                new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+        ShippingOption combinada = combinada();
+        ShippingOption otraCombinada = ShippingOption.mixta(
+                new ShippingOption("ZBZXRPH", "Economy", 650, 7, 12, "YUNEXPRESS"),
+                new ShippingOption("THZXR", "Global battery", 1_980, 5, 8, "YUNEXPRESS"));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> servicio.computeConTope("ES", null, 6_000, 0, combinada, 1_590,
+                        List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(120, 120, 100, 160, true)),
+                        List.of(bolsos(1), relojes(2)), CheckoutTotalsService.Subsidy.NONE,
+                        CheckoutTotalsService.Envio.de(combinada, 6_000), bultos -> cotizacionCon(otraCombinada)))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class)
+                .hasMessageContaining("canal");
+    }
+
+    @Test
+    void siLaMismaCombinadaCambiaDeComponentesTampocoSeAcepta() {
+        when(limites.resolve(any(), eq("THZXR"), any())).thenReturn(
+                new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+        ShippingOption combinada = combinada();
+        // Mismo código compuesto «THPHR+THZXR» pero con componentes de otra línea: no es la opción que se eligió.
+        ShippingOption disfrazada = new ShippingOption("THPHR+THZXR", "x", 100, 6, 10, "YUNEXPRESS",
+                com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.MIXTA,
+                List.of(new ShippingOption("OTRA", "o", 50, 6, 10, "YUNEXPRESS"),
+                        new ShippingOption("THZXR", "b", 50, 5, 8, "YUNEXPRESS")));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> servicio.computeConTope("ES", null, 6_000, 0, combinada, 1_590,
+                        List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(120, 120, 100, 160, true)),
+                        List.of(bolsos(1), relojes(2)), CheckoutTotalsService.Subsidy.NONE,
+                        CheckoutTotalsService.Envio.de(combinada, 6_000), bultos -> cotizacionCon(disfrazada)))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class);
+    }
+
+    @Test
+    void conEnvioJuntoSiLaLineaElegidaDesapareceAlRecotizarFallaCerrado() {
+        // Dos bolsos pesados parten el bulto por el tope de peso; la recotización ya no ofrece THZXR sino otra línea.
+        when(limites.resolve(any(), eq("THZXR"), any())).thenReturn(
+                new ChannelLimit("THZXR", "ES", 500, 0, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+        ShippingOption comun = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> servicio.computeConTope("ES", null, 6_000, 0, comun,
+                990, List.of(new ParcelSpec(700, 280, 200, 220, false)), List.of(bolsos(2)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 6_000),
+                bultos -> cotizacionCon(new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS"))))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class);
+    }
+
+    @Test
+    void conEnvioJuntoSiLaLineaSigueOfrecidaSeAcepta() {
+        when(limites.resolve(any(), eq("THZXR"), any())).thenReturn(
+                new ChannelLimit("THZXR", "ES", 500, 0, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+        ShippingOption comun = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 6_000, 0, comun, 990,
+                List.of(new ParcelSpec(700, 280, 200, 220, false)), List.of(bolsos(2)),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 6_000),
+                bultos -> cotizacionCon(new ShippingOption("THZXR", "Global battery", 1_980, 5, 8, "YUNEXPRESS")));
+
+        assertThat(r.opcion().code()).isEqualTo("THZXR");
+        assertThat(r.totals().shippingBaseCents()).isEqualTo(1_980);
+    }
 }

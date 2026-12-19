@@ -98,11 +98,17 @@ public class CarrierChannelLimitService {
         }
 
         /**
-         * El divisor con que se REPARTE en bultos: el del canal si está sembrado, y 0 (sin volumétrico) si
-         * es el escalar de reserva, que no describe ninguna línea contratada.
+         * El divisor con que se REPARTE en bultos: el MISMO con el que se tarifa el bulto
+         * ({@code YunExpressFulfillmentService.chargeableWeightGrams}). En un canal sin fila en
+         * {@code carrier_channel_limit} ({@link Origen#GLOBAL}) es el escalar de configuración, y 0 si ese tampoco
+         * aplica volumétrico.
+         *
+         * <p>Qué se rompía (revisión de seguridad, 19-dic-2026): en GLOBAL se repartía sin volumétrico y se tarifaba
+         * con el global (6000), así que se formaba un bulto que luego no tenía tarifa. Reparto y tarifa no pueden
+         * medir con reglas distintas.
          */
         public int divisorDeReparto() {
-            return origen == Origen.GLOBAL ? 0 : volumetricDivisor;
+            return volumetricDivisor;
         }
     }
 

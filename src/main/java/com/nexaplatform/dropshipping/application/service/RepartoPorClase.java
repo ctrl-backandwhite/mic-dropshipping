@@ -73,4 +73,49 @@ public final class RepartoPorClase {
     public static ClaseDeBulto claseDe(boolean conBateria) {
         return conBateria ? ClaseDeBulto.BATERIA : ClaseDeBulto.GENERAL;
     }
+
+    /**
+     * ¿Dejaría este reparto por clase algún pedido de almacén {@code mixto}? Es decir, ¿hay un conjunto de bultos y
+     * proveedores ligados con al menos dos paquetes de entrada (proveedores) y al menos dos guías (bultos)? El almacén
+     * solo hace «un paquete → varias guías» o «varios paquetes → una guía», nunca «varios → varios».
+     *
+     * <p>Pasa cuando un proveedor cruza las dos clases (bolso + reloj) y otro aporta solo mercancía general: los dos
+     * bolsos comparten bulto, el reloj va aparte, y el proveedor que cruza liga los dos bultos. Decisión del titular
+     * (19-dic-2026): en ese caso NO se ofrece la opción dividida, solo el envío junto.
+     *
+     * <p>Reutiliza {@link GruposDeSalida#agrupa} —la misma regla que forma los pedidos de almacén— con un paquete de
+     * entrada por proveedor ({@code Unit.grupo}). Las unidades sin proveedor no cuentan.
+     */
+    public static boolean dejaPedidoMixto(List<Unit> unidades, Limits limitesGeneral, Limits limitesBateria) {
+        java.util.Map<String, java.util.UUID> idDeProveedor = new java.util.LinkedHashMap<>();
+        for (Unit u : unidades) {
+            if (u.grupo() != null) {
+                idDeProveedor.computeIfAbsent(u.grupo(), g -> java.util.UUID.randomUUID());
+            }
+        }
+        if (idDeProveedor.size() < 2) {
+            return false;
+        }
+        List<com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity> compras = new ArrayList<>();
+        java.util.Map<java.util.UUID, java.util.UUID> compraDeLinea = new java.util.HashMap<>();
+        for (java.util.UUID id : idDeProveedor.values()) {
+            // Un paquete de entrada por proveedor; su «línea» es él mismo.
+            compras.add(com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity.builder()
+                    .id(id).build());
+            compraDeLinea.put(id, id);
+        }
+        List<GruposDeSalida.Bulto> bultos = new ArrayList<>();
+        int numero = 1;
+        for (Bin bin : reparte(unidades, limitesGeneral, limitesBateria)) {
+            java.util.Map<java.util.UUID, Integer> porProveedor = new java.util.HashMap<>();
+            for (Unit u : bin.units()) {
+                if (u.grupo() != null) {
+                    porProveedor.merge(idDeProveedor.get(u.grupo()), 1, Integer::sum);
+                }
+            }
+            bultos.add(new GruposDeSalida.Bulto(numero, "B" + numero, porProveedor));
+            numero++;
+        }
+        return GruposDeSalida.agrupa(compras, compraDeLinea, bultos).stream().anyMatch(GruposDeSalida.Grupo::mixto);
+    }
 }

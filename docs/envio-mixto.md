@@ -30,10 +30,11 @@ las tres medidas > 0).
 | Aduana (`CustomsDutyLinesService.parcelsOf`) y emisión (`YunExpressFulfillmentService.splitOrder`) | El del canal: `CarrierChannelLimitService.resolve(...).divisorDeReparto()` |
 | `CartSuggestionService`, 4PX | Sin divisor (0) |
 
-`divisorDeReparto()` es el divisor del canal **si está sembrado** en `carrier_channel_limit`; con el escalar de reserva
-(`Origen.GLOBAL`, 6000) devuelve 0, porque ese valor no describe ninguna línea contratada y partir con él cambiaría pedidos
-que hoy salen bien (el `BPA` del sandbox). Si el canal elegido parte distinto que la cotización, `computeConTope` recotiza
-(ya lo hacía por el tope de valor declarado).
+`divisorDeReparto()` es **el mismo divisor con el que se tarifa** el bulto (`YunExpressFulfillmentService.chargeableWeightGrams`): el
+del canal si tiene fila en `carrier_channel_limit` y, si no la tiene (`Origen.GLOBAL`: hoy THZXR, ZBZXRPH y DHZXRPH), el escalar de
+configuración (`volumetric-divisor`, 6000). Antes devolvía 0 en GLOBAL y se repartía sin volumétrico lo que luego se tarifaba con él.
+4PX reparte con el mismo divisor en la emisión que la aduana y el cobro (`FourPxFulfillmentService.splitOrder`). Si el canal elegido
+parte distinto que la cotización, `computeConTope` recotiza (ya lo hacía por el tope de valor declarado).
 
 Con solo esto, 2 bolsos + 2 relojes salen en 2 bultos (`[2 bolsos]`, `[2 relojes]`) que `THZXR` cotiza.
 
@@ -109,11 +110,27 @@ como discrepancia que el bulto de batería salga por la línea del grupo de bate
 `EnvioMixtoIT` (cotización → pedido → `order_shipping_group` por HTTP y con Postgres real; clase propia porque necesita un
 transportista doble con canales reales, que `CheckoutFlowIT` —con el simulado— no tiene).
 
+## Revisión de seguridad (19-dic-2026)
+
+- **Proveedor que cruza las dos clases → no se ofrece la división** (decisión del titular). Con un proveedor que cruza las clases
+  (A: bolso + reloj) y otro con solo mercancía general (B: bolso), el reparto por clase dejaría un pedido de almacén `mixto`
+  («varios paquetes → varias guías», que el almacén no prepara). `RepartoPorClase.dejaPedidoMixto` lo detecta reutilizando
+  `GruposDeSalida.agrupa` (un paquete de entrada por proveedor, `Unit.grupo`); `ParcelAggregator.admiteDivision` lo aplica en la
+  cotización (no se generan combinadas: solo el envío junto) y `ShippingOptionResolver.exigeLaCombinadaPedida` en el cobro y en la
+  vista previa: un código compuesto que la cotización no ofrece se rechaza con `SHIPPING_NOT_AVAILABLE`, no cae a otra opción.
+- **`computeConTope` falla cerrado:** si al recotizar desaparece la opción elegida, ya no se cae a «la más barata». Se exige el mismo
+  código y transportista (y, en una combinada, los mismos componentes); si no, `SHIPPING_NOT_AVAILABLE`.
+- **La vista previa conserva la otra familia** de opciones (combinadas / envío junto) cuando la recotización solo trae la elegida.
+- **`coincideConElCanal`** compara el bulto con el canal del grupo de SU clase (la clase sale de lo que lleva: `CanalDelEnvio.claseDeLineas`).
+- **Margen conocido del tope de valor declarado.** `RepartoPorTopeDeclarado.aplica` atribuye el porte a cada bulto por su PESO (la
+  tarifa por bulto solo se conoce al cotizar, y la función tiene que ser idéntica en el cobro y en la emisión); el valor declarado
+  final de la guía lo reparte por tarifa de su canal. Un bulto puede quedar, por esa diferencia, algo por encima o por debajo del
+  tope respecto de lo que decidió el reparto. No se cambia el contrato de la función: sería pasarle tarifas que el cobro no tiene
+  en la primera vuelta. Pendiente, si el titular quiere afinarlo.
+
 ## Limitaciones abiertas
 
-- **Pedido de almacén `mixto`.** Con un proveedor que cruza las dos clases (A: bolso + reloj) y otro con solo mercancía general
-  (B: bolso), el reparto por clase junta los bolsos y deja el reloj aparte: dos paquetes de entrada y dos guías ligados por A, que
-  `GruposDeSalida` marca `mixto` (el almacén no hace «varios → varios»). Con un solo proveedor, o con uno por clase, sale limpio
-  (`SPLIT` / `REPACKAGING`). Caracterizado en `GruposDeSalidaMixtoTest`; sin arreglar, decisión pendiente.
+- **Pedido de almacén `mixto` en el envío junto.** El reparto de siempre (sin clases) no se ha tocado; el caso cruzado solo se evita
+  en la combinada. Caracterizado en `GruposDeSalidaMixtoTest`.
 - 4PX no recibe combinadas (`admiteEnvioDividido()` falso): emite con un único canal por pedido.
 - El panel de pedidos no pinta aún los grupos (`order_shipping_group`); las guías sí llevan su `productCode`.

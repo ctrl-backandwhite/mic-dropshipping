@@ -286,4 +286,32 @@ class ShippingQuoteServiceTest {
 
         assertThat(juntos).as("sin volumétrico solo cuenta el peso real (820 g): un solo bulto").hasSize(1);
     }
+
+    @Test
+    void si_un_proveedor_cruza_las_dos_clases_no_se_ofrece_la_division_solo_el_envio_junto() {
+        // Decisión del titular (19-dic-2026): el proveedor A lleva bolso y reloj y el B otro bolso; el reparto por clase
+        // dejaría un pedido de almacén «varios paquetes → varias guías», que el almacén no prepara.
+        com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity a = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity();
+        a.setId(UUID.randomUUID());
+        com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity b = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity();
+        b.setId(UUID.randomUUID());
+        ProductEntity bolsoA = bolso();
+        bolsoA.setSupplier(a);
+        ProductEntity relojA = reloj();
+        relojA.setSupplier(a);
+        ProductEntity bolsoB = bolso();
+        bolsoB.setSupplier(b);
+        UUID i1 = UUID.randomUUID();
+        UUID i2 = UUID.randomUUID();
+        UUID i3 = UUID.randomUUID();
+        when(productRepository.findById(i1)).thenReturn(Optional.of(bolsoA));
+        when(productRepository.findById(i2)).thenReturn(Optional.of(relojA));
+        when(productRepository.findById(i3)).thenReturn(Optional.of(bolsoB));
+        when(router.cotizarBultos(eq("ES"), anyList(), anyList())).thenReturn(okQuote());
+
+        service.quote("ES", List.of(new ShippingQuoteService.Line(i1, null, 1),
+                new ShippingQuoteService.Line(i2, null, 1), new ShippingQuoteService.Line(i3, null, 1)));
+
+        org.mockito.Mockito.verify(router, org.mockito.Mockito.never()).cotizarMixto(any(), any(), any(), anyList());
+    }
 }
