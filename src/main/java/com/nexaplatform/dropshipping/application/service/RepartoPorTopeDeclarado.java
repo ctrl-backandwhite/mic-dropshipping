@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter.Bin;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter.Unit;
 import com.nexaplatform.dropshipping.application.service.ValorDeclaradoDelPedido.Entrada;
@@ -72,6 +74,13 @@ public final class RepartoPorTopeDeclarado {
             origen.remove(mover);
             bultos.add(new ArrayList<>(List.of(mover)));
             partido = true;
+        }
+        if (bultos.size() >= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO
+                && bultoQueLlegaAlTope(bultos, topeCents, descuentoCents, porteCobradoCents, arancelCobradoCents) >= 0) {
+            // FALLA CERRADO: al tope de bultos y todavía hay uno que el transportista rechazaría. No se devuelve un
+            // reparto que incumple el tope; se rechaza como cualquier pedido que ningún canal admite.
+            throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),
+                    "Ningún canal de transporte admite este pedido para el destino indicado.");
         }
         if (!partido) {
             return porPeso;
