@@ -191,4 +191,28 @@ class CheckoutPreviewShippingOptionTest {
                 .thenReturn(500);
         return new com.nexaplatform.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
     }
+
+    @Test
+    @DisplayName("el filtro previo del contrato mide cada bulto con el descuento ya conocido, no el subtotal de lista")
+    void elFiltroDeOpcionesMideCadaBultoEnNeto() {
+        // Qué se rompía: el filtro y el Envio recibían el subtotal de lista (10,00), sin el descuento (2,00), y comparaban el
+        // PEDIDO con un tope que es por bulto.
+        org.mockito.Mockito.when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(200L);
+        ProductEntity sinSubvencion = mock(ProductEntity.class, RETURNS_DEEP_STUBS);
+        lenient().when(sinSubvencion.getDutyUserEur()).thenReturn(null);
+        lenient().when(products.findById(productId)).thenReturn(Optional.of(sinSubvencion));
+        lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).retailUsd()).thenReturn(new BigDecimal("10.00"));
+        lenient().when(pricing.priceFor(any(), any(), anyInt(), any()).displayAmount())
+                .thenReturn(new BigDecimal("10.00"));
+
+        service.compute("ES", null, List.of(new CheckoutPreviewService.Line(productId, null, 1)), UUID.randomUUID(),
+                null, "THPHR", null);
+
+        verify(totals, org.mockito.Mockito.atLeastOnce()).opcionesQueNoAdmitenElValorPorBulto(any(), anyString(), any(),
+                org.mockito.ArgumentMatchers.eq(200));
+        ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
+        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+                envio.capture(), any());
+        assertThat(envio.getValue().valorDeclaradoCents()).isEqualTo(800);
+    }
 }

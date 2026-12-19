@@ -128,10 +128,11 @@ class CheckoutTotalsConTopeTest {
                 linea("640520", "EVA slippers", 14_000));
         List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
 
-        org.assertj.core.api.Assertions.assertThatThrownBy(() -> servicio.computeConTope("ES", null, 28_000, 0,
-                opcion(PORTE_POR_BULTO), PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
-                bultos -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> servicio.computeConTope("ES", null, 28_000, 0, opcion(PORTE_POR_BULTO),
+                        PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                        new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
+                        bultos -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
                 .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class)
                 .hasMessageContaining("canal");
     }
@@ -178,7 +179,9 @@ class CheckoutTotalsConTopeTest {
         assertThat(r.totals().customsHandlingCents()).isEqualTo(DERECHO_POR_PARTIDA);
         assertThat(r.totals().descuentoCompraCents()).isEqualTo(DERECHO_POR_PARTIDA);
         // IVA sobre lo que se paga: 142 − 5 (descuento) + 15,99 (porte) + 0 (arancel cubierto).
-        verify(impuestos).taxCentsFor("ES", null, 14_200 - DERECHO_POR_PARTIDA + PORTE_POR_BULTO);
+        // Converge en dos vueltas (supone 10 de descuento, el real es 5): el cálculo final se repite con el mismo IVA.
+        verify(impuestos, org.mockito.Mockito.atLeastOnce()).taxCentsFor("ES", null,
+                14_200 - DERECHO_POR_PARTIDA + PORTE_POR_BULTO);
     }
 
     /**
@@ -195,9 +198,8 @@ class CheckoutTotalsConTopeTest {
 
         CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 15_600, 0, opcion(PORTE_POR_BULTO),
                 PORTE_POR_BULTO, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lineas,
-                new CheckoutTotalsService.Subsidy(0, 2 * 1_150), new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR",
-                        15_600),
-                bultos -> {
+                new CheckoutTotalsService.Subsidy(0, 2 * 1_150),
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 15_600), bultos -> {
                     recotizaciones.incrementAndGet();
                     return cotizacionDe(bultos);
                 });
@@ -219,5 +221,26 @@ class CheckoutTotalsConTopeTest {
                 bultos -> cotizacionDe(bultos));
 
         assertThat(r.bultos()).isEqualTo(1);
+    }
+
+    /**
+     * Regresión (revisión de seguridad, 19-dic-2026): confundir un CAMBIO DE REPARTO con una oscilación. Sin descuento ni
+     * subvención, 2 artículos de 70 $ (140 $ < 155 $) caben en un bulto de 1,8 kg, pero con el porte (15,99) y las dos
+     * partidas (2 x 5) llegan a 165,99 >= 155: hay que partir en DOS bultos, con DOS portes. La iteración devolvía el estado
+     * de la primera vuelta (porte 0, arancel 0) y cobraba UN bulto mientras la emisión sacaba dos guías.
+     */
+    @Test
+    void sinDescuentoElPorteYLosDerechosHacenPartirElBulto() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_000),
+                linea("640520", "EVA slippers", 7_000));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 14_000, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_000), bultos -> cotizacionDe(bultos));
+
+        assertThat(r.bultos()).isEqualTo(2);
+        assertThat(r.totals().shippingBaseCents()).as("dos portes").isEqualTo(2 * PORTE_POR_BULTO);
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DERECHO_POR_PARTIDA);
     }
 }

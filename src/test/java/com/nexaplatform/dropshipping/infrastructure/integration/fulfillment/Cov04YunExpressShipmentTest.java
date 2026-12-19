@@ -264,6 +264,30 @@ class Cov04YunExpressShipmentTest {
     }
 
     @Test
+    void elTopeDeValorDeclaradoSeMideEnNetoYElDescuentoNoSeRestaDosVeces() {
+        // 2 unidades de 80,00 de lista (160,00) con 20,00 de descuento total y 10,00 de porte: lo declarado es
+        // 140,00 + 10,00 = 150,00, por debajo del tope de 155,00: UN bulto. Qué se rompería: con el descuento restado
+        // dos veces (las unidades ya llegan netas) se declararía 130,00 + 10,00 y la guía no cuadraría con lo cobrado; con
+        // el precio de lista, 160,00 + 10,00 partiría un bulto que cabe.
+        when(customsValuation.reglaDeDeclarado(anyString()))
+                .thenReturn(new CustomsValuationService.ReglaDeDeclarado(true, 15500));
+        when(client.post(eq(PATH_CREATE), any(Object.class)))
+                .thenReturn(ok("{\"success\":true,\"result\":{\"waybill_number\":\"YT-A\"}}"));
+        Order order = pedido(linea(2, 8000));
+        order.setSubtotalCents(16000);
+        order.setDiscountCents(2000);
+        order.setShippingCents(1000);
+        order.setCustomsDutyCents(0);
+        order.setPorteCobradoCents(1000);
+        order.setArancelCobradoCents(0);
+
+        List<FulfillmentResult> results = service.createShipments(order);
+
+        assertThat(results).hasSize(1);
+        assertThat(results.get(0).declaredValueCents()).isEqualTo(15000);
+    }
+
+    @Test
     void enLaUeLaGuiaDeclaraLoQuePagaElCompradorSinSuImpuesto() {
         // NX-1796735158-7081 (botas a España): 7,95 $ de mercancía, 15,99 $ de porte y 5,43 $ de derechos.
         // Se declaraban 7,95 $ y YunExpress liquidó el 21 % de eso en vez del 21 % de 29,37 $.
@@ -437,8 +461,9 @@ class Cov04YunExpressShipmentTest {
 
         service.declarationFor(pedido(item));
 
-        // El valor declarado es el de la mercancía, y el bulto que lo ampara lleva UNA partida arancelaria.
-        verify(customsValuation).valuate("ES", 4500, 0, List.of(new DutyParcel(4500, 1)));
+        // El valor declarado es el de la mercancía, y el bulto que lo ampara lleva UNA partida arancelaria. El bulto se
+        // mide en NETO (19-dic-2026): 45,00 de la línea menos los 5,00 de descuento del pedido.
+        verify(customsValuation).valuate("ES", 4500, 0, List.of(new DutyParcel(4000, 1)));
     }
 
     @Test

@@ -81,3 +81,38 @@ Cuando el pedido viaja DIVIDIDO (bolsos por una línea general y relojes con pil
 valor declarado y el reparto del porte se calculan **bulto a bulto con el mismo reparto por clase** (`RepartoPorClase`), y el
 porte de cada bulto se tarifa con el canal de SU clase (`order_shipping_group`). Las reglas de arriba no cambian: lo que cambia es
 qué bultos hay y qué tarifa lleva cada uno.
+
+## Los topes se miden en NETO (19-dic-2026, 0.1.0-alpha.8)
+
+Petición del titular: «los 150 euros se deben contar considerando el Descuento por tu compra, para hacer el cálculo y dividir
+los paquetes». El valor de cada bulto contra el que se mide la franquicia del derecho fijo, el tope del contrato del transportista
+y el tope de valor declarado es **lo que el comprador paga por la mercancía**: precio de lista menos su parte del descuento total
+del pedido (cupón o referido + descuento por la compra, que ya va sumado en `discount_cents`).
+
+- **Una sola función:** `ValorDeclaradoDelPedido.unidadesNetas(unidades, descuento)` prorratea el descuento entre las unidades con
+  el mismo resto mayor que la declaración. `CustomsDutyLinesService.parcelsOf(..., descuento, ...)` (cobro) y
+  `DeclaracionDelPedido.unidadesDe(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
+  igual. Quien recibe unidades ya netas pasa descuento 0 a lo que descuenta por su cuenta (`RepartoPorTopeDeclarado.aplica`,
+  `DeclaracionDelPedido.valorDeclarado`): restarlo dos veces declararía de menos.
+- **Ejemplo:** diez relojes de 15,50 con 5,00 de subvención por unidad a España. Bruto 155 (> 150) pero neto 110: la partida se
+  cuenta, el arancel es 5 y el descuento por la compra 45 (antes: arancel 0 y descuento 50).
+- **Convergencia.** El descuento por la compra depende de si la partida se cuenta, y esto de cuánto es el neto. `computeConTope`
+  itera hasta que ni el reparto ni el descuento cambian: el descuento supuesto es el real. Hay oscilación solo si la iteración
+  vuelve a un ESTADO DE ENTRADA ya visto (descuento supuesto, porte, arancel y bultos cotizados); un cambio de reparto con el mismo
+  descuento sigue iterando (el porte y los derechos suponen otra cosa en la vuelta siguiente), que es lo que parte un bulto al
+  llegar al tope. **Lo cobrado es siempre un estado convergido**: si oscila (197 de lista y 50 de bolsa: contar la partida deja
+  152 > 150 y no contarla 147) o no converge en 8 vueltas, el pedido no se cobra. La oscilación se rechaza con el error de la
+  franquicia (`CUSTOMS_THRESHOLD_EXCEEDED`, «reduce el carrito por debajo de ese importe»), que es lo que el comprador puede hacer;
+  no converger se rechaza con `SHIPPING_NOT_AVAILABLE`. Antes se cobraba el estado «con la partida contada» guardando otro
+  descuento, y la emisión repartía con ese otro.
+- **Contrato del transportista.** El tope es POR BULTO y en NETO, y se comprueban TODOS los bultos (máximos y mínimos: 4PX US 1,
+  MA 5, ZA 5), como hace la emisión (`CanalDelEnvio.verifica`). El filtro previo de opciones
+  (`CheckoutTotalsService.opcionesQueNoAdmitenElValorPorBulto`, en cobro, vista previa y recotización) reparte con el descuento ya
+  conocido (cupón o referido) y mide cada bulto, SIN restar la bolsa del arancel: el descuento por la compra solo se sabe al
+  calcular los totales. Puede por eso dejar pasar una opción cuyo bulto pequeño incumple un mínimo una vez descontada la bolsa, y
+  entonces `compute` bloquea el pedido ANTES de cobrar; no se reintenta con otra opción (variante mínima aceptada: nunca se cobra
+  lo que la emisión rechazaría).
+- **4PX** declara por bulto y por línea con `valorDeclarado`/`lineasDeBulto`, como YunExpress (solo la mercancía neta, sin porte ni
+  derechos: 4PX no cobra sobre lo declarado).
+- **Distintivo del catálogo.** Sus líneas llevan valor 0 a propósito (no hay carrito con precios), así que la franquicia no
+  interviene y no cambia.

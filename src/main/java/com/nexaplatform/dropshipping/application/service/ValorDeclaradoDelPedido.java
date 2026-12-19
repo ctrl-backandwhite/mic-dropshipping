@@ -159,6 +159,35 @@ public final class ValorDeclaradoDelPedido {
         return out;
     }
 
+    /**
+     * Las unidades con su valor NETO: el precio de cada una menos la parte que le toca del descuento TOTAL del pedido
+     * (cupón o referido más el descuento por la compra), por el mismo resto mayor que usa la declaración
+     * ({@link #mercanciaNeta}).
+     *
+     * <p>Es el ayudante único de lo que hay que medir en neto: el umbral de 150 EUR por bulto del derecho fijo, el tope de
+     * valor del contrato del transportista y el tope de valor declarado se miden sobre lo que el comprador PAGA por la
+     * mercancía, no sobre el precio de lista (decisión del titular, 19-dic-2026). Con él, {@code Unit.valueCents},
+     * {@code Bin.valueCents} y {@code DutyParcel.valueCents} son netos en todas partes y nadie vuelve a restar el
+     * descuento: quien reciba estas unidades pasa descuento 0 a lo que descuenta por su cuenta.
+     *
+     * <p>El descuento nunca pasa de la mercancía (el valor no queda negativo). Sin descuento devuelve la misma lista.
+     */
+    public static List<ParcelSplitter.Unit> unidadesNetas(List<ParcelSplitter.Unit> unidades, int descuentoCents) {
+        if (unidades == null || unidades.isEmpty() || descuentoCents <= 0) {
+            return unidades;
+        }
+        long[] valores = unidades.stream().mapToLong(u -> Math.max(0, u.valueCents())).toArray();
+        long total = Arrays.stream(valores).sum();
+        long[] descuentos = reparteProporcional(Math.min(descuentoCents, total), valores);
+        List<ParcelSplitter.Unit> netas = new ArrayList<>(unidades.size());
+        for (int i = 0; i < valores.length; i++) {
+            ParcelSplitter.Unit u = unidades.get(i);
+            netas.add(new ParcelSplitter.Unit(u.lineIndex(), u.weightGrams(), (int) (valores[i] - descuentos[i]),
+                    u.lengthMm(), u.widthMm(), u.heightMm(), u.withBattery(), u.grupo(), u.clave()));
+        }
+        return netas;
+    }
+
     /** Valor neto de cada unidad: su valor menos la parte del descuento que le toca, por resto mayor. */
     private static long[][] mercanciaNeta(List<List<Unidad>> bultos, int descuentoCents) {
         int unidades = bultos.stream().mapToInt(List::size).sum();

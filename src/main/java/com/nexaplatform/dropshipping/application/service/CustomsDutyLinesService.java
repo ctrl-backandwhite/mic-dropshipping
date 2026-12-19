@@ -164,6 +164,32 @@ public class CustomsDutyLinesService {
      */
     public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, PlanDeEnvio plan,
             String countryCode, UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
+        return parcelsOf(lines, carrier, channelCode, plan, countryCode, 0, ajusteDeBultos);
+    }
+
+    /**
+     * Igual, con el descuento TOTAL del pedido (cupón o referido más el descuento por la compra): los bultos llevan el
+     * valor NETO, que es el que mide la franquicia de 150 EUR por bulto del derecho fijo.
+     */
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, String countryCode,
+            int descuentoCents) {
+        return parcelsOf(lines, carrier, channelCode, null, countryCode, descuentoCents, UnaryOperator.identity());
+    }
+
+    /**
+     * La versión completa: con plan de envío, descuento total del pedido y gancho del reparto.
+     *
+     * <p><b>Los valores son NETOS.</b> El derecho fijo de la UE no se aplica a un bulto que supera la franquicia, y esa
+     * franquicia se mide sobre lo que el comprador paga por la mercancía: con diez relojes de 15,50 y 5 de subvención
+     * cada uno, el bruto (155) pasaba de 150 y la partida no se contaba, cuando el neto (110) no pasa. El descuento se
+     * prorratea entre las unidades ({@link ValorDeclaradoDelPedido#unidadesNetas}) ANTES de repartir, así los límites de
+     * valor del canal y los topes de {@code RepartoPorTopeDeclarado} también miran el neto. Lo que no se expande por el
+     * tope de unidades recibe su parte proporcional del descuento.
+     *
+     * @param descuentoCents descuento total a prorratear; 0 = precios de lista
+     */
+    public List<DutyParcel> parcelsOf(List<Line> lines, String carrier, String channelCode, PlanDeEnvio plan,
+            String countryCode, int descuentoCents, UnaryOperator<List<ParcelSplitter.Bin>> ajusteDeBultos) {
         if (lines == null || lines.isEmpty()) {
             return List.of();
         }
@@ -185,6 +211,17 @@ public class CustomsDutyLinesService {
                         l.heightMm(), l.withBattery(), l.grupo(), classificationKey(l)));
             }
         }
+        // El descuento se reparte entre lo expandido y lo que no se expande en proporción a su valor de lista.
+        long brutoExpandido = units.stream().mapToLong(ParcelSplitter.Unit::valueCents).sum();
+        long brutoRestante = 0;
+        for (int i = 0; i < lines.size(); i++) {
+            brutoRestante += (long) sinExpandir[i] * Math.max(0, lines.get(i).unitPriceCents());
+        }
+        long brutoTotal = brutoExpandido + brutoRestante;
+        long descuentoTotal = Math.min(Math.max(0, descuentoCents), brutoTotal);
+        long descuentoExpandido = brutoTotal == 0 ? 0 : descuentoTotal * brutoExpandido / brutoTotal;
+        long descuentoRestante = descuentoTotal - descuentoExpandido;
+        units = ValorDeclaradoDelPedido.unidadesNetas(units, (int) descuentoExpandido);
         ParcelSplitter.Limits limites = limitesDe(carrier, plan != null ? plan.canalGeneral() : channelCode,
                 countryCode);
         int maxPeso = limites.maxWeightGrams();
@@ -208,7 +245,9 @@ public class CustomsDutyLinesService {
             int porBulto = Math.max(1, maxPeso / peso);
             for (int quedan = sinExpandir[i]; quedan > 0 && parcels.size() < tope; quedan -= porBulto) {
                 int enEste = Math.min(quedan, porBulto);
-                parcels.add(new DutyParcel(Math.multiplyExact(enEste, Math.max(0, l.unitPriceCents())), 1));
+                long bruto = (long) enEste * Math.max(0, l.unitPriceCents());
+                long descontado = brutoRestante == 0 ? 0 : descuentoRestante * bruto / brutoRestante;
+                parcels.add(new DutyParcel((int) (bruto - descontado), 1));
             }
         }
         if (log.isDebugEnabled()) {

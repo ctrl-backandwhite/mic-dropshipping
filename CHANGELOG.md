@@ -4,6 +4,33 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.8] — 2026-12-19
+
+- **Los 150 EUR se cuentan sobre lo que el comprador PAGA, descuento por la compra incluido** (petición del titular). El
+  derecho fijo de la UE no se aplica a un bulto que supera la franquicia, y esa franquicia se medía sobre el precio de lista:
+  diez relojes de 15,50 con 5 de subvención cada uno sumaban 155 brutos (> 150), la partida no se contaba, el arancel salía 0
+  y se «devolvían» 50. Neto son 110: la aduana sí cobra los 5 y solo sobran 45. Con cupones pasaba igual.
+  `ValorDeclaradoDelPedido.unidadesNetas` prorratea el descuento TOTAL (cupón o referido + descuento por la compra) entre las
+  unidades con el mismo resto mayor de la declaración; así `Unit.valueCents`, `Bin.valueCents` y `DutyParcel.valueCents` son
+  netos en cobro, aduana y emisión, y nadie vuelve a restar el descuento (el tope de valor declarado y la declaración reciben
+  descuento 0). Lo declarado no cambia: neto + porte + derechos.
+- **El cobro converge con el descuento real y nunca cobra un estado que no converge.** `computeConTope` vuelve a repartir y a
+  contar partidas hasta que ni el reparto ni el descuento supuesto cambian; solo hay oscilación si se repite un estado de
+  entrada completo (descuento, porte, arancel y bultos cotizados), de modo que un cambio de reparto con el mismo descuento sigue
+  iterando y parte el bulto que llega al tope. Si oscila contra la franquicia (contar la partida sube el neto por encima de 150 y
+  dejar de contarla lo baja) o no converge en 8 vueltas, el pedido se rechaza (`CUSTOMS_THRESHOLD_EXCEEDED`, «reduce el
+  carrito», y `SHIPPING_NOT_AVAILABLE` respectivamente) en vez de guardar un descuento distinto del que se usó para repartir.
+  Se corrige el comentario falso de que el derecho por partida «no depende del valor».
+- **El contrato del transportista es por bulto, en neto y con todos los bultos.** `compute` comprueba cada bulto (máximos y
+  mínimos, como la emisión) y el filtro previo de opciones mide cada bulto con el descuento ya conocido
+  (`opcionesQueNoAdmitenElValorPorBulto`), en cobro, vista previa y recotización.
+- **Desempate determinista al partir por tope de valor declarado:** a igual valor se mueve la unidad de menor `lineIndex` y luego
+  la de menor clave, no la que deje el céntimo del prorrateo.
+- **4PX declara en neto, por bulto y por línea**, con `valorDeclarado`/`lineasDeBulto` como YunExpress; se corrige que las
+  líneas se indexaran con el `lineIndex` del artículo sobre las líneas ya fusionadas.
+- **El aviso del umbral de las sugerencias del carrito** (`CartSuggestionService`) mide el neto: subtotal − descuento − descuento
+  por la compra.
+
 ## [0.1.0-alpha.7] — 2026-12-19
 
 - **El pedido mínimo se cumple sumando variantes** (decisión del titular): el carrito sincronizado ya no sube cada línea al

@@ -309,8 +309,12 @@ public class CheckoutPreviewService {
         // tarifa manda sobre la de la cotización, que es siempre la de la opción más barata.
         // Antes de elegir se retiran las líneas cuyo transportista no acepta el valor de este pedido: el
         // tope es del contrato de cada uno, así que con dos puede caer una y quedar la otra.
-        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
-                checkoutTotalsService.opcionesQueNoAdmitenElValor(quote, country, subtotalUsdCents));
+        // El tope del contrato es POR BULTO y del valor que el comprador PAGA: el filtro mide cada bulto en neto de lo que ya
+        // se conoce (cupón o referido), sin restar la bolsa del arancel, igual que el cobro.
+        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDeLasLineas(items));
+        int valorDelPedidoDescontado = discountedSubtotalUsdCents;
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote, checkoutTotalsService
+                .opcionesQueNoAdmitenElValorPorBulto(quote, country, lineasDeAduana, discountUsdCents));
         // Una combinada pedida que la cotización no ofrece se rechaza, igual que en el cobro: nunca se cae a otra.
         ShippingOptionResolver.exigeLaCombinadaPedida(ofrecible, shippingOptionCode);
         ShippingOption shippingOption = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
@@ -328,7 +332,6 @@ public class CheckoutPreviewService {
         // que el desglose mostrado coincida al céntimo con el pedido. Con el MISMO reparto en bultos que el
         // cobro y la emisión, incluido el tope de valor declarado: si un bulto con su porte y sus derechos
         // llegara al tope del transportista se parte y se recotiza.
-        ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDeLasLineas(items));
         List<ShippingQuoteService.Line> lineasDeEnvio = lines.stream()
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
                         valorPorLinea.getOrDefault(i, 0)))
@@ -340,7 +343,9 @@ public class CheckoutPreviewService {
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
-                shippingOption == null ? null : CheckoutTotalsService.Envio.de(shippingOption, subtotalUsdCents),
+                shippingOption == null
+                        ? null
+                        : CheckoutTotalsService.Envio.de(shippingOption, valorDelPedidoDescontado),
                 bultos -> envioDividido
                         ? shippingQuoteService.cotizaBultosDivididos(country, bultos, lineasDeEnvio)
                         : shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));

@@ -214,6 +214,41 @@ class CheckoutFlowIT extends BaseIntegration {
     }
 
     @Test
+    @DisplayName("los 150 se cuentan en NETO: diez unidades de 15,50 con 5,00 de subvención pagan el arancel de 5,00 y devuelven 45,00")
+    void laFranquiciaDeLos150SeMideSobreLoQuePagaElComprador() {
+        // Qué se rompía: el umbral de 150 por bulto del derecho fijo se medía sobre el precio de lista. Diez unidades de
+        // 15,50 suman 155,00 brutos (> 150): la partida no se contaba, el arancel salía 0 y se «devolvían» 50,00. Neto son
+        // 110,00 (155 − 45): la aduana SÍ cobra los 5,00 y solo sobran 45,00 de la bolsa de 50,00.
+        jdbcTemplate.update("UPDATE users SET country = 'ES' WHERE id = ?", userId);
+        jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
+                + " VALUES (gen_random_uuid(), 'EUR', 'Euro', '€', 'es-ES', 1.00, true) ON CONFLICT (code) DO NOTHING");
+        jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount,"
+                + " de_minimis_currency, over_threshold_policy, per_article_fee_amount, per_article_fee_currency,"
+                + " group_declaration_lines, active, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'DDP', 150,"
+                + " 'USD', 'SURCHARGE', 5.00, 'USD', true, true, now(), now())", PAIS);
+        // 10,50 de proveedor + 5,00 de subvención del arancel dentro del precio = 15,50 por unidad.
+        jdbcTemplate.update("UPDATE product SET base_price = 10.50, duty_user_eur = 5.00 WHERE id = ?", productId);
+        int unidad = 1_550;
+        int total = 10 * unidad - 4_500 + ENVIO_CENTS;
+
+        JsonNode cotizacion = cuerpo(cotizar(10, null).expectStatus().isOk());
+        assertThat(cotizacion.get("subtotalUsdCents").asInt()).isEqualTo(10 * unidad);
+        assertThat(cotizacion.get("purchaseDiscountUsdCents").asInt()).as("sobran 45 de los 50").isEqualTo(4_500);
+        assertThat(cotizacion.get("totalUsdCents").asInt()).isEqualTo(total);
+
+        JsonNode pedido = cuerpo(checkout(pedidoDe(10), null).expectStatus().isCreated());
+
+        assertThat(centimos(pedido, "total")).as("lo mostrado es lo cobrado").isEqualTo(total);
+        assertThat(centimos(pedido, "purchaseDiscount")).isEqualTo(4_500);
+        assertThat(jdbcTemplate.queryForObject("SELECT customs_duty_cents FROM customer_order", Integer.class))
+                .as("la aduana cobra los 5,00 de la única partida").isEqualTo(500);
+        assertThat(jdbcTemplate.queryForObject("SELECT arancel_cobrado_cents FROM customer_order", Integer.class))
+                .as("y los cubre la bolsa").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT descuento_compra_cents FROM customer_order", Integer.class))
+                .isEqualTo(4_500);
+    }
+
+    @Test
     @DisplayName("la vista previa del checkout y el pedido realmente cobrado coinciden al céntimo")
     void vistaPreviaYPedidoCoincidenAlCentimo() {
         JsonNode previa = cuerpo(cotizar(4, null).expectStatus().isOk());

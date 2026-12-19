@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsValuationService
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nexaplatform.dropshipping.application.service.DeclaracionDelPedido;
 import com.nexaplatform.dropshipping.application.service.ParcelSplitter;
+import com.nexaplatform.dropshipping.application.service.ValorDeclaradoDelPedido;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
@@ -596,10 +597,13 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             log.info("4PX: pedido {} repartido en {} bultos por los límites del canal", order.getOrderNumber(),
                     bultos.size());
         }
+        // Lo que se declara de cada bulto: la mercancía NETA de descuento (lo que paga el comprador sin su impuesto), por
+        // bulto y por línea, igual que YunExpress. Las unidades del reparto ya son netas (unidadesDe).
+        List<ValorDeclaradoDelPedido.Bulto> valores = declaracion.valorDeclarado(order, bultos, null, false);
         List<FulfillmentResult> resultados = new ArrayList<>();
         for (int i = 0; i < bultos.size(); i++) {
             try {
-                resultados.add(creaGuiaDeBulto(order, bultos.get(i), i + 1, canal));
+                resultados.add(creaGuiaDeBulto(order, bultos.get(i), i + 1, canal, valores.get(i)));
             } catch (RuntimeException e) {
                 log.error("4PX: el bulto {} del pedido {} falló con {} guía(s) ya emitida(s): {}", i + 1,
                         order.getOrderNumber(), resultados.size(), e.getMessage());
@@ -666,7 +670,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * consulta se lee por la <b>longitud de {@code data}</b>, no por el {@code result}: 4PX dice «no
      * existe» con un éxito y la lista vacía.
      */
-    private FulfillmentResult creaGuiaDeBulto(Order order, ParcelSplitter.Bin bulto, int sequenceNo, String canal) {
+    private FulfillmentResult creaGuiaDeBulto(Order order, ParcelSplitter.Bin bulto, int sequenceNo, String canal,
+            ValorDeclaradoDelPedido.Bulto valor) {
         String refNo = order.getOrderNumber() + "-" + sequenceNo;
         int etaMax = zone(order.getShippingCountry()).map(CarrierShippingZoneEntity::getEtaMaxDays).orElse(20);
         JsonNode yaCreado = envioExistente(refNo);
@@ -674,17 +679,17 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             log.info("4PX: el bulto {} del pedido {} ya existía con ref {}; se reutiliza en vez de duplicarlo",
                     sequenceNo, order.getOrderNumber(), refNo);
             return resultadoDe(yaCreado.path("consignment_info"), order, bulto, sequenceNo, etaMax, canal,
-                    declaracionDelBulto(order, bulto));
+                    declaracionDelBulto(order, bulto, valor), valor);
         }
-        ShipmentDeclaration declarada = declaracionDelBulto(order, bulto);
-        FourPxRequests.CreateOrder peticion = cuerpoDelAlta(order, bulto, refNo, canal);
+        ShipmentDeclaration declarada = declaracionDelBulto(order, bulto, valor);
+        FourPxRequests.CreateOrder peticion = cuerpoDelAlta(order, bulto, refNo, canal, valor);
         FourPxResponse respuesta = llama(Metodo.CREAR, peticion);
         if (!respuesta.hasData()) {
             throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
                     "4PX aceptó el alta del bulto " + sequenceNo + " del pedido " + order.getOrderNumber()
                             + " pero no devolvió ningún número. Hay que consultarlo antes de volver a crearlo.");
         }
-        return resultadoDe(respuesta.data(), order, bulto, sequenceNo, etaMax, canal, declarada);
+        return resultadoDe(respuesta.data(), order, bulto, sequenceNo, etaMax, canal, declarada, valor);
     }
 
     /**
@@ -704,7 +709,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
 
     /** El resultado del puerto a partir de los números que devuelve 4PX, en el alta o en la consulta. */
     private FulfillmentResult resultadoDe(JsonNode numeros, Order order, ParcelSplitter.Bin bulto, int sequenceNo,
-            int etaMax, String canal, ShipmentDeclaration declarada) {
+            int etaMax, String canal, ShipmentDeclaration declarada, ValorDeclaradoDelPedido.Bulto valor) {
         String suNumero = numeros.path("4px_tracking_no").asText("");
         String guia = numeros.path("ds_consignment_no").asText("");
         if (suNumero.isBlank() && guia.isBlank()) {
@@ -717,7 +722,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         String ultimaMilla = numeros.path("logistics_channel_no").asText("");
         String seguimiento = !ultimaMilla.isBlank() ? ultimaMilla : (!suNumero.isBlank() ? suNumero : guia);
         return new FulfillmentResult(CARRIER_NAME, seguimiento, !guia.isBlank() ? guia : suNumero, etaMax, sequenceNo,
-                bulto.spec().weightGrams(), bulto.valueCents(), canal, contenidoDe(bulto), declarada);
+                bulto.spec().weightGrams(), (int) valor.valorCents(), canal, contenidoDe(bulto), declarada);
     }
 
     /** Qué líneas del pedido —y cuántas unidades de cada una— viajan en este bulto. */
@@ -739,17 +744,24 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * pedido haría que un comprador que paga en pesos declarase en pesos, y eso lo rechazan.
      */
     FourPxRequests.CreateOrder cuerpoDelAlta(Order order, ParcelSplitter.Bin bulto, String refNo, String canal) {
+        return cuerpoDelAlta(order, bulto, refNo, canal,
+                declaracion.valorDeclarado(order, List.of(bulto), null, false).getFirst());
+    }
+
+    /** El alta con el valor declarado del bulto ya repartido ({@link DeclaracionDelPedido#valorDeclarado}). */
+    FourPxRequests.CreateOrder cuerpoDelAlta(Order order, ParcelSplitter.Bin bulto, String refNo, String canal,
+            ValorDeclaradoDelPedido.Bulto valor) {
         String destino = order.getShippingCountry();
         String moneda = monedaDeclarada(destino);
         CustomsValuation valoracion = customsValuation.valuate(destino,
                 Math.max(0, order.getSubtotalCents() - order.getDiscountCents()), order.getTaxCents(),
                 declaracion.bultosArancelarios(order, NOMBRE, canal));
-        List<FourPxRequests.DeclareProduct> declaradas = lineasDeclaradas(order, bulto, moneda);
+        List<FourPxRequests.DeclareProduct> declaradas = lineasDeclaradas(order, bulto, moneda, valor);
         FourPxRequests.Parcel paquete = new FourPxRequests.Parcel(Math.max(1, bulto.spec().weightGrams()),
                 bulto.spec().hasDimensions() ? cm(bulto.spec().lengthMm()) : null,
                 bulto.spec().hasDimensions() ? cm(bulto.spec().widthMm()) : null,
-                bulto.spec().hasDimensions() ? cm(bulto.spec().heightMm()) : null, enMoneda(bulto.valueCents(), moneda),
-                moneda, bulto.spec().withBattery() ? SI : NO, declaradas);
+                bulto.spec().hasDimensions() ? cm(bulto.spec().heightMm()) : null,
+                enMoneda((int) valor.valorCents(), moneda), moneda, bulto.spec().withBattery() ? SI : NO, declaradas);
         // El IOSS solo viaja cuando el pedido NO supera el umbral de minimis: por encima el régimen no
         // aplica y declararlo hace que la aduana rechace la liquidación.
         String ioss = !valoracion.deMinimisExceeded() ? iossNumberOrNull() : null;
@@ -796,15 +808,13 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * <p>{@code material} y {@code uses} NO se mandan aunque los tengamos: su guía dice que fuera de los
      * canales DHL y FedEx conviene no mandarlos.
      */
-    private List<FourPxRequests.DeclareProduct> lineasDeclaradas(Order order, ParcelSplitter.Bin bulto, String moneda) {
-        List<DeclaracionDelPedido.Linea> todas = declaracion.lineasDe(order);
+    private List<FourPxRequests.DeclareProduct> lineasDeclaradas(Order order, ParcelSplitter.Bin bulto, String moneda,
+            ValorDeclaradoDelPedido.Bulto valor) {
+        // Las líneas salen del propio bulto, con su valor neto: antes se tomaban las líneas fusionadas de TODO el pedido
+        // y se indexaban con el lineIndex del artículo, que deja de coincidir en cuanto dos artículos comparten línea.
         List<FourPxRequests.DeclareProduct> out = new ArrayList<>();
-        for (int linea = 0; linea < todas.size(); linea++) {
-            int cantidad = bulto.quantityOfLine(linea);
-            if (cantidad <= 0) {
-                continue;
-            }
-            DeclaracionDelPedido.Linea l = todas.get(linea);
+        for (DeclaracionDelPedido.Linea l : declaracion.lineasDeBulto(order, bulto, valor)) {
+            int cantidad = l.cantidad();
             BigDecimal unitario = enMonedaDesde(BigDecimal.valueOf(l.unitario()), l.moneda(), moneda);
             String partida = soloDigitos(l.partida());
             out.add(new FourPxRequests.DeclareProduct(l.nombreLocal(), l.nombreEn(), cantidad, unitario, moneda,
@@ -1338,16 +1348,12 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         return iossNumber != null && !iossNumber.isBlank() ? iossNumber.trim() : null;
     }
 
-    private ShipmentDeclaration declaracionDelBulto(Order order, ParcelSplitter.Bin bulto) {
+    private ShipmentDeclaration declaracionDelBulto(Order order, ParcelSplitter.Bin bulto,
+            ValorDeclaradoDelPedido.Bulto valor) {
         String moneda = monedaDeclarada(order.getShippingCountry());
-        List<DeclaracionDelPedido.Linea> todas = declaracion.lineasDe(order);
         List<DeclaredLine> lineas = new ArrayList<>();
-        for (int i = 0; i < todas.size(); i++) {
-            int cantidad = bulto.quantityOfLine(i);
-            if (cantidad <= 0) {
-                continue;
-            }
-            DeclaracionDelPedido.Linea l = todas.get(i);
+        for (DeclaracionDelPedido.Linea l : declaracion.lineasDeBulto(order, bulto, valor)) {
+            int cantidad = l.cantidad();
             // Marca y origen SÍ se archivan aquí, al contrario que con YunExpress: a 4PX se le transmiten
             // de verdad, y esta copia es «lo que se transmitió». Material y uso van a nulo por lo mismo:
             // en este canal no se mandan.

@@ -937,8 +937,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         }
         ValorDeclaradoDelPedido.Cobrados cobrados = ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(),
                 order.getArancelCobradoCents(), order.getShippingCents(), order.getCustomsDutyCents());
-        return RepartoPorTopeDeclarado.aplica(porPeso, regla.topeCents(), order.getDiscountCents(),
-                cobrados.porteCents(), cobrados.arancelCents());
+        // Descuento 0: los bultos salen de unidadesDe(), con las unidades ya netas del descuento del pedido.
+        return RepartoPorTopeDeclarado.aplica(porPeso, regla.topeCents(), 0, cobrados.porteCents(),
+                cobrados.arancelCents());
     }
 
     /**

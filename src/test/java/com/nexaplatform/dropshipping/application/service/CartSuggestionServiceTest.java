@@ -265,4 +265,23 @@ class CartSuggestionServiceTest {
 
         assertEquals(3, service.para(List.of(new Linea(enCarrito, null, 1)), "es").items().size());
     }
+
+    @Test
+    @DisplayName("El umbral de 150 EUR se mide sobre lo que paga el comprador: sin descuento ni descuento por la compra")
+    void elUmbralSeMideEnNeto() {
+        // Qué se rompía: valorDe usaba el subtotal de lista. Un carrito de 160,00 con 10,00 de cupón y 20,00 de descuento
+        // por la compra paga 130,00: tiene 20,00 de hueco, y se le decía que ya estaba por encima del umbral.
+        CheckoutTotalsService.CheckoutTotals totales = Mockito.mock(CheckoutTotalsService.CheckoutTotals.class);
+        Mockito.when(totales.descuentoCompraCents()).thenReturn(2_000);
+        Mockito.when(checkoutPreview.compute(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
+                .thenReturn(new CheckoutPreviewService.Preview(null, 16_000, 1_000, 0, 0, 0, null, null, null, null,
+                        null, totales, null, null, null, null, null, 0));
+        conCandidatos(producto(candidatoGratis, "calcetines", "Calcetines"));
+        Mockito.when(dutyBadges.badgesFor(Mockito.any(), Mockito.any(), Mockito.any()))
+                .thenReturn(Map.of(candidatoGratis, new DutyBadge(0, "0,00 €", grupo, false)));
+        Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any()))
+                .thenReturn(new ShippingQuote(true, "ES", 500, "YunExpress", "BPA", 5, 9, "EU"));
+
+        assertEquals(1, service.para(List.of(new Linea(enCarrito, null, 1)), "es").items().size());
+    }
 }
