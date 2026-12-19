@@ -368,6 +368,54 @@ public class CustomsValuationService {
                 .orElse(0);
     }
 
+    /** Tope de valor declarado por paquete en México: 300 USD (contrato de THPHR citado en schema-v149). */
+    static final int TOPE_MEXICO_USD_CENTS = 30_000;
+
+    /**
+     * Cómo se declara un pedido a ese destino: si el transportista cobra su impuesto sobre el valor declarado
+     * (y entonces se declara lo que paga el comprador sin su impuesto, ver {@link ValorDeclaradoDelPedido}) y
+     * cuál es el tope de valor declarado por bulto.
+     *
+     * @param cobraSobreLoDeclarado {@code true} en la UE con el prepago V1 (IOSS) y en México (33,5 %)
+     * @param topeCents             a partir de este valor declarado (>=) el transportista rechaza el bulto, en
+     *                              céntimos USD; 0 = sin tope
+     */
+    public record ReglaDeDeclarado(boolean cobraSobreLoDeclarado, int topeCents) {
+
+        /** Destino donde se declara solo la mercancía neta de descuento. */
+        public static final ReglaDeDeclarado SOLO_MERCANCIA = new ReglaDeDeclarado(false, 0);
+    }
+
+    /**
+     * La regla de declaración del destino.
+     *
+     * <p>Solo la UE (servicio {@code V1}) y México cobran sobre lo declarado: el contrato de THPHR dice, de
+     * México, «依据客户申报的产品价值收取33.5%的税金». Emiratos (5 %), Arabia Saudí (15 % + 34 RMB) y Canadá
+     * (18 %) también prepagan, pero nada de lo escrito en el repositorio dice que su base sea el valor
+     * declarado ni da su tope por paquete, y declarar de más donde no hace falta sobrepaga impuesto: se
+     * quedan como mercancía neta hasta que el contrato lo confirme (ver docs/valor-declarado.md).
+     */
+    @Transactional(readOnly = true)
+    public ReglaDeDeclarado reglaDeDeclarado(String countryCode) {
+        Optional<CountryCustomsRuleEntity> found = activeRule(countryCode);
+        if (found.isEmpty()) {
+            return ReglaDeDeclarado.SOLO_MERCANCIA;
+        }
+        CountryCustomsRuleEntity r = found.get();
+        boolean ddp = TaxMode.from(r.getTaxMode()) == TaxMode.DDP;
+        boolean ue = "V1"
+                .equalsIgnoreCase(r.getVatPrepayServiceCode() == null ? "" : r.getVatPrepayServiceCode().trim());
+        boolean mexico = "MX".equalsIgnoreCase(countryCode == null ? "" : countryCode.trim());
+        if (!ddp || !r.isCarrierPrepaysVat() || !(ue || mexico)) {
+            return ReglaDeDeclarado.SOLO_MERCANCIA;
+        }
+        int tope = carrierLimitCents(r);
+        if (tope <= 0 && mexico) {
+            tope = TOPE_MEXICO_USD_CENTS;
+        }
+        return new ReglaDeDeclarado(true, Math.max(0, tope));
+    }
+
     /** Modo de despacho fiscal configurado para el país (DDP si no hay regla). */
     @Transactional(readOnly = true)
     public TaxMode taxModeFor(String countryCode) {
@@ -459,10 +507,16 @@ public class CustomsValuationService {
      * ha facilitado.
      */
     private boolean carrierRejects(CountryCustomsRuleEntity rule, int intrinsicValueCents) {
+        int limit = carrierLimitCents(rule);
+        return limit > 0 && intrinsicValueCents >= limit;
+    }
+
+    /** El menor de los dos topes del transportista en céntimos USD; 0 = sin tope configurado. */
+    private int carrierLimitCents(CountryCustomsRuleEntity rule) {
         int primary = toUsdCents(rule.getCarrierMaxAmount(), rule.getCarrierMaxCurrency());
         int alternate = toUsdCents(rule.getCarrierMaxAltAmount(), rule.getCarrierMaxAltCurrency());
         int limit = Math.min(primary > 0 ? primary : Integer.MAX_VALUE, alternate > 0 ? alternate : Integer.MAX_VALUE);
-        return limit != Integer.MAX_VALUE && intrinsicValueCents >= limit;
+        return limit == Integer.MAX_VALUE ? 0 : limit;
     }
 
     /**

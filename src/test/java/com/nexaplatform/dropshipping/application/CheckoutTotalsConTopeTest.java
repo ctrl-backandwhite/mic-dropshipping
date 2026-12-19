@@ -1,0 +1,154 @@
+package com.nexaplatform.dropshipping.application;
+
+import com.nexaplatform.dropshipping.application.service.CarrierContractService;
+import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
+import com.nexaplatform.dropshipping.application.service.CountryTaxService;
+import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.CustomsValuationService.CustomsValuation;
+import com.nexaplatform.dropshipping.application.service.CustomsValuationService.ReglaDeDeclarado;
+import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
+import com.nexaplatform.dropshipping.domain.enums.OverThresholdPolicy;
+import com.nexaplatform.dropshipping.domain.enums.TaxMode;
+import com.nexaplatform.dropshipping.domain.model.ShippingOption;
+import com.nexaplatform.dropshipping.domain.model.ShippingQuote;
+import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * El checkout cuenta los bultos con el MISMO reparto que la emisión, incluido el tope de valor declarado:
+ * un bulto que con el porte y los derechos cobrados llegaría al tope del transportista se parte, y el
+ * checkout cobra el porte y los 5 EUR de derechos del bulto extra. Si cobrara con un bulto y emitiera dos,
+ * el porte y los derechos del segundo los pondría el comercio.
+ */
+class CheckoutTotalsConTopeTest {
+
+    private static final int TOPE = 15_500;
+    private static final int PORTE_POR_BULTO = 1_599;
+    private static final int DERECHO_POR_PARTIDA = 500;
+
+    private final CountryTaxService impuestos = mock(CountryTaxService.class);
+    private final CustomsValuationService aduana = mock(CustomsValuationService.class);
+    private final FulfillmentProviderSelector transportistas = mock(FulfillmentProviderSelector.class);
+    private final CarrierContractService contrato = mock(CarrierContractService.class);
+    private CheckoutTotalsService servicio;
+
+    @BeforeEach
+    void preparar() {
+        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
+        ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2000);
+        servicio = new CheckoutTotalsService(impuestos, aduana, transportistas, contrato, lineas);
+        when(aduana.taxModeFor(any())).thenReturn(TaxMode.DDP);
+        when(aduana.reglaDeDeclarado(anyString())).thenReturn(new ReglaDeDeclarado(true, TOPE));
+        when(transportistas.llamado(any())).thenReturn(Optional.empty());
+        when(contrato.rechazoPorValor(any(), any(), any(), anyInt())).thenReturn(Optional.empty());
+        when(contrato.queNoAdmitenElValor(any(), any(), anyInt())).thenReturn(List.of());
+        when(impuestos.rateBpsFor(any(), any())).thenReturn(2100);
+        when(impuestos.taxCentsFor(any(), any(), anyInt())).thenAnswer(
+                inv -> BigDecimal.valueOf(inv.getArgument(2, Integer.class)).multiply(BigDecimal.valueOf(21))
+                        .divide(BigDecimal.valueOf(100), 0, RoundingMode.HALF_UP).intValue());
+        // Los derechos de la UE: 5 EUR (aquí 5 $) por partida arancelaria y por bulto.
+        when(aduana.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
+            List<CustomsDutyLinesService.DutyParcel> bultos = inv.getArgument(3);
+            int derechos = bultos.stream().mapToInt(b -> b.tariffLines() * DERECHO_POR_PARTIDA).sum();
+            return new CustomsValuation("ES", TaxMode.DDP, 0, false, OverThresholdPolicy.ALLOW, derechos, false, "",
+                    true, "V1");
+        });
+    }
+
+    private static CustomsDutyLinesService.Line linea(String hs, String descripcion, int precio) {
+        return new CustomsDutyLinesService.Line(UUID.randomUUID(), hs, descripcion, "CN", 1, precio, 900, 0, 0, 0,
+                false, null);
+    }
+
+    private static ShippingOption opcion(int centavos) {
+        return new ShippingOption("THPHR", "Global line", centavos, 7, 15, "YUNEXPRESS");
+    }
+
+    /** Cotizar cada bulto cuesta lo mismo: el porte total es el de uno por el número de bultos. */
+    private static ShippingQuote cotizacionDe(List<ParcelSpec> bultos) {
+        return new ShippingQuote(true, "ES", PORTE_POR_BULTO * bultos.size(), "YUNEXPRESS", "Global", 7, 15, "EU",
+                List.of(opcion(PORTE_POR_BULTO * bultos.size())));
+    }
+
+    @Test
+    void elBultoQueConLoAnadidoLlegaAlTopeSeParteYElCheckoutCobraSuPorteYSusDerechos() {
+        // Dos artículos de 140 $ en un solo bulto de 2 kg declararían 280 $ + porte + derechos: por encima del tope
+        // de 155 $. Se parten en dos bultos (uno por artículo) y el checkout tiene que contar DOS portes y DOS
+        // derechos, no uno: si cobrara con un bulto y la emisión sacara dos guías, el segundo porte y los 5 EUR
+        // del segundo bulto los pondría el comercio.
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 14_000),
+                linea("640520", "EVA slippers", 14_000));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+        AtomicInteger recotizaciones = new AtomicInteger();
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 28_000, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000), bultos -> {
+                    recotizaciones.incrementAndGet();
+                    return cotizacionDe(bultos);
+                });
+
+        assertThat(r.bultos()).isEqualTo(2);
+        assertThat(recotizaciones.get()).isEqualTo(1);
+        assertThat(r.totals().shippingBaseCents()).isEqualTo(2 * PORTE_POR_BULTO);
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DERECHO_POR_PARTIDA);
+        assertThat(r.totals().shippingCents()).isEqualTo(2 * PORTE_POR_BULTO + 2 * DERECHO_POR_PARTIDA);
+        // El impuesto se cobra sobre lo que se paga de verdad: mercancía + 2 portes + 2 derechos.
+        verify(impuestos).taxCentsFor("ES", null, 28_000 + 2 * PORTE_POR_BULTO + 2 * DERECHO_POR_PARTIDA);
+    }
+
+    @Test
+    void sinLlegarAlTopeNoSeParteNiSeRecotiza() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 3_000),
+                linea("640520", "EVA slippers", 3_000));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+        AtomicInteger recotizaciones = new AtomicInteger();
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 6_000, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 6_000), bultos -> {
+                    recotizaciones.incrementAndGet();
+                    return cotizacionDe(bultos);
+                });
+
+        assertThat(r.bultos()).isEqualTo(1);
+        assertThat(recotizaciones.get()).isZero();
+        // Un bulto con dos partidas: dos derechos.
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DERECHO_POR_PARTIDA);
+        assertThat(r.totals().shippingBaseCents()).isEqualTo(PORTE_POR_BULTO);
+    }
+
+    @Test
+    void fueraDeLaUeYMexicoNuncaSeParte() {
+        when(aduana.reglaDeDeclarado(anyString())).thenReturn(ReglaDeDeclarado.SOLO_MERCANCIA);
+        List<CustomsDutyLinesService.Line> lineas = new ArrayList<>(
+                List.of(linea("610910", "Cotton shirt", 14_000), linea("640520", "EVA slippers", 14_000)));
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("US", null, 28_000, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lineas,
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
+                bultos -> cotizacionDe(bultos));
+
+        assertThat(r.bultos()).isEqualTo(1);
+    }
+}

@@ -60,11 +60,24 @@ public class ShippingQuoteService {
      * vista previa del checkout y el importe cobrado no puedan divergir.
      */
     public ShippingQuote quote(String country, List<Line> lines) {
+        List<ProductEntity> productos = new ArrayList<>();
+        List<FulfillmentProvider.ParcelSpec> bultos = bultosDe(lines, productos);
+        return cotizaConProductos(country, bultos, productos);
+    }
+
+    /**
+     * Los bultos con que se cotiza un carrito: 2 kg como máximo cada uno, y cada uno con su tarifa (es lo que
+     * se emite y lo que se cobra).
+     */
+    public List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines) {
+        return bultosDe(lines, new ArrayList<>());
+    }
+
+    private List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines, List<ProductEntity> productos) {
         ParcelAggregator parcel = new ParcelAggregator();
         // Los productos del carrito se guardan además de pesarlos: desde que hay dos transportistas, QUÉ
         // se envía decide QUIÉN puede llevarlo. La línea de ropa de YunExpress solo admite textil, así
         // que sin esta lista se ofrecerían formas de envío que el transportista rechaza al despachar.
-        List<ProductEntity> productos = new ArrayList<>();
         if (lines != null) {
             for (Line line : lines) {
                 ProductEntity product = productRepository.findById(line.productId()).orElse(null);
@@ -76,8 +89,22 @@ public class ShippingQuoteService {
                 }
             }
         }
-        // En bultos de 2 kg como máximo, cada uno con su tarifa: es lo que se emite y lo que se cobra.
-        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(maxPesoPorBulto, maxValorPorBulto);
+        return parcel.bultos(maxPesoPorBulto, maxValorPorBulto);
+    }
+
+    /** Cotiza ESOS bultos (el reparto final, tras el tope de valor declarado) para las líneas del carrito. */
+    public ShippingQuote cotizaBultos(String country, List<FulfillmentProvider.ParcelSpec> bultos, List<Line> lines) {
+        List<ProductEntity> productos = new ArrayList<>();
+        if (lines != null) {
+            for (Line line : lines) {
+                productRepository.findById(line.productId()).ifPresent(productos::add);
+            }
+        }
+        return cotizaConProductos(country, bultos, productos);
+    }
+
+    private ShippingQuote cotizaConProductos(String country, List<FulfillmentProvider.ParcelSpec> bultos,
+            List<ProductEntity> productos) {
         return bultos.size() == 1
                 ? router.cotizar(country, bultos.get(0), productos)
                 : router.cotizarBultos(country, bultos, productos);

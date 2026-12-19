@@ -427,3 +427,5 @@ databaseChangeLog:
       file: db/changelog/schema-v208-avisos-push-y-version-de-app.sql
   - include:
       file: db/changelog/schema-v209-indice-de-pedidos-sin-pagar.sql
+  - include:
+      file: db/changelog/schema-v210-porte-y-arancel-cobrados.sql

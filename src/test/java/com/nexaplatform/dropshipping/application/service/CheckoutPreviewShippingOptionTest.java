@@ -76,6 +76,14 @@ class CheckoutPreviewShippingOptionTest {
         lenient().when(currency.usdToDisplay(any(BigDecimal.class))).thenAnswer(i -> i.getArgument(0));
         lenient().when(currency.usdTo(any(BigDecimal.class), anyString())).thenReturn(BigDecimal.ZERO);
         lenient().when(currency.decimalsOf(anyString())).thenReturn(2);
+        // El desglose se calcula con la opción cotizada (la recotización por tope de valor declarado solo
+        // la cambia si el reparto en bultos cambia): el doble devuelve la misma opción que recibe.
+        lenient()
+                .when(totals.computeConTope(any(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+                        any(), any()))
+                .thenAnswer(inv -> new CheckoutTotalsService.ConTope(
+                        mock(CheckoutTotalsService.CheckoutTotals.class, RETURNS_DEEP_STUBS), inv.getArgument(4), null,
+                        1));
         lenient().when(affiliate.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         lenient().when(shipping.quote(anyString(), any())).thenReturn(
                 new ShippingQuote(true, "ES", 785, "Standard Shipping", "Standard Shipping", 5, 8, "EU", OPCIONES));
@@ -89,7 +97,8 @@ class CheckoutPreviewShippingOptionTest {
     /** La tarifa que el desglose ha usado como base del envío (y, con ella, de la base del impuesto). */
     private int tarifaUsada() {
         ArgumentCaptor<Integer> envio = ArgumentCaptor.forClass(Integer.class);
-        verify(totals).compute(anyString(), any(), anyInt(), envio.capture(), any(), any(), any());
+        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), envio.capture(), any(), any(),
+                any(), any(), any());
         return envio.getValue();
     }
 
@@ -113,7 +122,8 @@ class CheckoutPreviewShippingOptionTest {
         CheckoutPreviewService.Preview preview = previewCon("QC");
 
         ArgumentCaptor<CheckoutTotalsService.Envio> envio = ArgumentCaptor.forClass(CheckoutTotalsService.Envio.class);
-        verify(totals).compute(anyString(), any(), anyInt(), anyInt(), any(), any(), envio.capture());
+        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
+                envio.capture(), any());
         assertThat(envio.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
         assertThat(envio.getValue().canal()).isEqualTo("QC");
     }
@@ -158,7 +168,8 @@ class CheckoutPreviewShippingOptionTest {
 
         previewCon("THPHR");
 
-        verify(totals).compute(anyString(), any(), anyInt(), eq(0), any(), any(), any());
+        verify(totals).computeConTope(anyString(), any(), anyInt(), anyInt(), any(), eq(0), any(), any(), any(), any(),
+                any());
     }
 
     /**

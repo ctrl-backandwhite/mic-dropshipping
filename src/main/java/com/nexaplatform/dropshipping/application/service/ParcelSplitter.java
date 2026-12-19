@@ -265,6 +265,11 @@ public final class ParcelSplitter {
      * sumadas—, que es la aproximación conservadora habitual para un paquete único.
      */
     private static Bin toBin(List<Unit> units) {
+        return binDe(units);
+    }
+
+    /** Un bulto formado con exactamente esas unidades (lo usa el reparto por tope de valor declarado). */
+    public static Bin binDe(List<Unit> units) {
         int weight = 0;
         int value = 0;
         int maxLength = 0;
