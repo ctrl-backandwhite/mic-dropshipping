@@ -4,6 +4,24 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.6] — 2026-12-19
+
+- **El comprador paga exactamente el arancel que cobra la aduana.** La subvención del arancel de cada producto
+  (`duty_user_eur`) va dentro del precio de CADA unidad, pero la aduana de la UE cobra 5 EUR por partida y bulto. Con tres
+  unidades iguales el comprador pagaba 15 EUR para un arancel de 5 y los 10 se quedaban como ganancia. Ahora lo que sobra
+  tras pagar el arancel real se **descuenta del total antes del IVA** (el IVA baja con él) y se muestra como
+  **«Descuento por tu compra»**, no como algo de aranceles (decisión del titular). También sobra entero cuando el destino no
+  cobra arancel aquí: comprador de la UE que envía fuera, o transportista DDU. La subvención del envío no cambia.
+- **La bolsa del arancel cuenta solo lo que de verdad va en los precios:** con el mismo país (el del comprador) y el mismo
+  redondeo por unidad que `PricingService`. Un comprador de fuera de la UE que envía a la UE ya no recibe gratis un arancel
+  que no pagó, y con muchas unidades no se pierden céntimos.
+- **Lo declarado a YunExpress sigue siendo lo que paga el comprador sin impuestos:** el descuento por la compra va sumado al
+  descuento del pedido, así que lo restan el total, el cobro, el reembolso, la factura, el reparto por tope y la declaración.
+- **Nueva columna `customer_order.descuento_compra_cents`** (v211, nula en pedidos anteriores) para desglosarlo. La
+  cotización publica `purchaseDiscountUsdCents` / `purchaseDiscountFormatted`; el pedido, `purchaseDiscount` /
+  `purchaseDiscountFormatted` (y `discount` pasa a ser solo el de cupón o referido); la factura lo imprime en su línea, en
+  los 8 idiomas.
+
 ## [0.1.0-alpha.5] — 2026-12-19
 
 - **El valor declarado a YunExpress es lo que paga el comprador sin su propio impuesto.** YunExpress liquida el IVA de la UE

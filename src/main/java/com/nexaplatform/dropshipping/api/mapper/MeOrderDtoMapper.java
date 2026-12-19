@@ -72,6 +72,7 @@ public class MeOrderDtoMapper {
         BigDecimal customsDuty = amounts.customsDuty();
         BigDecimal tax = amounts.tax();
         BigDecimal discount = amounts.discount();
+        BigDecimal purchaseDiscount = amounts.purchaseDiscount();
         BigDecimal total = amounts.total();
 
         // Las líneas de la ficha: el unitario convertido (lo que el cliente reconoce) y el importe de la
@@ -95,6 +96,7 @@ public class MeOrderDtoMapper {
             shipping = shipping.multiply(f).setScale(2, RoundingMode.HALF_UP);
             customsDuty = customsDuty.multiply(f).setScale(2, RoundingMode.HALF_UP);
             discount = discount.multiply(f).setScale(2, RoundingMode.HALF_UP);
+            purchaseDiscount = purchaseDiscount.multiply(f).setScale(2, RoundingMode.HALF_UP);
             total = settle.setScale(2, RoundingMode.HALF_UP);
             // El impuesto se despeja del resto: es el único componente que no se escala directamente,
             // así que absorbe el céntimo de redondeo y la suma sigue dando lo cobrado.
@@ -104,13 +106,19 @@ public class MeOrderDtoMapper {
         return MeOrderDetailDtoOut.builder().id(model.getId()).orderNumber(model.getOrderNumber())
                 .externalOrderId(model.getExternalOrderId())
                 .status(model.getStatus() != null ? model.getStatus().name() : null).subtotal(subtotal)
-                .shipping(shipping).customsDuty(customsDuty).tax(tax).total(total).discount(discount).currency(ccy)
+                // El descuento se publica en dos líneas: el de cupón o referido y el «descuento por tu compra»
+                // (lo que sobró de la subvención del arancel). Las dos suman lo que resta el total.
+                .shipping(shipping).customsDuty(customsDuty).tax(tax).total(total)
+                .discount(discount.subtract(purchaseDiscount)).purchaseDiscount(purchaseDiscount).currency(ccy)
                 .subtotalFormatted(currencyRateService.formatDisplay(subtotal, ccy))
                 .shippingFormatted(currencyRateService.formatDisplay(shipping, ccy))
                 .customsDutyFormatted(currencyRateService.formatDisplay(customsDuty, ccy))
                 .taxFormatted(currencyRateService.formatDisplay(tax, ccy))
                 .totalFormatted(currencyRateService.formatDisplay(total, ccy))
-                .discountFormatted(currencyRateService.formatDisplay(discount, ccy))
+                .discountFormatted(currencyRateService.formatDisplay(discount.subtract(purchaseDiscount), ccy))
+                .purchaseDiscountFormatted(purchaseDiscount.signum() > 0
+                        ? currencyRateService.formatDisplay(purchaseDiscount, ccy)
+                        : "")
                 .shippingAddress(shippingAddress(model)).billingAddress(billingAddress(model)).notes(model.getNotes())
                 // Transportista y nº de seguimiento reales: la ficha del pedido los muestra en cuanto el
                 // envío existe, sin obligar al comprador a abrir el bloque de seguimiento para verlos.

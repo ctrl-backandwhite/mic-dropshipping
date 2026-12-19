@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.PricingCountryHolder;
 import com.nexaplatform.dropshipping.application.service.ProductSubsidyService;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -28,6 +30,7 @@ import static org.mockito.Mockito.when;
 class ProductSubsidyServiceTest {
 
     private CurrencyRateService currencyService;
+    private CustomsValuationService customs;
     private ProductSubsidyService service;
 
     @BeforeEach
@@ -39,7 +42,49 @@ class ProductSubsidyServiceTest {
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("0.5")));
         when(currencyService.toUsd(any(BigDecimal.class), eq("EUR")))
                 .thenAnswer(inv -> ((BigDecimal) inv.getArgument(0)).multiply(new BigDecimal("1.10")));
-        service = new ProductSubsidyService(currencyService);
+        // Por defecto el país del precio cobra el cargo por partida (la UE): el subsidio de arancel va en el
+        // precio. Las pruebas del país lo cambian.
+        customs = mock(CustomsValuationService.class);
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
+        service = new ProductSubsidyService(currencyService, customs);
+    }
+
+    // ── La bolsa del arancel es lo que de verdad va dentro de los precios (19-dic-2026) ─────────────
+
+    @Test
+    void si_el_pais_del_precio_no_cobra_arancel_la_bolsa_de_arancel_es_cero() {
+        // PricingService solo mete el subsidio de arancel en el precio si el país del COMPRADOR cobra el
+        // cargo por partida. Un comprador de México que envía a España no lo ha pagado: si la bolsa lo
+        // contara, le regalaríamos los 5 € de su arancel.
+        when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
+        ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("5.00"));
+
+        ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(p, 2)), "MX");
+
+        assertThat(bags.dutyCents()).isZero();
+        assertThat(bags.shippingCents()).as("la del porte no depende de eso").isEqualTo(400);
+    }
+
+    @Test
+    void sin_pais_explicito_manda_el_pais_del_precio_de_la_peticion() {
+        when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
+        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("5.00"));
+        PricingCountryHolder.set("MX");
+        try {
+            assertThat(service.bagsFor(List.of(unidades(p, 1))).dutyCents()).isZero();
+        } finally {
+            PricingCountryHolder.clear();
+        }
+    }
+
+    @Test
+    void el_subsidio_de_arancel_se_redondea_por_unidad_como_en_el_precio() {
+        // El precio suma el subsidio de cada unidad redondeado al céntimo. 1,005 EUR × 1,10 = 1,1055 $ →
+        // 1,11 $ por unidad, 11,10 $ las diez. Redondeando solo al final salían 11,06 $: el comprador
+        // pagaba 4 céntimos que la bolsa no contaba.
+        ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("1.005"));
+
+        assertThat(service.bagsFor(List.of(unidades(p, 10))).dutyCents()).isEqualTo(1110);
     }
 
     @Test

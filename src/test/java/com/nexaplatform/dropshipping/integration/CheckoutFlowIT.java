@@ -165,6 +165,54 @@ class CheckoutFlowIT extends BaseIntegration {
                 .as("arancel cobrado guardado").isZero();
     }
 
+    /**
+     * Lo que sobra de la subvención del arancel vuelve al comprador (19-dic-2026). Tres unidades de la misma partida
+     * con 5,00 $ de arancel dentro del precio de cada una: la aduana cobra 5,00 $ por la partida del bulto y sobran
+     * 10,00 $, que se descuentan antes del impuesto como «descuento por tu compra». El pedido lo suma a su descuento
+     * (así lo restan el total, el cobro y la declaración) y lo guarda aparte para desglosarlo.
+     */
+    @Test
+    @DisplayName("el sobrante de la subvención del arancel se devuelve como descuento por la compra, al céntimo")
+    void elSobranteDeLaSubvencionDelArancelSeDevuelveComoDescuentoPorLaCompra() {
+        // El comprador es de España (su país de precio) y la regla de España cobra 5,00 $ por partida. El subsidio se
+        // guarda en euros: con 1 EUR = 1 USD la cuenta se escribe a mano.
+        jdbcTemplate.update("UPDATE users SET country = 'ES' WHERE id = ?", userId);
+        jdbcTemplate.update("INSERT INTO currency_rate (id, code, name, symbol, locale, rate_vs_usd, active)"
+                + " VALUES (gen_random_uuid(), 'EUR', 'Euro', '€', 'es-ES', 1.00, true) ON CONFLICT (code) DO NOTHING");
+        jdbcTemplate.update("INSERT INTO country_customs_rule (id, country_code, tax_mode, de_minimis_amount,"
+                + " de_minimis_currency, over_threshold_policy, per_article_fee_amount, per_article_fee_currency,"
+                + " group_declaration_lines, active, created_at, updated_at) VALUES (gen_random_uuid(), ?, 'DDP', 0,"
+                + " 'USD', 'SURCHARGE', 5.00, 'USD', true, true, now(), now())", PAIS);
+        jdbcTemplate.update("UPDATE product SET duty_user_eur = 5.00 WHERE id = ?", productId);
+        int unidad = UNIDAD_CENTS + 500;
+        int sobrante = 3 * 500 - 500;
+        int totalEsperado = 3 * unidad - sobrante + ENVIO_CENTS;
+
+        JsonNode cotizacion = cuerpo(cotizar(3, null).expectStatus().isOk());
+        assertThat(cotizacion.get("subtotalUsdCents").asInt()).as("el subsidio va dentro del precio de cada unidad")
+                .isEqualTo(3 * unidad);
+        assertThat(cotizacion.get("purchaseDiscountUsdCents").asInt()).isEqualTo(sobrante);
+        assertThat(centimosDeTexto(cotizacion.get("purchaseDiscountFormatted").asText())).isEqualTo(sobrante);
+        assertThat(cotizacion.get("totalUsdCents").asInt()).isEqualTo(totalEsperado);
+        assertThat(centimosDeTexto(cotizacion.get("totalFormatted").asText())).isEqualTo(totalEsperado);
+
+        JsonNode pedido = cuerpo(checkout(pedidoDe(3), null).expectStatus().isCreated());
+
+        assertThat(centimos(pedido, "total")).isEqualTo(totalEsperado);
+        assertThat(centimos(pedido, "purchaseDiscount")).isEqualTo(sobrante);
+        assertThat(centimos(pedido, "discount")).as("sin cupón ni referido").isZero();
+        assertThat(totalCobradoEnBd()).isEqualTo(totalEsperado);
+        assertThat(jdbcTemplate.queryForObject("SELECT discount_cents FROM customer_order", Integer.class))
+                .as("el sobrante va sumado al descuento: lo restan el total, el cobro y la declaración")
+                .isEqualTo(sobrante);
+        assertThat(jdbcTemplate.queryForObject("SELECT descuento_compra_cents FROM customer_order", Integer.class))
+                .isEqualTo(sobrante);
+        assertThat(jdbcTemplate.queryForObject("SELECT arancel_cobrado_cents FROM customer_order", Integer.class))
+                .as("el arancel real lo cubrió la bolsa").isZero();
+        assertThat(jdbcTemplate.queryForObject("SELECT customs_duty_cents FROM customer_order", Integer.class))
+                .as("lo que cobra la aduana no cambia").isEqualTo(500);
+    }
+
     @Test
     @DisplayName("la vista previa del checkout y el pedido realmente cobrado coinciden al céntimo")
     void vistaPreviaYPedidoCoincidenAlCentimo() {

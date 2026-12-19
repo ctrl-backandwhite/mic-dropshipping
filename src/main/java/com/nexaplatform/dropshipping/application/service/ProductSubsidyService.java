@@ -24,8 +24,18 @@ import java.util.List;
  * precio de CADA unidad, así que la bolsa cuenta el de cada unidad: es lo que el comprador ha pagado. Hasta
  * esa fecha se contaba una vez por producto, y con cinco unidades iguales el comprador pagaba cinco
  * subsidios en el precio y además el envío del bulto menos uno solo: 36,64 EUR por un envío de 14,43 EUR.
- * La bolsa nunca cubre más de lo que cuesta su concepto ({@code CheckoutTotalsService}); lo que sobra se
- * queda como ganancia.
+ * La bolsa nunca cubre más de lo que cuesta su concepto ({@code CheckoutTotalsService}). Lo que sobra de la
+ * del PORTE se queda como ganancia; lo que sobra de la del ARANCEL vuelve al comprador como descuento antes
+ * del IVA (19-dic-2026, decisión del titular): la aduana cobra 5 EUR por partida y bulto, no por unidad, y
+ * con tres unidades iguales se pagaban 15 EUR para un arancel de 5.
+ *
+ * <p><b>La bolsa del arancel es lo que de verdad va en los precios</b> (19-dic-2026). {@link PricingService}
+ * solo mete ese subsidio en el precio si el país del COMPRADOR cobra el cargo por partida
+ * ({@code CustomsValuationService.perArticleFeeUsdCents(país) > 0}, cacheada), y cada unidad lo lleva
+ * redondeado al céntimo.
+ * La bolsa se cuenta con la misma condición y el mismo redondeo: si no, a un comprador de fuera de la UE
+ * que envía a la UE se le descontaba un arancel que no había pagado, y con muchas unidades se perdían
+ * céntimos.
  *
  * <p><b>Las dos bolsas son estancas.</b> Lo que sobre de la del porte no cubre arancel, ni al revés.
  * El reparto en cascada tenía sentido cuando la bolsa era una sola y la calculaba el sistema; con dos
@@ -40,6 +50,7 @@ public class ProductSubsidyService {
     public static final String MONEDA_DEL_ARANCEL = "EUR";
 
     private final CurrencyRateService currencyService;
+    private final CustomsValuationService customsValuation;
 
     /** Las dos bolsas, en céntimos de dólar. Nunca negativas. */
     public record Bags(int shippingCents, int dutyCents) {
@@ -53,17 +64,32 @@ public class ProductSubsidyService {
     }
 
     /**
-     * Suma las bolsas de las líneas del carrito.
+     * Suma las bolsas de las líneas del carrito, con el país del precio de esta petición
+     * ({@link PricingCountryHolder}), que es con el que se calcularon los precios de esas líneas.
      *
      * @param lineas las líneas; admite nulas, que se ignoran
      * @return las dos bolsas en céntimos de dólar; nunca {@code null}
      */
     public Bags bagsFor(List<Unidades> lineas) {
+        return bagsFor(lineas, PricingCountryHolder.get());
+    }
+
+    /**
+     * Suma las bolsas de las líneas del carrito.
+     *
+     * @param lineas        las líneas; admite nulas, que se ignoran
+     * @param paisDelPrecio el país con el que se pusieron los precios (el del comprador, no el del envío)
+     * @return las dos bolsas en céntimos de dólar; nunca {@code null}
+     */
+    public Bags bagsFor(List<Unidades> lineas, String paisDelPrecio) {
         if (lineas == null || lineas.isEmpty()) {
             return Bags.NONE;
         }
+        // La misma condición que PricingService. Se pregunta por el importe (cacheado como Integer, otro bean: pasa
+        // por el proxy de la caché); un booleano en esa caché no se puede leer de vuelta de Redis.
+        boolean arancelEnElPrecio = customsValuation.perArticleFeeUsdCents(paisDelPrecio) > 0;
         BigDecimal envioUsd = BigDecimal.ZERO;
-        BigDecimal arancelUsd = BigDecimal.ZERO;
+        long arancelCents = 0;
         for (Unidades linea : lineas) {
             ProductEntity p = linea != null ? linea.producto() : null;
             if (p == null || linea.cantidad() <= 0) {
@@ -72,9 +98,12 @@ public class ProductSubsidyService {
             BigDecimal cantidad = BigDecimal.valueOf(linea.cantidad());
             String sourceCurrency = p.getCurrency() != null ? p.getCurrency() : "CNY";
             envioUsd = envioUsd.add(aUsd(p.getShippingUserCny(), sourceCurrency).multiply(cantidad));
-            arancelUsd = arancelUsd.add(aUsd(p.getDutyUserEur(), MONEDA_DEL_ARANCEL).multiply(cantidad));
+            if (arancelEnElPrecio) {
+                // Redondeado POR UNIDAD, como lo suma PricingService al precio de cada una.
+                arancelCents += (long) centimos(aUsd(p.getDutyUserEur(), MONEDA_DEL_ARANCEL)) * linea.cantidad();
+            }
         }
-        return new Bags(centimos(envioUsd), centimos(arancelUsd));
+        return new Bags(centimos(envioUsd), Math.toIntExact(arancelCents));
     }
 
     /**

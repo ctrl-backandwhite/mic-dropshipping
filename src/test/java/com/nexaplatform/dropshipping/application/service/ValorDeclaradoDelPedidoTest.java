@@ -42,6 +42,22 @@ class ValorDeclaradoDelPedidoTest {
         assertThat(r.get(0).lineas().get(0).unitarioCents()).isEqualTo(2937);
     }
 
+    /**
+     * El ejemplo del titular (19-dic-2026): 3 camisetas de 15 € con 5 € de arancel dentro de cada una, 4 € de
+     * porte, España. La bolsa (15 €) cubre el arancel real (5 €) y los 10 € que sobran vuelven como
+     * «descuento por tu compra», sumados al descuento del pedido. Lo declarado es lo que paga el comprador sin
+     * IVA: 45 − 10 + 4 = 39, y su 21 % (8,19) es el IVA cobrado.
+     */
+    @Test
+    void conElDescuentoPorLaCompraSeDeclaraLoQuePagaElCompradorSinIva() {
+        List<Bulto> r = ValorDeclaradoDelPedido.reparte(entrada(
+                List.of(List.of(u(200, 1500, "A"), u(200, 1500, "A"), u(200, 1500, "A"))), null, 1000, 400, 0,
+                true));
+
+        assertThat(totalDeclarado(r)).isEqualTo(3900);
+        assertThat(r.get(0).de("A").unitarioCents()).isEqualTo(1300);
+    }
+
     @Test
     void paisSinPrepagoDeclaraSoloLaMercanciaNetaDeDescuento() {
         List<Bulto> r = ValorDeclaradoDelPedido

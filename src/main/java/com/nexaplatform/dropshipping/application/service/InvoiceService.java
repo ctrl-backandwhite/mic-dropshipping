@@ -220,9 +220,16 @@ public class InvoiceService {
         m.put("labelTotal", InvoiceLabel.TOTAL.of(lang));
         m.put("subtotal", fmt(subtotalDisp, cur));
         m.put("shipping", fmt(shippingDisp, cur));
-        // Descuento de referido: solo se muestra en la factura si aplica (> 0).
-        m.put("hasDiscount", discountDisp.signum() > 0);
-        m.put("discount", fmt(discountDisp, cur));
+        // Dos líneas de descuento, cada una solo si aplica (> 0): la de cupón o referido y el «descuento por tu
+        // compra» (lo que sobró de la subvención del arancel, devuelto antes del IVA). Sumadas dan lo que resta
+        // el total.
+        BigDecimal purchaseDisp = amounts.purchaseDiscount();
+        BigDecimal couponDisp = discountDisp.subtract(purchaseDisp);
+        m.put("hasDiscount", couponDisp.signum() > 0);
+        m.put("discount", fmt(couponDisp, cur));
+        m.put("hasPurchaseDiscount", purchaseDisp.signum() > 0);
+        m.put("purchaseDiscount", fmt(purchaseDisp, cur));
+        m.put("labelPurchaseDiscount", InvoiceLabel.PURCHASE_DISCOUNT.of(lang));
         m.put("tax", fmt(taxDisp, cur));
         // Solo se pinta si el pedido llevaba arancel. Los anteriores a la v132 lo tienen a cero porque no
         // se guardaba: su factura sigue mostrando el envío completo, que es lo que se les cobró.
@@ -246,8 +253,12 @@ public class InvoiceService {
     }
 
     /** Importes de la factura ya en la moneda en que se emite, más el tipo de IVA efectivo. */
+    /**
+     * @param discount         todo el descuento (cupón o referido más el descuento por la compra)
+     * @param purchaseDiscount la parte que es «descuento por tu compra» (v211); cero en pedidos anteriores
+     */
     public record InvoiceAmounts(BigDecimal subtotal, BigDecimal shipping, BigDecimal tax, BigDecimal discount,
-            BigDecimal total, int vatRate, BigDecimal customsDuty) {
+            BigDecimal total, int vatRate, BigDecimal customsDuty, BigDecimal purchaseDiscount) {
     }
 
     /**
@@ -288,6 +299,9 @@ public class InvoiceService {
         BigDecimal customsDuty = conv(o.getCustomsDutyCents(), cur);
         BigDecimal tax = conv(o.getTaxCents(), cur);
         BigDecimal discount = conv(o.getDiscountCents(), cur);
+        int compraCents = o.getDescuentoCompraCents() == null ? 0 : Math.min(o.getDescuentoCompraCents(),
+                o.getDiscountCents());
+        BigDecimal purchaseDiscount = conv(compraCents, cur);
         // Total = subtotal − DESCUENTO de referido + envío + IVA. total_cents del pedido ya resta el
         // descuento, así que esto coincide con lo cobrado.
         BigDecimal total = subtotal.subtract(discount).add(shipping).add(tax);
@@ -307,6 +321,7 @@ public class InvoiceService {
             }
             shipping = shipping.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             discount = discount.multiply(factor).setScale(2, RoundingMode.HALF_UP);
+            purchaseDiscount = purchaseDiscount.multiply(factor).setScale(2, RoundingMode.HALF_UP);
             // El arancel lleva el MISMO factor que el envío del que forma parte: sin esto, una factura
             // ajustada por la liquidación enseñaría un desglose que no suma.
             customsDuty = customsDuty.multiply(factor).setScale(2, RoundingMode.HALF_UP);
@@ -332,7 +347,8 @@ public class InvoiceService {
                     it.getQuantity(), "unit", fmt(unitarios.get(i), cur), "lineTotal", fmt(importes.get(i), cur),
                     "image", lineImage(it, embedImages, i, inlineImages)));
         }
-        return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty);
+        return new InvoiceAmounts(subtotal, shipping.subtract(customsDuty), tax, discount, total, vatRate, customsDuty,
+                purchaseDiscount);
     }
 
     /** El tipo de IVA impreso, en porcentaje entero: el del país; sin país, el que sale de los importes. */

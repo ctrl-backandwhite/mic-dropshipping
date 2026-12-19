@@ -90,14 +90,26 @@ public class CheckoutTotalsService {
      *                              como «descuento en el envío»; lo que sobre se queda como ganancia
      * @param customsSubsidyCents   lo mismo para la bolsa DEL ARANCEL. Son dos bolsas independientes:
      *                              ninguna cubre el concepto de la otra
+     * @param descuentoCompraCents  lo que SOBRA de la bolsa del arancel tras pagar el arancel real: el
+     *                              comprador lo pagó dentro del precio de cada unidad, la aduana cobra por
+     *                              partida y bulto, y se le devuelve como descuento antes del IVA
+     *                              (19-dic-2026). Ante el comprador es un «descuento por tu compra»
      */
     public record CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
-            int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents) {
+            int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents,
+            int descuentoCompraCents) {
 
         /** Sin subvención: el atajo de los llamantes y las pruebas que no la usan. */
         public CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
                 int taxRateBps, CustomsValuation customs) {
-            this(shippingBaseCents, customsHandlingCents, shippingCents, taxCents, taxRateBps, customs, 0, 0);
+            this(shippingBaseCents, customsHandlingCents, shippingCents, taxCents, taxRateBps, customs, 0, 0, 0);
+        }
+
+        /** Con subvención pero sin sobrante del arancel que devolver. */
+        public CheckoutTotals(int shippingBaseCents, int customsHandlingCents, int shippingCents, int taxCents,
+                int taxRateBps, CustomsValuation customs, int shippingSubsidyCents, int customsSubsidyCents) {
+            this(shippingBaseCents, customsHandlingCents, shippingCents, taxCents, taxRateBps, customs,
+                    shippingSubsidyCents, customsSubsidyCents, 0);
         }
 
         /** Lo que se gasta de la bolsa en total: porte más arancel. */
@@ -149,9 +161,15 @@ public class CheckoutTotalsService {
             return sinBolsa <= 0 ? 0 : (int) Math.round(subsidyCents() * 100.0 / sinBolsa);
         }
 
-        /** Total a cobrar = (subtotal − descuento) + envío (con recargo) + impuesto. */
+        /**
+         * Total a cobrar = (subtotal − descuento − descuento por la compra) + envío (con recargo) + impuesto.
+         *
+         * @param discountedSubtotalCents subtotal menos el descuento de cupón o referido, SIN el descuento por la
+         *                                compra: ese lo resta aquí, porque es este cálculo el que lo conoce
+         */
         public int totalCents(int discountedSubtotalCents) {
-            return Math.addExact(Math.addExact(discountedSubtotalCents, shippingCents), taxCents);
+            return Math.addExact(Math.addExact(discountedSubtotalCents - descuentoCompraCents, shippingCents),
+                    taxCents);
         }
 
         /** true si la política del país impide vender este pedido a ese destino. */
@@ -206,8 +224,9 @@ public class CheckoutTotalsService {
      * el comprador paga de verdad —mercancía, porte cobrado y arancel cobrado—, y lo que regalamos no es
      * contraprestación.
      *
-     * @param subsidy las dos bolsas (ver {@link ProductSubsidyService}); lo que sobre tras cubrir su
-     *                concepto se queda como ganancia, no se devuelve ni se traspasa a la otra
+     * @param subsidy las dos bolsas (ver {@link ProductSubsidyService}); ninguna se traspasa a la otra. Lo
+     *                que sobre de la del porte se queda como ganancia; lo que sobre de la del arancel se
+     *                devuelve al comprador como descuento antes del IVA
      */
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
@@ -267,7 +286,7 @@ public class CheckoutTotalsService {
                     customs.declaredValueCents(), customs.deMinimisExceeded(), handling);
         }
         // Bolsas estancas: cada una cubre SU concepto y como mucho lo que ese concepto cuesta. Sin
-        // trasvase; el sobrante se queda como ganancia. Se llevan por separado además porque el resumen
+        // trasvase. Se llevan por separado además porque el resumen
         // enseña el porcentaje cubierto DE CADA UNO —«envío gratis, subsidio 100 %» y «arancel, subsidio
         // 40 %»—, y con un solo número no se puede.
         Subsidy bolsas = subsidy != null ? subsidy : Subsidy.NONE;
@@ -290,13 +309,32 @@ public class CheckoutTotalsService {
         // Lo DECLARADO no cambia: el valor intrínseco (umbral de 150 EUR) sigue siendo solo la mercancía.
         // Ver docs/aduana/BASE-IVA-UE-2026-12-09.md.
         int arancelCobrado = handling - subvencionArancel;
-        int baseCobrada = Math.addExact(Math.addExact(intrinsic, porteCobrado), arancelCobrado);
+        // LO QUE SOBRA DE LA BOLSA DEL ARANCEL VUELVE AL COMPRADOR (19-dic-2026, decisión del titular). El
+        // subsidio va dentro del precio de CADA unidad, pero la aduana cobra 5 EUR por partida y bulto: con
+        // tres camisetas iguales el comprador pagaba 15 EUR para un arancel de 5, y los 10 se quedaban como
+        // ganancia. También sobra entero si el destino no cobra arancel aquí (envío fuera de la UE, o un
+        // transportista DDU). Se descuenta ANTES del IVA —es una rebaja del precio, no del impuesto—, así que
+        // el IVA baja con él y lo declarado sigue siendo lo que el comprador paga sin impuestos. Nunca pasa
+        // de la mercancía: el pedido no puede quedar en negativo.
+        int descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
+        if (descuentoCompra > 0) {
+            // El umbral de 150 EUR y el recargo de prepago se miden sobre la mercancía que de verdad se paga y se
+            // declara: sin el descuento, un pedido legítimo podía quedar bloqueado por encima del umbral. Una vuelta
+            // basta: el derecho por partida no depende del valor, y si el recargo baja el descuento solo crece.
+            customs = customsValuationService.valuate(country, intrinsic - descuentoCompra, taxCents, parcels, regimen,
+                    topeDelTransportista);
+            handling = customs.handlingFeeCents();
+            subvencionArancel = Math.min(Math.max(0, bolsas.dutyCents()), handling);
+            arancelCobrado = handling - subvencionArancel;
+            descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
+        }
+        int baseCobrada = Math.addExact(Math.addExact(intrinsic - descuentoCompra, porteCobrado), arancelCobrado);
         int taxCentsFinal = baseCobrada == taxableBase || !seCobraAqui
                 ? taxCents
                 : taxService.taxCentsFor(country, region, baseCobrada);
 
         return new CheckoutTotals(base, handling, porteCobrado + (handling - subvencionArancel), taxCentsFinal,
-                taxRateBps, customs, subvencionPorte, subvencionArancel);
+                taxRateBps, customs, subvencionPorte, subvencionArancel, descuentoCompra);
     }
 
     /** Vueltas máximas del ajuste por tope de valor declarado; en la práctica converge en 1 o 2. */
@@ -322,7 +360,8 @@ public class CheckoutTotalsService {
      * ({@link ValorDeclaradoDelPedido}); en la UE y México un bulto que con eso llega al tope del
      * transportista se PARTE ({@link RepartoPorTopeDeclarado}), y el bulto extra paga su porte y sus
      * derechos. Eso exige recotizar los bultos resultantes y volver a contar las partidas; como los totales
-     * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (el reparto solo crece, así
+     * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (el reparto solo crece: la primera vuelta supone lo declarado por
+     * debajo del real, así
      * que acaba; con un tope de vueltas por si acaso).
      *
      * <p>Los totales guardados en el pedido son los de la última vuelta: con ellos
@@ -347,15 +386,21 @@ public class CheckoutTotalsService {
         List<ParcelSpec> yaCotizados = cotizados;
         int porteSupuesto = 0;
         int arancelSupuesto = 0;
+        // El descuento por la compra también baja lo que se declara: lo que el comprador paga sin impuestos. La primera
+        // vuelta supone la bolsa ENTERA como descuento (y porte y arancel a cero): así lo declarado arranca por debajo
+        // del real y el reparto solo crece, sin partir en la primera vuelta un bulto que no hace falta partir.
+        int descuentoCompraSupuesto = Math.min(Math.max(0, subsidy == null ? 0 : subsidy.dutyCents()),
+                Math.max(0, discountedSubtotalCents));
         CheckoutTotals totals = null;
         int bultos = 0;
         for (int vuelta = 0; vuelta < MAX_VUELTAS_TOPE; vuelta++) {
             RepartoCapturado capturado = new RepartoCapturado();
             int porte = porteSupuesto;
             int arancel = arancelSupuesto;
+            int descuento = discountCents + descuentoCompraSupuesto;
             List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal,
                     country, porPeso -> capturado.registra(porPeso,
-                            RepartoPorTopeDeclarado.aplica(porPeso, tope, discountCents, porte, arancel)));
+                            RepartoPorTopeDeclarado.aplica(porPeso, tope, descuento, porte, arancel)));
             bultos = capturado.usados == null ? 0 : capturado.usados.size();
             if (opcion != null && recotiza != null && capturado.usados != null) {
                 List<ParcelSpec> especificaciones = capturado.usados.stream().map(ParcelSplitter.Bin::spec).toList();
@@ -379,13 +424,14 @@ public class CheckoutTotalsService {
             if (tope <= 0 || capturado.porPeso == null) {
                 break;
             }
-            List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope, discountCents,
-                    totals.shippingNetCents(), totals.customsNetCents());
+            List<ParcelSplitter.Bin> siguientes = RepartoPorTopeDeclarado.aplica(capturado.porPeso, tope,
+                    discountCents + totals.descuentoCompraCents(), totals.shippingNetCents(), totals.customsNetCents());
             if (siguientes.equals(capturado.usados)) {
                 break;
             }
             porteSupuesto = totals.shippingNetCents();
             arancelSupuesto = totals.customsNetCents();
+            descuentoCompraSupuesto = totals.descuentoCompraCents();
             if (vuelta == MAX_VUELTAS_TOPE - 1) {
                 log.warn("Reparto por tope de valor declarado sin converger en {} vueltas ({}): se cobra el último",
                         MAX_VUELTAS_TOPE, country);

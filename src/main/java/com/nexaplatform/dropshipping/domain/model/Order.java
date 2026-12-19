@@ -74,6 +74,13 @@ public class Order {
     private Integer porteCobradoCents;
     /** Arancel y tasa de gestión cobrados (menos la subvención del arancel); {@code null} en pedidos viejos. */
     private Integer arancelCobradoCents;
+    /**
+     * «Descuento por tu compra» (v211): lo que sobró de la subvención del arancel, que el comprador pagó dentro
+     * del precio de cada unidad y la aduana no cobra porque va por partida y bulto. YA está sumado en
+     * {@code discountCents}, que es lo que resta el total; aquí viaja aparte solo para desglosarlo.
+     * {@code null} en pedidos anteriores.
+     */
+    private Integer descuentoCompraCents;
     private int totalCents;
     // Descuento de referido aplicado al comprador (céntimos USD). totalCents ya lo resta.
     private int discountCents;

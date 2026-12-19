@@ -258,12 +258,15 @@ class CheckoutTotalsServiceTest {
     void laSubvencionNoDejaImportesNEGATIVOS() {
         givenTax(2100, 25_20);
         givenCustoms(3_00, false, false);
-        // Si la bolsa da para más que el envío y el arancel, el sobrante se queda como ganancia: no se
-        // devuelve en metálico ni se resta de la mercancía.
+        // Si la bolsa da para más que el envío y el arancel, el envío no baja de cero. Lo que sobra de la
+        // bolsa del ARANCEL vuelve al comprador como descuento por la compra (19-dic-2026), y nunca pasa de
+        // la mercancía: el pedido no puede quedar en negativo.
         CheckoutTotals t = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 new CheckoutTotalsService.Subsidy(999_00, 999_00));
 
         assertThat(t.shippingCents()).isZero();
+        assertThat(t.descuentoCompraCents()).as("topado en la mercancía").isEqualTo(100_00);
+        assertThat(t.totalCents(100_00) - t.taxCents()).isZero();
         assertThat(t.subsidyCents())
                 .as("solo se apunta lo que de verdad se ha gastado de la bolsa, repartido en sus dos conceptos")
                 .isEqualTo(20_00 + t.customsHandlingCents());
@@ -439,6 +442,123 @@ class CheckoutTotalsServiceTest {
         assertThat(t.shippingSubsidyCents()).isZero();
         assertThat(t.customsSubsidyCents()).isZero();
         assertThat(t.shippingNetCents()).isEqualTo(20_00);
+    }
+
+    // ── Lo que sobra de la bolsa del arancel vuelve al comprador (19-dic-2026) ──────────────────────
+    //
+    // El subsidio de arancel va dentro del precio de CADA unidad, pero la aduana cobra 5 € por partida y
+    // bulto. Con tres unidades iguales el comprador pagaba 15 € para un arancel de 5 € y los 10 € se
+    // quedaban como ganancia. Decisión del titular: lo que sobra se descuenta del total ANTES de calcular
+    // el IVA, como «descuento por tu compra». Así paga exactamente el arancel real.
+
+    /** El ejemplo del titular: 3 camisetas de 15 € con 5 € de arancel dentro, 4 € de porte, España. */
+    @Test
+    void loQueSobraDeLaBolsaDelArancelSeDescuentaAntesDelIva() {
+        givenIvaEspaniol();
+        givenCustoms(5_00, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 45_00, 4_00, List.of(new DutyParcel(45_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 15_00));
+
+        assertThat(t.customsSubsidyCents()).as("el arancel real lo cubre la bolsa").isEqualTo(5_00);
+        assertThat(t.customsNetCents()).isZero();
+        assertThat(t.descuentoCompraCents()).as("sobran 10 € de los 15 pagados").isEqualTo(10_00);
+        assertThat(t.taxCents()).as("21 % de 45 − 10 + 4 = 39").isEqualTo(8_19);
+        assertThat(t.totalCents(45_00)).isEqualTo(47_19);
+        assertThat(t.customsHandlingCents()).as("lo que cobra la aduana no cambia").isEqualTo(5_00);
+    }
+
+    /** Una unidad: la bolsa cubre justo el arancel y no hay nada que devolver. El total es el de siempre. */
+    @Test
+    void conLaBolsaJustaNoHayDescuento() {
+        givenIvaEspaniol();
+        givenCustoms(5_00, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 15_00, 4_00, List.of(new DutyParcel(15_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 5_00));
+
+        assertThat(t.descuentoCompraCents()).isZero();
+        assertThat(t.taxCents()).isEqualTo(3_99);
+        assertThat(t.totalCents(15_00)).isEqualTo(15_00 + 4_00 + 3_99);
+    }
+
+    /** Una bolsa menor que el arancel no deja sobrante: el comprador paga la diferencia en el envío. */
+    @Test
+    void unaBolsaQueNoLlegaNoDejaDescuento() {
+        givenIvaEspaniol();
+        givenCustoms(10_00, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 2)),
+                new CheckoutTotalsService.Subsidy(0, 6_66));
+
+        assertThat(t.descuentoCompraCents()).isZero();
+        assertThat(t.customsNetCents()).isEqualTo(3_34);
+    }
+
+    /**
+     * Comprador de la UE que envía fuera: pagó el subsidio en el precio y allí no hay arancel. Se le
+     * devuelve entero.
+     */
+    @Test
+    void sinArancelEnElDestinoSeDevuelveTodaLaBolsa() {
+        givenIvaEspaniol();
+        givenCustoms(0, false, false);
+
+        CheckoutTotals t = service.compute("MX", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 10_00));
+
+        assertThat(t.descuentoCompraCents()).isEqualTo(10_00);
+        assertThat(t.taxCents()).as("21 % de 30 − 10 + 4 = 24").isEqualTo(5_04);
+    }
+
+    /** En DDU no se cobra arancel aquí: la bolsa entera vuelve, y el impuesto sigue sin cobrarse. */
+    @Test
+    void enDduLaBolsaDelArancelVuelveEnteraSinResucitarElImpuesto() {
+        givenDdu(1000);
+        givenCustoms(0, false, false);
+
+        CheckoutTotals t = service.compute("JP", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 10_00));
+
+        assertThat(t.descuentoCompraCents()).isEqualTo(10_00);
+        assertThat(t.taxCents()).isZero();
+        assertThat(t.totalCents(30_00)).isEqualTo(30_00 - 10_00 + 4_00);
+    }
+
+    /**
+     * Revisión de seguridad (19-dic-2026): el umbral de 150 EUR se mide sobre la mercancía que de verdad se paga y se
+     * declara, con el descuento por la compra ya restado. 10 unidades de 15,50 € con 5 € de arancel dentro de cada
+     * una: 155 € de subtotal, pero la aduana cobra 5 € y sobran 45 €; se declaran 110 €. Medido sin el descuento, el
+     * pedido quedaba bloqueado por encima del umbral.
+     */
+    @Test
+    void elUmbralSeMideConElDescuentoPorLaCompraYaRestado() {
+        givenIvaEspaniol();
+        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
+            boolean porEncima = inv.getArgument(1, Integer.class) >= 150_00;
+            return new CustomsValuation("ES", TaxMode.DDP, 0, porEncima, OverThresholdPolicy.BLOCK, 5_00, porEncima,
+                    "150 EUR", false);
+        });
+
+        CheckoutTotals t = service.compute("ES", null, 155_00, 4_00, List.of(new DutyParcel(155_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 50_00));
+
+        assertThat(t.blocked()).as("se declaran 110 €: por debajo del umbral").isFalse();
+        assertThat(t.descuentoCompraCents()).isEqualTo(45_00);
+        verify(customsValuationService).valuate(any(), org.mockito.ArgumentMatchers.eq(110_00), anyInt(), anyList(),
+                any(), any());
+    }
+
+    /** Lo que sobra de la bolsa del PORTE no se toca en este cambio: no genera descuento. */
+    @Test
+    void elSobranteDelPorteNoEsDescuento() {
+        givenIvaEspaniol();
+        givenCustoms(0, false, false);
+
+        CheckoutTotals t = service.compute("ES", null, 30_00, 4_00, List.of(new DutyParcel(30_00, 1)),
+                new CheckoutTotalsService.Subsidy(20_00, 0));
+
+        assertThat(t.descuentoCompraCents()).isZero();
     }
 
     @Test

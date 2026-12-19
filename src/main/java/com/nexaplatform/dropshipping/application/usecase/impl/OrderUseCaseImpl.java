@@ -284,7 +284,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         Order saved = orderRepository.save(order);
         // El canje se apunta con el pedido ya guardado: si el guardado falla, el cupón no se gasta.
         if (cuponAplicado != null) {
-            promotionService.recordUse(cuponAplicado, userId, saved.getId(), saved.getDiscountCents());
+            // Solo lo del cupón: el descuento del pedido lleva sumado también el descuento por la compra.
+            int compra = saved.getDescuentoCompraCents() == null ? 0 : saved.getDescuentoCompraCents();
+            promotionService.recordUse(cuponAplicado, userId, saved.getId(), saved.getDiscountCents() - compra);
         }
         orderIndexer.indexOrder(saved.getId()); // auto-sync del índice al crear la orden
         return saved;
@@ -620,7 +622,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     .withParams(order.getShippingCountry(), limite.isBlank() ? "" : " (" + limite + ")");
         }
         order.setSubtotalCents(subtotal);
-        order.setDiscountCents(discount);
+        // El descuento por la compra (lo que sobró de la subvención del arancel) se SUMA al descuento: así el
+        // total, el cobro, el reembolso, la factura y el valor declarado lo restan sin tener que conocerlo. Se
+        // guarda además aparte para desglosarlo ante el comprador.
+        int descuentoCompra = totals.descuentoCompraCents();
+        order.setDiscountCents(Math.addExact(discount, descuentoCompra));
+        order.setDescuentoCompraCents(descuentoCompra);
         order.setShippingCents(totals.shippingCents());
         // El arancel viaja dentro del envío para el cobro, pero se guarda aparte: la factura lo desglosa y
         // tiene que reflejar lo que se cobró ENTONCES, no lo que la tarifa diga al reimprimirla.

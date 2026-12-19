@@ -45,7 +45,7 @@ El valor declarado de un bulto depende del porte y los derechos, y estos del nú
 * `RepartoPorTopeDeclarado.aplica(bultosPorPeso, tope, descuento, porteCobrado, arancelCobrado)` es pura y parte SIEMPRE del
   reparto por peso. El porte se atribuye por peso (la tarifa por bulto solo se conoce al cotizar) y los derechos por partidas.
 * **Checkout** (`CheckoutTotalsService.computeConTope`, usado por el cobro y por la vista previa): itera «reparte con los totales
-  conocidos → recotiza los bultos resultantes → recalcula derechos» hasta que el reparto no cambia (monótono: solo crece; tope de 5 vueltas).
+  conocidos → recotiza los bultos resultantes → recalcula derechos» hasta que el reparto no cambia (tope de 5 vueltas).
   Guarda en el pedido los totales de la última vuelta.
 * **Emisión** (`YunExpressFulfillmentService.splitOrder`): aplica la misma función con `porte_cobrado_cents` y
   `arancel_cobrado_cents` guardados → reproduce el reparto cobrado.
@@ -53,6 +53,17 @@ El valor declarado de un bulto depende del porte y los derechos, y estos del nú
 Residuo conocido: el test del tope usa el porte por peso, y la declaración final el porte por tarifa; si divergieran, un bulto podría
 quedar unos céntimos por encima/debajo del tope. En ese caso el transportista lo rechazaría en la creación de guía (falla
 permanente visible en el panel), no se pierde dinero en silencio.
+
+## El descuento por la compra (v211, 19-dic-2026)
+
+La subvención del arancel (`duty_user_eur`) va dentro del precio de cada unidad; la aduana cobra 5 EUR por partida y bulto.
+Lo que sobra de la bolsa tras pagar el arancel real (`CheckoutTotals.descuentoCompraCents`) se descuenta antes del IVA y se
+**suma a `discount_cents`** (además se guarda en `descuento_compra_cents` para desglosarlo). Como el valor declarado reparte el
+descuento del pedido entre las unidades, lo declarado sigue siendo lo que paga el comprador sin impuestos. En
+`computeConTope` el descuento por la compra entra en el reparto por tope igual que el porte y el arancel supuestos, de modo
+que no se parte un bulto que, con el descuento, queda por debajo del tope. La primera vuelta supone la bolsa entera como
+descuento (y porte y arancel a cero), así que lo declarado arranca por debajo del real y el reparto sigue siendo monótono.
+El umbral de 150 EUR del checkout se mide sobre la mercancía con el descuento ya restado, como la declaración.
 
 ## Pedidos anteriores a la v210
 

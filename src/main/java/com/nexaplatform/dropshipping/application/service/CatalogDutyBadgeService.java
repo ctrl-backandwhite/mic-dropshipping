@@ -149,7 +149,8 @@ public class CatalogDutyBadgeService {
     private boolean cubierto(ProductEntity producto, String countryCode) {
         int derecho = customsValuation.perArticleFeeUsdCents(countryCode);
         return derecho > 0
-                && subsidies.bagsFor(List.of(new ProductSubsidyService.Unidades(producto, 1))).dutyCents() >= derecho;
+                && subsidies.bagsFor(List.of(new ProductSubsidyService.Unidades(producto, 1)), countryCode)
+                        .dutyCents() >= derecho;
     }
 
     /**

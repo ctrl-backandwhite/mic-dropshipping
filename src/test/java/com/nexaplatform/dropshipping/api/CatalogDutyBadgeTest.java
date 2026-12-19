@@ -66,7 +66,7 @@ class CatalogDutyBadgeTest {
         lenient().when(currencyService.toUsd(any(BigDecimal.class), anyString()))
                 .thenAnswer(i -> i.getArgument(0, BigDecimal.class));
         service = new CatalogDutyBadgeService(productRepository, groupRepository, dutyLines, customsValuation,
-                declarationGroups, currencyService, new ProductSubsidyService(currencyService));
+                declarationGroups, currencyService, new ProductSubsidyService(currencyService, customsValuation));
 
         lenient().when(customsValuation.perArticleFeeUsdCents("ES")).thenReturn(300);
         // El derecho real lo cuenta el mismo servicio que cobra: aquí se emula su regla —3 USD por línea

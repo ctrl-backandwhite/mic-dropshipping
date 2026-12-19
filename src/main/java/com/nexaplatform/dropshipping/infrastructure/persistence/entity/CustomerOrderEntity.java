@@ -106,6 +106,10 @@ public class CustomerOrderEntity extends BaseEntity {
     @Column(name = "arancel_cobrado_cents")
     private Integer arancelCobradoCents;
 
+    /** «Descuento por tu compra», ya sumado en {@code discount_cents} (v211). Nulo en pedidos anteriores. */
+    @Column(name = "descuento_compra_cents")
+    private Integer descuentoCompraCents;
+
     @Column(name = "total_cents", nullable = false)
     private int totalCents;
 

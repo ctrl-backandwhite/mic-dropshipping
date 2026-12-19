@@ -157,6 +157,56 @@ class CheckoutTotalsConTopeTest {
         assertThat(r.totals().shippingBaseCents()).isEqualTo(PORTE_POR_BULTO);
     }
 
+    /**
+     * El descuento por la compra (lo que sobra de la subvención del arancel, 19-dic-2026) también baja lo que se
+     * declara: es lo que el comprador paga sin impuestos. Dos camisetas de 71 $ de la misma partida, con 5 $ de
+     * arancel dentro de cada una: la aduana cobra 5 $ (una partida) y sobran 5 $. Declarado: 142 − 5 + 15,99 =
+     * 152,99 $, por debajo del tope de 155 $: un solo bulto. Si el reparto no restara el descuento, declararía
+     * 157,99 $, partiría el bulto y cobraría un porte y 5 $ de derechos que no hacen falta.
+     */
+    @Test
+    void elDescuentoPorLaCompraBajaLoDeclaradoYNoParteUnBultoDeMas() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_100),
+                linea("610910", "Cotton shirt", 7_100));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 14_200, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, cotizados, lineas, new CheckoutTotalsService.Subsidy(0, 2 * DERECHO_POR_PARTIDA),
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_200), bultos -> cotizacionDe(bultos));
+
+        assertThat(r.bultos()).isEqualTo(1);
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(DERECHO_POR_PARTIDA);
+        assertThat(r.totals().descuentoCompraCents()).isEqualTo(DERECHO_POR_PARTIDA);
+        // IVA sobre lo que se paga: 142 − 5 (descuento) + 15,99 (porte) + 0 (arancel cubierto).
+        verify(impuestos).taxCentsFor("ES", null, 14_200 - DERECHO_POR_PARTIDA + PORTE_POR_BULTO);
+    }
+
+    /**
+     * Revisión de seguridad (19-dic-2026): la primera vuelta no puede partir un bulto que no hace falta partir. Dos
+     * camisetas de 78 $ de la misma partida con 11,50 $ de arancel dentro de cada una: la aduana cobra 5 $ y sobran
+     * 18 $. Declarado de verdad: 156 − 18 + 15,99 = 153,99 $, un solo bulto. Si la primera vuelta supusiera el
+     * descuento a cero (156 $ ≥ 155 $) partiría, recotizaría y ya no volvería a juntar los bultos.
+     */
+    @Test
+    void laPrimeraVueltaNoParteUnBultoQueConElDescuentoNoLlegaAlTope() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_800),
+                linea("610910", "Cotton shirt", 7_800));
+        AtomicInteger recotizaciones = new AtomicInteger();
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 15_600, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lineas,
+                new CheckoutTotalsService.Subsidy(0, 2 * 1_150), new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR",
+                        15_600),
+                bultos -> {
+                    recotizaciones.incrementAndGet();
+                    return cotizacionDe(bultos);
+                });
+
+        assertThat(r.bultos()).isEqualTo(1);
+        assertThat(recotizaciones.get()).isZero();
+        assertThat(r.totals().descuentoCompraCents()).isEqualTo(2 * 1_150 - DERECHO_POR_PARTIDA);
+    }
+
     @Test
     void fueraDeLaUeYMexicoNuncaSeParte() {
         when(aduana.reglaDeDeclarado(anyString())).thenReturn(ReglaDeDeclarado.SOLO_MERCANCIA);
