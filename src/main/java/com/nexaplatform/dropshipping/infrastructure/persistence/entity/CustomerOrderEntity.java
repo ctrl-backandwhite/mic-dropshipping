@@ -176,4 +176,9 @@ public class CustomerOrderEntity extends BaseEntity {
     @Builder.Default
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<OrderItemEntity> items = new ArrayList<>();
+
+    /** Cómo viaja cada clase de bultos de un pedido dividido (v212); vacío si el pedido viaja junto. */
+    @Builder.Default
+    @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
+    private List<OrderShippingGroupEntity> shippingGroups = new ArrayList<>();
 }

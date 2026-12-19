@@ -180,6 +180,15 @@ public interface FulfillmentProvider {
     }
 
     /**
+     * ¿Sabe emitir un pedido DIVIDIDO, con una línea distinta por clase de bultos (general y con batería)?
+     * Solo entonces el enrutador le ofrece al comprador la combinación de dos de sus líneas: ofrecerla a quien
+     * emite con un solo canal por pedido sería cobrar por una línea y enviar por otra.
+     */
+    default boolean admiteEnvioDividido() {
+        return false;
+    }
+
+    /**
      * Lo que hace falta saber de un canal para poder ofrecerlo sin volver a preguntar: cuánto cobra en
      * RMB, cómo se llama y cuánto tarda.
      */

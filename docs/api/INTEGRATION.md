@@ -343,7 +343,11 @@ Petición (campos nuevos en negrita, ambos opcionales):
 
 Cada elemento de `options[]`: `code`, `amountUsdCents`, `amountFormatted`, `etaMinDays`, `etaMaxDays`,
 `carrierName` (nombre visible), **`carrier`** (identificador interno) y **`lineType`** (`ROPA`, `GENERAL`,
-`CON_BATERIA`, `DESCONOCIDA`: la clase de línea, derivada de la regla del canal en `carrier_channel_rule`).
+`CON_BATERIA`, `MIXTA`, `DESCONOCIDA`: la clase de línea, derivada de la regla del canal en `carrier_channel_rule`).
+**`MIXTA`** (19-dic-2026) es la combinación de dos líneas del mismo transportista —una general para la mercancía sin batería
+y una con batería para la que la lleva— que se ofrece a un carrito que mezcla las dos clases, además de la línea común de
+siempre; su `code` es compuesto (`THPHR+THZXR`) y se devuelve tal cual en `shippingOptionCode`. Cada bulto sale con su guía por
+la línea de su clase. Ver `docs/envio-mixto.md`.
 Una opción `CON_BATERIA` solo se ofrece a una cesta SIN batería cuando es la única línea que llega al
 destino (hoy, Chile y Malta para mercancía general); si hay otra, se retira.
 
@@ -383,8 +387,8 @@ Listado (`GET /api/admin/orders`):
 | `canalAdmisible`, `canalMotivo` | Si el pedido saldría hoy por su canal, y por qué no (`SIN_TRANSPORTISTA`, `SIN_CANAL`, `TRANSPORTISTA_DISTINTO`, `PRODUCTO_NO_LOCALIZABLE`, `MERCANCIA_NO_ADMITIDA`, `VALOR_FUERA_DEL_TOPE`) |
 
 Ficha (`GET /api/admin/orders/{id}`), además de lo anterior: `shippingCarrierName` (nombre visible),
-`shippingChannelCode` y `shippingChannelName` (código **y** nombre del canal), `shippingLineType` (`ROPA`,
-`GENERAL`, `CON_BATERIA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
+`shippingChannelCode` y `shippingChannelName` (código **y** nombre del canal; en un pedido dividido, los del grupo general),
+`shippingLineType` (`ROPA`, `GENERAL`, `CON_BATERIA`, `MIXTA`, `DESCONOCIDA`), `canalAdmisible` / `canalMotivo` / `canalDetalle` y `shipments[]`: una
 entrada por bulto con `sequenceNo`, `carrier`, **`productCode`** (el canal con el que realmente se emitió),
 `trackingNumber`, `waybillNumber`, `status`, `weightGrams`, `declaredValueCents` y `coincideConElCanal` (falso =
 el bulto salió por un canal distinto del cobrado). También lleva **`invoiceAvailable`** (ver 5.8).

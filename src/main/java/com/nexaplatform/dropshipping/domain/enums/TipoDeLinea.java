@@ -19,6 +19,13 @@ public enum TipoDeLinea {
     /** Mercancía general que además acepta bultos con batería: las líneas 带电. */
     CON_BATERIA,
 
+    /**
+     * Combinación de dos líneas del MISMO transportista: una general para la mercancía sin batería y otra con
+     * batería para la que la lleva, cada bulto con su guía (código compuesto {@code GENERAL+BATERIA}). Solo la
+     * ofrece el enrutador a un carrito que mezcla las dos clases; nunca es una línea del contrato.
+     */
+    MIXTA,
+
     /** El contrato no dice nada de esta línea: no es admisible para nada. */
     DESCONOCIDA
 }

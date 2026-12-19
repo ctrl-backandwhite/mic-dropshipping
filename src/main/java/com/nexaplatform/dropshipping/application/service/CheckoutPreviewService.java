@@ -331,17 +331,17 @@ public class CheckoutPreviewService {
                 .map(i -> new ShippingQuoteService.Line(i.productId(), i.variantId(), i.quantity(),
                         valorPorLinea.getOrDefault(i, 0)))
                 .toList();
+        boolean envioDividido = shippingOption != null && shippingOption.esMixta();
         CheckoutTotalsService.ConTope conTope = checkoutTotalsService.computeConTope(country, region,
                 discountedSubtotalUsdCents, discountUsdCents, shippingOption, shippingBaseUsdCents,
-                shippingQuoteService.bultosDe(lineasDeEnvio), lineasDeAduana,
+                shippingQuoteService.bultosDe(lineasDeEnvio, envioDividido), lineasDeAduana,
                 new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
-                shippingOption == null
-                        ? null
-                        : new CheckoutTotalsService.Envio(shippingOption.carrier(), shippingOption.code(),
-                                subtotalUsdCents),
-                bultos -> shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));
+                shippingOption == null ? null : CheckoutTotalsService.Envio.de(shippingOption, subtotalUsdCents),
+                bultos -> envioDividido
+                        ? shippingQuoteService.cotizaBultosDivididos(country, bultos, lineasDeEnvio)
+                        : shippingQuoteService.cotizaBultos(country, bultos, lineasDeEnvio));
         CheckoutTotalsService.CheckoutTotals totals = conTope.totals();
         if (conTope.cotizacion() != null) {
             quote = conTope.cotizacion();

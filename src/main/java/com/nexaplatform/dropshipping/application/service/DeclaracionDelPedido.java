@@ -348,7 +348,11 @@ public class DeclaracionDelPedido {
                     medida(product, variante, Medida.ANCHO), medida(product, variante, Medida.ALTO),
                     ParcelAggregator.hasBattery(product), CustomsDutyLinesService.grupoDe(product)));
         }
-        return customsDutyLines.parcelsOf(lineas, carrier, canal, order.getShippingCountry());
+        PlanDeEnvio plan = PlanDeEnvio.de(order.getShippingGroups());
+        return plan == null
+                ? customsDutyLines.parcelsOf(lineas, carrier, canal, order.getShippingCountry())
+                : customsDutyLines.parcelsOf(lineas, carrier, canal, plan, order.getShippingCountry(),
+                        java.util.function.UnaryOperator.identity());
     }
 
     // ── Resolución de cada dato declarado ────────────────────────────────────────────────────────

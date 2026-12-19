@@ -286,6 +286,11 @@ nexadrop:
   # YUNEXPRESS_MAX_PARCEL_WEIGHT_GRAMS, que los secretos de PRE y PRO fijan a 30.000.
   envio:
     max-peso-por-bulto-gramos: ${ENVIO_MAX_PESO_POR_BULTO_GRAMOS:2000}
+    # Divisor del peso volumétrico con que la COTIZACIÓN reparte en bultos (19-dic-2026): mm³ por gramo, 8000 = el
+    # más restrictivo de las líneas contratadas. El bulto apilado de dos bolsos y un reloj mide 280x200x300 mm =
+    # 2.100 g facturables aunque pese 760 g, y la tarifa guardada llega a 2.000 g. 0 = solo el peso real, como antes.
+    # La aduana y la emisión usan el divisor de cada canal (carrier_channel_limit), no este.
+    divisor-volumetrico-por-bulto: ${ENVIO_DIVISOR_VOLUMETRICO_POR_BULTO:8000}
   # Pedidos sin pagar (18-dic-2026): se cancelan pasado este plazo (ISO-8601, 24 h por defecto) y el cron que los
   # barre corre cada 15 min. Sin pagar = PENDING o AWAITING_PAYMENT; los que esperan un depósito USDT no caducan.
   orders:

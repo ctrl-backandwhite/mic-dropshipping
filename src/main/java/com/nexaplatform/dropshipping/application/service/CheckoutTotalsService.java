@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * Desglose monetario del checkout (envío, recargo de despacho, impuesto y total) en un ÚNICO sitio.
@@ -53,8 +54,22 @@ public class CheckoutTotalsService {
      *
      * @param valorDeclaradoCents el valor de la mercancía que se declara en aduana —la suma de las
      *                            líneas, antes de cupones—, en céntimos de dólar
+     * @param plan                el plan DIVIDIDO (un canal por clase de bultos) o {@code null} si el pedido
+     *                            viaja junto por {@code canal}. Con plan, {@code canal} es el del grupo general
      */
-    public record Envio(String carrier, String canal, int valorDeclaradoCents) {
+    public record Envio(String carrier, String canal, int valorDeclaradoCents, PlanDeEnvio plan) {
+
+        /** Envío junto, por una sola línea. */
+        public Envio(String carrier, String canal, int valorDeclaradoCents) {
+            this(carrier, canal, valorDeclaradoCents, null);
+        }
+
+        /** El envío de una opción: junto, o dividido si la opción es la combinación de dos líneas. */
+        public static Envio de(ShippingOption opcion, int valorDeclaradoCents) {
+            PlanDeEnvio plan = PlanDeEnvio.de(opcion);
+            return new Envio(opcion.carrier(), plan != null ? plan.canalGeneral() : opcion.code(), valorDeclaradoCents,
+                    plan);
+        }
     }
 
     /**
@@ -257,9 +272,7 @@ public class CheckoutTotalsService {
             List<CustomsDutyLinesService.DutyParcel> parcels, Subsidy subsidy, Envio envio) {
         String carrier = envio == null ? null : envio.carrier();
         TaxMode regimen = regimenDe(country, carrier);
-        String topeDelTransportista = envio == null
-                ? null
-                : contrato.rechazoPorValor(carrier, envio.canal(), country, envio.valorDeclaradoCents()).orElse(null);
+        String topeDelTransportista = envio == null ? null : rechazoPorValor(envio, country);
         int base = Math.max(0, shippingBaseCents);
         int intrinsic = Math.max(0, discountedSubtotalCents);
         int taxableBase = Math.addExact(intrinsic, base);
@@ -337,6 +350,17 @@ public class CheckoutTotalsService {
                 taxRateBps, customs, subvencionPorte, subvencionArancel, descuentoCompra);
     }
 
+    /** El límite de valor del contrato que se supera, mirando la línea de cada clase si el plan es dividido. */
+    private String rechazoPorValor(Envio envio, String country) {
+        if (envio.plan() == null) {
+            return contrato.rechazoPorValor(envio.carrier(), envio.canal(), country, envio.valorDeclaradoCents())
+                    .orElse(null);
+        }
+        return java.util.stream.Stream.of(envio.plan().canalGeneral(), envio.plan().canalBateria())
+                .map(canal -> contrato.rechazoPorValor(envio.carrier(), canal, country, envio.valorDeclaradoCents()))
+                .flatMap(java.util.Optional::stream).findFirst().orElse(null);
+    }
+
     /** Vueltas máximas del ajuste por tope de valor declarado; en la práctica converge en 1 o 2. */
     private static final int MAX_VUELTAS_TOPE = 5;
 
@@ -380,7 +404,9 @@ public class CheckoutTotalsService {
         CustomsValuationService.ReglaDeDeclarado regla = customsValuationService.reglaDeDeclarado(country);
         int tope = regla.cobraSobreLoDeclarado() ? regla.topeCents() : 0;
         String carrier = elegida != null ? elegida.carrier() : null;
-        String canal = elegida != null ? elegida.code() : null;
+        // Con plan dividido el pedido lleva DOS canales: el reparto en bultos los pide por clase, no por uno solo.
+        PlanDeEnvio plan = envio == null ? null : envio.plan();
+        String canal = plan != null ? plan.canalGeneral() : elegida != null ? elegida.code() : null;
         ShippingOption opcion = elegida;
         ShippingQuote cotizacionNueva = null;
         List<ParcelSpec> yaCotizados = cotizados;
@@ -398,9 +424,11 @@ public class CheckoutTotalsService {
             int porte = porteSupuesto;
             int arancel = arancelSupuesto;
             int descuento = discountCents + descuentoCompraSupuesto;
-            List<CustomsDutyLinesService.DutyParcel> parcels = customsDutyLines.parcelsOf(lineas, carrier, canal,
-                    country, porPeso -> capturado.registra(porPeso,
-                            RepartoPorTopeDeclarado.aplica(porPeso, tope, descuento, porte, arancel)));
+            UnaryOperator<List<ParcelSplitter.Bin>> ajuste = porPeso -> capturado.registra(porPeso,
+                    RepartoPorTopeDeclarado.aplica(porPeso, tope, descuento, porte, arancel));
+            List<CustomsDutyLinesService.DutyParcel> parcels = plan == null
+                    ? customsDutyLines.parcelsOf(lineas, carrier, canal, country, ajuste)
+                    : customsDutyLines.parcelsOf(lineas, carrier, canal, plan, country, ajuste);
             bultos = capturado.usados == null ? 0 : capturado.usados.size();
             if (opcion != null && recotiza != null && capturado.usados != null) {
                 List<ParcelSpec> especificaciones = capturado.usados.stream().map(ParcelSplitter.Bin::spec).toList();

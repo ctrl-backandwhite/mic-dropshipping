@@ -141,6 +141,17 @@ public class CarrierContractService {
         if (estaVacio(carrier) || estaVacio(pais)) {
             return Optional.empty();
         }
+        if (!estaVacio(canal) && canal.contains(ShippingOption.SEPARADOR_MIXTA)) {
+            // Opción mixta (`THPHR+THZXR`): manda el límite de CUALQUIERA de sus dos líneas, que cada una lleva
+            // su guía y su contrato.
+            for (String parte : canal.split(java.util.regex.Pattern.quote(ShippingOption.SEPARADOR_MIXTA))) {
+                Optional<String> rechazo = rechazoPorValor(carrier, parte, pais, valorUsdCents);
+                if (rechazo.isPresent()) {
+                    return rechazo;
+                }
+            }
+            return Optional.empty();
+        }
         Optional<CarrierDestinationTermsEntity> condicion = condicionDe(carrier.trim(), canal, pais.trim());
         if (condicion.isEmpty()) {
             return Optional.empty();

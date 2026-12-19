@@ -82,8 +82,20 @@ public class AdminOrderCanalService {
         return !canal.verificaPedido(pedido).admisible();
     }
 
+    /**
+     * ¿Salió el bulto por un canal cobrado? En un pedido dividido por clase hay DOS (el de cada grupo): que el
+     * bulto de batería salga por la línea de batería es lo previsto, no una discrepancia.
+     */
     private static boolean mismoCanal(Order pedido, OrderShipmentEntity bulto) {
-        return pedido.getShippingChannelCode() != null && bulto.getProductCode() != null
-                && pedido.getShippingChannelCode().trim().equalsIgnoreCase(bulto.getProductCode().trim());
+        if (bulto.getProductCode() == null) {
+            return false;
+        }
+        String emitido = bulto.getProductCode().trim();
+        if (pedido.getShippingChannelCode() != null
+                && pedido.getShippingChannelCode().trim().equalsIgnoreCase(emitido)) {
+            return true;
+        }
+        return pedido.getShippingGroups() != null && pedido.getShippingGroups().stream()
+                .anyMatch(g -> g.channelCode() != null && g.channelCode().trim().equalsIgnoreCase(emitido));
     }
 }

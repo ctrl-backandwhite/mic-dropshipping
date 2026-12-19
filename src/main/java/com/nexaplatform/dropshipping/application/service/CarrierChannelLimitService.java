@@ -96,6 +96,14 @@ public class CarrierChannelLimitService {
         public boolean aplicaVolumetrico() {
             return volumetricDivisor > 0;
         }
+
+        /**
+         * El divisor con que se REPARTE en bultos: el del canal si está sembrado, y 0 (sin volumétrico) si
+         * es el escalar de reserva, que no describe ninguna línea contratada.
+         */
+        public int divisorDeReparto() {
+            return origen == Origen.GLOBAL ? 0 : volumetricDivisor;
+        }
     }
 
     /**

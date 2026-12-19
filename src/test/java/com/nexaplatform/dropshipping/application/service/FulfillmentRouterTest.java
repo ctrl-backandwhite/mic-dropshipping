@@ -462,4 +462,177 @@ class FulfillmentRouterTest {
         assertThat(opcionesPara(List.of(taza()))).extracting(ShippingOption::code)
                 .containsExactly("1564849338719199233");
     }
+
+    // ------------------------------------------------------------------ carritos que mezclan batería y no batería (19-dic-2026)
+
+    /**
+     * Un enrutador con YunExpress de verdad (sus cuatro líneas contratadas) y nada más: el caso de los bolsos con
+     * los relojes con pila. Cotiza lo mismo para cualquier bulto; quien decide qué línea admite cada mercancía es
+     * el contrato.
+     */
+    private FulfillmentRouter soloYunExpressConLineasReales() {
+        CarrierEligibilityService contrato = new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas());
+        lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
+        lenient().when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 6, 10),
+                        new ShippingOption("ZBZXRPH", "Economy general", 650, 7, 12),
+                        new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+        return new FulfillmentRouter(List.of(yunexpress), contrato, 5);
+    }
+
+    private static ProductEntity bolso() {
+        ProductEntity p = new ProductEntity();
+        p.setHsCode("420222");
+        p.setBatteryType("NONE");
+        p.setWeightGrams(350);
+        p.setLengthMm(280);
+        p.setWidthMm(200);
+        p.setHeightMm(110);
+        return p;
+    }
+
+    private static ProductEntity relojConPila() {
+        ProductEntity p = new ProductEntity();
+        p.setHsCode("910211");
+        p.setBatteryType("BUTTON_CELL");
+        p.setWeightGrams(60);
+        p.setLengthMm(120);
+        p.setWidthMm(100);
+        p.setHeightMm(80);
+        return p;
+    }
+
+    /** El carrito del caso real: dos bolsos y dos relojes. */
+    private static ParcelAggregator carritoDeBolsosYRelojes(ProductEntity bolso, ProductEntity reloj) {
+        ParcelAggregator parcel = new ParcelAggregator();
+        parcel.add(bolso, null, 2, 3000);
+        parcel.add(reloj, null, 2, 1500);
+        return parcel;
+    }
+
+    private static final ParcelAggregator.Topes TOPES = new ParcelAggregator.Topes(2000, 0, 8000);
+
+    private ShippingQuote cotizaMixto(FulfillmentRouter router, ProductEntity bolso, ProductEntity reloj) {
+        ParcelAggregator parcel = carritoDeBolsosYRelojes(bolso, reloj);
+        return router.cotizarMixto(PAIS, parcel.bultos(TOPES), parcel.bultosPorClase(TOPES), List.of(bolso, reloj));
+    }
+
+    @Test
+    @DisplayName("un carrito con bolsos y relojes con pila ofrece las combinadas Y la línea común")
+    void elMixtoOfreceLaCombinadaYLaComun() {
+        ShippingQuote quote = cotizaMixto(soloYunExpressConLineasReales(), bolso(), relojConPila());
+
+        assertThat(quote.supported()).isTrue();
+        assertThat(quote.options()).extracting(ShippingOption::code)
+                .as("combinadas por precio (600+990, 650+990) y la común de los dos bultos (2x990)")
+                .containsExactly("THPHR+THZXR", "ZBZXRPH+THZXR", "THZXR");
+        assertThat(quote.options()).extracting(ShippingOption::amountUsdCents).containsExactly(1590, 1640, 1980);
+    }
+
+    @Test
+    @DisplayName("la combinada suma los importes, toma el plazo del bulto más lento y lleva sus dos componentes")
+    void laCombinadaSumaYTomaElPlazoMasLento() {
+        ShippingOption combinada = cotizaMixto(soloYunExpressConLineasReales(), bolso(), relojConPila()).options()
+                .getFirst();
+
+        assertThat(combinada.lineType()).isEqualTo(com.nexaplatform.dropshipping.domain.enums.TipoDeLinea.MIXTA);
+        assertThat(combinada.esMixta()).isTrue();
+        assertThat(combinada.carrier()).isEqualTo("YUNEXPRESS");
+        assertThat(combinada.amountUsdCents()).isEqualTo(600 + 990);
+        assertThat(combinada.etaMinDays()).isEqualTo(6);
+        assertThat(combinada.etaMaxDays()).isEqualTo(10);
+        assertThat(combinada.componentes()).extracting(ShippingOption::code).containsExactly("THPHR", "THZXR");
+    }
+
+    @Test
+    @DisplayName("la combinada sobrevive al filtro por plazo aunque otra línea común prometa lo mismo")
+    void laCombinadaNoLaBorraElFiltroPorPlazo() {
+        // THZXR común (5-8 d) y la combinada THPHR+THZXR (6-10 d) no comparten plazo; pero si la común cae en el
+        // mismo plazo que la combinada, la combinada tiene que seguir ofrecida: es otra cosa (dos guías).
+        FulfillmentRouter router = soloYunExpressConLineasReales();
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 5, 8),
+                        new ShippingOption("THZXR", "Global battery", 400, 5, 8)));
+
+        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+
+        assertThat(quote.options()).extracting(ShippingOption::code).contains("THPHR+THZXR", "THZXR");
+    }
+
+    @Test
+    @DisplayName("con el recorte de opciones se queda al menos una combinada y una común")
+    void elRecorteGarantizaUnaDeCadaFamilia() {
+        CarrierEligibilityService contrato = new CarrierEligibilityService(ContratoDePrueba.conLasLineasContratadas());
+        lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
+        lenient().when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THPHR", "Global general", 600, 6, 10),
+                        new ShippingOption("ZBZXRPH", "Economy general", 650, 7, 12),
+                        new ShippingOption("DHZXRPH", "Express general", 700, 4, 6),
+                        new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+        // Solo caben 2: por precio saldrían las dos combinadas más baratas (1590, 1640) y la común (1980) quedaría
+        // fuera; el recorte tiene que dejarla.
+        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress), contrato, 2);
+
+        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+
+        assertThat(quote.options()).hasSize(2);
+        assertThat(quote.options()).anyMatch(ShippingOption::esMixta).anyMatch(o -> !o.esMixta());
+    }
+
+    @Test
+    @DisplayName("no combina dos transportistas distintos: el régimen fiscal es del transportista")
+    void noCombinaTransportistasDistintos() {
+        // YunExpress solo lleva la pila; el segundo solo lleva lo general. Sin una línea de cada clase del MISMO
+        // transportista no hay combinada: mezclar dos no tendría un régimen fiscal único.
+        CarrierEligibilityService contrato = new CarrierEligibilityService(
+                ContratoDePrueba.conLasLineasContratadasYLibres("SEGUNDO"));
+        lenient().when(yunexpress.admiteEnvioDividido()).thenReturn(true);
+        lenient().when(segundo.admiteEnvioDividido()).thenReturn(true);
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+        when(segundo.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("G2", "Segundo general", 300, 4, 8)));
+        FulfillmentRouter router = new FulfillmentRouter(List.of(yunexpress, segundo), contrato, 5);
+
+        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+
+        assertThat(quote.options()).noneMatch(ShippingOption::esMixta);
+    }
+
+    @Test
+    @DisplayName("un transportista que no emite pedidos divididos no recibe combinadas")
+    void sinSoporteDeEnvioDivididoNoHayCombinadas() {
+        FulfillmentRouter router = soloYunExpressConLineasReales();
+        when(yunexpress.admiteEnvioDividido()).thenReturn(false);
+
+        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+
+        assertThat(quote.options()).noneMatch(ShippingOption::esMixta);
+        assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
+    }
+
+    @Test
+    @DisplayName("una combinada nunca une una línea consigo misma: eso ya es el envío junto")
+    void noCombinaLaMismaLineaConsigoMisma() {
+        FulfillmentRouter router = soloYunExpressConLineasReales();
+        when(yunexpress.quote(anyString(), any()))
+                .thenReturn(cotizacion(new ShippingOption("THZXR", "Global battery", 990, 5, 8)));
+
+        ShippingQuote quote = cotizaMixto(router, bolso(), relojConPila());
+
+        assertThat(quote.options()).extracting(ShippingOption::code).containsExactly("THZXR");
+    }
+
+    @Test
+    @DisplayName("sin partida arancelaria en algún producto no se cotiza, como siempre")
+    void sinPartidaNoSeCotiza() {
+        FulfillmentRouter router = soloYunExpressConLineasReales();
+        ProductEntity sinHs = bolso();
+        sinHs.setHsCode(null);
+
+        ShippingQuote quote = cotizaMixto(router, sinHs, relojConPila());
+
+        assertThat(quote.supported()).isFalse();
+        assertThat(quote.blockedReason()).isEqualTo(MotivoSinEnvio.PRODUCTO_SIN_PARTIDA);
+    }
 }

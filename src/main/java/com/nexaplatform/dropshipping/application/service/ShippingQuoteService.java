@@ -40,6 +40,14 @@ public class ShippingQuoteService {
     @org.springframework.beans.factory.annotation.Value("${nexadrop.yunexpress.max-parcel-value-cents:0}")
     private int maxValorPorBulto;
 
+    /**
+     * Divisor del peso volumétrico con que se reparte para cotizar (mm³ por gramo). El más restrictivo de las
+     * líneas contratadas —8000 en las de carga general—: partir de más se corrige al recotizar con el canal
+     * elegido, y partir de menos dejaría un bulto sin tarifa. 0 = sin volumétrico.
+     */
+    @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
+    private int divisorVolumetrico = 8000;
+
     /** Una línea del carrito a cotizar. {@code variantId} puede ser null (producto sin variantes). */
     public record Line(UUID productId, UUID variantId, int quantity, int unitValueCents) {
 
@@ -61,8 +69,18 @@ public class ShippingQuoteService {
      */
     public ShippingQuote quote(String country, List<Line> lines) {
         List<ProductEntity> productos = new ArrayList<>();
-        List<FulfillmentProvider.ParcelSpec> bultos = bultosDe(lines, productos);
+        ParcelAggregator parcel = agregar(lines, productos);
+        List<FulfillmentProvider.ParcelSpec> bultos = parcel.bultos(topes());
+        if (parcel.hayMezcla()) {
+            // Carrito con mercancía con batería y sin ella: además del envío junto se ofrece el dividido.
+            return router.cotizarMixto(country, bultos, parcel.bultosPorClase(topes()), productos);
+        }
         return cotizaConProductos(country, bultos, productos);
+    }
+
+    /** Los topes por bulto con que se reparte para cotizar (los mismos que usa el cobro del pedido). */
+    public ParcelAggregator.Topes topes() {
+        return new ParcelAggregator.Topes(maxPesoPorBulto, maxValorPorBulto, divisorVolumetrico);
     }
 
     /**
@@ -73,7 +91,20 @@ public class ShippingQuoteService {
         return bultosDe(lines, new ArrayList<>());
     }
 
+    /**
+     * Los bultos de un carrito para el plan que se cobra: el JUNTO de siempre o el DIVIDIDO por clase (primero
+     * los generales, luego los de batería), que es el que emite la guía.
+     */
+    public List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines, boolean dividido) {
+        ParcelAggregator parcel = agregar(lines, new ArrayList<>());
+        return dividido ? parcel.bultosPorClase(topes()).todos() : parcel.bultos(topes());
+    }
+
     private List<FulfillmentProvider.ParcelSpec> bultosDe(List<Line> lines, List<ProductEntity> productos) {
+        return agregar(lines, productos).bultos(topes());
+    }
+
+    private ParcelAggregator agregar(List<Line> lines, List<ProductEntity> productos) {
         ParcelAggregator parcel = new ParcelAggregator();
         // Los productos del carrito se guardan además de pesarlos: desde que hay dos transportistas, QUÉ
         // se envía decide QUIÉN puede llevarlo. La línea de ropa de YunExpress solo admite textil, así
@@ -89,7 +120,7 @@ public class ShippingQuoteService {
                 }
             }
         }
-        return parcel.bultos(maxPesoPorBulto, maxValorPorBulto);
+        return parcel;
     }
 
     /** Cotiza ESOS bultos (el reparto final, tras el tope de valor declarado) para las líneas del carrito. */
@@ -101,6 +132,21 @@ public class ShippingQuoteService {
             }
         }
         return cotizaConProductos(country, bultos, productos);
+    }
+
+    /**
+     * Recotiza el plan DIVIDIDO con esos bultos (ya repartidos por clase): lo que hace el cobro cuando el tope
+     * de valor declarado parte un bulto. Se ofrecen solo las opciones combinadas; el junto no pinta aquí.
+     */
+    public ShippingQuote cotizaBultosDivididos(String country, List<FulfillmentProvider.ParcelSpec> bultos,
+            List<Line> lines) {
+        List<ProductEntity> productos = new ArrayList<>();
+        if (lines != null) {
+            for (Line line : lines) {
+                productRepository.findById(line.productId()).ifPresent(productos::add);
+            }
+        }
+        return router.cotizarMixto(country, null, ParcelAggregator.PorClase.de(bultos), productos);
     }
 
     private ShippingQuote cotizaConProductos(String country, List<FulfillmentProvider.ParcelSpec> bultos,
