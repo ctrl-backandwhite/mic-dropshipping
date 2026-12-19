@@ -117,6 +117,25 @@ class CheckoutTotalsConTopeTest {
         verify(impuestos).taxCentsFor("ES", null, 28_000 + 2 * PORTE_POR_BULTO + 2 * DERECHO_POR_PARTIDA);
     }
 
+    /**
+     * Revisión de seguridad (19-dic-2026): si al partir el bulto la nueva cotización ya no trae la opción elegida, NO
+     * se puede seguir cobrando el porte de la opción vieja, que era de MENOS bultos: se cobraría de menos y el segundo
+     * porte lo pondría el comercio. Falla cerrado, con el mismo error que «ningún canal admite este pedido».
+     */
+    @Test
+    void siAlPartirElBultoLaOpcionElegidaYaNoSeCotizaNoSeCobraElPorteViejo() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 14_000),
+                linea("640520", "EVA slippers", 14_000));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> servicio.computeConTope("ES", null, 28_000, 0,
+                opcion(PORTE_POR_BULTO), PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
+                bultos -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class)
+                .hasMessageContaining("canal");
+    }
+
     @Test
     void sinLlegarAlTopeNoSeParteNiSeRecotiza() {
         List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 3_000),
