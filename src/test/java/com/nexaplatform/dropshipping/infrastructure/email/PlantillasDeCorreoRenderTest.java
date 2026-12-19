@@ -107,12 +107,12 @@ class PlantillasDeCorreoRenderTest {
     void acuseDeContacto() throws IOException {
         Map<String, Object> v = new LinkedHashMap<>();
         v.put("title", "Hemos recibido tu mensaje");
-        v.put("preheader", "Respuesta en 24 a 48 horas.");
+        v.put("preheader", "Te responderemos lo antes posible.");
         v.put("greeting", "Hola María:");
         v.put("intro", "Gracias por escribirnos.");
-        v.put("timeBefore", "Responderemos en ");
-        v.put("hours", "24 a 48 horas");
-        v.put("timeAfter", " hábiles.");
+        v.put("timeBefore", "Te responderemos ");
+        v.put("hours", "lo antes posible");
+        v.put("timeAfter", ".");
         v.put("subject", "Mi pedido no llega");
         v.put("subjectLabel", "Asunto");
         v.put("bye", "Un cordial saludo,");
@@ -120,7 +120,7 @@ class PlantillasDeCorreoRenderTest {
         v.put("footerNote", "Mensaje automático.");
         String html = comprobar("contact-ack", v);
         assertThat(html).contains("Mi pedido no llega").contains("Hola María:").contains("<strong")
-                .contains("24 a 48 horas");
+                .contains("lo antes posible");
     }
 
     @Test

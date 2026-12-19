@@ -150,7 +150,7 @@ class TextosOchoIdiomasTest {
         Set<String> escribenseIgual = Set.of("Pro", "Total", "Subtotal", "Material", "Color", "Modelo", "Estilo",
                 "Medidas", "Estampado", "Fabricante", "Importador", "Representante autorizado", "Altura recomendada",
                 "Cancelada", "Reembolsada", "Pedido {order}", "Ver pedido", "Gratis", "Inicial", "Empresa",
-                "Descripción", "Dropshipping", "NX036 · Support", "1 product", "24 a 48 horas", "Description",
+                "Descripción", "Dropshipping", "NX036 · Support", "1 product", "Description",
                 "Enterprise", "Anual", "EIN", "EIN: ", "Nº de seguimiento: ");
         List<String> fallos = new ArrayList<>();
         for (Texto t : todos()) {
