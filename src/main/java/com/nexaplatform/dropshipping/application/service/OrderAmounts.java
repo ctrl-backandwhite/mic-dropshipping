@@ -57,8 +57,14 @@ public class OrderAmounts {
      * 9,74 €» donde el checkout decía «Envío 6,25 € · Aranceles 3,49 €»— hace dudar de lo cobrado, y
      * el arancel en régimen DDP es además un concepto con nombre propio.
      */
+    /**
+     * @param discount         el descuento entero, el de cupón o referido más el descuento por la compra: es lo
+     *                         que resta el total
+     * @param purchaseDiscount la parte de {@code discount} que es «descuento por tu compra» (lo que sobró de la
+     *                         subvención del arancel, v211); cero en pedidos anteriores
+     */
     public record Breakdown(BigDecimal subtotal, BigDecimal discount, BigDecimal shipping, BigDecimal customsDuty,
-            BigDecimal tax, BigDecimal total, String currency) {
+            BigDecimal tax, BigDecimal total, String currency, BigDecimal purchaseDiscount) {
     }
 
     /**
@@ -79,7 +85,9 @@ public class OrderAmounts {
         BigDecimal shipping = shippingWithDuty.subtract(customsDuty);
         BigDecimal tax = convert(order.getTaxCents(), currency);
         BigDecimal total = subtotal.subtract(discount).add(shippingWithDuty).add(tax);
-        return new Breakdown(subtotal, discount, shipping, customsDuty, tax, total, currency);
+        int compraCents = order.getDescuentoCompraCents() == null ? 0 : order.getDescuentoCompraCents();
+        BigDecimal purchaseDiscount = convert(Math.min(compraCents, order.getDiscountCents()), currency);
+        return new Breakdown(subtotal, discount, shipping, customsDuty, tax, total, currency, purchaseDiscount);
     }
 
     /** Sólo el total, para quien no necesita el desglose (el importe a cobrar, el listado del panel). */

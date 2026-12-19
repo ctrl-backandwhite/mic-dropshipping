@@ -368,6 +368,21 @@ public class CustomsValuationService {
                 .orElse(0);
     }
 
+    /**
+     * ¿Cobra este país el cargo fijo por partida (los 5 EUR de la UE: 3 de derecho y 2 de tasa de gestión)?
+     *
+     * <p>Es LA condición con la que {@link PricingService} mete el subsidio de arancel en el precio y con la
+     * que {@link ProductSubsidyService} cuenta la bolsa: si las dos piezas la preguntaran por su lado, el
+     * comprador podría pagar en el precio una bolsa que el checkout no descuenta, o al revés.
+     *
+     * <p>Cacheada como {@link #perArticleFeeUsdCents}: se pregunta por cada producto que se tarifica, y la
+     * llamada interna a aquel no pasa por el proxy de la caché.
+     */
+    @Cacheable(cacheNames = CacheConfig.CACHE_CUSTOMS_RULE, key = "'cobraPorPartida:' + #countryCode")
+    public boolean cobraArancelPorPartida(String countryCode) {
+        return perArticleFeeUsdCents(countryCode) > 0;
+    }
+
     /** Tope de valor declarado por paquete en México: 300 USD (contrato de THPHR citado en schema-v149). */
     static final int TOPE_MEXICO_USD_CENTS = 30_000;
 

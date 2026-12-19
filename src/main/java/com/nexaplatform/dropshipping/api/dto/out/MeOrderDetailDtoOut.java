@@ -47,7 +47,10 @@ public class MeOrderDetailDtoOut {
     BigDecimal tax;
     BigDecimal total;
     // Descuento de referido del comprador (0 si no aplica). total ya lo resta.
+    /** Descuento de cupón o referido (sin el descuento por la compra). */
     BigDecimal discount;
+    /** «Descuento por tu compra»: lo que sobró de la subvención del arancel (v211). Cero si no hay. */
+    BigDecimal purchaseDiscount;
     String currency;
     // DROP-637: importes ya FORMATEADOS por el backend en la moneda mostrada (el front solo pinta).
     String subtotalFormatted;
@@ -56,6 +59,8 @@ public class MeOrderDetailDtoOut {
     String taxFormatted;
     String totalFormatted;
     String discountFormatted;
+    /** El descuento por la compra formateado; "" si no hay. */
+    String purchaseDiscountFormatted;
     MeOrderAddressDtoOut shippingAddress;
     MeOrderAddressDtoOut billingAddress;
     String notes;

@@ -50,6 +50,8 @@ class PricingServiceTest {
         customsValuation = mock(CustomsValuationService.class);
         // Por defecto, un destino que NO cobra derecho por artículo: es el caso de la mayoría del mundo.
         lenient().when(customsValuation.perArticleFeeUsdCents(any())).thenReturn(0);
+        // La condición del cargo por partida es la del importe por artículo: se deja la real sobre el importe simulado.
+        lenient().when(customsValuation.cobraArancelPorPartida(any())).thenCallRealMethod();
         service = new PricingService(currencyService, promotionService, marginService, customsValuation,
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
         CurrencyHolder.clear();

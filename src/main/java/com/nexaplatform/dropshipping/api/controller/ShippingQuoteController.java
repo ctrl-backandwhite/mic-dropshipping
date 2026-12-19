@@ -190,7 +190,15 @@ public class ShippingQuoteController {
              * Por qué no hay ningún canal cuando {@code supported} es falso por culpa de la mercancía
              * ({@code PRODUCTO_SIN_PARTIDA}, {@code SIN_CANAL_ADMISIBLE}); nulo en el resto de casos.
              */
-            MotivoSinEnvio shippingBlockedReason) {
+            MotivoSinEnvio shippingBlockedReason,
+            /**
+             * «Descuento por tu compra» (19-dic-2026): lo que sobró de la subvención del arancel, que el
+             * comprador pagó dentro del precio de cada unidad y la aduana no cobra (va por partida y bulto).
+             * Se resta antes del IVA y el total ya lo descuenta. Céntimos de dólar; 0 si no hay.
+             */
+            int purchaseDiscountUsdCents,
+            /** El mismo importe en la divisa del comprador; "" si no hay. */
+            String purchaseDiscountFormatted) {
     }
 
     /**
@@ -332,7 +340,11 @@ public class ShippingQuoteController {
                 preview.totals().customsSubsidyPercent(), shippingNetFmt, customsNetFmt,
                 preview.totals().freeShipping(),
                 preview.totals().totalCents(preview.subtotalUsdCents() - preview.discountUsdCents()),
-                preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason());
+                preview.shippingOption() != null ? preview.shippingOption().carrier() : null, q.blockedReason(),
+                preview.totals().descuentoCompraCents(),
+                preview.totals().descuentoCompraCents() > 0
+                        ? currencyService.formatDisplay(preview.descuentoCompraDisplay(), code)
+                        : "");
         return ResponseEntity.ok(body);
     }
 

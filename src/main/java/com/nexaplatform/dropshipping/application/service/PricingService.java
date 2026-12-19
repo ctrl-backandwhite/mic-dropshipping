@@ -345,7 +345,9 @@ public class PricingService {
         // derecho por artículo —Latinoamérica, Estados Unidos y los otros cincuenta y nueve países con el
         // importe a cero en `country_customs_rule`— no hay nada que descontar, así que cobrarlo era cobrar
         // de más por un concepto que ese comprador no llega a pagar nunca. Los veintisiete de la Unión
-        // Europea sí lo llevan (3 EUR por línea de declaración) y ahí se cobra íntegro.
+        // Europea sí lo llevan (5 EUR por línea de declaración: 3 de derecho y 2 de tasa de gestión) y ahí se cobra
+        // íntegro. Lo que sobre tras pagar el arancel real del pedido vuelve al comprador como descuento
+        // (CheckoutTotalsService, 19-dic-2026).
         //
         // El país es el del COMPRADOR, no el del envío: es la misma regla que ya gobierna el margen.
         // Sin país conocido no se cobra, por el mismo criterio que el resto de esta zona —un dato que falta
@@ -356,7 +358,7 @@ public class PricingService {
         //
         // El importe está en EUROS, no en la moneda del producto (v198, 13-dic-2026): cubre un cargo fijo
         // en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio.
-        boolean elDestinoCobraArancel = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
+        boolean elDestinoCobraArancel = customsValuation.cobraArancelPorPartida(PricingCountryHolder.get());
         BigDecimal dutyUserUsd = elDestinoCobraArancel && product.getDutyUserEur() != null
                 && product.getDutyUserEur().signum() > 0
                         ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.MONEDA_DEL_ARANCEL)

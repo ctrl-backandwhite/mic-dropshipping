@@ -120,6 +120,10 @@
             <td align="left"  th:style="|padding:5px 0;color:${tema['descuento']};|" th:text="${labelDiscount}">Descuento</td>
             <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">−<span th:text="${discount}">$0.00</span></td>
           </tr>
+          <tr th:if="${hasPurchaseDiscount}">
+            <td align="left"  th:style="|padding:5px 0;color:${tema['descuento']};|" th:text="${labelPurchaseDiscount}">Descuento por tu compra</td>
+            <td align="right" th:style="|padding:5px 0;color:${tema['descuento']};font-variant-numeric:tabular-nums;white-space:nowrap;|">−<span th:text="${purchaseDiscount}">$0.00</span></td>
+          </tr>
           <tr>
             <td align="left"  th:style="|padding:5px 0;color:${tema['texto_secundario']};|" th:text="${labelShipping}">Envío</td>
             <td align="right" th:style="|padding:5px 0;color:${tema['texto']};font-variant-numeric:tabular-nums;white-space:nowrap;|" th:text="${shipping}">$0.00</td>

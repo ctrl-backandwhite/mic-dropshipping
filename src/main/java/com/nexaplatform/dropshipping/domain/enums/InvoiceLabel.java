@@ -136,6 +136,13 @@ public enum InvoiceLabel {
      * entrega a la aduana: sumarlo al envío hacía que la factura mostrara un transporte inflado y que no
      * cuadrara con el desglose que el comprador vio al pagar.
      */
+    /**
+     * El sobrante de la subvención del arancel devuelto antes del IVA (19-dic-2026). Decisión del titular: ante el
+     * comprador es un descuento por su compra, no algo de aranceles.
+     */
+    PURCHASE_DISCOUNT(new Translations("Descuento por tu compra", "Discount on your purchase",
+            "Desconto na sua compra", "购物优惠", "Remise sur votre achat", "Rabatt auf deinen Einkauf",
+            "Sconto sul tuo acquisto", "Korting op je aankoop")),
     CUSTOMS_DUTY(new Translations("Arancel UE", "EU customs duty", "Taxa aduaneira UE", "欧盟关税", "Droit de douane UE",
             "EU-Zoll", "Dazio doganale UE", "EU-douanerechten")), TOTAL(
                     new Translations(Word.TOTAL, Word.TOTAL, Word.TOTAL, "总计", Word.TOTAL, "Gesamt", "Totale",

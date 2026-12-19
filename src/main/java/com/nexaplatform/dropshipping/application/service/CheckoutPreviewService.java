@@ -84,7 +84,24 @@ public class CheckoutPreviewService {
              * {@code totals.shippingSubsidyCents()}). Hace falta entera para decir cuánto se pagaría por
              * cada una de las OTRAS opciones: una más cara puede gastar más bolsa que la aplicada.
              */
-            int shippingBagUsdCents) {
+            int shippingBagUsdCents,
+            /**
+             * «Descuento por tu compra» en la divisa del comprador: lo que sobró de la subvención del arancel
+             * ({@code totals.descuentoCompraCents()}). Va aparte del descuento de cupón o referido
+             * ({@code discountDisplay}) y el total ya lo resta.
+             */
+            BigDecimal descuentoCompraDisplay) {
+
+        /** Sin descuento por la compra. */
+        public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
+                int taxUsdCents, int taxRateBps, BigDecimal subtotalDisplay, BigDecimal discountDisplay,
+                BigDecimal shippingDisplay, BigDecimal taxDisplay, BigDecimal totalDisplay,
+                CheckoutTotalsService.CheckoutTotals totals, String couponCode, String couponError, UUID couponId,
+                List<PreviewLine> lines, ShippingOption shippingOption, int shippingBagUsdCents) {
+            this(quote, subtotalUsdCents, discountUsdCents, shippingUsdCents, taxUsdCents, taxRateBps, subtotalDisplay,
+                    discountDisplay, shippingDisplay, taxDisplay, totalDisplay, totals, couponCode, couponError,
+                    couponId, lines, shippingOption, shippingBagUsdCents, BigDecimal.ZERO);
+        }
 
         /** Sin cupón: el resto del sistema no tiene por qué pasar tres nulos. */
         public Preview(ShippingQuote quote, int subtotalUsdCents, int discountUsdCents, int shippingUsdCents,
@@ -343,12 +360,15 @@ public class CheckoutPreviewService {
         BigDecimal shipDisp = currencyService.usdToDisplay(usd(totals.shippingCents())).setScale(2,
                 RoundingMode.HALF_UP);
         BigDecimal taxDisp = currencyService.usdToDisplay(usd(totals.taxCents())).setScale(2, RoundingMode.HALF_UP);
-        BigDecimal totalDisp = subDisp.subtract(discDisp).add(shipDisp).add(taxDisp);
+        // El descuento por la compra (lo que sobró de la subvención del arancel) es su propia línea.
+        BigDecimal compraDisp = currencyService.usdToDisplay(usd(totals.descuentoCompraCents())).setScale(2,
+                RoundingMode.HALF_UP);
+        BigDecimal totalDisp = subDisp.subtract(discDisp).subtract(compraDisp).add(shipDisp).add(taxDisp);
 
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
                 totals.taxRateBps(), subDisp, discDisp, shipDisp, taxDisp, totalDisp, totals,
                 couponId != null ? couponCode.trim().toUpperCase(Locale.ROOT) : null, couponError, couponId,
-                List.copyOf(previewLines), shippingOption, Math.max(0, bolsas.shippingCents()));
+                List.copyOf(previewLines), shippingOption, Math.max(0, bolsas.shippingCents()), compraDisp);
     }
 
     /**

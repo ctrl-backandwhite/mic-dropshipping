@@ -620,7 +620,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
                     .withParams(order.getShippingCountry(), limite.isBlank() ? "" : " (" + limite + ")");
         }
         order.setSubtotalCents(subtotal);
-        order.setDiscountCents(discount);
+        // El descuento por la compra (lo que sobró de la subvención del arancel) se SUMA al descuento: así el
+        // total, el cobro, el reembolso, la factura y el valor declarado lo restan sin tener que conocerlo. Se
+        // guarda además aparte para desglosarlo ante el comprador.
+        int descuentoCompra = totals.descuentoCompraCents();
+        order.setDiscountCents(Math.addExact(discount, descuentoCompra));
+        order.setDescuentoCompraCents(descuentoCompra);
         order.setShippingCents(totals.shippingCents());
         // El arancel viaja dentro del envío para el cobro, pero se guarda aparte: la factura lo desglosa y
         // tiene que reflejar lo que se cobró ENTONCES, no lo que la tarifa diga al reimprimirla.
