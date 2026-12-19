@@ -296,7 +296,8 @@ public class InvoiceService {
         BigDecimal shipping = conv(o.getShippingCents(), cur);
         // El arancel va DENTRO de `shipping`: se convierte aquí para poder enseñarlo desglosado, no para
         // sumarlo otra vez.
-        BigDecimal customsDuty = conv(o.getCustomsDutyCents(), cur);
+        // El arancel COBRADO, no el íntegro: con la subvención cubriéndolo, el íntegro dejaba el envío en negativo.
+        BigDecimal customsDuty = conv(OrderAmounts.arancelCobradoCents(o), cur);
         BigDecimal tax = conv(o.getTaxCents(), cur);
         BigDecimal discount = conv(o.getDiscountCents(), cur);
         int compraCents = o.getDescuentoCompraCents() == null ? 0 : Math.min(o.getDescuentoCompraCents(),

@@ -77,17 +77,24 @@ public class OrderAmounts {
     public Breakdown of(Order order, String currency) {
         BigDecimal subtotal = subtotalOf(order, currency);
         BigDecimal discount = convert(order.getDiscountCents(), currency);
-        // `shipping_cents` guarda el porte CON el arancel dentro; `customs_duty_cents` es la parte que
-        // corresponde al derecho. Se restan para poder enseñarlos por separado sin mover un céntimo el
-        // total, que es exactamente lo cobrado.
+        // `shipping_cents` guarda el porte CON el arancel cobrado dentro. Se enseñan por separado sin mover un
+        // céntimo el total, que es exactamente lo cobrado. El arancel que se resta es el COBRADO (v210; en pedidos
+        // anteriores se deduce), no `customs_duty_cents`, que es el íntegro: con la subvención cubriéndolo y el
+        // envío gratis, restar el íntegro enseñaba «Envío −5,34 $» (19-dic-2026).
         BigDecimal shippingWithDuty = convert(order.getShippingCents(), currency);
-        BigDecimal customsDuty = convert(order.getCustomsDutyCents(), currency);
+        BigDecimal customsDuty = convert(arancelCobradoCents(order), currency);
         BigDecimal shipping = shippingWithDuty.subtract(customsDuty);
         BigDecimal tax = convert(order.getTaxCents(), currency);
         BigDecimal total = subtotal.subtract(discount).add(shippingWithDuty).add(tax);
         int compraCents = order.getDescuentoCompraCents() == null ? 0 : order.getDescuentoCompraCents();
         BigDecimal purchaseDiscount = convert(Math.min(compraCents, order.getDiscountCents()), currency);
         return new Breakdown(subtotal, discount, shipping, customsDuty, tax, total, currency, purchaseDiscount);
+    }
+
+    /** El arancel que de verdad pagó el comprador: el guardado (v210) o, en pedidos anteriores, el deducido. */
+    static int arancelCobradoCents(Order order) {
+        return ValorDeclaradoDelPedido.cobrados(order.getPorteCobradoCents(), order.getArancelCobradoCents(),
+                order.getShippingCents(), order.getCustomsDutyCents()).arancelCents();
     }
 
     /** Sólo el total, para quien no necesita el desglose (el importe a cobrar, el listado del panel). */
