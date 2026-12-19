@@ -583,17 +583,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
         int discountedSubtotal = subtotal - discount;
 
         ProductSubsidyService.Bags bolsas = productSubsidyService.bagsFor(unidadesDelPedido(order));
-        // Estimación NETA del valor del pedido para el filtro previo de opciones: sin descuento ni bolsa del arancel (que
-        // sobra como descuento por la compra). Es una cota optimista por arriba de lo que se descontará; el cálculo exacto
-        // —el mayor BULTO neto— lo hace CheckoutTotalsService.compute con el descuento ya conocido.
-        int valorNetoEstimado = Math.max(0, discountedSubtotal - Math.max(0, bolsas.dutyCents()));
+        // El filtro previo mide cada BULTO en neto de lo que ya se conoce (cupón o referido), SIN restar la bolsa del arancel:
+        // el descuento por la compra solo se sabe al calcular los totales. Es la misma medida que usa compute y la emisión; si
+        // con el descuento exacto el contrato rechaza la opción elegida, compute bloquea el pedido antes de cobrar.
+        int valorDelPedidoDescontado = discountedSubtotal;
         // La forma de envío que eligió el cliente, revalidada contra lo que cotiza AHORA: el código
         // llega del navegador y aceptarlo sin comprobar dejaría pagar el precio de un canal más barato
         // —o colarse por uno postal, fuera del IVA prepagado—. El importe sale de la cotización.
         // Y sin las líneas cuyo transportista no acepta el valor de este pedido — las MISMAS que retiró la
         // vista previa, preguntadas al mismo sitio.
-        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote, checkoutTotalsService
-                .opcionesQueNoAdmitenElValor(quote, order.getShippingCountry(), valorNetoEstimado));
+        ShippingQuote ofrecible = ShippingOptionResolver.sin(quote,
+                checkoutTotalsService.opcionesQueNoAdmitenElValorPorBulto(quote, order.getShippingCountry(),
+                        customsLinesOf(order), discount));
         ShippingOption chosen = ShippingOptionResolver.resolve(ofrecible, shippingOptionCode, shippingCarrier);
         anotaElEnvio(order, chosen);
         int shippingCents = chosen.amountUsdCents();
@@ -622,7 +623,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 customsLinesOf(order), new CheckoutTotalsService.Subsidy(bolsas.shippingCents(), bolsas.dutyCents()),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
-                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, valorNetoEstimado),
+                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, valorDelPedidoDescontado),
                 specs -> envioDividido
                         ? router.cotizarMixto(paisDelEnvio, null, ParcelAggregator.PorClase.de(specs),
                                 productosDe(order))

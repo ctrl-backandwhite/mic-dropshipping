@@ -59,7 +59,7 @@ class CheckoutTotalsPlanDivididoTest {
         CustomsDutyLinesService lineas = new CustomsDutyLinesService(limites);
         servicio = new CheckoutTotalsService(impuestos, aduana, transportistas, contrato, lineas);
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato real.
-        for (String canal : List.of("THPHR", "THZXR")) {
+        for (String canal : List.of("THPHR", "THZXR", "ZBZXRPH", "OTRA")) {
             when(limites.resolve(any(), eq(canal), any())).thenReturn(new ChannelLimit(canal, "ES", 2000, 8000, 0, 0, 0,
                     0, false, CarrierChannelLimitService.Origen.CANAL));
         }

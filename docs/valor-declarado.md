@@ -97,13 +97,21 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
 - **Ejemplo:** diez relojes de 15,50 con 5,00 de subvención por unidad a España. Bruto 155 (> 150) pero neto 110: la partida se
   cuenta, el arancel es 5 y el descuento por la compra 45 (antes: arancel 0 y descuento 50).
 - **Convergencia.** El descuento por la compra depende de si la partida se cuenta, y esto de cuánto es el neto. `computeConTope`
-  itera hasta que el descuento supuesto es el real. Si oscila (197 de lista y 50 de bolsa: contar la partida deja 152 > 150 y no
-  contarla 147), se queda con el estado en que la partida SÍ se cuenta —el de menos descuento—, para no regalar nunca arancel. En
-  ese borde exacto la emisión, que recalcula con el descuento guardado, puede ver 152 y no contar la partida al armar la
-  declaración; lo cobrado ya es el de la partida contada y es lo que manda.
-- **Contrato del transportista.** El tope (p. ej. 50 EUR a Serbia por 4PX) es POR BULTO: `compute` lo comprueba con el mayor bulto
-  neto, no con el subtotal del pedido. El filtro previo de opciones usa la estimación neta `subtotal − descuento − bolsa del
-  arancel` (una cota optimista; el cálculo exacto lo cierra `compute`).
+  itera hasta que ni el reparto ni el descuento cambian: el descuento supuesto es el real. Hay oscilación solo si la iteración
+  vuelve a un ESTADO DE ENTRADA ya visto (descuento supuesto, porte, arancel y bultos cotizados); un cambio de reparto con el mismo
+  descuento sigue iterando (el porte y los derechos suponen otra cosa en la vuelta siguiente), que es lo que parte un bulto al
+  llegar al tope. **Lo cobrado es siempre un estado convergido**: si oscila (197 de lista y 50 de bolsa: contar la partida deja
+  152 > 150 y no contarla 147) o no converge en 8 vueltas, el pedido no se cobra. La oscilación se rechaza con el error de la
+  franquicia (`CUSTOMS_THRESHOLD_EXCEEDED`, «reduce el carrito por debajo de ese importe»), que es lo que el comprador puede hacer;
+  no converger se rechaza con `SHIPPING_NOT_AVAILABLE`. Antes se cobraba el estado «con la partida contada» guardando otro
+  descuento, y la emisión repartía con ese otro.
+- **Contrato del transportista.** El tope es POR BULTO y en NETO, y se comprueban TODOS los bultos (máximos y mínimos: 4PX US 1,
+  MA 5, ZA 5), como hace la emisión (`CanalDelEnvio.verifica`). El filtro previo de opciones
+  (`CheckoutTotalsService.opcionesQueNoAdmitenElValorPorBulto`, en cobro, vista previa y recotización) reparte con el descuento ya
+  conocido (cupón o referido) y mide cada bulto, SIN restar la bolsa del arancel: el descuento por la compra solo se sabe al
+  calcular los totales. Puede por eso dejar pasar una opción cuyo bulto pequeño incumple un mínimo una vez descontada la bolsa, y
+  entonces `compute` bloquea el pedido ANTES de cobrar; no se reintenta con otra opción (variante mínima aceptada: nunca se cobra
+  lo que la emisión rechazaría).
 - **4PX** declara por bulto y por línea con `valorDeclarado`/`lineasDeBulto`, como YunExpress (solo la mercancía neta, sin porte ni
   derechos: 4PX no cobra sobre lo declarado).
 - **Distintivo del catálogo.** Sus líneas llevan valor 0 a propósito (no hay carrito con precios), así que la franquicia no

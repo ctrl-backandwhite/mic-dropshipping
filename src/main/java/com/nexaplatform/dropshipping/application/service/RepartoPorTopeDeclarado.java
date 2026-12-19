@@ -70,13 +70,24 @@ public final class RepartoPorTopeDeclarado {
                 break;
             }
             List<Unit> origen = bultos.get(exceso);
-            Unit mover = origen.stream().max(Comparator.comparingInt(Unit::valueCents)).orElseThrow();
+            // A igual valor, SIEMPRE la de menor lineIndex y luego la de menor clave: el céntimo que deja el prorrateo del
+            // descuento no puede decidir qué unidad se mueve, ni el orden en que lleguen.
+            Unit mover = origen
+                    .stream().max(
+                            Comparator.comparingInt(Unit::valueCents)
+                                    .thenComparing(
+                                            Comparator.comparingInt(Unit::lineIndex).reversed())
+                                    .thenComparing(Comparator
+                                            .comparing(Unit::clave,
+                                                    Comparator.nullsFirst(Comparator.<String>naturalOrder()))
+                                            .reversed()))
+                    .orElseThrow();
             origen.remove(mover);
             bultos.add(new ArrayList<>(List.of(mover)));
             partido = true;
         }
-        if (bultos.size() >= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO
-                && bultoQueLlegaAlTope(bultos, topeCents, descuentoCents, porteCobradoCents, arancelCobradoCents) >= 0) {
+        if (bultos.size() >= FulfillmentRouter.MAX_BULTOS_POR_PEDIDO && bultoQueLlegaAlTope(bultos, topeCents,
+                descuentoCents, porteCobradoCents, arancelCobradoCents) >= 0) {
             // FALLA CERRADO: al tope de bultos y todavía hay uno que el transportista rechazaría. No se devuelve un
             // reparto que incumple el tope; se rechaza como cualquier pedido que ningún canal admite.
             throw new BusinessException(ErrorCode.SHIPPING_NOT_AVAILABLE.name(),

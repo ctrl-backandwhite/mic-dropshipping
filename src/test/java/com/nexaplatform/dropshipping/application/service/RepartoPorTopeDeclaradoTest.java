@@ -115,8 +115,27 @@ class RepartoPorTopeDeclaradoTest {
             unidades.add(unidad(10, 14000, "A"));
         }
         // Porte enorme: ningún reparto en 200 bultos deja cada uno por debajo de 155 $.
-        org.assertj.core.api.Assertions.assertThatThrownBy(
-                () -> RepartoPorTopeDeclarado.aplica(porPeso(unidades), 15500, 0, 10_000_000, 543))
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> RepartoPorTopeDeclarado.aplica(porPeso(unidades), 15500, 0, 10_000_000, 543))
                 .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class);
+    }
+
+    @Test
+    void elDesempateEntreUnidadesDelMismoValorNoDependeDelOrdenNiDeLosCentimosDelProrrateo() {
+        // Con el descuento prorrateado antes, el céntimo sobrante rompe empates de otra manera que en alpha.7. A igual valor se
+        // mueve siempre la de menor lineIndex (y después la de menor clave), pase lo que pase con el orden de entrada.
+        List<Unit> desordenadas = List.of(new Unit(2, 500, 5000, 0, 0, 0, false, null, "C"),
+                new Unit(0, 500, 5000, 0, 0, 0, false, null, "A"), new Unit(1, 500, 5000, 0, 0, 0, false, null, "B"));
+        List<Bin> bultos = List.of(new Bin(desordenadas,
+                com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec
+                        .ofWeight(1500),
+                15000));
+
+        List<Bin> r = RepartoPorTopeDeclarado.aplica(bultos, 10000, 0, 0, 0);
+
+        assertThat(r).hasSize(3);
+        assertThat(r.get(0).units().getFirst().lineIndex()).as("la que se queda es la de mayor lineIndex").isEqualTo(2);
+        assertThat(r.get(1).units().getFirst().lineIndex()).isEqualTo(0);
+        assertThat(r.get(2).units().getFirst().lineIndex()).isEqualTo(1);
     }
 }

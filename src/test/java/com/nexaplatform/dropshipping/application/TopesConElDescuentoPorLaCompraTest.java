@@ -20,6 +20,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -106,14 +107,14 @@ class TopesConElDescuentoPorLaCompraTest {
     }
 
     @Test
-    void siContarLaPartidaSubeElNetoPorEncimaDe150SeQuedaConLaPartidaContada() {
-        // 197,00 de lista y 50,00 de bolsa. Si se supone todo el descuento: neto 147 → la partida cuenta → arancel 5 →
-        // el descuento real es 45 → neto 152 → la partida ya no cuenta → descuento 50 → neto 147... oscila. Se queda el
-        // estado en que la partida SÍ se cuenta (el de menos descuento): nunca se regala arancel.
-        CheckoutTotalsService.ConTope r = calcula(1, 19_700, 0, 5_000);
-
-        assertThat(r.totals().customsHandlingCents()).isEqualTo(PARTIDA);
-        assertThat(r.totals().descuentoCompraCents()).isEqualTo(4_500);
+    void siContarLaPartidaSubeElNetoPorEncimaDe150ElPedidoNoSeCobraYSePideReducirElCarrito() {
+        // 197,00 de lista y 50,00 de bolsa. Si se supone todo el descuento: neto 147 → la partida cuenta → arancel 5 → el
+        // descuento real es 45 → neto 152 → la partida ya no cuenta → descuento 50 → neto 147... oscila. Lo cobrado tiene
+        // que ser SIEMPRE un estado convergido (los bultos contados con el mismo descuento que se guarda): se rechaza con el
+        // error de la franquicia, que le dice al comprador que baje el carrito por debajo del límite.
+        assertThatThrownBy(() -> calcula(1, 19_700, 0, 5_000))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.BusinessException.class)
+                .hasMessageContaining("límite");
     }
 
     @Test
@@ -123,5 +124,56 @@ class TopesConElDescuentoPorLaCompraTest {
 
         verify(contrato, org.mockito.Mockito.atLeastOnce()).rechazoPorValor(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"),
                 eq(11_000));
+    }
+
+    private CustomsDutyLinesService.Line pesada(int precioCents) {
+        return new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Wrist watch " + precioCents, "CN", 1,
+                precioCents, 1_500, 0, 0, 0, false, null);
+    }
+
+    @Test
+    void elContratoSeComprueebaConTodosLosBultosIncluidosSusMinimos() {
+        // La emisión comprueba CADA bulto (CanalDelEnvio.verifica), y el contrato tiene mínimos (4PX: US 1, MA 5, ZA 5).
+        // Dos bultos de 1,5 kg: uno de 30,00 y otro de 5,00. El mínimo es 10,00: solo el pequeño lo incumple, y mirar solo el
+        // mayor lo dejaba pasar para que la emisión lo rechazase con el pedido cobrado.
+        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2_000);
+        CheckoutTotalsService conBultos = new CheckoutTotalsService(impuestos,
+                new CustomsValuationService(reglas, mock(CurrencyRateService.class)), transportistas, contrato, lineas);
+        when(contrato.rechazoPorValor(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"), eq(500)))
+                .thenReturn(Optional.of("mín. 10 USD"));
+        ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
+
+        CheckoutTotalsService.ConTope r = conBultos.computeConTope("ES", null, 3_500, 0, opcion, 600,
+                List.of(new ParcelSpec(1_500, 0, 0, 0, false), new ParcelSpec(1_500, 0, 0, 0, false)),
+                List.of(pesada(3_000), pesada(500)), CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 3_500), bultos -> null);
+
+        assertThat(r.bultos()).isEqualTo(2);
+        assertThat(r.totals().blocked()).as("el bulto de 5,00 incumple el mínimo del contrato").isTrue();
+    }
+
+    @Test
+    void elFiltroPrevioMideCadaBultoNoElPedido() {
+        // Tope por BULTO de 50,00: el pedido de 60,00 en dos bultos de 30,00 sí cabe, y el de un solo bulto de 60,00 no.
+        CustomsDutyLinesService lineas = new CustomsDutyLinesService(null);
+        org.springframework.test.util.ReflectionTestUtils.setField(lineas, "maxParcelWeightGrams", 2_000);
+        CheckoutTotalsService conBultos = new CheckoutTotalsService(impuestos,
+                new CustomsValuationService(reglas, mock(CurrencyRateService.class)), transportistas, contrato, lineas);
+        when(contrato.rechazoPorValor(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"), anyInt()))
+                .thenAnswer(inv -> inv.<Integer>getArgument(3) >= 5_000 ? Optional.of("50 USD") : Optional.empty());
+        ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
+        com.nexaplatform.dropshipping.domain.model.ShippingQuote cotizacion = new com.nexaplatform.dropshipping.domain.model.ShippingQuote(
+                true, "ES", 600, "YUNEXPRESS", "x", 6, 10, "EU", List.of(opcion));
+
+        List<ShippingOption> dosBultos = conBultos.opcionesQueNoAdmitenElValorPorBulto(cotizacion, "ES",
+                List.of(pesada(3_000), pesada(3_000)), 0);
+        List<ShippingOption> unBulto = conBultos.opcionesQueNoAdmitenElValorPorBulto(cotizacion, "ES",
+                List.of(new CustomsDutyLinesService.Line(UUID.randomUUID(), "910211", "Watch", "CN", 1, 6_000, 500, 0,
+                        0, 0, false, null)),
+                0);
+
+        assertThat(dosBultos).isEmpty();
+        assertThat(unBulto).containsExactly(opcion);
     }
 }

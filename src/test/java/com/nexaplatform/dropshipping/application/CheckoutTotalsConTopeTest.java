@@ -222,4 +222,25 @@ class CheckoutTotalsConTopeTest {
 
         assertThat(r.bultos()).isEqualTo(1);
     }
+
+    /**
+     * Regresión (revisión de seguridad, 19-dic-2026): confundir un CAMBIO DE REPARTO con una oscilación. Sin descuento ni
+     * subvención, 2 artículos de 70 $ (140 $ < 155 $) caben en un bulto de 1,8 kg, pero con el porte (15,99) y las dos
+     * partidas (2 x 5) llegan a 165,99 >= 155: hay que partir en DOS bultos, con DOS portes. La iteración devolvía el estado
+     * de la primera vuelta (porte 0, arancel 0) y cobraba UN bulto mientras la emisión sacaba dos guías.
+     */
+    @Test
+    void sinDescuentoElPorteYLosDerechosHacenPartirElBulto() {
+        List<CustomsDutyLinesService.Line> lineas = List.of(linea("610910", "Cotton shirt", 7_000),
+                linea("640520", "EVA slippers", 7_000));
+        List<ParcelSpec> cotizados = List.of(new ParcelSpec(1800, 0, 0, 0, false));
+
+        CheckoutTotalsService.ConTope r = servicio.computeConTope("ES", null, 14_000, 0, opcion(PORTE_POR_BULTO),
+                PORTE_POR_BULTO, cotizados, lineas, CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_000), bultos -> cotizacionDe(bultos));
+
+        assertThat(r.bultos()).isEqualTo(2);
+        assertThat(r.totals().shippingBaseCents()).as("dos portes").isEqualTo(2 * PORTE_POR_BULTO);
+        assertThat(r.totals().customsHandlingCents()).isEqualTo(2 * DERECHO_POR_PARTIDA);
+    }
 }
