@@ -358,7 +358,9 @@ public class PricingService {
         //
         // El importe está en EUROS, no en la moneda del producto (v198, 13-dic-2026): cubre un cargo fijo
         // en euros, y en yuanes lo que cubría cambiaba con el tipo de cambio.
-        boolean elDestinoCobraArancel = customsValuation.cobraArancelPorPartida(PricingCountryHolder.get());
+        // LA MISMA condición con la que ProductSubsidyService cuenta la bolsa del arancel: si no coincidieran, el
+        // comprador pagaría en el precio una bolsa que el checkout no descuenta, o al revés.
+        boolean elDestinoCobraArancel = customsValuation.perArticleFeeUsdCents(PricingCountryHolder.get()) > 0;
         BigDecimal dutyUserUsd = elDestinoCobraArancel && product.getDutyUserEur() != null
                 && product.getDutyUserEur().signum() > 0
                         ? currencyService.toUsd(product.getDutyUserEur(), ProductSubsidyService.MONEDA_DEL_ARANCEL)

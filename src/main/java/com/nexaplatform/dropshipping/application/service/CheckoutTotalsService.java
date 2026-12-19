@@ -317,6 +317,17 @@ public class CheckoutTotalsService {
         // el IVA baja con él y lo declarado sigue siendo lo que el comprador paga sin impuestos. Nunca pasa
         // de la mercancía: el pedido no puede quedar en negativo.
         int descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
+        if (descuentoCompra > 0) {
+            // El umbral de 150 EUR y el recargo de prepago se miden sobre la mercancía que de verdad se paga y se
+            // declara: sin el descuento, un pedido legítimo podía quedar bloqueado por encima del umbral. Una vuelta
+            // basta: el derecho por partida no depende del valor, y si el recargo baja el descuento solo crece.
+            customs = customsValuationService.valuate(country, intrinsic - descuentoCompra, taxCents, parcels, regimen,
+                    topeDelTransportista);
+            handling = customs.handlingFeeCents();
+            subvencionArancel = Math.min(Math.max(0, bolsas.dutyCents()), handling);
+            arancelCobrado = handling - subvencionArancel;
+            descuentoCompra = Math.min(Math.max(0, bolsas.dutyCents() - subvencionArancel), intrinsic);
+        }
         int baseCobrada = Math.addExact(Math.addExact(intrinsic - descuentoCompra, porteCobrado), arancelCobrado);
         int taxCentsFinal = baseCobrada == taxableBase || !seCobraAqui
                 ? taxCents
@@ -349,8 +360,8 @@ public class CheckoutTotalsService {
      * ({@link ValorDeclaradoDelPedido}); en la UE y México un bulto que con eso llega al tope del
      * transportista se PARTE ({@link RepartoPorTopeDeclarado}), y el bulto extra paga su porte y sus
      * derechos. Eso exige recotizar los bultos resultantes y volver a contar las partidas; como los totales
-     * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (en la práctica una o dos vueltas; desde el descuento por la
-     * compra el reparto también puede encoger, así
+     * a su vez deciden el reparto, se itera hasta que el reparto deja de cambiar (el reparto solo crece: la primera vuelta supone lo declarado por
+     * debajo del real, así
      * que acaba; con un tope de vueltas por si acaso).
      *
      * <p>Los totales guardados en el pedido son los de la última vuelta: con ellos
@@ -375,8 +386,11 @@ public class CheckoutTotalsService {
         List<ParcelSpec> yaCotizados = cotizados;
         int porteSupuesto = 0;
         int arancelSupuesto = 0;
-        // El descuento por la compra también baja lo que se declara: lo que el comprador paga sin impuestos.
-        int descuentoCompraSupuesto = 0;
+        // El descuento por la compra también baja lo que se declara: lo que el comprador paga sin impuestos. La primera
+        // vuelta supone la bolsa ENTERA como descuento (y porte y arancel a cero): así lo declarado arranca por debajo
+        // del real y el reparto solo crece, sin partir en la primera vuelta un bulto que no hace falta partir.
+        int descuentoCompraSupuesto = Math.min(Math.max(0, subsidy == null ? 0 : subsidy.dutyCents()),
+                Math.max(0, discountedSubtotalCents));
         CheckoutTotals totals = null;
         int bultos = 0;
         for (int vuelta = 0; vuelta < MAX_VUELTAS_TOPE; vuelta++) {

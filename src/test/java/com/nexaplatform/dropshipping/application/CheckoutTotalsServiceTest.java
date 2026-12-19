@@ -525,6 +525,30 @@ class CheckoutTotalsServiceTest {
         assertThat(t.totalCents(30_00)).isEqualTo(30_00 - 10_00 + 4_00);
     }
 
+    /**
+     * Revisión de seguridad (19-dic-2026): el umbral de 150 EUR se mide sobre la mercancía que de verdad se paga y se
+     * declara, con el descuento por la compra ya restado. 10 unidades de 15,50 € con 5 € de arancel dentro de cada
+     * una: 155 € de subtotal, pero la aduana cobra 5 € y sobran 45 €; se declaran 110 €. Medido sin el descuento, el
+     * pedido quedaba bloqueado por encima del umbral.
+     */
+    @Test
+    void elUmbralSeMideConElDescuentoPorLaCompraYaRestado() {
+        givenIvaEspaniol();
+        when(customsValuationService.valuate(any(), anyInt(), anyInt(), anyList(), any(), any())).thenAnswer(inv -> {
+            boolean porEncima = inv.getArgument(1, Integer.class) >= 150_00;
+            return new CustomsValuation("ES", TaxMode.DDP, 0, porEncima, OverThresholdPolicy.BLOCK, 5_00, porEncima,
+                    "150 EUR", false);
+        });
+
+        CheckoutTotals t = service.compute("ES", null, 155_00, 4_00, List.of(new DutyParcel(155_00, 1)),
+                new CheckoutTotalsService.Subsidy(0, 50_00));
+
+        assertThat(t.blocked()).as("se declaran 110 €: por debajo del umbral").isFalse();
+        assertThat(t.descuentoCompraCents()).isEqualTo(45_00);
+        verify(customsValuationService).valuate(any(), org.mockito.ArgumentMatchers.eq(110_00), anyInt(), anyList(),
+                any(), any());
+    }
+
     /** Lo que sobra de la bolsa del PORTE no se toca en este cambio: no genera descuento. */
     @Test
     void elSobranteDelPorteNoEsDescuento() {

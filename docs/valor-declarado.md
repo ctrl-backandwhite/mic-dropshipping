@@ -61,8 +61,9 @@ Lo que sobra de la bolsa tras pagar el arancel real (`CheckoutTotals.descuentoCo
 **suma a `discount_cents`** (además se guarda en `descuento_compra_cents` para desglosarlo). Como el valor declarado reparte el
 descuento del pedido entre las unidades, lo declarado sigue siendo lo que paga el comprador sin impuestos. En
 `computeConTope` el descuento por la compra entra en el reparto por tope igual que el porte y el arancel supuestos, de modo
-que no se parte un bulto que, con el descuento, queda por debajo del tope. Por eso el reparto ya no es monótono (puede
-encoger); el tope de 5 vueltas sigue valiendo.
+que no se parte un bulto que, con el descuento, queda por debajo del tope. La primera vuelta supone la bolsa entera como
+descuento (y porte y arancel a cero), así que lo declarado arranca por debajo del real y el reparto sigue siendo monótono.
+El umbral de 150 EUR del checkout se mide sobre la mercancía con el descuento ya restado, como la declaración.
 
 ## Pedidos anteriores a la v210
 

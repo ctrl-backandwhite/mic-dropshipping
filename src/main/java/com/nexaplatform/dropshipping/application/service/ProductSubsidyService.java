@@ -31,7 +31,8 @@ import java.util.List;
  *
  * <p><b>La bolsa del arancel es lo que de verdad va en los precios</b> (19-dic-2026). {@link PricingService}
  * solo mete ese subsidio en el precio si el país del COMPRADOR cobra el cargo por partida
- * ({@link CustomsValuationService#cobraArancelPorPartida}), y cada unidad lo lleva redondeado al céntimo.
+ * ({@code CustomsValuationService.perArticleFeeUsdCents(país) > 0}, cacheada), y cada unidad lo lleva
+ * redondeado al céntimo.
  * La bolsa se cuenta con la misma condición y el mismo redondeo: si no, a un comprador de fuera de la UE
  * que envía a la UE se le descontaba un arancel que no había pagado, y con muchas unidades se perdían
  * céntimos.
@@ -84,7 +85,9 @@ public class ProductSubsidyService {
         if (lineas == null || lineas.isEmpty()) {
             return Bags.NONE;
         }
-        boolean arancelEnElPrecio = customsValuation.cobraArancelPorPartida(paisDelPrecio);
+        // La misma condición que PricingService. Se pregunta por el importe (cacheado como Integer, otro bean: pasa
+        // por el proxy de la caché); un booleano en esa caché no se puede leer de vuelta de Redis.
+        boolean arancelEnElPrecio = customsValuation.perArticleFeeUsdCents(paisDelPrecio) > 0;
         BigDecimal envioUsd = BigDecimal.ZERO;
         long arancelCents = 0;
         for (Unidades linea : lineas) {

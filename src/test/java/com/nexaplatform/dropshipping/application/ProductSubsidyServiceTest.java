@@ -45,7 +45,7 @@ class ProductSubsidyServiceTest {
         // Por defecto el país del precio cobra el cargo por partida (la UE): el subsidio de arancel va en el
         // precio. Las pruebas del país lo cambian.
         customs = mock(CustomsValuationService.class);
-        when(customs.cobraArancelPorPartida(any())).thenReturn(true);
+        when(customs.perArticleFeeUsdCents(any())).thenReturn(500);
         service = new ProductSubsidyService(currencyService, customs);
     }
 
@@ -56,7 +56,7 @@ class ProductSubsidyServiceTest {
         // PricingService solo mete el subsidio de arancel en el precio si el país del COMPRADOR cobra el
         // cargo por partida. Un comprador de México que envía a España no lo ha pagado: si la bolsa lo
         // contara, le regalaríamos los 5 € de su arancel.
-        when(customs.cobraArancelPorPartida("MX")).thenReturn(false);
+        when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
         ProductEntity p = producto(new BigDecimal("4.00"), new BigDecimal("5.00"));
 
         ProductSubsidyService.Bags bags = service.bagsFor(List.of(unidades(p, 2)), "MX");
@@ -67,7 +67,7 @@ class ProductSubsidyServiceTest {
 
     @Test
     void sin_pais_explicito_manda_el_pais_del_precio_de_la_peticion() {
-        when(customs.cobraArancelPorPartida("MX")).thenReturn(false);
+        when(customs.perArticleFeeUsdCents("MX")).thenReturn(0);
         ProductEntity p = producto(BigDecimal.ZERO, new BigDecimal("5.00"));
         PricingCountryHolder.set("MX");
         try {

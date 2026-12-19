@@ -423,8 +423,8 @@ class OrderLineSnapshotTest {
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
         com.nexaplatform.dropshipping.application.service.CustomsValuationService aduana = org.mockito.Mockito
                 .mock(com.nexaplatform.dropshipping.application.service.CustomsValuationService.class);
-        org.mockito.Mockito.lenient().when(aduana.cobraArancelPorPartida(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(true);
+        org.mockito.Mockito.lenient().when(aduana.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
+                .thenReturn(500);
         return new com.nexaplatform.dropshipping.application.service.ProductSubsidyService(divisa, aduana);
     }
 }

@@ -284,7 +284,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
         Order saved = orderRepository.save(order);
         // El canje se apunta con el pedido ya guardado: si el guardado falla, el cupón no se gasta.
         if (cuponAplicado != null) {
-            promotionService.recordUse(cuponAplicado, userId, saved.getId(), saved.getDiscountCents());
+            // Solo lo del cupón: el descuento del pedido lleva sumado también el descuento por la compra.
+            int compra = saved.getDescuentoCompraCents() == null ? 0 : saved.getDescuentoCompraCents();
+            promotionService.recordUse(cuponAplicado, userId, saved.getId(), saved.getDiscountCents() - compra);
         }
         orderIndexer.indexOrder(saved.getId()); // auto-sync del índice al crear la orden
         return saved;

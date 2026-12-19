@@ -361,8 +361,12 @@ public class CheckoutPreviewService {
                 RoundingMode.HALF_UP);
         BigDecimal taxDisp = currencyService.usdToDisplay(usd(totals.taxCents())).setScale(2, RoundingMode.HALF_UP);
         // El descuento por la compra (lo que sobró de la subvención del arancel) es su propia línea.
-        BigDecimal compraDisp = currencyService.usdToDisplay(usd(totals.descuentoCompraCents())).setScale(2,
-                RoundingMode.HALF_UP);
+        // Se convierte la SUMA de los dos descuentos, como hace el cobro (OrderAmounts convierte discount_cents, que
+        // los lleva juntos), y la línea es la diferencia: convertirlos por separado podía enseñar un céntimo menos
+        // de total del que se cobra.
+        BigDecimal ambosDisp = currencyService.usdToDisplay(usd(discountUsdCents + totals.descuentoCompraCents()))
+                .setScale(2, RoundingMode.HALF_UP);
+        BigDecimal compraDisp = ambosDisp.subtract(discDisp);
         BigDecimal totalDisp = subDisp.subtract(discDisp).subtract(compraDisp).add(shipDisp).add(taxDisp);
 
         return new Preview(quote, subtotalUsdCents, discountUsdCents, totals.shippingCents(), totals.taxCents(),
@@ -426,7 +430,8 @@ public class CheckoutPreviewService {
             }
             ProductEntity p = productRepository.findById(it.productId()).orElse(null);
             if (p != null) {
-                out.add(new ProductSubsidyService.Unidades(p, it.quantity()));
+                // La misma cantidad acotada con la que se suma el subtotal.
+                out.add(new ProductSubsidyService.Unidades(p, Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY)));
             }
         }
         return out;

@@ -56,8 +56,6 @@ class RebajaNoTocaLosSubsidiosTest {
         // Un destino que SÍ cobra derecho por artículo, o la bolsa de arancel no se cobraría y esta
         // prueba mediría un caso que no existe.
         lenient().when(aduanas.perArticleFeeUsdCents(any())).thenReturn(325);
-        // La condición del cargo por partida es la del importe por artículo: se deja la real sobre el importe simulado.
-        lenient().when(aduanas.cobraArancelPorPartida(any())).thenCallRealMethod();
 
         PromotionService rebajaDel30 = mock(PromotionService.class);
         lenient().when(rebajaDel30.applyAutomatic(any(), any(), any())).thenAnswer(i -> {
