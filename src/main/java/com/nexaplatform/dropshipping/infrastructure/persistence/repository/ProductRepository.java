@@ -223,6 +223,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:minRating  IS NULL OR p.rating >= :minRating)
               AND (:minInv     IS NULL OR p.inventoryCount >= :minInv)
               AND (:verified   IS NULL OR COALESCE(p.verified, FALSE) = :verified)
+              AND (CAST(:stockCountry AS string) IS NULL
+                   OR EXISTS (SELECT 1 FROM ProductEntity pc JOIN pc.stockCountries sc
+                              WHERE pc = p AND sc = CAST(:stockCountry AS string)))
               AND (CAST(:needle AS string) IS NULL
                    OR nx_norm(p.titleZh)    LIKE CONCAT('%', nx_norm(CAST(:needle AS string)), '%')
                    OR nx_norm(p.externalId) LIKE CONCAT('%', nx_norm(CAST(:needle AS string)), '%')
@@ -270,8 +273,26 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
-            @Param("verified") Boolean verified, @Param("lang") String lang, @Param("wide") boolean wide,
-            @Param("ranked") boolean ranked, Pageable pageable);
+            @Param("verified") Boolean verified, @Param("stockCountry") String stockCountry, @Param("lang") String lang,
+            @Param("wide") boolean wide, @Param("ranked") boolean ranked, Pageable pageable);
+
+    /**
+     * Cuántos productos VISIBLES hay por país donde están (desplegable del filtro). Visible = lo mismo que
+     * exige {@link #searchStorefront}: ACTIVE, con imagen espejada y fuera de las categorías ocultas en la app
+     * (si la petición es de la app). Si se contara más ancho, el desplegable ofrecería un país que luego
+     * devuelve una lista vacía.
+     *
+     * <p>Filas {@code [country_code, count]}, por cuenta descendente y luego por código.
+     */
+    @Query("""
+            SELECT sc, COUNT(DISTINCT p.id) FROM ProductEntity p JOIN p.stockCountries sc
+            WHERE p.status = :status
+              AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+            GROUP BY sc
+            ORDER BY COUNT(DISTINCT p.id) DESC, sc ASC
+            """)
+    List<Object[]> countVisibleByStockCountry(@Param("status") ProductStatus status);
 
     /**
      * Productos del escaparate restringidos a un conjunto de identificadores — el camino que se usa cuando
@@ -302,6 +323,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:minRating IS NULL OR p.rating >= :minRating)
               AND (:minInv IS NULL OR p.inventoryCount >= :minInv)
               AND (:verified IS NULL OR COALESCE(p.verified, FALSE) = :verified)
+              AND (CAST(:stockCountry AS string) IS NULL
+                   OR EXISTS (SELECT 1 FROM ProductEntity pc JOIN pc.stockCountries sc
+                              WHERE pc = p AND sc = CAST(:stockCountry AS string)))
             """)
     @SuppressWarnings("java:S107")
     List<ProductEntity> searchStorefrontByIds(@Param("status") ProductStatus status, @Param("ids") List<UUID> ids,
@@ -309,7 +333,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             @Param("shipFrom") String shipFrom, @Param("conSubsidioDeEnvio") Boolean conSubsidioDeEnvio,
             @Param("selfPickup") Boolean selfPickup, @Param("hasVideo") Boolean hasVideo,
             @Param("minRating") BigDecimal minRating, @Param("minInv") Integer minInv,
-            @Param("verified") Boolean verified);
+            @Param("verified") Boolean verified, @Param("stockCountry") String stockCountry);
 
     /**
      * Admin free-text search across the WHOLE catalogue and ALL languages, mirroring the storefront
@@ -328,6 +352,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND (:verified IS NULL OR p.verified = :verified)
               AND (:minCost IS NULL OR p.basePrice >= :minCost)
               AND (:maxCost IS NULL OR p.basePrice <= :maxCost)
+              AND (CAST(:stockCountry AS string) IS NULL
+                   OR EXISTS (SELECT 1 FROM ProductEntity pc JOIN pc.stockCountries sc
+                              WHERE pc = p AND sc = CAST(:stockCountry AS string)))
               AND (:minSales IS NULL OR p.monthlySales >= :minSales)
               AND (:minTrend IS NULL OR p.trendScore >= :minTrend)
               AND (:conDesde = FALSE OR p.ingestedAt >= :createdFrom)
@@ -368,7 +395,9 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             @Param("minCost") BigDecimal minCost, @Param("maxCost") BigDecimal maxCost,
             @Param("minSales") Integer minSales, @Param("minTrend") BigDecimal minTrend,
             @Param("conDesde") boolean conDesde, @Param("createdFrom") Instant createdFrom,
-            @Param("conHasta") boolean conHasta, @Param("createdTo") Instant createdTo, Pageable pageable);
+            @Param("conHasta") boolean conHasta, @Param("createdTo") Instant createdTo,
+            // País donde está el producto (ISO alfa-2 en mayúsculas); nulo = sin filtro.
+            @Param("stockCountry") String stockCountry, Pageable pageable);
 
     /**
      * La búsqueda del panel, con el rango por fecha de CARGA opcional.
@@ -386,10 +415,10 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @SuppressWarnings("java:S107")
     default Page<ProductEntity> searchAdmin(ProductStatus status, UUID categoryId, String needle, Boolean verified,
             String lang, boolean wide, BigDecimal minCost, BigDecimal maxCost, Integer minSales, BigDecimal minTrend,
-            Instant createdFrom, Instant createdTo, Pageable pageable) {
+            Instant createdFrom, Instant createdTo, String stockCountry, Pageable pageable) {
         return searchAdminEnRango(status, categoryId, needle, verified, lang, wide, minCost, maxCost, minSales,
                 minTrend, createdFrom != null, createdFrom == null ? Instant.EPOCH : createdFrom, createdTo != null,
-                createdTo == null ? Instant.EPOCH : createdTo, pageable);
+                createdTo == null ? Instant.EPOCH : createdTo, stockCountry, pageable);
     }
 
     /** IDs (distintos) de categorías con productos del estado dado ingeridos desde {@code since} — campaña de novedades. */

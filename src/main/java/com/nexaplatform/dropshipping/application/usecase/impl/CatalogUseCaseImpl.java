@@ -43,6 +43,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsProfileService;
 import com.nexaplatform.dropshipping.application.service.FichaRechazadaException;
 import com.nexaplatform.dropshipping.application.service.FirmaDeVariante;
 import com.nexaplatform.dropshipping.application.service.OrigenDeFicha;
+import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
 import com.nexaplatform.dropshipping.application.service.SlugDeProducto;
 import com.nexaplatform.dropshipping.application.service.SupplierSourceUrl;
@@ -146,6 +147,7 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_STOCK_COUNTRIES;
 
 /**
  * Catalog use case. Holds the logic that used to live in {@code CatalogService}
@@ -752,7 +754,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional(readOnly = true)
     public Page<ProductSummaryView> listProductsForAdmin(String status, UUID categoryId, String query, int page,
             int size, String language, String sort, Boolean verified, BigDecimal minCost, BigDecimal maxCost,
-            Integer minSales, BigDecimal minTrend) {
+            Integer minSales, BigDecimal minTrend, String stockCountry) {
         Pageable pageable = PageRequest.of(page, Math.min(size, 200), adminSort(sort));
         ProductStatus st = parseStatusTolerant(status);
         // Free-text search runs server-side across the WHOLE catalogue and ALL
@@ -776,10 +778,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
             // descripción.
             String lang = (language == null || language.isBlank()) ? "es" : language.toLowerCase();
             Page<ProductEntity> found = productJpaRepository.searchAdmin(st, categoryId, needle, verified, lang, false,
-                    minCost, maxCost, minSales, minTrend, null, null, pageable);
+                    minCost, maxCost, minSales, minTrend, null, null, stockCountry, pageable);
             if (!needle.isEmpty() && found.getTotalElements() == 0) {
                 found = productJpaRepository.searchAdmin(st, categoryId, needle, verified, lang, true, minCost, maxCost,
-                        minSales, minTrend, null, null, pageable);
+                        minSales, minTrend, null, null, stockCountry, pageable);
             }
             return found.map(p -> productMapper.toSummary(p, language));
         }
@@ -789,10 +791,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
          * dejaría el total sin cuadrar con las filas —el síntoma clásico de un listado que dice «7729»
          * mientras enseña 61—.
          */
-        if (minCost != null || maxCost != null || minSales != null || minTrend != null) {
+        if (minCost != null || maxCost != null || minSales != null || minTrend != null || stockCountry != null) {
             String lang = (language == null || language.isBlank()) ? "es" : language.toLowerCase();
             return productJpaRepository.searchAdmin(st, categoryId, "", null, lang, false, minCost, maxCost, minSales,
-                    minTrend, null, null, pageable).map(p -> productMapper.toSummary(p, language));
+                    minTrend, null, null, stockCountry, pageable).map(p -> productMapper.toSummary(p, language));
         }
         if (categoryId == null) {
             return pageProducts(st, pageable, language);
@@ -970,6 +972,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true),
             @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
     public void updateStatus(UUID id, String status) {
         // valueOf crudo daba un 500 con un estado desconocido, mientras el listado del
@@ -992,6 +995,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true),
             @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
     public void updateStatus(UUID id, ProductStatus status) {
         applyStatus(id, status);
@@ -1171,7 +1175,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public ProductDetailView quickEdit(UUID id, AdminProductQuickEditDtoIn req, String lang) {
         ProductEntity p = productJpaRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND + id));
@@ -1388,6 +1393,14 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     private void applyQuickEditScalars(ProductEntity p, AdminProductQuickEditDtoIn req) {
         if (req.getBrand() != null) {
             p.setBrand(req.getBrand());
+        }
+        // Países donde está el producto: null = no se toca; lista (aunque vacía) = así queda. Solo sirve para
+        // mostrar y filtrar. Se valida (400 si no es ISO) ANTES de tocar la colección, y se sustituye en el sitio
+        // para que Hibernate calcule el diff contra lo guardado en vez de borrar y reinsertar la tabla entera.
+        if (req.getStockCountries() != null) {
+            Set<String> paises = PaisesDelProducto.normaliza(req.getStockCountries());
+            p.getStockCountries().retainAll(paises);
+            p.getStockCountries().addAll(paises);
         }
         // Fabricante (art. 19.a del Reglamento (UE) 2023/988). Cadena vacía sirve para
         // BORRAR el dato, igual
@@ -1924,7 +1937,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public ProductImageView addProductImage(UUID productId, String url, String role) {
         if (url == null || url.isBlank()) {
             throw new BusinessException("La URL de imagen es obligatoria");
@@ -1984,7 +1998,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void deleteProductImage(UUID imageId) {
         ProductImageEntity img = imageRepository.findById(imageId)
                 .orElseThrow(() -> new NotFoundException("Image not found"));
@@ -2185,7 +2200,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public BulkResultDtoOut bulkCreateProducts(List<BulkProductDtoIn> rows) {
         int created = 0;
         int failed = 0;
@@ -2218,7 +2234,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void aplicarFichaDelBus(BulkProductDtoIn ficha, int versionDelEvento) {
         OrigenDeFicha origen = OrigenDeFicha.delBus(versionDelEvento);
         exigirAduanaEnDestino(ficha, origen);
@@ -2287,7 +2304,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         ProductStatus estado = parseStatusTolerant(f.status());
         String needle = f.q() == null ? "" : f.q().trim().toLowerCase(Locale.ROOT);
         return productJpaRepository.searchAdmin(estado, f.categoryId(), needle, f.verified(), "es", false, f.minCost(),
-                f.maxCost(), f.minSales(), f.minTrend(), f.createdFrom(), f.createdTo(), tramo);
+                f.maxCost(), f.minSales(), f.minTrend(), f.createdFrom(), f.createdTo(), null, tramo);
     }
 
     /** Los hijos se traen POR LOTE con los ids de la página: uno por producto eran cinco consultas por fila. */
@@ -2400,7 +2417,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Override
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public UUID createProductManual(BulkProductDtoIn req) {
         UUID id = buildAndWriteProduct(req, supplierRepository.findAll());
         productIndexer.indexProduct(id);
@@ -2506,7 +2524,8 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void deleteProduct(UUID id) {
         ProductEntity p = productJpaRepository.findById(id)
                 .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));

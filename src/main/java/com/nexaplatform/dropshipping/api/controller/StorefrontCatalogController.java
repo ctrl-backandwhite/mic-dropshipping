@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.api.StorefrontCatalogApi;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.LivePromotionView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.AttributeKeyView;
@@ -225,15 +226,22 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
             UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice, String shipFrom, Boolean shippingSubsidy,
             Boolean selfPickup, Boolean hasVideo, Integer minRating, Integer inventoryMin, String certification,
             String sort, Boolean verified, UUID promotionId, UUID dutyGroupId, Boolean dutyGroupsFromCart,
-            List<UUID> cartProductIds, Integer seed) {
+            List<UUID> cartProductIds, Integer seed, String stockCountry) {
         // El filtro de verificación es SOLO para admin: si el que consulta no es admin, se ignora.
         Boolean verifiedFilter = SecurityUtils.isAdmin() ? verified : null;
         PageResponse<ProductSummaryView> pagina = storefrontRead.productListFull(page, size, lang,
                 new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, verifiedFilter, promotionId,
-                        gruposDelFiltro(dutyGroupId, dutyGroupsFromCart, cartProductIds)),
+                        gruposDelFiltro(dutyGroupId, dutyGroupsFromCart, cartProductIds), stockCountry),
                 sort, seed);
         return conElArancel(pagina, cartProductIds);
+    }
+
+    @Override
+    public List<StockCountryView> stockCountries() {
+        // El recuento ya respeta las categorías ocultas en la app (lo decide la consulta y la caché lleva
+        // el cliente en la clave), igual que el listado.
+        return storefrontRead.stockCountries();
     }
 
     /**

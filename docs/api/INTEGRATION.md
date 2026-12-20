@@ -1001,6 +1001,32 @@ almacén. Recibir un producto por el bus no borra las reseñas de comprador ni s
 
 ---
 
+## 6 bis bis. Países donde está físicamente cada producto (20-dic-2026, 0.1.0-alpha.10)
+
+El país sirve **solo para mostrar y filtrar**. Envío, aduana y precio no cambian: todo sigue saliendo desde China.
+Sin filtro el listado devuelve los mismos productos de siempre.
+
+- **Salida.** `ProductSummaryView` (listado público, `/categories/{id}/products`, listado de admin) y
+  `ProductDetailView` (ficha pública y de admin) llevan `stockCountries: string[]`: códigos ISO-3166 alfa-2 en
+  mayúsculas, ordenados y **nunca null** (lista vacía si el producto no declara país). Es público: sobrevive a
+  `sinDatosInternos()`.
+- **Filtro.** `GET /api/catalog/products?stockCountry=ES`: un solo país, sin distinguir mayúsculas; omitido no
+  filtra. Funciona solo y combinado con `q` (camino OpenSearch, `searchStorefrontByIds`), precio, certificación
+  y promoción (camino `barre`). Un código desconocido no da error: no casa con nada (lista vacía).
+  `GET /api/admin/catalog/products?stockCountry=ES` filtra el listado del panel igual.
+- **Desplegable.** `GET /api/catalog/stock-countries` (público, igual seguridad que `/api/catalog/products`) →
+  `[{"code":"CN","count":120},{"code":"ES","count":12}]`, por `count` desc y luego `code`. Cuenta solo productos
+  ACTIVE con imagen espejada y respeta las categorías ocultas en la app (cabecera `X-Client: mobile`). Caché de
+  60 s (`stock-countries`), clave por cliente web/app, vaciada al editar.
+- **Asignar.** `PUT /api/admin/catalog/products/{id}` con `stockCountries: string[]`: `null`/ausente = no cambia;
+  `[]` = quita todos. Se normaliza a mayúsculas sin repetidos; un código que no sea ISO-3166 alfa-2
+  (`Locale.getISOCountries()`) da **400** `Código de país no válido: 'XX'...` y no guarda nada.
+- **Carga masiva y bus.** `BulkProductDtoIn.stockCountries` (misma regla: ausente = no se toca; lista, aunque
+  vacía, = así queda) y `ProductBulkExportMapper` lo exporta **siempre**, para que viaje PRE→PRO por el bus.
+  Ojo: el bus solo anuncia productos **verificados**; los países se asignan en PRE y llegan a PRO con ellos.
+- **Datos.** Tabla `product_stock_country(product_id, country_code)` (v213), índice por `country_code`. Índice de
+  búsqueda `products-v7` (campo `stockCountries` keyword; el arranque reindexa).
+
 ## 6 ter. Recuperar la contraseña: enlace o código de 6 cifras (v204, 14-dic-2026)
 
 Sin sesión. Dos pasos; el segundo admite dos formas, para la web (enlace) y para la app móvil (código).

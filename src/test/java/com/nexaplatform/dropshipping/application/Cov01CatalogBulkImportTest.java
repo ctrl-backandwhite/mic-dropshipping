@@ -83,6 +83,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -1239,13 +1240,13 @@ class Cov01CatalogBulkImportTest {
     /** El tramo con el que la exportación acaba consultando el catálogo. */
     private Pageable tramoDeExportacion(int desde, int hasta) {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(Page.empty());
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(Page.empty());
 
         useCase.exportProducts(desde, hasta, null);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(productJpaRepository).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), captor.capture());
+                any(), any(), any(), any(), isNull(), captor.capture());
         return captor.getValue();
     }
 

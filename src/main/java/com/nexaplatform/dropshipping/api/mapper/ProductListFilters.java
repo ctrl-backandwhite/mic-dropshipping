@@ -30,7 +30,24 @@ public record ProductListFilters(String q, UUID categoryId, UUID supplierId, Big
         // Es una LISTA y no un grupo suelto porque el carrito tiene tantas líneas de declaración como
         // ternas distintas lleve: con tres productos de tres grupos, enseñar solo uno deja fuera dos
         // tercios de lo que tampoco sumaría arancel.
-        List<DutyLine> dutyLines) {
+        List<DutyLine> dutyLines,
+        // País donde está físicamente el producto (ISO alfa-2 en mayúsculas). Solo para filtrar la vista: no
+        // toca envío, aduana ni precio. Nulo = no filtra, y entonces el listado es el de siempre.
+        String stockCountry) {
+
+    /** Forma anterior al filtro por país: sin país. Evita tocar a los llamadores que no lo usan. */
+    public ProductListFilters(String q, UUID categoryId, UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice,
+            String shipFrom, Boolean shippingSubsidy, Boolean selfPickup, Boolean hasVideo, Integer minRating,
+            Integer inventoryMin, String certification, Boolean verified, UUID promotionId, List<DutyLine> dutyLines) {
+        this(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy, selfPickup, hasVideo, minRating,
+                inventoryMin, certification, verified, promotionId, dutyLines, null);
+    }
+
+    /** El mismo filtro pidiendo además un país. */
+    public ProductListFilters withStockCountry(String pais) {
+        return new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
+                selfPickup, hasVideo, minRating, inventoryMin, certification, verified, promotionId, dutyLines, pais);
+    }
 
     /**
      * Una LÍNEA de declaración: el grupo (partida, material y uso) más el ORIGEN.

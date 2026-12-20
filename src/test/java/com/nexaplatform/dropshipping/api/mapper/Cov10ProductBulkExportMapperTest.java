@@ -432,4 +432,16 @@ class Cov10ProductBulkExportMapperTest {
         // El mismo producto con las variantes en otro orden produce EXACTAMENTE el mismo mensaje.
         assertThat(mapper.toBulk(alReves, null, null, null, null).getVariants()).isEqualTo(d.getVariants());
     }
+
+    @Test
+    void losPaisesDondeEstaElProductoSeExportanOrdenadosYSiempreComoLista() {
+        // Tienen que viajar por el bus: sin ellos PRO no vería nunca los países asignados en PRE. Vacío viaja
+        // como lista vacía (no como nulo) porque el destino lo interpreta como «quítalos todos».
+        ProductEntity con = ProductEntity.builder().externalId("1688-1").build();
+        con.getStockCountries().addAll(List.of("ES", "CN"));
+        ProductEntity sin = ProductEntity.builder().externalId("1688-2").build();
+
+        assertThat(mapper.toBulk(con, null, null, null, null).getStockCountries()).containsExactly("CN", "ES");
+        assertThat(mapper.toBulk(sin, null, null, null, null).getStockCountries()).isNotNull().isEmpty();
+    }
 }

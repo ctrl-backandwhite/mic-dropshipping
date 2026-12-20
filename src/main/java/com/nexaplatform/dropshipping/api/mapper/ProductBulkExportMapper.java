@@ -109,6 +109,9 @@ public class ProductBulkExportMapper {
         d.setDutyUserEur(p.getDutyUserEur());
         // Servicios de almacén: el valor PROPIO del producto. Nulo viaja como nulo —el destino hereda su
         // propio global—; el importe global NO viaja, cada entorno tiene el suyo.
+        // Los países viajan siempre (también vacíos): el bus es un «así queda ahora», y si en PRE se quitan
+        // todos, en PRO también.
+        d.setStockCountries(new java.util.ArrayList<>(new java.util.TreeSet<>(p.getStockCountries())));
         d.setEtiquetadoCny(p.getEtiquetadoCny());
         d.setReempaquetadoCny(p.getReempaquetadoCny());
         d.setMoq(p.getMoq());

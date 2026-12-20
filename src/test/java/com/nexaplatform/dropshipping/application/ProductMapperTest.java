@@ -130,6 +130,53 @@ class ProductMapperTest {
         assertThat(view.mainImage()).isEqualTo("https://cbu01.alicdn.com/x.jpg");
     }
 
+    @Test
+    void summary_lleva_los_paises_del_producto_ordenados_y_nunca_nulos() {
+        ProductEntity con = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
+        con.setTranslations(new ArrayList<>());
+        con.setImages(new ArrayList<>());
+        con.getStockCountries().addAll(List.of("ES", "CN"));
+        ProductEntity sin = ProductEntity.builder().titleZh("q").basePrice(new BigDecimal("1")).build();
+        sin.setTranslations(new ArrayList<>());
+        sin.setImages(new ArrayList<>());
+
+        assertThat(productMapper.toSummary(con, "es").stockCountries()).containsExactly("CN", "ES");
+        // Sin país, lista vacía y no nulo: el front no tiene que distinguir ausente de vacío.
+        assertThat(productMapper.toSummary(sin, "es").stockCountries()).isNotNull().isEmpty();
+    }
+
+    @Test
+    void summary_conserva_los_paises_aunque_se_decore_con_arancel_o_porte() {
+        // `withDuty` y `withShippingCovered` reconstruyen el record: si olvidasen el campo, el listado
+        // perdería los países justo en las páginas que llevan el distintivo de arancel.
+        ProductEntity p = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
+        p.setTranslations(new ArrayList<>());
+        p.setImages(new ArrayList<>());
+        p.getStockCountries().add("ES");
+
+        var view = productMapper.toSummary(p, "es").withDuty(100, "1 €", java.util.UUID.randomUUID(), true)
+                .withShippingCovered(true);
+
+        assertThat(view.stockCountries()).containsExactly("ES");
+    }
+
+    @Test
+    void ficha_lleva_los_paises_y_sobrevive_a_los_recortes_publicos() {
+        // Es un dato PÚBLICO: la ficha del escaparate (sinDatosInternos) y la del revisor (sinImportesInternos) lo
+        // conservan. Si el recorte copiase el record sin él, la web nunca enseñaría «Está en…».
+        ProductEntity p = ProductEntity.builder().titleZh("p").basePrice(new BigDecimal("1")).build();
+        p.setTranslations(new ArrayList<>());
+        p.setImages(new ArrayList<>());
+        p.getStockCountries().addAll(List.of("ES", "CN"));
+
+        var ficha = productMapper.toDetail(p, "es", null);
+
+        assertThat(ficha.stockCountries()).containsExactly("CN", "ES");
+        assertThat(ficha.sinDatosInternos().stockCountries()).containsExactly("CN", "ES");
+        assertThat(ficha.sinImportesInternos().stockCountries()).containsExactly("CN", "ES");
+        assertThat(ficha.withDuty(null, null, null, false).stockCountries()).containsExactly("CN", "ES");
+    }
+
     /**
      * Motor de promociones que no rebaja nada: estas pruebas miden el pipeline de precio (coste →
      * margen → divisa), no las rebajas, y una promoción activa cambiaría todos los importes esperados.

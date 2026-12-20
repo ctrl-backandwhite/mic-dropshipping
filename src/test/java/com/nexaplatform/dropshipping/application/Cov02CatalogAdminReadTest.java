@@ -167,14 +167,15 @@ class Cov02CatalogAdminReadTest {
         // La caja de búsqueda del admin debe encontrar el producto esté en la página que esté y en
         // cualquier idioma; filtrar en cliente solo miraría las 20 filas visibles.
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
 
         Page<ProductSummaryView> page = useCase.listProductsForAdmin("ACTIVE", null, "  Bailarinas  ", 0, 20, "es",
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThat(page.getTotalElements()).isEqualTo(1);
         verify(productJpaRepository).searchAdmin(eq(ProductStatus.ACTIVE), isNull(), eq("bailarinas"), isNull(),
-                eq("es"), eq(false), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+                eq("es"), eq(false), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(),
+                any(Pageable.class));
         // El listado se traduce al idioma pedido: el admin en español no puede ver títulos en chino.
         verify(productMapper).toSummary(producto, "es");
     }
@@ -183,23 +184,23 @@ class Cov02CatalogAdminReadTest {
     void elFiltroDeVerificadosUsaLaBusquedaAunqueNoHayaTexto() {
         // needle "" (no nulo) evita el error de tipo de Postgres al bindear null en el LIKE.
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
 
-        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, Boolean.FALSE, null, null, null, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, Boolean.FALSE, null, null, null, null, null);
 
         verify(productJpaRepository).searchAdmin(isNull(), isNull(), eq(""), eq(Boolean.FALSE), eq("es"), eq(false),
-                isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
+                isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), isNull(), any(Pageable.class));
     }
 
     @Test
     void sinTextoNiCategoriaSeListaTodoElCatalogo() {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
 
-        useCase.listProductsForAdmin("ALL", null, "", 0, 20, "es", null, null, null, null, null, null);
+        useCase.listProductsForAdmin("ALL", null, "", 0, 20, "es", null, null, null, null, null, null, null);
 
         verify(productJpaRepository).findAll(any(Pageable.class));
         verify(productJpaRepository, never()).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(),
-                any(), any(), any(), any(), any(), any(Pageable.class));
+                any(), any(), any(), any(), any(), isNull(), any(Pageable.class));
     }
 
     @Test
@@ -208,7 +209,7 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
 
         for (String estado : new String[]{"undefined", "null", "  ", "INVENTADO"}) {
-            useCase.listProductsForAdmin(estado, null, null, 0, 20, "es", null, null, null, null, null, null);
+            useCase.listProductsForAdmin(estado, null, null, 0, 20, "es", null, null, null, null, null, null, null);
         }
 
         verify(productJpaRepository, times(4)).findAll(any(Pageable.class));
@@ -220,7 +221,7 @@ class Cov02CatalogAdminReadTest {
         UUID categoria = UUID.randomUUID();
         when(productJpaRepository.findByCategoryId(eq(categoria), any(Pageable.class))).thenReturn(pagina(producto));
 
-        useCase.listProductsForAdmin("ALL", categoria, null, 0, 20, "es", null, null, null, null, null, null);
+        useCase.listProductsForAdmin("ALL", categoria, null, 0, 20, "es", null, null, null, null, null, null, null);
 
         verify(productJpaRepository).findByCategoryId(eq(categoria), any(Pageable.class));
     }
@@ -231,7 +232,7 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findByCategoryIdAndStatus(eq(categoria), eq(ProductStatus.PAUSED),
                 any(Pageable.class))).thenReturn(pagina(producto));
 
-        useCase.listProductsForAdmin("paused", categoria, null, 0, 20, "es", null, null, null, null, null, null);
+        useCase.listProductsForAdmin("paused", categoria, null, 0, 20, "es", null, null, null, null, null, null, null);
 
         verify(productJpaRepository).findByCategoryIdAndStatus(eq(categoria), eq(ProductStatus.PAUSED),
                 any(Pageable.class));
@@ -243,7 +244,7 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
-        useCase.listProductsForAdmin(null, null, null, 0, 100000, "es", null, null, null, null, null, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 100000, "es", null, null, null, null, null, null, null);
 
         verify(productJpaRepository).findAll(captor.capture());
         assertThat(captor.getValue().getPageSize()).isEqualTo(200);
@@ -255,7 +256,7 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
-        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "price_desc", null, null, null, null, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "price_desc", null, null, null, null, null, null);
 
         verify(productJpaRepository).findAll(captor.capture());
         assertThat(captor.getValue().getSort().getOrderFor("basePrice")).isNotNull()
@@ -267,7 +268,8 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
-        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "por_lo_que_sea", null, null, null, null, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "por_lo_que_sea", null, null, null, null, null,
+                null);
 
         verify(productJpaRepository).findAll(captor.capture());
         // Un criterio desconocido NO puede dejar el listado sin ordenar: paginar con LIMIT/OFFSET sin
@@ -281,7 +283,7 @@ class Cov02CatalogAdminReadTest {
         when(productJpaRepository.findAll(any(Pageable.class))).thenReturn(pagina(producto));
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
 
-        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "oldest", null, null, null, null, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", "oldest", null, null, null, null, null, null);
 
         verify(productJpaRepository).findAll(captor.capture());
         assertThat(captor.getValue().getSort().getOrderFor("ingestedAt")).isNotNull()
@@ -511,6 +513,65 @@ class Cov02CatalogAdminReadTest {
         assertThat(producto.getBasePrice()).isEqualByComparingTo("25.50");
         assertThat(producto.getCurrency()).isEqualTo("CNY");
         assertThat(producto.getTranslations()).isEmpty();
+    }
+
+    @Test
+    void laEdicionRapidaAsignaLosPaisesNormalizadosYSinRepetidos() {
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(),
+                AdminProductQuickEditDtoIn.builder().stockCountries(List.of("es", "ES", " cn ")).build(), "es");
+
+        assertThat(producto.getStockCountries()).containsExactly("CN", "ES");
+    }
+
+    @Test
+    void laEdicionRapidaSinPaisesNoLosToca() {
+        // null = «no lo edito»: cambiar la marca no puede borrar los países.
+        producto.getStockCountries().add("ES");
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().brand("Otra").build(), "es");
+
+        assertThat(producto.getStockCountries()).containsExactly("ES");
+    }
+
+    @Test
+    void laEdicionRapidaConListaVaciaQuitaTodosLosPaises() {
+        producto.getStockCountries().addAll(List.of("ES", "CN"));
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().stockCountries(List.of()).build(),
+                "es");
+
+        assertThat(producto.getStockCountries()).isEmpty();
+    }
+
+    @Test
+    void unPaisQueNoEsIsoDa400YNoTocaNada() {
+        // Un «XX» en el desplegable ofrecería un país que no existe y su filtro daría siempre cero.
+        producto.getStockCountries().add("ES");
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        org.assertj.core.api.Assertions
+                .assertThatThrownBy(() -> useCase.quickEdit(producto.getId(),
+                        AdminProductQuickEditDtoIn.builder().stockCountries(List.of("FR", "XX")).build(), "es"))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.ArgumentException.class)
+                .hasMessageContaining("XX");
+        assertThat(producto.getStockCountries()).containsExactly("ES");
+    }
+
+    @Test
+    void elListadoDeAdminPorPaisPasaPorLaBusquedaYLlevaElPaisEnMayusculas() {
+        // Solo país, sin texto ni otros filtros: no puede caer en el listado simple (findAll), que ignora el país.
+        when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina(producto));
+
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, null, null, "ES");
+
+        verify(productJpaRepository).searchAdmin(isNull(), isNull(), eq(""), isNull(), eq("es"), eq(false), isNull(),
+                isNull(), isNull(), isNull(), isNull(), isNull(), eq("ES"), any(Pageable.class));
+        verify(productJpaRepository, never()).findAll(any(Pageable.class));
     }
 
     @Test
@@ -836,12 +897,12 @@ class Cov02CatalogAdminReadTest {
     @DisplayName("el filtro de coste viaja a la consulta")
     void elFiltroDeCosteViajaALaConsulta() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, BigDecimal.ZERO, BigDecimal.valueOf(50),
-                null, null);
+                null, null, null);
 
         verify(productJpaRepository).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(),
-                eq(BigDecimal.ZERO), eq(BigDecimal.valueOf(50)), isNull(), isNull(), isNull(), isNull(),
+                eq(BigDecimal.ZERO), eq(BigDecimal.valueOf(50)), isNull(), isNull(), isNull(), isNull(), isNull(),
                 any(Pageable.class));
     }
 
@@ -850,12 +911,12 @@ class Cov02CatalogAdminReadTest {
     @DisplayName("ventas y tendencia filtran por mínimo")
     void ventasYTendenciaFiltranPorMinimo() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
         useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, 1000,
-                BigDecimal.valueOf(0.5));
+                BigDecimal.valueOf(0.5), null);
 
         verify(productJpaRepository).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), isNull(),
-                isNull(), eq(1000), eq(BigDecimal.valueOf(0.5)), isNull(), isNull(), any(Pageable.class));
+                isNull(), eq(1000), eq(BigDecimal.valueOf(0.5)), isNull(), isNull(), isNull(), any(Pageable.class));
     }
 
     /**
@@ -871,13 +932,13 @@ class Cov02CatalogAdminReadTest {
     @DisplayName("con filtros de tabla se pagina normal, sin barrido en memoria")
     void conFiltrosDeTablaSePaginaNormal() {
         when(productJpaRepository.searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
+                any(), any(), any(), any(), any(), any(Pageable.class))).thenReturn(pagina());
 
-        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, 1, null);
+        useCase.listProductsForAdmin(null, null, null, 0, 20, "es", null, null, null, null, 1, null, null);
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(productJpaRepository).searchAdmin(any(), any(), any(), any(), anyString(), anyBoolean(), any(), any(),
-                any(), any(), any(), any(), captor.capture());
+                any(), any(), any(), any(), isNull(), captor.capture());
         assertThat(captor.getValue().getPageSize()).isEqualTo(20);
     }
 }

@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.LivePromotionView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.AttributeKeyView;
@@ -122,7 +123,14 @@ public interface StorefrontCatalogApi {
             // Baraja el DESEMPATE del listado para que al refrescar no salgan siempre los mismos. Cualquier
             // entero vale: el servicio lo reduce a una de 32 barajas, así que no hay valor «inválido» que
             // rechazar ni nada que sanear. Sin él, el orden es el fijo de siempre.
-            @RequestParam(required = false) Integer seed);
+            @RequestParam(required = false) Integer seed,
+            // País donde está físicamente el producto (ISO-3166 alfa-2, sin distinguir mayúsculas). Solo
+            // filtra la vista: envío, aduana y precio no cambian. Sin él, el listado es el de siempre.
+            @RequestParam(required = false) String stockCountry);
+
+    @Operation(summary = "Países que tienen productos visibles, con su recuento (desplegable del filtro)")
+    @GetMapping("/stock-countries")
+    List<StockCountryView> stockCountries();
 
     @Operation(summary = "Get a product detail by slug")
     @GetMapping("/products/{slug}")

@@ -9,6 +9,7 @@ import lombok.NoArgsConstructor;
 import lombok.With;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.UUID;
 
 /** DROP-499: input payload for the admin quick-edit of a product. */
@@ -89,6 +90,11 @@ public class AdminProductQuickEditDtoIn {
 
     // Identidad del fabricante exigida por el art. 19.a del Reglamento (UE) 2023/988 en la venta a
     // distancia. `brand` no cubre esto: es una marca comercial, no una identidad con la que contactar.
+    @Schema(description = "Países donde está físicamente el producto (ISO-3166 alfa-2). Solo para mostrar y filtrar: "
+            + "no cambia envío, aduana ni precio. Ausente (null) = no cambia; lista vacía = quitar todos. "
+            + "Se normaliza a mayúsculas sin repetidos; un código que no sea ISO da 400.")
+    private List<String> stockCountries;
+
     @Schema(description = "Nombre o razón social del fabricante (Reg. (UE) 2023/988 art. 19.a)")
     private String manufacturerName;
 

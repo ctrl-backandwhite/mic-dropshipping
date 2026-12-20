@@ -4,7 +4,9 @@ import com.nexaplatform.dropshipping.domain.enums.BusAnuncioEstado;
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import jakarta.persistence.CascadeType;
+import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
+import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
@@ -28,6 +30,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 
 @Entity
 @Table(name = "product", uniqueConstraints = @UniqueConstraint(columnNames = {"source", "external_id"}))
@@ -438,4 +442,18 @@ public class ProductEntity extends BaseEntity {
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("position ASC")
     private List<VariantOptionEntity> variantOptions = new ArrayList<>();
+
+    /**
+     * Países donde está físicamente el producto (ISO-3166 alfa-2 en mayúsculas). SOLO sirve para mostrar y
+     * filtrar el catálogo: envío, aduana y precio no lo miran. Vacío = el producto no declara país.
+     *
+     * <p>Por lotes, igual que las otras colecciones: el listado pinta el país en cada tarjeta y sin el lote
+     * serían una consulta más por producto.
+     */
+    @Builder.Default
+    @BatchSize(size = 100)
+    @ElementCollection(fetch = FetchType.LAZY)
+    @CollectionTable(name = "product_stock_country", joinColumns = @JoinColumn(name = "product_id"))
+    @Column(name = "country_code", nullable = false, length = 2)
+    private Set<String> stockCountries = new TreeSet<>();
 }

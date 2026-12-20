@@ -103,7 +103,7 @@ public class ProductMapper {
                 // La tienda pone parte del porte de este producto. Se resuelve AQUÍ, dentro del listado,
                 // y no fuera con el arancel: la bolsa de envío se descuenta del porte del pedido vaya a
                 // donde vaya, así que no depende del país ni del carrito y puede viajar en la caché.
-                .withShippingCovered(poneParteDelPorte(p));
+                .withShippingCovered(poneParteDelPorte(p)).withStockCountries(paisesDe(p));
     }
 
     /**
@@ -196,7 +196,22 @@ public class ProductMapper {
                 // El porte que pone la tienda SÍ se resuelve aquí, igual que en el listado: no depende del
                 // carrito ni del país, así que puede viajar dentro de la caché. Con la misma regla que
                 // toSummary, para que la ficha no desmienta a la tarjeta que ha traído hasta ella.
-                poneParteDelPorte(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted);
+                poneParteDelPorte(p), etiquetadoCny, reempaquetadoCny, etiquetadoFormatted, reempaquetadoFormatted,
+                paisesDe(p));
+    }
+
+    /**
+     * Países donde está el producto, ordenados y nunca nulos. Se leen de la colección perezosa del producto,
+     * que se trae por lotes (@BatchSize): pintar una página de cincuenta tarjetas es UNA consulta más, no
+     * cincuenta. Si la colección no se puede leer (producto fuera de sesión) se devuelve vacía en vez de
+     * romper el listado: es un dato informativo.
+     */
+    private static List<String> paisesDe(ProductEntity p) {
+        try {
+            return p.getStockCountries() == null ? List.of() : p.getStockCountries().stream().sorted().toList();
+        } catch (org.hibernate.LazyInitializationException e) {
+            return List.of();
+        }
     }
 
     public ProductImageView toImageView(ProductImageEntity img) {

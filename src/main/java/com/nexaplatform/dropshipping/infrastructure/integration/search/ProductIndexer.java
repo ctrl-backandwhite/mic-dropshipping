@@ -384,6 +384,9 @@ public class ProductIndexer {
         doc.put("selfPickup", Boolean.TRUE.equals(p.getSelfPickup()));
         doc.put("verified", Boolean.TRUE.equals(p.getVerified()));
         doc.put("shipFrom", p.getShipFrom());
+        // Países donde está el producto (ISO alfa-2). Solo informativo en el índice: filtra la BD.
+        doc.put("stockCountries",
+                p.getStockCountries() == null ? List.of() : p.getStockCountries().stream().sorted().toList());
         // Como texto ISO-8601, no como Instant: el mapper de OpenSearch serializa el documento con Jackson
         // "puro" (sin los módulos de fecha que Spring registra en el suyo) y un Instant lo hacía reventar
         // entero — el producto se quedaba SIN indexar. El mapping del índice lo parsea igual como date.

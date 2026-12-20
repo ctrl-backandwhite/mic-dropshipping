@@ -40,6 +40,11 @@ public class ProductIndexSchema {
     /**
      * Versión del esquema. Subirla ⇒ índice nuevo + reindexado (ver arriba).
      *
+     * <p>v7: campo nuevo {@code stockCountries} (keyword): los países donde está físicamente el producto. El
+     * filtro por país NO lo resuelve el buscador sino la BD (como el resto de filtros), pero el documento
+     * del índice tiene que llevarlo para que {@code /api/search} lo devuelva y el filtro pueda pasar a
+     * OpenSearch sin reindexar otra vez. Un campo nuevo exige índice nuevo: el arranque lo reindexa.
+     *
      * <p>v6: {@code titleAll} no unificaba los anglicismos. Ese campo reúne los siete idiomas y por eso no
      * puede llevar stemmer —no sabe en qué lengua está cada texto—, pero {@code nx_foreign} sí le vale: son
      * reglas sobre palabras inglesas (shorts, jeans, leggings, sneakers) que se escriben igual en todos los
@@ -74,7 +79,7 @@ public class ProductIndexSchema {
      * productos por ese solo campo, frente a los 77 del campo del idioma. El resultado correcto seguía
      * saliendo, pero enterrado.
      */
-    public static final String VERSION = "v6";
+    public static final String VERSION = "v7";
 
     private static final String DEFINITION = "opensearch/products-index.json";
 

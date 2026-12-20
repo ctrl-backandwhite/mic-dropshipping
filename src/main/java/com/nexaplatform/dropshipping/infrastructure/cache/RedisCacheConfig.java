@@ -5,6 +5,7 @@ import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
@@ -147,6 +148,7 @@ public class RedisCacheConfig {
                 Map.entry(CACHE_PRODUCT_SUMMARY, config(Duration.ofMinutes(2), simple(ProductSummaryView.class))),
                 Map.entry(CACHE_PRODUCT_LIST,
                         config(Duration.ofSeconds(60), generico(PageResponse.class, ProductSummaryView.class))),
+                Map.entry(CACHE_STOCK_COUNTRIES, config(Duration.ofSeconds(60), lista(StockCountryView.class))),
                 Map.entry(CACHE_HOME_SECTIONS, config(Duration.ofSeconds(60), simple(HomeSectionsResponse.class))),
                 Map.entry(CACHE_CATEGORY_TREE, config(Duration.ofMinutes(15), lista(CategoryView.class))),
                 Map.entry(CACHE_CATEGORIES_FLAT, config(Duration.ofMinutes(15), lista(CategoryView.class))),

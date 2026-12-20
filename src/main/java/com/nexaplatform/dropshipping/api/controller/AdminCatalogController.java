@@ -30,6 +30,7 @@ import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.Category1688MappingDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CategoryAttributeSchemaDtoOut;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.infrastructure.integration.storage.ImageMirrorService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -100,9 +101,9 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public PageResponse<ProductSummaryView> list(String status, UUID categoryId, String q, int page, int size,
             String lang, String sort, Boolean verified, BigDecimal minCost, BigDecimal maxCost, Integer minSales,
-            BigDecimal minTrend) {
+            BigDecimal minTrend, String stockCountry) {
         return PageResponse.from(catalogUseCase.listProductsForAdmin(status, categoryId, q, page, size, lang, sort,
-                verified, minCost, maxCost, minSales, minTrend));
+                verified, minCost, maxCost, minSales, minTrend, PaisesDelProducto.filtro(stockCountry)));
     }
 
     @Override

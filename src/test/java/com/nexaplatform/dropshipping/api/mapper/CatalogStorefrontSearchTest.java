@@ -37,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -97,13 +98,14 @@ class CatalogStorefrontSearchTest {
         ProductEntity botas = producto("botas");
         when(productSearchService.searchRelevantIds("botas", "es")).thenReturn(Optional.of(List.of(botas.getId())));
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(botas.getId())), any(), any(),
-                any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(botas));
+                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(botas));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
 
         assertThat(pagina.totalElements()).isEqualTo(1);
         verify(productRepository, never()).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class));
+                any(), any(), any(), any(), any(), isNull(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class));
     }
 
     /** El orden del buscador ES la relevancia: la base de datos devuelve las filas en cualquier orden. */
@@ -114,7 +116,7 @@ class CatalogStorefrontSearchTest {
         when(productSearchService.searchRelevantIds("botas", "es"))
                 .thenReturn(Optional.of(List.of(primera.getId(), segunda.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenReturn(List.of(segunda, primera));
+                any(), any(), any())).thenReturn(List.of(segunda, primera));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
 
@@ -130,7 +132,7 @@ class CatalogStorefrontSearchTest {
         when(productSearchService.searchRelevantIds("botas", "es"))
                 .thenReturn(Optional.of(List.of(caro.getId(), barato.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenReturn(List.of(caro, barato));
+                any(), any(), any())).thenReturn(List.of(caro, barato));
         doReturn(precio(new BigDecimal("50"))).when(pricingService).priceFor(eq(caro));
         doReturn(resumen(caro, new BigDecimal("50"))).when(productMapper).toSummary(eq(caro), anyString(), any());
         doReturn(precio(new BigDecimal("5"))).when(pricingService).priceFor(eq(barato));
@@ -154,7 +156,7 @@ class CatalogStorefrontSearchTest {
         when(productSearchService.searchRelevantIds("botas", "es"))
                 .thenReturn(Optional.of(List.of(costeBajo.getId(), costeAlto.getId())));
         when(productRepository.searchStorefrontByIds(any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenReturn(List.of(costeBajo, costeAlto));
+                any(), any(), any())).thenReturn(List.of(costeBajo, costeAlto));
         // El del coste MÁS BAJO se vende MÁS CARO (margen distinto) → ordenar por coste daría el orden inverso.
         doReturn(precio(new BigDecimal("99"))).when(pricingService).priceFor(eq(costeBajo));
         doReturn(resumen(costeBajo, new BigDecimal("99"))).when(productMapper).toSummary(eq(costeBajo), anyString(),
@@ -174,7 +176,7 @@ class CatalogStorefrontSearchTest {
         ProductEntity botas = producto("botas");
         when(productSearchService.searchRelevantIds("botas", "es")).thenReturn(Optional.empty());
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(botas)));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", filtros("botas"), null);
@@ -192,14 +194,15 @@ class CatalogStorefrontSearchTest {
         assertThat(pagina.totalElements()).isZero();
         assertThat(pagina.items()).isEmpty();
         verify(productRepository, never()).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class));
+                any(), any(), any(), any(), any(), isNull(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class));
     }
 
     /** Sin texto no se molesta al buscador: navegar el catálogo es cosa del SQL. */
     @Test
     void sinTextoNoSeUsaElBuscador() {
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(producto("cualquiera"))));
 
         service.productListFull(0, 20, "es", ProductListFilters.none(), null);
@@ -221,7 +224,7 @@ class CatalogStorefrontSearchTest {
         when(productRepository.idsForCustomsTerna(ProductStatus.ACTIVE, "620443", "POLYESTER", "DRESS", null))
                 .thenReturn(List.of(vestido.getId()));
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(vestido.getId())), any(),
-                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(vestido));
+                any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(vestido));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es", porGrupo(grupo), null);
 
@@ -255,7 +258,7 @@ class CatalogStorefrontSearchTest {
         when(productRepository.idsForCustomsTerna(ProductStatus.ACTIVE, "620443", "POLYESTER", "DRESS", null))
                 .thenReturn(List.of(delGrupo.getId()));
         when(productRepository.searchStorefrontByIds(eq(ProductStatus.ACTIVE), eq(List.of(delGrupo.getId())), any(),
-                any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(delGrupo));
+                any(), any(), any(), any(), any(), any(), any(), any(), any())).thenReturn(List.of(delGrupo));
 
         PageResponse<ProductSummaryView> pagina = service
                 .productListFull(

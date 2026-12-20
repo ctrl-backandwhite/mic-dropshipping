@@ -18,4 +18,13 @@ public class ArgumentException extends BaseException {
     public ArgumentException(String code, List<String> detail) {
         super(code, detail);
     }
+
+    /**
+     * Con mensaje (para el registro y las pruebas) Y detalle (para quien llama): el texto localizado del código
+     * por defecto es genérico («Hay datos no válidos…») y el dato concreto —qué valor, por qué— solo llega al
+     * cliente por {@code details}.
+     */
+    public ArgumentException(String code, String message, List<String> detail) {
+        super(message, code, detail);
+    }
 }

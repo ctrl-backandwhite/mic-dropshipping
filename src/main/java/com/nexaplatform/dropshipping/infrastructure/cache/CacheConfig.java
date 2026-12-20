@@ -36,6 +36,11 @@ public class CacheConfig {
     public static final String CACHE_PRODUCT_DETAIL = "pdp"; // PDP completo por slug+lang+ccy
     public static final String CACHE_PRODUCT_SUMMARY = "summary"; // ProductSummaryView por id+lang
     public static final String CACHE_PRODUCT_LIST = "product-list"; // página de listado por (filtros+page+size+lang+sort)
+    /**
+     * Recuento de productos por país donde están (para el desplegable del filtro). Corta (60 s) y se vacía al
+     * editar un producto. La clave lleva el cliente (web/app): las categorías ocultas en la app cambian la cuenta.
+     */
+    public static final String CACHE_STOCK_COUNTRIES = "stock-countries";
     public static final String CACHE_CATEGORY_TREE = "category-tree";
     public static final String CACHE_CATEGORIES_FLAT = "categories-flat";
     public static final String CACHE_SUPPLIERS_FLAT = "suppliers";
@@ -101,9 +106,10 @@ public class CacheConfig {
     @ConditionalOnProperty(prefix = "nexadrop.cache", name = "distributed", havingValue = "false", matchIfMissing = true)
     public CacheManager caffeineCacheManager() {
         CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY,
-                CACHE_PRODUCT_LIST, CACHE_CATEGORY_TREE, CACHE_CATEGORIES_FLAT, CACHE_SUPPLIERS_FLAT,
-                CACHE_PRICING_AMOUNT, CACHE_CURRENCY_RATES, CACHE_PRODUCT_SPECS, CACHE_PRODUCT_ATTRS, CACHE_SEARCH,
-                CACHE_HOME_SECTIONS, CACHE_EU_RESPONSIBLE, CACHE_EU_WARNINGS, CACHE_CUSTOMS_RULE);
+                CACHE_PRODUCT_LIST, CACHE_STOCK_COUNTRIES, CACHE_CATEGORY_TREE, CACHE_CATEGORIES_FLAT,
+                CACHE_SUPPLIERS_FLAT, CACHE_PRICING_AMOUNT, CACHE_CURRENCY_RATES, CACHE_PRODUCT_SPECS,
+                CACHE_PRODUCT_ATTRS, CACHE_SEARCH, CACHE_HOME_SECTIONS, CACHE_EU_RESPONSIBLE, CACHE_EU_WARNINGS,
+                CACHE_CUSTOMS_RULE);
         mgr.setCaffeine(Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats()); // expone métricas a Micrometer
         mgr.setAllowNullValues(false);
         return mgr;

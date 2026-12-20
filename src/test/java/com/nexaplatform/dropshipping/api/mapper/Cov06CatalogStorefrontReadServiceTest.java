@@ -55,6 +55,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -419,8 +420,8 @@ class Cov06CatalogStorefrontReadServiceTest {
     @Test
     void elTamanoDePaginaDelListadoSeAcotaACien() {
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 5000, "es", ProductListFilters.none(),
                 null);
@@ -439,8 +440,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductEntity caro = producto("caro");
         ProductEntity sinPrecio = producto("sin-precio");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(barato, caro, sinPrecio)));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(barato, caro, sinPrecio)));
         when(pricingService.priceFor(barato)).thenReturn(precio(new BigDecimal("10.00")));
         when(productMapper.toSummary(eq(barato), eq("es"), any()))
                 .thenReturn(resumen("barato", new BigDecimal("10.00")));
@@ -483,8 +484,8 @@ class Cov06CatalogStorefrontReadServiceTest {
             when(productMapper.toSummary(eq(p), eq("es"), any())).thenReturn(resumen("p" + i, new BigDecimal("10.00")));
         }
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(barrido));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(barrido));
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 10, "es",
                 ProductListFilters.basic(null, null, null, null, new BigDecimal("50.00")), null);
@@ -515,8 +516,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductEntity b = producto("b");
         ProductEntity c = producto("c");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(a, b, c)));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(a, b, c)));
         when(pricingService.priceFor(a)).thenReturn(precio(new BigDecimal("20.00")));
         when(pricingService.priceFor(b)).thenReturn(precio(new BigDecimal("30.00")));
         when(pricingService.priceFor(c)).thenReturn(precio(new BigDecimal("10.00")));
@@ -537,8 +538,8 @@ class Cov06CatalogStorefrontReadServiceTest {
     void elRangoDePrecioIncluyeSusExtremos() {
         ProductEntity justo = producto("justo");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(justo)));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(justo)));
         when(pricingService.priceFor(justo)).thenReturn(precio(new BigDecimal("90.00")));
         when(productMapper.toSummary(eq(justo), eq("es"), any())).thenReturn(resumen("justo", new BigDecimal("90.00")));
 
@@ -555,8 +556,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         conCe.setCertifications(List.of("CE-EMC"));
         ProductEntity sinCert = producto("sin-cert");
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(conCe, sinCert)));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(conCe, sinCert)));
         // Sin filtro ni orden por precio, el precio se resuelve al pintar la página (resumen de dos argumentos).
         when(productMapper.toSummary(eq(conCe), eq("es"))).thenReturn(resumen("con-ce", new BigDecimal("10")));
 
@@ -581,8 +582,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         ProductEntity pendiente = producto("pendiente");
         pendiente.setVerified(null);
         when(productRepository.searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(pendiente)));
+                any(), any(), any(), any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class))).thenReturn(new PageImpl<>(List.of(pendiente)));
         when(productMapper.toSummary(pendiente, "es")).thenReturn(resumen("pendiente", new BigDecimal("10")));
 
         ProductListFilters soloPendientes = new ProductListFilters(null, null, null, null, null, null, null, null, null,
@@ -593,7 +594,7 @@ class Cov06CatalogStorefrontReadServiceTest {
         // El 13.º argumento es `verified`: tiene que llegar FALSE, no null.
         ArgumentCaptor<Boolean> captor = ArgumentCaptor.forClass(Boolean.class);
         verify(productRepository).searchStorefront(eq(ProductStatus.ACTIVE), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any(), any(), captor.capture(), anyString(), anyBoolean(), anyBoolean(),
+                any(), any(), any(), any(), any(), captor.capture(), isNull(), anyString(), anyBoolean(), anyBoolean(),
                 any(Pageable.class));
         assertThat(captor.getValue()).isFalse();
     }

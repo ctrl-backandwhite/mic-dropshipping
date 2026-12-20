@@ -75,7 +75,9 @@ public interface AdminCatalogApi {
             // la columna «Precio» (el navegador la convierte para enseñarla, y deshace esa conversión antes
             // de mandar el filtro). Ventas y tendencia son mínimos, no rangos.
             @RequestParam(required = false) BigDecimal minCost, @RequestParam(required = false) BigDecimal maxCost,
-            @RequestParam(required = false) Integer minSales, @RequestParam(required = false) BigDecimal minTrend);
+            @RequestParam(required = false) Integer minSales, @RequestParam(required = false) BigDecimal minTrend,
+            // País donde está físicamente el producto (ISO alfa-2, sin distinguir mayúsculas).
+            @RequestParam(required = false) String stockCountry);
 
     /**
      * Repaso del catálogo en busca de productos que la aduana no aceptaría.

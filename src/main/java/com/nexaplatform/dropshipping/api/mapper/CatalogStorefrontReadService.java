@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api.mapper;
 
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
+import com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
@@ -8,6 +9,7 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.CategoriasOcultasEnLaApp;
+import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.ProductViewHistoryService;
@@ -58,6 +60,7 @@ import java.util.stream.Collectors;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_CATEGORIES_FLAT;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_CATEGORY_TREE;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_STOCK_COUNTRIES;
 
 /**
  * Shared storefront catalog read-projection helper. Holds the category/supplier/
@@ -234,6 +237,25 @@ public class CatalogStorefrontReadService {
                 .map(this::variantView).orElseThrow(() -> new NotFoundException("Variant"));
     }
 
+    /* ============================ Países donde están los productos ============================ */
+
+    /**
+     * Países que tienen productos visibles, con su recuento, para el desplegable del filtro.
+     *
+     * <p>Cuenta lo MISMO que puede ver el listado (ACTIVE, imagen espejada, categorías visibles para quien
+     * pregunta): un país con productos que luego no salen sería un filtro que devuelve cero. La clave lleva el
+     * cliente (web o app) porque las categorías ocultas en la app cambian la cuenta; se vacía al editar.
+     */
+    @Cacheable(value = CACHE_STOCK_COUNTRIES, key = "T(com.nexaplatform.dropshipping.application.service.ClienteDeLaPeticion).clave()")
+    @Transactional(readOnly = true)
+    public List<StockCountryView> stockCountries() {
+        List<StockCountryView> cuentas = new ArrayList<>();
+        for (Object[] fila : productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE)) {
+            cuentas.add(new StockCountryView((String) fila[0], ((Number) fila[1]).longValue()));
+        }
+        return List.copyOf(cuentas);
+    }
+
     /* ============================ Products listing ============================ */
 
     // Read-only tx keeps the Hibernate session open while mapping each product to a summary,
@@ -287,6 +309,7 @@ public class CatalogStorefrontReadService {
         Integer inventoryMin = filters.inventoryMin();
         String certification = filters.certification();
         Boolean verified = filters.verified();
+        String stockCountry = PaisesDelProducto.filtro(filters.stockCountry());
 
         int safeSize = Math.min(size, 100);
         // Acotar `page`: un offset gigante (page*size) desbordaba y caía en un 500 genérico. Con un techo
@@ -321,8 +344,8 @@ public class CatalogStorefrontReadService {
         // que devolver la página vacía cuando NADA casa por título/atributo/variante.
         BiFunction<Boolean, Pageable, Page<ProductEntity>> search = (wide, pg) -> productRepository.searchStorefront(
                 ProductStatus.ACTIVE, needle, categoryId, supplierId, null, null, shipCc, conSubsidioDeEnvio,
-                selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedFilter ? verified : null, langCode, wide,
-                ranked, pg);
+                selfPickup, hasVideo, minRatingBd, inventoryMin, verifiedFilter ? verified : null, stockCountry,
+                langCode, wide, ranked, pg);
 
         // Los filtros que NO se pueden delegar: promoción, certificación, verificado y precio. Este último
         // porque el número que ve el usuario (displayPrice) sale de la variante representativa → coste en
@@ -356,7 +379,7 @@ public class CatalogStorefrontReadService {
             if (relevant.isPresent()) {
                 PageResponse<ProductSummaryView> encontrados = fromRelevantIds(dentroDelGrupo(relevant.get(), delGrupo),
                         categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd,
-                        inventoryMin, verificado, sort, lang, postFilters, safePage, safeSize, pageable);
+                        inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                 // Si los filtros han vaciado la pasada estricta se prueba la amplia, igual que hace el SQL con
                 // el resultado YA filtrado. Sin esto, texto + categoría salía vacío con el buscador y con
                 // resultados sin él.
@@ -365,7 +388,7 @@ public class CatalogStorefrontReadService {
                     if (amplia.isPresent() && !amplia.get().equals(relevant.get())) {
                         encontrados = fromRelevantIds(dentroDelGrupo(amplia.get(), delGrupo), categoryId, supplierId,
                                 shipCc, conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado,
-                                sort, lang, postFilters, safePage, safeSize, pageable);
+                                stockCountry, sort, lang, postFilters, safePage, safeSize, pageable);
                     }
                 }
                 return encontrados;
@@ -384,7 +407,8 @@ public class CatalogStorefrontReadService {
                 log.debug("Filtro por grupo con texto '{}' sin buscador: se ignora el texto", needle);
             }
             return fromRelevantIds(delGrupo, categoryId, supplierId, shipCc, conSubsidioDeEnvio, selfPickup, hasVideo,
-                    minRatingBd, inventoryMin, verificado, sort, lang, postFilters, safePage, safeSize, pageable);
+                    minRatingBd, inventoryMin, verificado, stockCountry, sort, lang, postFilters, safePage, safeSize,
+                    pageable);
         }
 
         // ORDENAR POR PRECIO también entra por aquí, aunque no haya filtro (22-oct-2026). El SQL solo
@@ -456,8 +480,8 @@ public class CatalogStorefrontReadService {
     @SuppressWarnings("java:S107")
     private PageResponse<ProductSummaryView> fromRelevantIds(List<UUID> ids, UUID categoryId, UUID supplierId,
             String shipCc, Boolean conSubsidioDeEnvio, Boolean selfPickup, Boolean hasVideo, BigDecimal minRatingBd,
-            Integer inventoryMin, Boolean verificado, String sort, String lang, InMemoryFilters postFilters,
-            int safePage, int safeSize, Pageable pageable) {
+            Integer inventoryMin, Boolean verificado, String stockCountry, String sort, String lang,
+            InMemoryFilters postFilters, int safePage, int safeSize, Pageable pageable) {
         if (ids.isEmpty()) {
             return PageResponse.from(new PageImpl<>(List.of(), pageable, 0));
         }
@@ -467,7 +491,7 @@ public class CatalogStorefrontReadService {
         for (int desde = 0; desde < ids.size(); desde += TANDA_DE_IDS) {
             found.addAll(productRepository.searchStorefrontByIds(ProductStatus.ACTIVE,
                     ids.subList(desde, Math.min(desde + TANDA_DE_IDS, ids.size())), categoryId, supplierId, shipCc,
-                    conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado));
+                    conSubsidioDeEnvio, selfPickup, hasVideo, minRatingBd, inventoryMin, verificado, stockCountry));
         }
         List<ProductEntity> ordered = orderBy(found, ids, sort);
         return paginate(byDisplayPrice(tarificaYFiltra(ordered, postFilters), sort), safePage, safeSize, pageable,

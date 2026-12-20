@@ -588,4 +588,52 @@ class BulkProductFieldsTest {
 
         assertThat(p.getReviewsSummary()).isEqualTo("resumen bueno");
     }
+
+    // ---------------------------------------------------------------- países donde está el producto
+
+    @Test
+    void sinPaisesEnLaFilaLosQueYaTieneElProductoSeConservan() {
+        // Una reimportación del scraper no habla de países: si los borrase, cada pasada dejaría el filtro por
+        // país vacío hasta que alguien los volviera a teclear en el panel.
+        ProductEntity p = existing();
+        p.getStockCountries().addAll(List.of("CN", "ES"));
+
+        BulkProductFields.applyCommercialFields(p, emptyRow());
+
+        assertThat(p.getStockCountries()).containsExactlyInAnyOrder("CN", "ES");
+    }
+
+    @Test
+    void conPaisesEnLaFilaQuedaExactamenteLoQueLlega() {
+        ProductEntity p = existing();
+        p.getStockCountries().addAll(List.of("CN", "ES"));
+        BulkProductDtoIn r = emptyRow();
+        r.setStockCountries(List.of("jp", "JP", "cn"));
+
+        BulkProductFields.applyCommercialFields(p, r);
+
+        assertThat(p.getStockCountries()).containsExactly("CN", "JP");
+    }
+
+    @Test
+    void unaListaVaciaQuitaTodos() {
+        // El bus es un «así queda ahora»: si en PRE se quitaron todos, en PRO también.
+        ProductEntity p = existing();
+        p.getStockCountries().add("ES");
+        BulkProductDtoIn r = emptyRow();
+        r.setStockCountries(List.of());
+
+        BulkProductFields.applyCommercialFields(p, r);
+
+        assertThat(p.getStockCountries()).isEmpty();
+    }
+
+    @Test
+    void unPaisQueNoEsIsoRechazaLaFila() {
+        BulkProductDtoIn r = emptyRow();
+        r.setStockCountries(List.of("ES", "ZZ"));
+
+        org.assertj.core.api.Assertions.assertThatThrownBy(() -> BulkProductFields.applyCommercialFields(existing(), r))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.ArgumentException.class);
+    }
 }

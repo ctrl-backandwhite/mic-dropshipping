@@ -73,7 +73,7 @@ public interface CatalogUseCase {
     @SuppressWarnings("java:S107")
     Page<ProductSummaryView> listProductsForAdmin(String status, UUID categoryId, String query, int page, int size,
             String language, String sort, Boolean verified, BigDecimal minCost, BigDecimal maxCost, Integer minSales,
-            BigDecimal minTrend);
+            BigDecimal minTrend, String stockCountry);
 
     /** Reindexes every product into OpenSearch; returns the number indexed. */
     int reindexAllProducts();

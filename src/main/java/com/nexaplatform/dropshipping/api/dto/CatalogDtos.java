@@ -280,7 +280,29 @@ public final class CatalogDtos {
             // A diferencia del arancel, NO depende del país: la bolsa se descuenta del porte del pedido
             // vaya a donde vaya, así que se resuelve DENTRO del listado —es una propiedad del producto,
             // como `verified`— y no fuera con el carrito.
-            boolean shippingCovered) {
+            boolean shippingCovered,
+            // Países donde está físicamente el producto (ISO-3166 alfa-2, ordenados). SOLO informativo: no
+            // cambia envío, aduana ni precio. Nunca nulo: sin país, lista vacía.
+            List<String> stockCountries) {
+
+        /** Forma anterior a los países: lista vacía. Mantiene intactos los llamadores que no los conocen. */
+        public ProductSummaryView(UUID id, String slug, String title, String mainImage, BigDecimal basePrice,
+                String currency, BigDecimal rating, int reviewCount, int monthlySales, BigDecimal trendScore,
+                String status, BigDecimal priceUsd, BigDecimal displayPrice, String displayCurrency,
+                String displaySymbol, String displayFormatted, Integer inventoryCount, Integer availableUnits,
+                boolean verified, String originalFormatted, Integer discountPercent, String promotionName,
+                Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId, boolean dutyCovered,
+                boolean shippingCovered) {
+            this(id, slug, title, mainImage, basePrice, currency, rating, reviewCount, monthlySales, trendScore, status,
+                    priceUsd, displayPrice, displayCurrency, displaySymbol, displayFormatted, inventoryCount,
+                    availableUnits, verified, originalFormatted, discountPercent, promotionName, extraDutyCents,
+                    extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, List.of());
+        }
+
+        /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */
+        public ProductSummaryView {
+            stockCountries = stockCountries == null ? List.of() : List.copyOf(stockCountries);
+        }
 
         /** Sin arancel resuelto: el listado lo decora después, fuera de la caché, porque depende del carrito. */
         public ProductSummaryView(UUID id, String slug, String title, String mainImage, BigDecimal basePrice,
@@ -291,7 +313,7 @@ public final class CatalogDtos {
             this(id, slug, title, mainImage, basePrice, currency, rating, reviewCount, monthlySales, trendScore, status,
                     priceUsd, displayPrice, displayCurrency, displaySymbol, displayFormatted, inventoryCount,
                     availableUnits, verified, originalFormatted, discountPercent, promotionName, null, null, null,
-                    false, false);
+                    false, false, List.of());
         }
 
         /** Sin promoción: atajo para los usos que no la calculan. */
@@ -302,7 +324,7 @@ public final class CatalogDtos {
                 boolean verified) {
             this(id, slug, title, mainImage, basePrice, currency, rating, reviewCount, monthlySales, trendScore, status,
                     priceUsd, displayPrice, displayCurrency, displaySymbol, displayFormatted, inventoryCount,
-                    availableUnits, verified, null, null, null, null, null, null, false, false);
+                    availableUnits, verified, null, null, null, null, null, null, false, false, List.of());
         }
 
         /**
@@ -318,7 +340,8 @@ public final class CatalogDtos {
             return new ProductSummaryView(id, slug, title, mainImage, basePrice, currency, rating, reviewCount,
                     monthlySales, trendScore, status, priceUsd, displayPrice, displayCurrency, displaySymbol,
                     displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
-                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered);
+                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered,
+                    stockCountries);
         }
 
         /**
@@ -332,7 +355,17 @@ public final class CatalogDtos {
             return new ProductSummaryView(id, slug, title, mainImage, basePrice, currency, rating, reviewCount,
                     monthlySales, trendScore, status, priceUsd, displayPrice, displayCurrency, displaySymbol,
                     displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
-                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, cubierto);
+                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, cubierto,
+                    stockCountries);
+        }
+
+        /** La misma ficha con los países donde está el producto. */
+        public ProductSummaryView withStockCountries(List<String> paises) {
+            return new ProductSummaryView(id, slug, title, mainImage, basePrice, currency, rating, reviewCount,
+                    monthlySales, trendScore, status, priceUsd, displayPrice, displayCurrency, displaySymbol,
+                    displayFormatted, inventoryCount, availableUnits, verified, originalFormatted, discountPercent,
+                    promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered,
+                    paises);
         }
     }
 
@@ -409,7 +442,46 @@ public final class CatalogDtos {
             // aplica, propio o global, en la moneda de la petición. SOLO ADMIN: sinDatosInternos() y
             // sinImportesInternos() los anulan.
             BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny, String etiquetadoFormatted,
-            String reempaquetadoFormatted) {
+            String reempaquetadoFormatted,
+            // Países donde está físicamente el producto (ISO-3166 alfa-2, ordenados). SOLO informativo: no
+            // cambia envío, aduana ni precio. Es PÚBLICO y sobrevive a sinDatosInternos(). Nunca nulo.
+            List<String> stockCountries) {
+
+        /** Forma anterior a los países: lista vacía. Mantiene intactos los llamadores que no los conocen. */
+        public ProductDetailView(UUID id, String slug, String source, String externalId, SupplierView supplier,
+                UUID categoryId, String title, String shortDescription, String description, String titleZh,
+                String shortDescriptionZh, String descriptionZh, String brand, int moq, BigDecimal basePrice,
+                String currency, BigDecimal rating, int reviewCount, int monthlySales, BigDecimal repurchaseRate,
+                BigDecimal trendScore, String status, String sourceUrl, Instant ingestedAt, Instant lastSyncedAt,
+                List<ProductImageView> images, List<VariantOptionView> variantOptions, List<VariantView> variants,
+                List<PriceTierView> priceTiers, BigDecimal costUsd, BigDecimal retailUsd, BigDecimal displayPrice,
+                String displayCurrency, String displaySymbol, String displayFormatted, BigDecimal appliedMarginPercent,
+                String baseFormatted, String margenInternoFormatted, String shippingFormatted,
+                BigDecimal margenInternoPct, BigDecimal surchargePct, String surchargeFormatted,
+                String gananciaFormatted, String margenGananciaFormatted, String precioBaseFormatted,
+                BigDecimal shippingUserCny, BigDecimal dutyUserEur, String shippingUserFormatted,
+                String dutyUserFormatted, String metaTitle, String metaDescription, boolean verified, String videoUrl,
+                boolean hasVideo, String originalFormatted, Integer discountPercent, String promotionName,
+                ProductComplianceView compliance, Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId,
+                boolean dutyCovered, boolean shippingCovered, BigDecimal etiquetadoCny, BigDecimal reempaquetadoCny,
+                String etiquetadoFormatted, String reempaquetadoFormatted) {
+            this(id, slug, source, externalId, supplier, categoryId, title, shortDescription, description, titleZh,
+                    shortDescriptionZh, descriptionZh, brand, moq, basePrice, currency, rating, reviewCount,
+                    monthlySales, repurchaseRate, trendScore, status, sourceUrl, ingestedAt, lastSyncedAt, images,
+                    variantOptions, variants, priceTiers, costUsd, retailUsd, displayPrice, displayCurrency,
+                    displaySymbol, displayFormatted, appliedMarginPercent, baseFormatted, margenInternoFormatted,
+                    shippingFormatted, margenInternoPct, surchargePct, surchargeFormatted, gananciaFormatted,
+                    margenGananciaFormatted, precioBaseFormatted, shippingUserCny, dutyUserEur, shippingUserFormatted,
+                    dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
+                    discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
+                    dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
+                    reempaquetadoFormatted, List.of());
+        }
+
+        /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */
+        public ProductDetailView {
+            stockCountries = stockCountries == null ? List.of() : List.copyOf(stockCountries);
+        }
 
         /** La misma ficha con el arancel resuelto; se decora fuera del detalle, que va cacheado. */
         public ProductDetailView withDuty(Integer extraDutyCents, String extraDutyFormatted, UUID dutyGroupId,
@@ -424,7 +496,7 @@ public final class CatalogDtos {
                     dutyUserFormatted, metaTitle, metaDescription, verified, videoUrl, hasVideo, originalFormatted,
                     discountPercent, promotionName, compliance, extraDutyCents, extraDutyFormatted, dutyGroupId,
                     dutyCovered, shippingCovered, etiquetadoCny, reempaquetadoCny, etiquetadoFormatted,
-                    reempaquetadoFormatted);
+                    reempaquetadoFormatted, stockCountries);
         }
 
         /**
@@ -468,7 +540,7 @@ public final class CatalogDtos {
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
                     cumplimientoConFabricante(), extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
-                    shippingCovered, null, null, null, null);
+                    shippingCovered, null, null, null, null, stockCountries);
         }
 
         /**
@@ -496,7 +568,7 @@ public final class CatalogDtos {
                     null, null, null, null, null, null, null, null, null, null, null, null, null, null, metaTitle,
                     metaDescription, verified, videoUrl, hasVideo, originalFormatted, discountPercent, promotionName,
                     compliance, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, null,
-                    null, null, null);
+                    null, null, null, stockCountries);
         }
 
         /**
@@ -555,6 +627,15 @@ public final class CatalogDtos {
                     metaDescription, verified, videoUrl, hasVideo, null, null, null, null, null, null, null, false,
                     false, null, null, null, null);
         }
+    }
+
+    /**
+     * Un país del desplegable del filtro «dónde está el producto» y cuántos productos visibles tiene.
+     *
+     * @param code  ISO-3166 alfa-2 en mayúsculas
+     * @param count productos ACTIVE con imagen espejada, los que puede ver el listado
+     */
+    public record StockCountryView(String code, long count) {
     }
 
     public record BestsellerView(UUID productId, String slug, String title, String mainImage, int rank, String listCode,

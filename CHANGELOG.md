@@ -4,6 +4,20 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.10] — 2026-12-20
+
+- **Países donde está físicamente cada producto, para mostrar y filtrar.** Envío, aduana y precio NO cambian: todo sigue
+  saliendo de China. Tabla `product_stock_country` (migración v213, índice por país creado `CONCURRENTLY`) y
+  `ProductEntity.stockCountries`, cargado por lotes (`@BatchSize`) para no hacer una consulta por tarjeta.
+- **Contrato.** `stockCountries: string[]` (ISO alfa-2, ordenado, nunca null) en el listado y la ficha, públicos y de
+  admin. `GET /api/catalog/products?stockCountry=ES` (también con `q`, precio, certificación y promoción) y
+  `GET /api/admin/catalog/products?stockCountry=ES`. `GET /api/catalog/stock-countries` devuelve `[{code,count}]` de
+  lo visible (ACTIVE, imagen espejada, categorías visibles para la app), con caché de 60 s que se vacía al editar.
+- **Asignación.** `PUT /api/admin/catalog/products/{id}` acepta `stockCountries` (null = no tocar, `[]` = quitar
+  todos; código no ISO = 400). Carga masiva y exportación llevan el campo, así que viaja PRE→PRO por el bus.
+- **Búsqueda.** El índice pasa a `products-v7` (campo `stockCountries` keyword; reindexado automático al arrancar).
+  El filtro lo resuelve la BD, como el resto.
+
 ## [0.1.0-alpha.9] — 2026-12-20
 
 - **El IOSS solo viaja en guías a la UE, en DDP y bajo la franquicia.** YunExpress y 4PX declaraban el número IOSS

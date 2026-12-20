@@ -266,7 +266,7 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
 
         Page<ProductEntity> page = adminRepo.searchStorefront(ProductStatus.ACTIVE, null, null, null, null, null, null,
-                null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
+                null, null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
 
         assertThat(page.getContent()).extracting(ProductEntity::getSlug).containsExactly("sf-visible");
     }
@@ -300,7 +300,7 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
 
         Page<ProductEntity> page = adminRepo.searchStorefront(ProductStatus.ACTIVE, "camiseta", null, null, null, null,
-                null, null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
+                null, null, null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
 
         assertThat(page.getContent()).extracting(ProductEntity::getSlug).containsExactlyInAnyOrder("camiseta-roja",
                 "producto-x", "producto-y");
@@ -321,7 +321,7 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
 
         Page<ProductEntity> page = adminRepo.searchStorefront(ProductStatus.ACTIVE, "nike", null, null, null, null,
-                null, null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
+                null, null, null, null, null, null, null, null, "es", false, false, PageRequest.of(0, 20));
 
         assertThat(page.getContent()).extracting(ProductEntity::getSlug).containsExactly("prod-attr");
     }
@@ -372,7 +372,7 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         Page<ProductEntity> page = adminRepo.searchStorefront(ProductStatus.ACTIVE, null, cat.getId(), null,
                 new BigDecimal("10.0000"), new BigDecimal("100.0000"), "CN", true, null, null, new BigDecimal("4.00"),
-                10, null, "es", false, false, PageRequest.of(0, 20));
+                10, null, null, "es", false, false, PageRequest.of(0, 20));
 
         assertThat(page.getContent()).extracting(ProductEntity::getSlug).containsExactly("match");
     }
@@ -390,7 +390,7 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         Pageable firstTwoByPriceAsc = PageRequest.of(0, 2, Sort.by(Sort.Direction.ASC, "basePrice"));
         Page<ProductEntity> page = adminRepo.searchStorefront(ProductStatus.ACTIVE, null, null, null, null, null, null,
-                null, null, null, null, null, null, "es", false, false, firstTwoByPriceAsc);
+                null, null, null, null, null, null, null, "es", false, false, firstTwoByPriceAsc);
 
         assertThat(page.getTotalElements()).isEqualTo(5);
         assertThat(page.getTotalPages()).isEqualTo(3);
@@ -430,24 +430,24 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         // Spanish full-ish title finds the PAUSED, image-less product across the whole catalogue.
         assertThat(adminRepo.searchAdmin(null, null, "sandalias de tacón", null, "es", false, null, null, null, null,
-                null, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
+                null, null, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactly("sandalias-tacon-alto");
 
         // Chinese needle finds the ARCHIVED product → multilingual.
         assertThat(adminRepo
-                .searchAdmin(null, null, "透明", null, "es", false, null, null, null, null, null, null, firstPage)
+                .searchAdmin(null, null, "透明", null, "es", false, null, null, null, null, null, null, null, firstPage)
                 .getContent()).extracting(ProductEntity::getSlug).containsExactly("producto-chino");
 
         // Optional status filter still narrows results.
         assertThat(adminRepo.searchAdmin(ProductStatus.PAUSED, null, "sandalias", null, "es", false, null, null, null,
-                null, null, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
+                null, null, null, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactly("sandalias-tacon-alto");
         assertThat(adminRepo.searchAdmin(ProductStatus.ACTIVE, null, "sandalias", null, "es", false, null, null, null,
-                null, null, null, firstPage).getContent()).isEmpty();
+                null, null, null, null, firstPage).getContent()).isEmpty();
 
         // A needle that matches nothing returns an empty page.
         assertThat(adminRepo.searchAdmin(null, null, "zzz-no-match", null, "es", false, null, null, null, null, null,
-                null, firstPage).getContent()).isEmpty();
+                null, null, firstPage).getContent()).isEmpty();
     }
 
     /**
@@ -481,20 +481,18 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         // Del 16 al 17 (ambos incluidos): entra el del 17 y ni el del 15 ni el del 18.
         assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, desdeEl16,
-                antesDel18, firstPage).getContent()).extracting(ProductEntity::getSlug)
+                antesDel18, null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactly("cargado-el-17");
 
         // Solo límite inferior: del 16 en adelante.
-        assertThat(adminRepo
-                .searchAdmin(null, null, "", null, "es", false, null, null, null, null, desdeEl16, null, firstPage)
-                .getContent()).extracting(ProductEntity::getSlug)
+        assertThat(adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, desdeEl16, null,
+                null, firstPage).getContent()).extracting(ProductEntity::getSlug)
                 .containsExactlyInAnyOrder("cargado-el-17", "cargado-el-18");
 
         // Sin rango se ve todo, incluido lo que no tiene fecha: un filtro no aplicado no esconde nada.
-        assertThat(
-                adminRepo.searchAdmin(null, null, "", null, "es", false, null, null, null, null, null, null, firstPage)
-                        .getContent())
-                .extracting(ProductEntity::getSlug)
+        assertThat(adminRepo
+                .searchAdmin(null, null, "", null, "es", false, null, null, null, null, null, null, null, firstPage)
+                .getContent()).extracting(ProductEntity::getSlug)
                 .containsExactlyInAnyOrder("cargado-el-15", "cargado-el-17", "cargado-el-18", "sin-fecha-de-carga");
     }
 
@@ -525,9 +523,10 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
 
         Pageable page = PageRequest.of(0, 20);
-        List<String> encontrados = adminRepo.searchStorefront(ProductStatus.ACTIVE, "botas", null, null, null, null,
-                null, null, null, null, null, null, null, "es", false, true, page).getContent().stream()
-                .map(ProductEntity::getSlug).toList();
+        List<String> encontrados = adminRepo
+                .searchStorefront(ProductStatus.ACTIVE, "botas", null, null, null, null, null, null, null, null, null,
+                        null, null, null, "es", false, true, page)
+                .getContent().stream().map(ProductEntity::getSlug).toList();
 
         assertThat(encontrados).containsExactly("botas-martin");
     }
@@ -546,7 +545,7 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         Pageable page = PageRequest.of(0, 20);
         assertThat(adminRepo.searchStorefront(ProductStatus.ACTIVE, "botas", null, null, null, null, null, null, null,
-                null, null, null, null, "es", true, true, page).getContent()).hasSize(1);
+                null, null, null, null, null, "es", true, true, page).getContent()).hasSize(1);
     }
 
     /** Los identificadores que manda el buscador se filtran igual: publicado y con imagen utilizable. */
@@ -565,7 +564,7 @@ class ProductRepositoryIT extends PersistenceITBase {
 
         List<String> encontrados = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE,
                 List.of(visible.getId(), sinImagen.getId(), pausado.getId()), null, null, null, null, null, null, null,
-                null, null).stream().map(ProductEntity::getSlug).toList();
+                null, null, null).stream().map(ProductEntity::getSlug).toList();
 
         assertThat(encontrados).containsExactly("visible");
     }
@@ -589,15 +588,12 @@ class ProductRepositoryIT extends PersistenceITBase {
         em.clear();
         List<UUID> ids = List.of(verificado.getId(), sinVerificar.getId());
 
-        List<String> soloSinVerificar = adminRepo
-                .searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null, null, null, null, false)
-                .stream().map(ProductEntity::getSlug).toList();
-        List<String> soloVerificados = adminRepo
-                .searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null, null, null, null, true)
-                .stream().map(ProductEntity::getSlug).toList();
-        List<String> sinVideo = adminRepo
-                .searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null, false, null, null, null)
-                .stream().map(ProductEntity::getSlug).toList();
+        List<String> soloSinVerificar = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
+                null, null, null, null, null, false, null).stream().map(ProductEntity::getSlug).toList();
+        List<String> soloVerificados = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
+                null, null, null, null, null, true, null).stream().map(ProductEntity::getSlug).toList();
+        List<String> sinVideo = adminRepo.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null, null, null,
+                false, null, null, null, null).stream().map(ProductEntity::getSlug).toList();
 
         assertThat(soloSinVerificar).containsExactly("sin-verificar");
         assertThat(soloVerificados).containsExactly("verificado");

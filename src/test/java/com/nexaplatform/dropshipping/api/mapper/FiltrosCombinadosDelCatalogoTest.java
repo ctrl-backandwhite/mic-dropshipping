@@ -38,6 +38,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -93,12 +94,12 @@ class FiltrosCombinadosDelCatalogoTest {
         ProductEntity zapato = producto();
         when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(List.of(zapato.getId())));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenReturn(List.of(zapato));
+                any(), any(), any())).thenReturn(List.of(zapato));
 
         service.productListFull(0, 24, "es", filtros("zapatos", null, false), null);
 
         verify(productRepository).searchStorefrontByIds(eq(ProductStatus.ACTIVE), anyList(), any(), any(), any(), any(),
-                any(), any(), any(), any(), eq(false));
+                any(), any(), any(), any(), eq(false), isNull());
     }
 
     @Test
@@ -110,7 +111,7 @@ class FiltrosCombinadosDelCatalogoTest {
         List<UUID> ids = zapatos.stream().map(ProductEntity::getId).toList();
         when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(ids));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenAnswer(inv -> {
+                any(), any(), any())).thenAnswer(inv -> {
                     List<UUID> tanda = inv.getArgument(1);
                     return zapatos.stream().filter(p -> tanda.contains(p.getId())).toList();
                 });
@@ -120,7 +121,7 @@ class FiltrosCombinadosDelCatalogoTest {
 
         assertThat(pagina.totalElements()).isEqualTo(2500);
         verify(productRepository, times(3)).searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(),
-                any(), any(), any(), any());
+                any(), any(), any(), any(), isNull());
     }
 
     @Test
@@ -131,7 +132,7 @@ class FiltrosCombinadosDelCatalogoTest {
         when(productSearchService.searchRelevantIds("zapatos", "es"))
                 .thenReturn(Optional.of(zapatos.stream().map(ProductEntity::getId).toList()));
         when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any())).thenReturn(zapatos);
+                any(), any(), any())).thenReturn(zapatos);
 
         service.productListFull(0, 24, "es", filtros("zapatos", null, null), null);
 
@@ -145,8 +146,9 @@ class FiltrosCombinadosDelCatalogoTest {
         // aparecía nunca. Con 6.500 productos baratos tienen que salir los 6.500.
         List<ProductEntity> catalogo = new ArrayList<>(IntStream.range(0, 6500).mapToObj(i -> producto()).toList());
         when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
-                any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class))).thenAnswer(inv -> {
-                    Pageable pg = inv.getArgument(16);
+                any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenAnswer(inv -> {
+                    Pageable pg = inv.getArgument(17);
                     int desde = (int) Math.min(pg.getOffset(), catalogo.size());
                     int hasta = Math.min(desde + pg.getPageSize(), catalogo.size());
                     return new PageImpl<>(catalogo.subList(desde, hasta), pg, catalogo.size());
@@ -172,7 +174,7 @@ class FiltrosCombinadosDelCatalogoTest {
         when(productSearchService.searchWideIds("zapatos", "es"))
                 .thenReturn(Optional.of(List.of(deLaCategoria.getId())));
         when(productRepository.searchStorefrontByIds(any(), anyList(), eq(categoria), any(), any(), any(), any(), any(),
-                any(), any(), any())).thenAnswer(inv -> {
+                any(), any(), any(), any())).thenAnswer(inv -> {
                     List<UUID> tanda = inv.getArgument(1);
                     return tanda.contains(deLaCategoria.getId()) ? List.of(deLaCategoria) : List.of();
                 });
@@ -192,6 +194,66 @@ class FiltrosCombinadosDelCatalogoTest {
         service.productListFull(0, 24, "es", filtros("t_shirt", null, null), null);
 
         verify(productSearchService).searchRelevantIds("t_shirt", "es");
+    }
+
+    @Test
+    void el_pais_llega_a_la_consulta_por_ids_del_buscador() {
+        // Texto + país: OpenSearch decide qué casa y la BD aplica el país. Si el país no llegase aquí,
+        // «zapatillas» + España devolvería zapatillas de cualquier país.
+        ProductEntity zapato = producto();
+        when(productSearchService.searchRelevantIds("zapatos", "es")).thenReturn(Optional.of(List.of(zapato.getId())));
+        when(productRepository.searchStorefrontByIds(any(), anyList(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any())).thenReturn(List.of(zapato));
+
+        service.productListFull(0, 24, "es", filtros("zapatos", null, null).withStockCountry("es"), null);
+
+        verify(productRepository).searchStorefrontByIds(eq(ProductStatus.ACTIVE), anyList(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), eq("ES"));
+    }
+
+    @Test
+    void el_pais_llega_a_la_consulta_del_listado_y_al_barrido_por_precio() {
+        // Sin texto, el país entra por `searchStorefront`; con un rango de precio el listado pasa por el barrido en
+        // memoria, que llama a la MISMA consulta: el país tiene que viajar también por ahí.
+        when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<ProductEntity>(List.of(), inv.getArgument(17), 0));
+        ProductListFilters conPrecio = new ProductListFilters(null, null, null, null, new BigDecimal("10"), null, null,
+                null, null, null, null, null, null, null, null);
+
+        service.productListFull(0, 24, "es", ProductListFilters.none().withStockCountry("CN"), null);
+        service.productListFull(0, 24, "es", conPrecio.withStockCountry("CN"), null);
+
+        verify(productRepository, times(2)).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), eq("CN"), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class));
+    }
+
+    @Test
+    void sin_pais_la_consulta_recibe_nulo_y_el_listado_es_el_de_siempre() {
+        when(productRepository.searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), anyString(), anyBoolean(), anyBoolean(), any(Pageable.class)))
+                .thenAnswer(inv -> new PageImpl<ProductEntity>(List.of(), inv.getArgument(17), 0));
+
+        service.productListFull(0, 24, "es", ProductListFilters.none(), null);
+        service.productListFull(0, 24, "es", ProductListFilters.none().withStockCountry("  "), null);
+
+        verify(productRepository, times(2)).searchStorefront(any(), any(), any(), any(), any(), any(), any(), any(),
+                any(), any(), any(), any(), any(), isNull(), anyString(), anyBoolean(), anyBoolean(),
+                any(Pageable.class));
+    }
+
+    @Test
+    void el_recuento_de_paises_se_pide_solo_de_productos_activos_y_se_entrega_tipado() {
+        // El recuento tiene que ser sobre lo que el listado puede enseñar: la consulta ya exige imagen espejada y
+        // categorías visibles; aquí se fija que se pide ACTIVE y que las filas se traducen a {code, count}.
+        when(productRepository.countVisibleByStockCountry(ProductStatus.ACTIVE))
+                .thenReturn(List.<Object[]>of(new Object[]{"CN", 7L}, new Object[]{"ES", 2L}));
+
+        var paises = service.stockCountries();
+
+        assertThat(paises).extracting("code", "count").containsExactly(org.assertj.core.groups.Tuple.tuple("CN", 7L),
+                org.assertj.core.groups.Tuple.tuple("ES", 2L));
     }
 
     private static ProductListFilters filtros(String q, UUID categoria, Boolean verificado) {

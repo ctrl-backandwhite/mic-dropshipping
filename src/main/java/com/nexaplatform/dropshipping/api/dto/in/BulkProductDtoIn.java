@@ -188,6 +188,13 @@ public class BulkProductDtoIn {
      */
     private Boolean verified;
 
+    /**
+     * Países donde está físicamente el producto (ISO-3166 alfa-2). Solo para mostrar y filtrar: no cambia
+     * envío, aduana ni precio. Nulo = «no lo toques» (una carga que no habla de países no los borra); lista
+     * vacía = quitarlos todos. Por el bus viaja siempre, para que PRO muestre lo mismo que PRE.
+     */
+    private java.util.List<String> stockCountries;
+
     /** Optional stable id; generated from the title when omitted. */
     private String externalId;
 

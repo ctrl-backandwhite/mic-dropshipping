@@ -176,6 +176,12 @@ public final class BulkProductFields {
         if (r.getVerified() != null) {
             p.setVerified(r.getVerified());
         }
+        // Nulo = «no lo toques»; lista (aunque vacía) = así queda. Se normaliza y valida: por el bus llega
+        // lo que PRE ya validó, pero una carga manual puede traer cualquier cosa.
+        if (r.getStockCountries() != null) {
+            p.getStockCountries().clear();
+            p.getStockCountries().addAll(PaisesDelProducto.normaliza(r.getStockCountries()));
+        }
         if (has(r.getVideoUrl())) {
             // cambiarVideoUrl y no setVideoUrl: si la dirección es otra, deja el vídeo en cola para
             // espejarlo y descarta lo que hubiera espejado del anterior.
