@@ -4,6 +4,19 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.9] — 2026-12-20
+
+- **El IOSS solo viaja en guías a la UE, en DDP y bajo la franquicia.** YunExpress y 4PX declaraban el número IOSS
+  configurado en cualquier envío que no superase la franquicia, también a México o Colombia: el IOSS es la ventanilla
+  única del IVA de la UE y fuera de ella no significa nada (México va DDP por la línea contratada, sin IOSS). Tampoco se
+  declara en DDU, donde el IVA lo paga el destinatario. Una sola regla, `YunExpressFulfillmentService.declaraIoss`, para
+  los dos transportistas. Hoy no cambia ninguna guía: `ioss-number` está vacío en PRE y PRO.
+- **Prueba de punta a punta de las guías** (`GuiasDesdeElCheckoutIT`): compra real por HTTP → pedido pagado → emisión con
+  el `YunExpressFulfillmentService` y el cliente HTTP reales contra un servidor local que captura el cuerpo. Comprueba en
+  cinco casos (1 bulto con 150 € superados en bruto y no en neto, 2 bultos por peso, 2 por valor, mixto general + batería y
+  México) que hay tantas guías como bultos cobrados, con su canal, el valor declarado neto, las partidas, el peso, la
+  dirección con piso, el PID y el IVA de lo cobrado.
+
 ## [0.1.0-alpha.8] — 2026-12-19
 
 - **Los 150 EUR se cuentan sobre lo que el comprador PAGA, descuento por la compra incluido** (petición del titular). El

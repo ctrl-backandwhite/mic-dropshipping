@@ -428,6 +428,32 @@ class FourPxFulfillmentServiceTest {
             assertThat(paquete.declareProductInfo().getFirst().declareUnitPriceImport()).isEqualByComparingTo("12.50");
         }
 
+        /** El IOSS es de la UE: fuera de ella (aquí Kenia, y lo mismo México) no se declara aunque esté configurado. */
+        @Test
+        void elIossNoViajaFueraDeLaUe() {
+            ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
+            Order o = pedido("KE");
+            conCompraEnCamino(o);
+            when(valoracionAduanera.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
+                    "KE", TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
+            ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
+
+            assertThat(service.cuerpoDelAlta(o, bin, "NX-900-1", "QC").iossNo()).isNull();
+        }
+
+        /** Dentro de la UE, en DDP y bajo la franquicia, el IOSS configurado sí viaja. */
+        @Test
+        void elIossViajaEnLaUeEnDdpBajoLaFranquicia() {
+            ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
+            Order o = pedido("ES");
+            conCompraEnCamino(o);
+            when(valoracionAduanera.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
+                    "ES", TaxMode.DDP, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, true));
+            ParcelSplitter.Bin bin = service.splitOrderBins(o).getFirst();
+
+            assertThat(service.cuerpoDelAlta(o, bin, "NX-900-1", "QC").iossNo()).isEqualTo("IM2760000742");
+        }
+
         private void sinValoracionEspecial(String pais) {
             when(valoracionAduanera.valuate(anyString(), anyInt(), anyInt(), any())).thenReturn(new CustomsValuation(
                     pais, TaxMode.DDU, 3000, false, OverThresholdPolicy.ALLOW, 0, false, null, false));

@@ -1403,12 +1403,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 parcel.hasDimensions() ? new BigDecimal(cm(parcel.widthMm())) : null,
                 parcel.hasDimensions() ? new BigDecimal(cm(parcel.heightMm())) : null);
 
-        // El IOSS solo viaja cuando el pedido NO supera el umbral de minimis: por encima el régimen no
-        // aplica y declararlo hace que la aduana rechace la liquidación.
-        String ioss = iossNumberOrNull();
-        YunExpressRequests.CustomsNumber customs = ioss != null && !valuation.deMinimisExceeded()
-                ? new YunExpressRequests.CustomsNumber(ioss)
-                : null;
+        String ioss = declaraIoss(valuation) ? iossNumberOrNull() : null;
+        YunExpressRequests.CustomsNumber customs = ioss != null ? new YunExpressRequests.CustomsNumber(ioss) : null;
 
         return new YunExpressRequests.CreateShipment(channel, customerOrderNumber, "KG", "CM", "W", labelType,
                 List.of(box), receiver, declaration, customs, prepaidVatServices(valuation), senderOf(), platformOf(),
@@ -1484,6 +1480,20 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         // null y no lista vacía: así el campo desaparece del JSON en vez de viajar como `[]`, que algunas
         // validaciones del transportista rechazan.
         return aplica ? List.of(new YunExpressRequests.ExtraService(servicioDelPais.trim(), PREPAID_VAT_LABEL)) : null;
+    }
+
+    /**
+     * ¿Se declara nuestro IOSS en este envío? Solo si se dan las tres cosas (20-dic-2026):
+     * <ul>
+     * <li>el destino es de la UE: el IOSS es su ventanilla única del IVA. México también va DDP, pero su impuesto lo
+     * prepaga el transportista por la línea contratada, sin IOSS;</li>
+     * <li>va DDP: en DDU el IVA lo paga el destinatario, y declarar el IOSS diría que ya lo cobramos nosotros;</li>
+     * <li>no supera la franquicia: por encima el régimen IOSS no aplica y la aduana rechaza la liquidación.</li>
+     * </ul>
+     */
+    static boolean declaraIoss(CustomsValuation valuation) {
+        return valuation != null && UnionEuropea.contiene(valuation.countryCode())
+                && valuation.taxMode() == TaxMode.DDP && !valuation.deMinimisExceeded();
     }
 
     /** Destinatario a partir del snapshot de dirección del pedido. */

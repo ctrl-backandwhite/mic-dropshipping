@@ -762,9 +762,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 bulto.spec().hasDimensions() ? cm(bulto.spec().widthMm()) : null,
                 bulto.spec().hasDimensions() ? cm(bulto.spec().heightMm()) : null,
                 enMoneda((int) valor.valorCents(), moneda), moneda, bulto.spec().withBattery() ? SI : NO, declaradas);
-        // El IOSS solo viaja cuando el pedido NO supera el umbral de minimis: por encima el régimen no
-        // aplica y declararlo hace que la aduana rechace la liquidación.
-        String ioss = !valoracion.deMinimisExceeded() ? iossNumberOrNull() : null;
+        // El IOSS solo viaja a la UE, en DDP y bajo la franquicia: la misma regla que YunExpress.
+        String ioss = YunExpressFulfillmentService.declaraIoss(valoracion) ? iossNumberOrNull() : null;
         return new FourPxRequests.CreateOrder(refNo, BUSINESS_TYPE, dutyTypeDe(destino), CARGO_TYPE_OTROS,
                 new FourPxRequests.LogisticsService(canal), ioss, null, null, NO, List.of(paquete), null,
                 destinatarioDe(order), new FourPxRequests.ReturnInfo(NO, NO), comoLlegaLaMercancia(order));

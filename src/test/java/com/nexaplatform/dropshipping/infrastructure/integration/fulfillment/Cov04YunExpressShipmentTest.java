@@ -482,6 +482,35 @@ class Cov04YunExpressShipmentTest {
         assertThat(sobreUmbral.customsNumber()).isNull();
     }
 
+    /**
+     * El IOSS es el número de la ventanilla única del IVA de la UE: solo vale para destinos de la UE. México también va
+     * DDP, pero su impuesto lo prepaga el transportista por la línea contratada, sin IOSS (20-dic-2026).
+     */
+    @Test
+    void elIossNoViajaFueraDeLaUeAunqueElEnvioSeaDdp() {
+        ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
+        CustomsValuation mexico = new CustomsValuation("MX", TaxMode.DDP, 4500, false, OverThresholdPolicy.ALLOW, 0,
+                false, "", true, null);
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
+                ParcelSpec.ofWeight(500), "THPHR", mexico);
+
+        assertThat(payload.customsNumber()).isNull();
+    }
+
+    /** En DDU el IVA lo paga el destinatario: declarar nuestro IOSS diría que ya lo cobramos nosotros. */
+    @Test
+    void enDduNoViajaElIoss() {
+        ReflectionTestUtils.setField(service, "iossNumber", "IM2760000742");
+        CustomsValuation ddu = new CustomsValuation("ES", TaxMode.DDU, 4500, false, OverThresholdPolicy.ALLOW, 0,
+                false, "", false, null);
+
+        YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
+                ParcelSpec.ofWeight(500), "THPHR", ddu);
+
+        assertThat(payload.customsNumber()).isNull();
+    }
+
     @Test
     void sinIossConfiguradoElBloqueAduaneroNoSeMonta() {
         YunExpressRequests.CreateShipment payload = service.createPayload(pedido(linea(1, 4500)),
