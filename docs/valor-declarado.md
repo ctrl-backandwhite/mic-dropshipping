@@ -116,3 +116,16 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
   derechos: 4PX no cobra sobre lo declarado).
 - **Distintivo del catálogo.** Sus líneas llevan valor 0 a propósito (no hay carrito con precios), así que la franquicia no
   interviene y no cambia.
+
+## Certificación de las guías desde el checkout (20-dic-2026)
+
+`GuiasDesdeElCheckoutIT` recorre checkout real → pedido PAGADO → `forward` admin → `FulfillmentService.createShipment` con
+la clase real `YunExpressFulfillmentService` y el `YunExpressClient` real contra un servidor HTTP local que captura el
+cuerpo de `/v1/order/package/create` (la URL base es 127.0.0.1; nunca llega a YunExpress). Cubre: subvención con bruto > 150 y
+neto < 150 (1 guía), 2 bultos por peso, 2 bultos por tope de valor, mixto G+B (una guía por canal de clase) y México. Afirma
+nº de guías = bultos cobrados, canal, valor declarado por bulto y en suma (= `total − IVA`, a lo sumo 1 céntimo por unidad de más
+por el redondeo hacia arriba), cantidades por partida, IVA liquidable sobre lo declarado = IVA cobrado, V1 en la UE y no en México,
+peso, dirección con piso, PID.
+
+Nota: la franquicia de 150 EUR (política BLOCK) se mide sobre el pedido ENTERO, así que el reparto por valor solo se da cuando el neto
+queda bajo 150 EUR y el neto + porte + derechos pasa de 155 USD.
