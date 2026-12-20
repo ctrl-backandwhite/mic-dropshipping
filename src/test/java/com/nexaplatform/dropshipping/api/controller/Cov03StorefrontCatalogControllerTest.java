@@ -239,6 +239,27 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
+    void elPaisSeNormalizaAMayusculasAntesDeConstruirElFiltroParaCompartirClaveDeCache() {
+        // La clave de la caché del listado incluye el filtro: «es» y «ES» deben ser la MISMA entrada.
+        controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, " es ");
+
+        ArgumentCaptor<ProductListFilters> captor = ArgumentCaptor.forClass(ProductListFilters.class);
+        verify(storefrontRead).productListFull(eq(0), eq(20), eq("es"), captor.capture(), isNull(), isNull());
+        assertThat(captor.getValue().stockCountry()).isEqualTo("ES");
+    }
+
+    @Test
+    void unPaisQueNoSonDosLetrasDaPaginaVaciaSinConsultarNiCachear() {
+        var pagina = controller.list(0, 20, "es", null, null, null, null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, "ESP' OR 1=1");
+
+        assertThat(pagina.items()).isEmpty();
+        assertThat(pagina.totalElements()).isZero();
+        org.mockito.Mockito.verifyNoInteractions(storefrontRead);
+    }
+
+    @Test
     void elAdministradorSiPuedeFiltrarPorProductosVerificados() {
         autenticaComoAdmin();
 

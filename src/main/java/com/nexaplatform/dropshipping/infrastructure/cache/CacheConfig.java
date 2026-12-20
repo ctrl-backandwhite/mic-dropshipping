@@ -37,8 +37,8 @@ public class CacheConfig {
     public static final String CACHE_PRODUCT_SUMMARY = "summary"; // ProductSummaryView por id+lang
     public static final String CACHE_PRODUCT_LIST = "product-list"; // página de listado por (filtros+page+size+lang+sort)
     /**
-     * Recuento de productos por país donde están (para el desplegable del filtro). Corta (60 s) y se vacía al
-     * editar un producto. La clave lleva el cliente (web/app): las categorías ocultas en la app cambian la cuenta.
+     * Recuento de productos por país donde están (para el desplegable del filtro). Corta: 60 s en Redis (PRE y PRO)
+     * y el TTL global de Caffeine (5 min) si la caché es local. Se vacía al editar un producto. La clave lleva el cliente (web/app): las categorías ocultas en la app cambian la cuenta.
      */
     public static final String CACHE_STOCK_COUNTRIES = "stock-countries";
     public static final String CACHE_CATEGORY_TREE = "category-tree";

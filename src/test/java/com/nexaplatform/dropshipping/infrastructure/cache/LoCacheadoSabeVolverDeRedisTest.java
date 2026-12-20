@@ -84,6 +84,17 @@ class LoCacheadoSabeVolverDeRedisTest {
     }
 
     @Test
+    @DisplayName("el recuento de países vuelve igual — /api/catalog/stock-countries")
+    void elRecuentoDePaisesVuelve() {
+        List<com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView> original = List.of(
+                new com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView("CN", 120L),
+                new com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView("ES", 12L));
+
+        assertThatCode(() -> viaje(CacheConfig.CACHE_STOCK_COUNTRIES, original)).doesNotThrowAnyException();
+        assertThat(viaje(CacheConfig.CACHE_STOCK_COUNTRIES, original)).isEqualTo(original);
+    }
+
+    @Test
     @DisplayName("una página de resultados vuelve igual")
     void unaPaginaVuelve() {
         PageResponse<ProductSummaryView> original = new PageResponse<>(List.of(), 0, 12, 0L, 0);

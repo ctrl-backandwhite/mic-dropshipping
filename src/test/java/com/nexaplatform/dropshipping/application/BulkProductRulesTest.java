@@ -421,4 +421,21 @@ class BulkProductRulesTest {
 
         assertThat(BulkProductRules.detailImageUrlsOf(r)).isEmpty();
     }
+
+    @Test
+    void unPaisQueNoEsIsoRechazaLaFilaAntesDeReconstruirNada() {
+        com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn fila = new com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn();
+        fila.setStockCountries(java.util.List.of("ES", "XX"));
+
+        assertThatThrownBy(() -> BulkProductRules.assertStockCountries(fila))
+                .isInstanceOf(com.nexaplatform.dropshipping.api.exception.ArgumentException.class);
+    }
+
+    @Test
+    void sinPaisesOConPaisesValidosLaFilaPasa() {
+        com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn fila = new com.nexaplatform.dropshipping.api.dto.in.BulkProductDtoIn();
+        BulkProductRules.assertStockCountries(fila);
+        fila.setStockCountries(java.util.List.of("es", "CN"));
+        BulkProductRules.assertStockCountries(fila);
+    }
 }

@@ -119,7 +119,7 @@ class SearchIndexBootstrapTest {
     void unIndiceAMediasSeCompletaEnElArranque() {
         activar(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
-        when(productIndexer.indexName()).thenReturn("products-v7");
+        when(productIndexer.indexName()).thenReturn("products-v6");
         when(productIndexer.documentCount()).thenReturn(2_499L);
         when(productRepository.count()).thenReturn(7_646L);
         when(reindexRunner.tryAcquire()).thenReturn(true);
@@ -141,7 +141,7 @@ class SearchIndexBootstrapTest {
     void noSeCompletaSiYaHayUnReindexadoEnCurso() {
         activar(true);
         when(productIndexer.isFreshlyCreated()).thenReturn(false);
-        when(productIndexer.indexName()).thenReturn("products-v7");
+        when(productIndexer.indexName()).thenReturn("products-v6");
         when(productIndexer.documentCount()).thenReturn(2_499L);
         when(productRepository.count()).thenReturn(7_646L);
         when(reindexRunner.tryAcquire()).thenReturn(false);

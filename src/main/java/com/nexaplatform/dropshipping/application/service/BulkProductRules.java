@@ -91,6 +91,14 @@ public final class BulkProductRules {
     }
 
     /**
+     * Los países donde está el producto, validados al PRINCIPIO de la fila. El bulk reconstruye variantes e
+     * imágenes: un código que no es ISO tiene que rechazar la fila antes de borrar nada, no al final.
+     */
+    public static void assertStockCountries(BulkProductDtoIn r) {
+        PaisesDelProducto.normaliza(r.getStockCountries());
+    }
+
+    /**
      * Precio real de proveedor. NO se inventa: si no viene explícito se toma del tramo más bajo (un
      * precio de verdad, el de mayor cantidad), y si tampoco hay tramos se rechaza la fila. Un producto
      * con precio inventado se vendería con el margen mal calculado.

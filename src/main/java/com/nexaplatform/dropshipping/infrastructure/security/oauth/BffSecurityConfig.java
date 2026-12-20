@@ -155,6 +155,9 @@ public class BffSecurityConfig {
                                 // /api/catalog/home/sections, que la portada pública necesita y devuelve un
                                 // puñado de productos por sección, no el catálogo.
                                 .requestMatchers(HttpMethod.GET, "/api/catalog/products").authenticated()
+                                // El recuento por país solo existe para el desplegable de ese listado: con cuenta,
+                                // igual que él.
+                                .requestMatchers(HttpMethod.GET, "/api/catalog/stock-countries").authenticated()
                                 .requestMatchers(HttpMethod.GET, "/api/search", "/api/search/**").authenticated()
                                 // El asistente conversacional busca en el catálogo por dentro, así que dejarlo
                                 // abierto abriría por la puerta de atrás justo lo que las dos líneas de arriba

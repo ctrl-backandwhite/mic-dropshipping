@@ -206,11 +206,12 @@ public interface CatalogUseCase {
      * que después se descarga.
      */
     record ExportFilter(String status, UUID categoryId, String q, Boolean verified, BigDecimal minCost,
-            BigDecimal maxCost, Integer minSales, BigDecimal minTrend, Instant createdFrom, Instant createdTo) {
+            BigDecimal maxCost, Integer minSales, BigDecimal minTrend, Instant createdFrom, Instant createdTo,
+            String stockCountry) {
 
         /** Sin ningún filtro: la exportación completa. */
         public static ExportFilter todo() {
-            return new ExportFilter(null, null, null, null, null, null, null, null, null, null);
+            return new ExportFilter(null, null, null, null, null, null, null, null, null, null, null);
         }
     }
 

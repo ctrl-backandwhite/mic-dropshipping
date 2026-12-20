@@ -2304,7 +2304,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         ProductStatus estado = parseStatusTolerant(f.status());
         String needle = f.q() == null ? "" : f.q().trim().toLowerCase(Locale.ROOT);
         return productJpaRepository.searchAdmin(estado, f.categoryId(), needle, f.verified(), "es", false, f.minCost(),
-                f.maxCost(), f.minSales(), f.minTrend(), f.createdFrom(), f.createdTo(), null, tramo);
+                f.maxCost(), f.minSales(), f.minTrend(), f.createdFrom(), f.createdTo(), f.stockCountry(), tramo);
     }
 
     /** Los hijos se traen POR LOTE con los ids de la página: uno por producto eran cinco consultas por fila. */
@@ -2590,6 +2590,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // DROP-682: el título es obligatorio en al menos un idioma; mensaje claro (no
         // genérico).
         BulkProductRules.assertTitle(esTitle);
+        BulkProductRules.assertStockCountries(r);
         String enTitle = Texts.firstNonBlankOr(esTitle, r.getTitleEn());
         String zhTitle = Texts.firstNonBlankOr(esTitle, r.getTitleZh());
         String ptTitle = Texts.firstNonBlankOr(esTitle, r.getTitlePt());

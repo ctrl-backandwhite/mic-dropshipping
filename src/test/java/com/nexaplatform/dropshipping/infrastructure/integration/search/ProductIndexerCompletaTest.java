@@ -60,7 +60,7 @@ import static org.mockito.Mockito.when;
 @DisplayName("El índice incompleto se completa sin purgarlo")
 class ProductIndexerCompletaTest {
 
-    private static final String INDEX = "products-v7";
+    private static final String INDEX = "products-v6";
     /** El mismo tamaño de página que usa el indexador: si allí cambia, la prueba de paginación lo dice. */
     private static final int PAGINA = 2_000;
 

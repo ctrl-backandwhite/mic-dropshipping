@@ -47,7 +47,7 @@ class ProductIndexSchemaAvisosTest {
 
     /** Lo que devuelve un índice creado por la plantilla: con los siete analizadores de búsqueda. */
     private static final String AJUSTES_COMPLETOS = """
-            {"products-v7":{"settings":{"index":{"analysis":{"analyzer":{
+            {"products-v6":{"settings":{"index":{"analysis":{"analyzer":{
             "nx_es_search":{},"nx_en_search":{},"nx_pt_search":{},"nx_fr_search":{},
             "nx_it_search":{},"nx_de_search":{},"nx_nl_search":{}}}}}}}""";
 
@@ -81,7 +81,7 @@ class ProductIndexSchemaAvisosTest {
         // Lo que había antes del 12-oct-2026: solo español. En los otros seis un sinónimo da cero, y
         // cero es indistinguible de «no hay ese producto».
         respondeConLosAjustes("""
-                {"products-v7":{"settings":{"index":{"analysis":{"analyzer":{"nx_es_search":{}}}}}}}""");
+                {"products-v6":{"settings":{"index":{"analysis":{"analyzer":{"nx_es_search":{}}}}}}}""");
 
         schema.createIfMissing("products");
 

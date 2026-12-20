@@ -79,7 +79,7 @@ class Cov08AdminCatalogControllerTest {
     /** La misma exportación acotada por certificación: null = todos, true = solo los certificados. */
     private String exportar(int batch, Boolean verified) throws IOException {
         ResponseEntity<StreamingResponseBody> response = controller.exportProductsNdjson(batch, null, null, verified,
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, null);
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         response.getBody().writeTo(out);
         return out.toString(StandardCharsets.UTF_8);
@@ -142,8 +142,10 @@ class Cov08AdminCatalogControllerTest {
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
         UUID categoria = UUID.randomUUID();
 
-        controller.exportProductsNdjson(200, null, null, null, "ACTIVE", categoria, "bailarinas", BigDecimal.ONE,
-                BigDecimal.TEN, 50, BigDecimal.valueOf(0.4)).getBody().writeTo(new ByteArrayOutputStream());
+        controller
+                .exportProductsNdjson(200, null, null, null, "ACTIVE", categoria, "bailarinas", BigDecimal.ONE,
+                        BigDecimal.TEN, 50, BigDecimal.valueOf(0.4), " cn ")
+                .getBody().writeTo(new ByteArrayOutputStream());
 
         CatalogUseCase.ExportFilter filtro = filtroVolcado();
         assertThat(filtro.status()).isEqualTo("ACTIVE");
@@ -153,6 +155,8 @@ class Cov08AdminCatalogControllerTest {
         assertThat(filtro.maxCost()).isEqualTo(BigDecimal.TEN);
         assertThat(filtro.minSales()).isEqualTo(50);
         assertThat(filtro.minTrend()).isEqualTo(BigDecimal.valueOf(0.4));
+        // El país se normaliza y viaja: filtrar la lista por país y exportar no puede ofrecer todo el catálogo.
+        assertThat(filtro.stockCountry()).isEqualTo("CN");
     }
 
     /** El rango de fechas del panel llega como día ISO y sale como instante; el superior, EXCLUSIVO. */
@@ -160,8 +164,8 @@ class Cov08AdminCatalogControllerTest {
     void elRangoDeFechasSeTraduceAInstantesConElLimiteSuperiorExclusivo() throws IOException {
         when(catalogUseCase.exportPage(anyInt(), anyInt(), any())).thenReturn(lote(false));
 
-        controller.exportProductsNdjson(200, "2026-08-17", "2026-09-17", null, null, null, null, null, null, null, null)
-                .getBody().writeTo(new ByteArrayOutputStream());
+        controller.exportProductsNdjson(200, "2026-08-17", "2026-09-17", null, null, null, null, null, null, null, null,
+                null).getBody().writeTo(new ByteArrayOutputStream());
 
         CatalogUseCase.ExportFilter filtro = filtroVolcado();
         assertThat(filtro.createdFrom()).isEqualTo(Instant.parse("2026-08-17T00:00:00Z"));
@@ -215,7 +219,7 @@ class Cov08AdminCatalogControllerTest {
     @Test
     void laExportacionSeSirveComoDescargaNdjson() {
         ResponseEntity<StreamingResponseBody> response = controller.exportProductsNdjson(200, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
 
         assertThat(response.getHeaders().getContentType()).hasToString("application/x-ndjson");
         assertThat(response.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION)).contains("attachment")
@@ -355,7 +359,7 @@ class Cov08AdminCatalogControllerTest {
     void elRecuentoDeExportacionSeDevuelveBajoLaClaveCount() {
         when(catalogUseCase.countProducts(any())).thenReturn(1363L);
 
-        assertThat(controller.exportCount(null, null, null, null, null, null, null, null, null, null).getBody())
+        assertThat(controller.exportCount(null, null, null, null, null, null, null, null, null, null, null).getBody())
                 .containsEntry("count", 1363L);
     }
 

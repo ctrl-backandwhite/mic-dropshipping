@@ -482,9 +482,6 @@
       "shipFrom": {
         "type": "keyword"
       },
-      "stockCountries": {
-        "type": "keyword"
-      },
       "mainImage": {
         "type": "keyword",
         "index": false

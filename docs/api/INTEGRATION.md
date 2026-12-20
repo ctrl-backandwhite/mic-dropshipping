@@ -1024,8 +1024,8 @@ Sin filtro el listado devuelve los mismos productos de siempre.
 - **Carga masiva y bus.** `BulkProductDtoIn.stockCountries` (misma regla: ausente = no se toca; lista, aunque
   vacía, = así queda) y `ProductBulkExportMapper` lo exporta **siempre**, para que viaje PRE→PRO por el bus.
   Ojo: el bus solo anuncia productos **verificados**; los países se asignan en PRE y llegan a PRO con ellos.
-- **Datos.** Tabla `product_stock_country(product_id, country_code)` (v213), índice por `country_code`. Índice de
-  búsqueda `products-v7` (campo `stockCountries` keyword; el arranque reindexa).
+- **Datos.** Tabla `product_stock_country(product_id, country_code)` (v213), índice por `country_code`. El índice
+  de búsqueda no cambia (`products-v6`); `stockCountries` va en `_source` sin mapear y el filtro lo resuelve la BD.
 
 ## 6 ter. Recuperar la contraseña: enlace o código de 6 cifras (v204, 14-dic-2026)
 

@@ -15,8 +15,9 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   lo visible (ACTIVE, imagen espejada, categorías visibles para la app), con caché de 60 s que se vacía al editar.
 - **Asignación.** `PUT /api/admin/catalog/products/{id}` acepta `stockCountries` (null = no tocar, `[]` = quitar
   todos; código no ISO = 400). Carga masiva y exportación llevan el campo, así que viaja PRE→PRO por el bus.
-- **Búsqueda.** El índice pasa a `products-v7` (campo `stockCountries` keyword; reindexado automático al arrancar).
-  El filtro lo resuelve la BD, como el resto.
+- **Búsqueda.** El índice NO cambia de versión (sigue `products-v6`): subirla repuebla el índice entero (~40 min en PRE)
+  y la búsqueda con texto sale vacía o a medias mientras tanto. El documento lleva `stockCountries` en `_source` sin
+  mapearlo (`dynamic: false`). El filtro lo resuelve la BD, como el resto.
 
 ## [0.1.0-alpha.9] — 2026-12-20
 

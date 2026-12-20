@@ -45,6 +45,7 @@ import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.PricingCountryHolder;
 import com.nexaplatform.dropshipping.application.service.PricingService;
@@ -105,6 +106,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String NEWEST = "newest";
+    /** Un código de país de dos letras; lo demás en `stockCountry` no puede casar con nada. */
+    private static final java.util.regex.Pattern PAIS_DOS_LETRAS = java.util.regex.Pattern.compile("^[A-Z]{2}$");
 
     private final CatalogUseCase catalogUseCase;
     private final CatalogDutyBadgeService dutyBadges;
@@ -229,10 +232,18 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
             List<UUID> cartProductIds, Integer seed, String stockCountry) {
         // El filtro de verificación es SOLO para admin: si el que consulta no es admin, se ignora.
         Boolean verifiedFilter = SecurityUtils.isAdmin() ? verified : null;
+        // El país se normaliza AQUÍ, antes de construir el filtro: la clave de la caché del listado incluye el
+        // filtro tal cual, y «es» y «ES» no pueden ser dos entradas. Lo que no es un código de dos letras no casa
+        // con ningún producto: se contesta una página vacía sin tocar la BD ni la caché (y sin dar un 400 que
+        // rompería un enlace compartido).
+        String pais = PaisesDelProducto.filtro(stockCountry);
+        if (pais != null && !PAIS_DOS_LETRAS.matcher(pais).matches()) {
+            return new PageResponse<>(List.of(), Math.max(page, 0), size, 0, 0);
+        }
         PageResponse<ProductSummaryView> pagina = storefrontRead.productListFull(page, size, lang,
                 new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, verifiedFilter, promotionId,
-                        gruposDelFiltro(dutyGroupId, dutyGroupsFromCart, cartProductIds), stockCountry),
+                        gruposDelFiltro(dutyGroupId, dutyGroupsFromCart, cartProductIds), pais),
                 sort, seed);
         return conElArancel(pagina, cartProductIds);
     }

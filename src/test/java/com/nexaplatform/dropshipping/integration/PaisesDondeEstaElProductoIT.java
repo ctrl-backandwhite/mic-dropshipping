@@ -146,7 +146,7 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
     @Test
     @DisplayName("/stock-countries cuenta solo lo visible, ordenado por cuenta y luego por código")
     void paisesConSuRecuento() {
-        JsonNode lista = get(PRODUCTS.replace("/products", "") + "/stock-countries", null);
+        JsonNode lista = get(PRODUCTS.replace("/products", "") + "/stock-countries", userToken);
 
         // CN: 2 visibles. ES: 1 visible (el borrador y el que no está espejado no cuentan).
         assertThat(lista.size()).isEqualTo(2);
@@ -168,9 +168,10 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
         ocultasEnLaApp.invalida();
         vaciaCaches();
 
-        JsonNode web = get("/api/catalog/stock-countries", null);
-        JsonNode app = client.get().uri("/api/catalog/stock-countries").header("X-Client", "mobile").exchange()
-                .expectStatus().isOk().expectBody(JsonNode.class).returnResult().getResponseBody();
+        JsonNode web = get("/api/catalog/stock-countries", userToken);
+        JsonNode app = client.get().uri("/api/catalog/stock-countries").header("X-Client", "mobile")
+                .header(AUTH, "Bearer " + userToken).exchange().expectStatus().isOk().expectBody(JsonNode.class)
+                .returnResult().getResponseBody();
 
         assertThat(web.get(0).get("code").asText()).isEqualTo("CN");
         assertThat(web.get(0).get("count").asLong()).isEqualTo(2);
@@ -178,6 +179,30 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
         assertThat(app.get(0).get("code").asText()).isEqualTo("CN");
         assertThat(app.get(0).get("count").asLong()).isEqualTo(1);
         assertThat(app.get(1).get("code").asText()).isEqualTo("ES");
+    }
+
+    @Test
+    @DisplayName("/stock-countries exige sesión, igual que el listado del que sale el desplegable")
+    void stockCountriesSinSesionDa401() {
+        client.get().uri("/api/catalog/stock-countries").exchange().expectStatus().isUnauthorized();
+        client.get().uri(PRODUCTS).exchange().expectStatus().isUnauthorized();
+    }
+
+    @Test
+    @DisplayName("La exportación del panel respeta el filtro por país: el recuento y el volcado cuadran con la lista")
+    void exportacionConFiltroDePais() {
+        assertThat(get(ADMIN_CATALOG + "/products/export/count", adminToken).get("count").asLong()).isEqualTo(5);
+        assertThat(get(ADMIN_CATALOG + "/products/export/count?stockCountry=es", adminToken).get("count").asLong())
+                .isEqualTo(3);
+        JsonNode filas = get(ADMIN_CATALOG + "/products/export?stockCountry=JP", adminToken);
+        assertThat(filas.size()).isZero();
+    }
+
+    @Test
+    @DisplayName("Un filtro público que no son dos letras da página vacía; «es» y «ES» dan lo mismo")
+    void filtroPublicoNormalizado() {
+        assertThat(get(PRODUCTS + "?stockCountry=ESP", userToken).get("totalElements").asLong()).isZero();
+        assertThat(slugs(get(PRODUCTS + "?stockCountry=eS", userToken))).containsExactly("zapatillas-es-cn");
     }
 
     @Test
@@ -201,7 +226,7 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
 
         // El listado público (cacheado) y el recuento se invalidan al editar: no hace falta esperar al TTL.
         assertThat(slugs(get(PRODUCTS + "?size=50&stockCountry=JP", userToken))).containsExactly("gorra-sin-pais");
-        JsonNode cuentas = get("/api/catalog/stock-countries", null);
+        JsonNode cuentas = get("/api/catalog/stock-countries", userToken);
         assertThat(cuentas.toString()).contains("\"JP\"");
 
         // null = no tocar: un cuerpo que no habla de países no los borra.
@@ -210,7 +235,7 @@ class PaisesDondeEstaElProductoIT extends BaseIntegration {
         // Lista vacía = quitar todos.
         assertThat(paises(put(id, "{\"stockCountries\":[]}"))).isEmpty();
         assertThat(slugs(get(PRODUCTS + "?size=50&stockCountry=JP", userToken))).isEmpty();
-        assertThat(get("/api/catalog/stock-countries", null).toString()).doesNotContain("\"JP\"");
+        assertThat(get("/api/catalog/stock-countries", userToken).toString()).doesNotContain("\"JP\"");
     }
 
     @Test

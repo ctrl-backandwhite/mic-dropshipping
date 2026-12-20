@@ -239,7 +239,9 @@ public interface AdminCatalogApi {
             @RequestParam(required = false) String status, @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String q, @RequestParam(required = false) BigDecimal minCost,
             @RequestParam(required = false) BigDecimal maxCost, @RequestParam(required = false) Integer minSales,
-            @RequestParam(required = false) BigDecimal minTrend);
+            @RequestParam(required = false) BigDecimal minTrend,
+            // País donde está el producto: como en la lista, para que lo exportado cuadre con lo filtrado.
+            @RequestParam(required = false) String stockCountry);
 
     @Operation(summary = "Total product count (to compute export segments); optional createdFrom/createdTo and "
             + "verified filters, combined the same way the export applies them")
@@ -251,7 +253,9 @@ public interface AdminCatalogApi {
             @RequestParam(required = false) String status, @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String q, @RequestParam(required = false) BigDecimal minCost,
             @RequestParam(required = false) BigDecimal maxCost, @RequestParam(required = false) Integer minSales,
-            @RequestParam(required = false) BigDecimal minTrend);
+            @RequestParam(required = false) BigDecimal minTrend,
+            // País donde está el producto: como en la lista, para que lo exportado cuadre con lo filtrado.
+            @RequestParam(required = false) String stockCountry);
 
     @Operation(summary = "Export ONE product as the bulk JSON shape (to edit as JSON and re-import with upsert)")
     @GetMapping("/products/{id}/export")
@@ -268,7 +272,9 @@ public interface AdminCatalogApi {
             @RequestParam(required = false) String status, @RequestParam(required = false) UUID categoryId,
             @RequestParam(required = false) String q, @RequestParam(required = false) BigDecimal minCost,
             @RequestParam(required = false) BigDecimal maxCost, @RequestParam(required = false) Integer minSales,
-            @RequestParam(required = false) BigDecimal minTrend);
+            @RequestParam(required = false) BigDecimal minTrend,
+            // País donde está el producto: como en la lista, para que lo exportado cuadre con lo filtrado.
+            @RequestParam(required = false) String stockCountry);
 
     @Operation(summary = "Import products from an NDJSON body (one product per line), processed in batches with "
             + "bounded memory. The request body is read as a stream and never fully loaded into memory.")

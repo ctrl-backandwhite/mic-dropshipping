@@ -384,7 +384,10 @@ public class ProductIndexer {
         doc.put("selfPickup", Boolean.TRUE.equals(p.getSelfPickup()));
         doc.put("verified", Boolean.TRUE.equals(p.getVerified()));
         doc.put("shipFrom", p.getShipFrom());
-        // Países donde está el producto (ISO alfa-2). Solo informativo en el índice: filtra la BD.
+        // Países donde está el producto (ISO alfa-2). NO está en el mapping (`dynamic: false`): viaja en `_source`
+        // sin indexarse, a propósito. Declararlo exigiría subir la versión del esquema y repoblar el índice entero
+        // (~40 min en PRE), y mientras tanto la búsqueda con texto sale vacía o a medias —NO cae al SQL—. El filtro
+        // por país lo resuelve la BD.
         doc.put("stockCountries",
                 p.getStockCountries() == null ? List.of() : p.getStockCountries().stream().sorted().toList());
         // Como texto ISO-8601, no como Instant: el mapper de OpenSearch serializa el documento con Jackson

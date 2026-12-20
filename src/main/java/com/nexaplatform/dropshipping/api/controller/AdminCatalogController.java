@@ -341,9 +341,9 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ResponseEntity<List<BulkProductDtoIn>> exportProducts(int from, int to, String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
-            Integer minSales, BigDecimal minTrend) {
+            Integer minSales, BigDecimal minTrend, String stockCountry) {
         return ResponseEntity.ok(catalogUseCase.exportProducts(from, to, filtroDeExportacion(createdFrom, createdTo,
-                verified, status, categoryId, q, minCost, maxCost, minSales, minTrend)));
+                verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry)));
     }
 
     /**
@@ -352,19 +352,19 @@ public class AdminCatalogController implements AdminCatalogApi {
      */
     private static CatalogUseCase.ExportFilter filtroDeExportacion(String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
-            Integer minSales, BigDecimal minTrend) {
+            Integer minSales, BigDecimal minTrend, String stockCountry) {
         return new CatalogUseCase.ExportFilter(status, categoryId, q, verified, minCost, maxCost, minSales, minTrend,
-                startOfDay(createdFrom), endOfDayExclusive(createdTo));
+                startOfDay(createdFrom), endOfDayExclusive(createdTo), PaisesDelProducto.filtro(stockCountry));
     }
 
     @Override
     public ResponseEntity<Map<String, Long>> exportCount(String createdFrom, String createdTo, Boolean verified,
             String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost, Integer minSales,
-            BigDecimal minTrend) {
+            BigDecimal minTrend, String stockCountry) {
         // Cuenta con los MISMOS filtros que exporta: los segmentos que ofrece el panel salen de aquí, y si
         // contara de más ofrecería tramos que después vienen vacíos.
         return ResponseEntity.ok(Map.of("count", catalogUseCase.countProducts(filtroDeExportacion(createdFrom,
-                createdTo, verified, status, categoryId, q, minCost, maxCost, minSales, minTrend))));
+                createdTo, verified, status, categoryId, q, minCost, maxCost, minSales, minTrend, stockCountry))));
     }
 
     /** Fecha ISO (yyyy-MM-dd) al inicio del día UTC; null si vacía. Para el límite inferior del rango. */
@@ -399,10 +399,10 @@ public class AdminCatalogController implements AdminCatalogApi {
     @Override
     public ResponseEntity<StreamingResponseBody> exportProductsNdjson(int batch, String createdFrom, String createdTo,
             Boolean verified, String status, UUID categoryId, String q, BigDecimal minCost, BigDecimal maxCost,
-            Integer minSales, BigDecimal minTrend) {
+            Integer minSales, BigDecimal minTrend, String stockCountry) {
         int safeBatch = Math.clamp(batch, 1, MAX_BATCH);
         CatalogUseCase.ExportFilter filtro = filtroDeExportacion(createdFrom, createdTo, verified, status, categoryId,
-                q, minCost, maxCost, minSales, minTrend);
+                q, minCost, maxCost, minSales, minTrend, stockCountry);
         // Un producto por línea, vaciando cada página: la memoria queda acotada a una página sea cual sea
         // el tamaño del catálogo. Se pagina por posición y no por clave desde que el filtro es el mismo que
         // el de la lista; el porqué está en `CatalogUseCase.exportPage`.
