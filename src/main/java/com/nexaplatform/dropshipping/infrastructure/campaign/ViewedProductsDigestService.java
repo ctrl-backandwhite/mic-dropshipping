@@ -173,7 +173,7 @@ public class ViewedProductsDigestService {
         // El mismo aviso, en el buzón de la app y por él como push de marketing. Best-effort: el correo ya está
         // encolado y un buzón caído no puede deshacerlo.
         try {
-            notificationUseCase.viewedProducts(userId, lang);
+            notificationUseCase.viewedProducts(userId, lang, ProductosDelAviso.deVistos(productos));
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso de visitas de {}: {}", userId, e.getMessage());
         }

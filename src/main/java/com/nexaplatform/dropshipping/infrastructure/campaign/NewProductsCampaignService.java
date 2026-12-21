@@ -215,7 +215,8 @@ public class NewProductsCampaignService {
      */
     private void dejaElAviso(UUID userId, String lang, List<Map<String, Object>> categories) {
         try {
-            notificationUseCase.newProducts(userId, lang, unicoProducto(categories));
+            notificationUseCase.newProducts(userId, lang, unicoProducto(categories),
+                    ProductosDelAviso.deNovedades(categories));
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso de novedades de {}: {}", userId, e.getMessage());
         }
@@ -274,6 +275,7 @@ public class NewProductsCampaignService {
             CategoryView category = storefrontRead.categoryDetail(categoryId.toString(), lang);
             Map<String, Object> group = new HashMap<>();
             group.put("name", category.name());
+            group.put("categoryId", categoryId.toString());
             // Enlace a la categoría en el escaparate. Sin esto el correo enseñaba las novedades agrupadas por
             // categoría pero no dejaba entrar en ninguna: el único enlace era el botón final, que lleva al
             // catálogo entero ordenado por novedad y obliga a buscar otra vez lo que el correo ya mostraba.

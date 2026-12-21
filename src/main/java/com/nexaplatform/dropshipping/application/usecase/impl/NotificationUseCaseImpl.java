@@ -289,7 +289,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     @Override
     @Transactional
-    public void newProducts(UUID userId, String lang, String productSlug) {
+    public void newProducts(UUID userId, String lang, String productSlug, List<Map<String, Object>> groups) {
         if (userId == null) {
             return;
         }
@@ -300,6 +300,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
             payload.put("target", "PRODUCT");
             payload.put("productSlug", productSlug);
         }
+        ponGrupos(payload, groups);
         notificationRepository.save(PlatformNotification.builder().userId(userId)
                 .title(NewProductsEmailLabel.TITLE.of(lang)).body(NewProductsEmailLabel.INTRO.of(lang))
                 .eventType("NEW_PRODUCTS").channel(IN_APP).payload(payload).build());
@@ -307,13 +308,23 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
 
     @Override
     @Transactional
-    public void viewedProducts(UUID userId, String lang) {
+    public void viewedProducts(UUID userId, String lang, List<Map<String, Object>> groups) {
         if (userId == null) {
             return;
         }
+        Map<String, Object> payload = new HashMap<>();
+        payload.put("target", "VIEWED_HISTORY");
+        ponGrupos(payload, groups);
         notificationRepository.save(PlatformNotification.builder().userId(userId)
                 .title(ViewedProductsEmailLabel.TITLE.of(lang)).body(ViewedProductsEmailLabel.INTRO.of(lang))
-                .eventType("VIEWED_PRODUCTS").channel(IN_APP).payload(Map.of("target", "VIEWED_HISTORY")).build());
+                .eventType("VIEWED_PRODUCTS").channel(IN_APP).payload(payload).build());
+    }
+
+    /** Los productos del correo viajan en el aviso; sin ninguno no se pone la clave (los avisos viejos no la tienen). */
+    private static void ponGrupos(Map<String, Object> payload, List<Map<String, Object>> groups) {
+        if (groups != null && !groups.isEmpty()) {
+            payload.put("groups", groups);
+        }
     }
 
     private void guardaAvisoDePedido(UUID userId, UUID orderId, String orderNumber, String title, String body,

@@ -129,7 +129,31 @@ class ViewedProductsDigestServiceTest {
 
         assertThat(service.sendDigests()).isEqualTo(1);
 
-        verify(notificationUseCase).viewedProducts(userId, "es");
+        verify(notificationUseCase).viewedProducts(eq(userId), eq("es"), anyList());
+    }
+
+    /**
+     * Qué se rompía: el aviso de «Sigue donde lo dejaste» no enseñaba las fichas que sí lleva el correo. Va UN
+     * grupo sin nombre ni categoría y la foto es la URL absoluta (no el cid: del correo).
+     */
+    @Test
+    @DisplayName("el aviso lleva un grupo sin nombre con los productos vistos y la foto absoluta")
+    void elAvisoLlevaLosProductosVistos() {
+        escenarioConUnaVisita();
+
+        service.sendDigests();
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Map<String, Object>>> grupos = ArgumentCaptor.forClass(List.class);
+        verify(notificationUseCase).viewedProducts(eq(userId), eq("es"), grupos.capture());
+        assertThat(grupos.getValue()).hasSize(1);
+        Map<String, Object> grupo = grupos.getValue().get(0);
+        assertThat(grupo).doesNotContainKey("name").doesNotContainKey("categoryId");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> productos = (List<Map<String, Object>>) grupo.get("products");
+        assertThat(productos).singleElement()
+                .satisfies(p -> assertThat(p).containsEntry("slug", "camiseta").containsEntry("title", "Camiseta")
+                        .containsEntry("image", "https://cdn/1.jpg").containsEntry("price", "10,00 €"));
     }
 
     @Test
@@ -150,7 +174,7 @@ class ViewedProductsDigestServiceTest {
     void siElAvisoFallaElCorreoSale() {
         escenarioConUnaVisita();
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
-                .viewedProducts(any(), anyString());
+                .viewedProducts(any(), anyString(), any());
 
         assertThat(service.sendDigests()).isEqualTo(1);
     }
