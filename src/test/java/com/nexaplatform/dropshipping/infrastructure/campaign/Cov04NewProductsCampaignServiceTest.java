@@ -32,8 +32,10 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -210,7 +212,7 @@ class Cov04NewProductsCampaignServiceTest {
 
         assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
 
-        verify(notificationUseCase).newProducts(u.getId(), "fr", "slug");
+        verify(notificationUseCase).newProducts(eq(u.getId()), eq("fr"), eq("slug"), anyList());
     }
 
     @Test
@@ -227,7 +229,33 @@ class Cov04NewProductsCampaignServiceTest {
 
         service.sendForCountries(Set.of("ES"));
 
-        verify(notificationUseCase).newProducts(u.getId(), "es", null);
+        verify(notificationUseCase).newProducts(eq(u.getId()), eq("es"), isNull(), anyList());
+    }
+
+    /**
+     * Qué se rompía: el aviso de la bandeja solo llevaba texto y la web/app no tenían qué pintar. Ahora lleva
+     * los mismos productos del correo, sin URLs del escaparate y con la categoría para enlazarla.
+     */
+    @Test
+    void elAvisoLlevaLosMismosProductosQueElCorreoConSuCategoria() {
+        catalogoConNovedades();
+        UserEntity u = usuario("es@test", "ES", "es");
+        when(userRepository.findByActiveTrueAndMarketingOptOutFalse()).thenReturn(List.of(u));
+
+        service.sendForCountries(Set.of("ES"));
+
+        @SuppressWarnings("unchecked")
+        ArgumentCaptor<List<Map<String, Object>>> grupos = ArgumentCaptor.forClass(List.class);
+        verify(notificationUseCase).newProducts(eq(u.getId()), eq("es"), eq("slug"), grupos.capture());
+        assertThat(grupos.getValue()).hasSize(1);
+        Map<String, Object> grupo = grupos.getValue().get(0);
+        assertThat(grupo).containsEntry("name", "Moda").containsEntry("categoryId", categoriaId.toString())
+                .doesNotContainKey("url");
+        @SuppressWarnings("unchecked")
+        List<Map<String, Object>> productos = (List<Map<String, Object>>) grupo.get("products");
+        assertThat(productos).hasSize(1);
+        assertThat(productos.get(0)).containsEntry("slug", "slug").containsEntry("title", "Camiseta")
+                .containsEntry("image", "https://img/1.jpg").containsEntry("price", "10,00 €").doesNotContainKey("url");
     }
 
     @Test
@@ -250,7 +278,7 @@ class Cov04NewProductsCampaignServiceTest {
         when(userRepository.findByActiveTrueAndMarketingOptOutFalse())
                 .thenReturn(List.of(usuario("es@test", "ES", "es")));
         org.mockito.Mockito.doThrow(new IllegalStateException("buzon caido")).when(notificationUseCase)
-                .newProducts(any(), anyString(), any());
+                .newProducts(any(), anyString(), any(), any());
 
         assertThat(service.sendForCountries(Set.of("ES"))).isEqualTo(1);
 

@@ -14,11 +14,14 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -273,7 +276,7 @@ class NotificationUseCaseImplTest {
     void newProducts_variosProductosAbrenLaListaDeNovedades() {
         UUID userId = UUID.randomUUID();
 
-        useCase.newProducts(userId, "fr", null);
+        useCase.newProducts(userId, "fr", null, null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -285,7 +288,7 @@ class NotificationUseCaseImplTest {
 
     @Test
     void newProducts_unSoloProductoAbreEsaFicha() {
-        useCase.newProducts(UUID.randomUUID(), "es", "camiseta-roja");
+        useCase.newProducts(UUID.randomUUID(), "es", "camiseta-roja", null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -295,7 +298,7 @@ class NotificationUseCaseImplTest {
 
     @Test
     void viewedProducts_abreElHistorialYEstaEnElIdiomaDelUsuario() {
-        useCase.viewedProducts(UUID.randomUUID(), "de");
+        useCase.viewedProducts(UUID.randomUUID(), "de", null);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository).save(captor.capture());
@@ -307,9 +310,56 @@ class NotificationUseCaseImplTest {
 
     @Test
     void newProductsYViewedProducts_sinUsuarioNoGuardanNada() {
-        useCase.newProducts(null, "es", null);
-        useCase.viewedProducts(null, "es");
+        useCase.newProducts(null, "es", null, null);
+        useCase.viewedProducts(null, "es", null);
 
         verify(notificationRepository, never()).save(any());
+    }
+
+    @Test
+    void newProducts_conGruposLosGuardaEnElPayload() {
+        List<Map<String, Object>> grupos = List.of(Map.of("name", "Bolsos", "categoryId", "c1", "products",
+                List.of(Map.of("slug", "a", "title", "A", "image", "https://i/a.jpg", "price", "1,00 €"))));
+
+        useCase.newProducts(UUID.randomUUID(), "es", null, grupos);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getPayload()).containsEntry("target", "NEW_PRODUCTS").containsEntry("groups",
+                grupos);
+    }
+
+    @Test
+    void newProducts_conUnProductoMantieneProductSlugYLlevaGrupos() {
+        List<Map<String, Object>> grupos = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
+
+        useCase.newProducts(UUID.randomUUID(), "es", "a", grupos);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getPayload()).containsEntry("target", "PRODUCT").containsEntry("productSlug", "a")
+                .containsKey("groups");
+    }
+
+    @Test
+    void sinProductosElPayloadNoLlevaLaClaveGroups() {
+        useCase.newProducts(UUID.randomUUID(), "es", null, List.of());
+        useCase.viewedProducts(UUID.randomUUID(), "es", List.of());
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository, times(2)).save(captor.capture());
+        assertThat(captor.getAllValues()).allSatisfy(n -> assertThat(n.getPayload()).doesNotContainKey("groups"));
+    }
+
+    @Test
+    void viewedProducts_conGruposLosGuardaYMantieneElTarget() {
+        List<Map<String, Object>> grupos = List.of(Map.of("products", List.of(Map.of("slug", "a"))));
+
+        useCase.viewedProducts(UUID.randomUUID(), "es", grupos);
+
+        ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository).save(captor.capture());
+        assertThat(captor.getValue().getPayload()).containsEntry("target", "VIEWED_HISTORY").containsEntry("groups",
+                grupos);
     }
 }

@@ -271,9 +271,9 @@ class AvisosPushYVersionIT extends BaseIntegration {
         UUID dadoDeBaja = crearUsuario("baja-" + UUID.randomUUID() + "@test", "es");
         jdbcTemplate.update("UPDATE users SET marketing_opt_out = true WHERE id = ?", dadoDeBaja);
 
-        notificaciones.newProducts(apagado, "es", null);
-        notificaciones.newProducts(dadoDeBaja, "es", null);
-        notificaciones.newProducts(yo, "es", "camiseta");
+        notificaciones.newProducts(apagado, "es", null, null);
+        notificaciones.newProducts(dadoDeBaja, "es", null, null);
+        notificaciones.newProducts(yo, "es", "camiseta", null);
 
         // El buzón guarda los tres: solo se filtra el push.
         assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM notification WHERE event_type = 'NEW_PRODUCTS'",

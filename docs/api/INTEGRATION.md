@@ -684,6 +684,19 @@ El destino lo declara quien crea el aviso en `payload.target` / `payload.product
 declarado, un aviso con `payload.orderId` es `ORDER` y el resto `INBOX`. Un destino inválido o incompleto
 (`PRODUCT` sin slug, `ORDER` sin pedido, un valor desconocido) cae a `INBOX`.
 
+**Productos dentro del aviso (`payload.groups`, solo `NEW_PRODUCTS` y `VIEWED_PRODUCTS`).** El aviso de la
+bandeja lleva los mismos productos que su correo, para que la web y la app los pinten. No viaja en el push.
+```json
+{ "target": "NEW_PRODUCTS", "groups": [ { "name": "Bolsos", "categoryId": "<uuid>",
+    "products": [ { "slug": "...", "title": "...", "image": "https://...", "price": "12,34 €" } ] } ] }
+```
+- Novedades: un grupo por categoría (`name` y `categoryId` presentes, 3 productos cada uno). Vistos: UN grupo sin
+  `name` ni `categoryId`, hasta 9 productos.
+- `image` es la URL absoluta de la foto (nunca `cid:`); `price` va ya formateado en la divisa del usuario **del día
+  del envío** (la ficha enseña el actual). Sin URLs del escaparate: cada cliente compone `/catalog/{slug}`.
+- Tope de 20 grupos; producto sin slug y grupo vacío se omiten; sin productos no hay clave `groups`. Los avisos
+  anteriores a este cambio no la llevan.
+
 **Mensaje FCM que se envía** (`POST https://fcm.googleapis.com/v1/projects/nx036-fc8b0/messages:send`, un mensaje por
 testigo, `Authorization: Bearer` de la cuenta de servicio con ámbito `firebase.messaging`). Es el formato que
 Expo documenta para enviar por FCM sin su servicio, el que `expo-notifications` pinta y entrega con su `data`:

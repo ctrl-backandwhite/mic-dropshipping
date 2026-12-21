@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -45,11 +46,12 @@ public interface NotificationUseCase {
     /**
      * Deja el aviso de «productos nuevos» (categoría MARKETING) a quien acaba de recibir ese correo. Con un
      * único producto ({@code productSlug} no nulo) el toque abre esa ficha; con varios, la lista de novedades.
+     * {@code groups} (nullable) son los productos que llevó el correo y se guardan en {@code payload.groups}.
      */
-    void newProducts(UUID userId, String lang, String productSlug);
+    void newProducts(UUID userId, String lang, String productSlug, List<Map<String, Object>> groups);
 
     /** Deja el aviso de «lo que has estado viendo» (MARKETING); el toque abre el historial de visitas. */
-    void viewedProducts(UUID userId, String lang);
+    void viewedProducts(UUID userId, String lang, List<Map<String, Object>> groups);
 
     /**
      * Aviso masivo a TODOS los usuarios con un tipo de evento propio (p. ej. {@code PROMOTION_STARTED}); devuelve
