@@ -4,6 +4,16 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.11] — 2026-12-21
+
+- **El aviso de novedades y el de «Sigue donde lo dejaste» llevan sus productos.** El correo enseñaba las categorías con
+  sus productos (foto, nombre, precio) y el aviso de la bandeja solo el texto. Ahora el `payload` del aviso guarda la
+  misma lista que lleva el correo: `groups: [{name?, categoryId?, products: [{slug, title, image, price}]}]`. Novedades:
+  un grupo por categoría (tope 20); vistos: un grupo sin nombre, hasta 9 productos. El precio es el del día del envío, en
+  la divisa del usuario; la foto es la URL absoluta del bucket (no el `cid:` del correo). Sin productos no hay `groups`, y
+  los avisos ya enviados siguen sin ellos. El push no cambia: solo copia `target`, `productSlug` y `orderId`.
+  Helper compartido `ProductosDelAviso`; contrato en `docs/api/INTEGRATION.md`.
+
 ## [0.1.0-alpha.10] — 2026-12-20
 
 - **Países donde está físicamente cada producto, para mostrar y filtrar.** Envío, aduana y precio NO cambian: todo sigue
