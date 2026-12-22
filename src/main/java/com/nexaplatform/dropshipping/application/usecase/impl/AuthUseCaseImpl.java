@@ -216,7 +216,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         UUID dispositivo = refresco.dispositivo() != null
                 ? refresco.dispositivo()
-                : deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+                : deviceSessionService.recordRenovacion(user.getId(), httpRequest, httpResponse);
         return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
     }
 

@@ -56,6 +56,19 @@ public class DeviceSessionService {
      */
     @Transactional
     public UUID recordLogin(UUID userId, HttpServletRequest req, HttpServletResponse res) {
+        return registra(userId, req, res, Instant.now());
+    }
+
+    /**
+     * Da de alta el dispositivo de una sesión que se renueva sin haber llevado nunca uno (testigos antiguos). No es
+     * identificarse: quien renueva solo ha enseñado el refresco.
+     */
+    @Transactional
+    public UUID recordRenovacion(UUID userId, HttpServletRequest req, HttpServletResponse res) {
+        return registra(userId, req, res, null);
+    }
+
+    private UUID registra(UUID userId, HttpServletRequest req, HttpServletResponse res, Instant identificado) {
         String token = readDeviceToken(req);
         UserSessionEntity existente = token != null ? repository.findByDeviceToken(token).orElse(null) : null;
         UserSessionEntity row;
@@ -82,17 +95,20 @@ public class DeviceSessionService {
         row.setUserAgent(trim(req.getHeader("User-Agent")));
         row.setIp(ClientIpResolver.resolve(req, trustedProxyCount, cdn));
         row.setLastSeenAt(Instant.now());
+        if (identificado != null) {
+            row.setAuthenticatedAt(identificado);
+        }
         UUID id = repository.save(row).getId();
         writeCookie(res, token);
         return id;
     }
 
-    /** ¿Entró este usuario en ese dispositivo hace menos de {@code margen}? Solo un acceso mueve esa fecha. */
+    /** ¿Presentó este usuario sus credenciales en ese dispositivo hace menos de {@code margen}? */
     @Transactional(readOnly = true)
     public boolean recienIdentificado(UUID userId, UUID dispositivo, Duration margen) {
         Instant desde = Instant.now().minus(margen);
         return repository.findById(dispositivo).filter(s -> userId.equals(s.getUserId()) && s.getRevokedAt() == null
-                && s.getLastSeenAt() != null && s.getLastSeenAt().isAfter(desde)).isPresent();
+                && s.getAuthenticatedAt() != null && s.getAuthenticatedAt().isAfter(desde)).isPresent();
     }
 
     /** Dispositivos conectados (no revocados) del usuario, marcando el actual. */

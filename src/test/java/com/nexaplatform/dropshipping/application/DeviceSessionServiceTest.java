@@ -500,7 +500,7 @@ class DeviceSessionServiceTest {
         UUID dueno = UUID.randomUUID();
         UUID id = UUID.randomUUID();
         UserSessionEntity sesion = UserSessionEntity.builder().userId(dueno).deviceToken("t")
-                .lastSeenAt(java.time.Instant.now()).build();
+                .authenticatedAt(java.time.Instant.now()).build();
         when(repository.findById(id)).thenReturn(Optional.of(sesion));
         java.time.Duration margen = java.time.Duration.ofMinutes(15);
 
@@ -511,7 +511,32 @@ class DeviceSessionServiceTest {
         assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
 
         sesion.setRevokedAt(null);
-        sesion.setLastSeenAt(java.time.Instant.now().minus(java.time.Duration.ofHours(1)));
+        sesion.setAuthenticatedAt(null);
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("un acceso de verdad vale 15 minutos para los cambios delicados, ni uno más")
+    void accesoRealCaducaALosQuinceMinutos() {
+        UUID dueno = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(repository.save(any())).thenAnswer(i -> {
+            UserSessionEntity fila = i.getArgument(0);
+            fila.setId(id);
+            return fila;
+        });
+        service.recordLogin(dueno, new org.springframework.mock.web.MockHttpServletRequest(),
+                new org.springframework.mock.web.MockHttpServletResponse());
+        org.mockito.ArgumentCaptor<UserSessionEntity> fila = org.mockito.ArgumentCaptor
+                .forClass(UserSessionEntity.class);
+        org.mockito.Mockito.verify(repository).save(fila.capture());
+        when(repository.findById(id)).thenReturn(Optional.of(fila.getValue()));
+        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+
+        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
+
+        fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margen));
         assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
     }
 }

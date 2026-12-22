@@ -1162,7 +1162,7 @@ Un testigo válido ya no basta para tocar la verificación en dos pasos. Todos b
 
 | Ruta | Cuerpo | Qué se exige |
 |---|---|---|
-| `POST /setup` | `{ "password"? }` (el cuerpo entero es opcional) | La contraseña, o haber iniciado sesión en este dispositivo hace 15 min o menos |
+| `POST /setup` | `{ "password"? }` (el cuerpo entero es opcional) | La contraseña, o haber presentado credenciales (contraseña, Google, 2FA) en este dispositivo hace 15 min o menos; renovar el testigo no cuenta |
 | `POST /verify` | `{ "otp", "password"? }` | Lo mismo que `setup` |
 | `POST /disable` | `{ "password" }` | La contraseña |
 | `POST /backup-codes/regenerate` | `{ "password"? , "otp"? }` | La contraseña o el código actual de la app |
