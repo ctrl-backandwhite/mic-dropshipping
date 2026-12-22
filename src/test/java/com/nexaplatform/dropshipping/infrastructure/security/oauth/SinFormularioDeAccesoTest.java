@@ -138,4 +138,17 @@ class SinFormularioDeAccesoTest {
 
         assertThat(respuesta.getRedirectedUrl()).startsWith("https://accounts.google.com/");
     }
+
+    @Test
+    @DisplayName("las sondas de Kubernetes pasan sin sesión y las métricas no")
+    void sondasSinSesion() throws Exception {
+        // Donde no hay puerto de gestión aparte, un 401 aquí hace que Kubernetes reinicie el pod sin parar.
+        for (String sonda : new String[]{"/actuator/health", "/actuator/health/readiness",
+                "/actuator/health/liveness"}) {
+            assertThat(mvc.perform(get(sonda)).andReturn().getResponse().getStatus()).as(sonda).isEqualTo(404);
+        }
+        for (String interior : new String[]{"/actuator/prometheus", "/actuator/metrics", "/actuator/health/db"}) {
+            assertThat(mvc.perform(get(interior)).andReturn().getResponse().getStatus()).as(interior).isEqualTo(401);
+        }
+    }
 }

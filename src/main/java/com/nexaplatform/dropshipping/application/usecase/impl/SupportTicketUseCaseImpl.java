@@ -2,6 +2,8 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
 import com.nexaplatform.dropshipping.application.usecase.SupportTicketUseCase;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
@@ -134,10 +136,14 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
             // El aviso va en el idioma del dueño del ticket (es quien lo lee), no en el del agente que responde.
             User dueno = userRepository.getById(ticket.getUserId());
             String lang = Idiomas.corto(dueno == null ? null : dueno.getLanguage());
+            Map<String, String> datos = Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject());
+            // El título se traduce; el cuerpo es lo que ha escrito el agente.
             notificationRepository.save(PlatformNotification.builder().userId(ticket.getUserId())
-                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang,
-                            Map.of("subject", ticket.getSubject() == null ? "" : ticket.getSubject())))
-                    .body(snippet).eventType("SUPPORT_REPLY").channel("IN_APP").build());
+                    .title(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(lang, datos)).body(snippet)
+                    .eventType("SUPPORT_REPLY").channel("IN_APP")
+                    .payload(AvisoEnElIdioma.conTextos(
+                            l -> new TextoDeAviso(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of(l, datos), snippet)))
+                    .build());
         } else {
             List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
             for (User admin : admins) {

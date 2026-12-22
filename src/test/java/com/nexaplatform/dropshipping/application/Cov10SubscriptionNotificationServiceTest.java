@@ -1,12 +1,18 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.service.SubscriptionNotificationService;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
+import com.nexaplatform.dropshipping.domain.enums.SubscriptionCancelReminderEmailLabel;
+import com.nexaplatform.dropshipping.domain.enums.SubscriptionEmailLabel;
 import com.nexaplatform.dropshipping.domain.model.CustomerSubscription;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.repository.CustomerSubscriptionRepository;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.lang.reflect.Field;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -29,7 +37,9 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -166,5 +176,32 @@ class Cov10SubscriptionNotificationServiceTest {
 
         // Si esto propagara, Stripe reintentaría el webhook indefinidamente.
         assertThatCode(() -> service.planPaymentFailed("sub_1")).doesNotThrowAnyException();
+    }
+
+    /** El aviso se escribe en el idioma del dueño, pero se lee en el de la pantalla. */
+    @Test
+    void losTresAvisosDelPlanSeLeenEnElIdiomaDeLaPantalla() {
+        UUID userId = UUID.randomUUID();
+        when(customerSubscriptionRepository.findByStripeSubscriptionId("sub_1"))
+                .thenReturn(Optional.of(CustomerSubscription.builder().userId(userId).build()));
+        when(userRepository.findById(userId)).thenReturn(
+                Optional.of(UserEntity.builder().email("c@example.com").displayName("Ana").language("es").build()));
+        Instant fecha = Instant.parse("2027-01-15T00:00:00Z");
+
+        service.planPaymentFailed("sub_1");
+        service.planCancelReminder(userId, "STARTER", fecha);
+        service.planActivated(userId, "STARTER", fecha, true);
+
+        ArgumentCaptor<PlatformNotification> avisos = ArgumentCaptor.forClass(PlatformNotification.class);
+        verify(notificationRepository, times(3)).save(avisos.capture());
+        List<PlatformNotification> leidos = new AvisoEnElIdioma(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("de", avisos.getAllValues());
+        assertThat(leidos).extracting(PlatformNotification::getTitle).containsExactly(
+                ServiceNoticeLabel.PLANFAIL_TITLE.of("de"), SubscriptionCancelReminderEmailLabel.TITLE.of("de"),
+                SubscriptionEmailLabel.TITLE.of("de"));
+        assertThat(leidos.get(1).getBody()).contains("15/01/2027").doesNotContain("{");
+        assertThat(leidos.get(2).getBody()).contains("Ana", "15/01/2027").doesNotContain("{");
+        assertThat(leidos).extracting(PlatformNotification::getBody).doesNotContainAnyElementsOf(
+                avisos.getAllValues().stream().map(PlatformNotification::getBody).toList());
     }
 }

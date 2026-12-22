@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
 import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
@@ -12,6 +13,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -117,5 +119,30 @@ class AvisoEnElIdiomaTest {
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", datos)).getPayload().toString()).contains("X");
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", Map.of("otra", 1))).getPayload()).containsEntry("otra", 1);
         verifyNoInteractions(categorias);
+    }
+
+    /** Una campaña o un aviso de afiliado no se pueden rehacer desde el tipo: por eso guardan sus ocho textos. */
+    @Test
+    void elAvisoQueGuardaSusOchoTextosSeLeeEnElDeLaPantallaYNoLosEntrega() {
+        Map<String, Object> datos = new HashMap<>(
+                AvisoEnElIdioma.conTextos(l -> new TextoDeAviso("Título " + l, "Cuerpo " + l)));
+        datos.put("promotionId", "p1");
+
+        PlatformNotification leido = lee("de", aviso("PROMOTION_STARTED", datos));
+
+        assertThat(leido.getTitle()).isEqualTo("Título de");
+        assertThat(leido.getBody()).isEqualTo("Cuerpo de");
+        assertThat(leido.getPayload()).as("los otros siete idiomas no viajan a la pantalla")
+                .isEqualTo(Map.of("promotionId", "p1"));
+    }
+
+    @Test
+    void siLosTextosGuardadosNoTraenEseIdiomaQuedaElGuardado() {
+        PlatformNotification leido = lee("de", aviso("AFFILIATE_APPLIED", Map.of("textos",
+                Map.of("es", Map.of("title", "Hola", "body", "Qué tal"), "de", Map.of("title", "x")))));
+
+        assertThat(leido.getTitle()).isEqualTo("Título guardado");
+        assertThat(leido.getBody()).isEqualTo("Cuerpo guardado");
+        assertThat(leido.getPayload()).isEmpty();
     }
 }

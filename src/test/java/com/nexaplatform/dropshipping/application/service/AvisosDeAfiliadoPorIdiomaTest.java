@@ -16,6 +16,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Affil
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,6 +31,7 @@ import org.mockito.quality.Strictness;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.math.BigDecimal;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -117,6 +121,9 @@ class AvisosDeAfiliadoPorIdiomaTest {
         PlatformNotification n = avisoGuardado();
         assertThat(n.getTitle()).isEqualTo("Affiliate-Antrag eingegangen");
         assertThat(n.getBody()).startsWith("Wir haben deinen Antrag");
+        AvisoEnElIdioma lector = new AvisoEnElIdioma(mock(ProductRepository.class), mock(CategoryRepository.class));
+        assertThat(lector.en("es", List.of(n)).getFirst().getTitle()).as("si después cambia la web a español")
+                .isEqualTo("Solicitud de afiliado recibida");
     }
 
     @Test
@@ -132,6 +139,7 @@ class AvisosDeAfiliadoPorIdiomaTest {
                 extra.capture(), eq("zh"));
         assertThat(extra.getValue().get("ctaLabel")).isEqualTo("查看我的联盟会员面板");
         assertThat(extra.getValue().get("title")).isEqualTo("已收到您的联盟会员申请");
+        assertThat(extra.getValue()).as("los ocho textos son de la bandeja, no del correo").doesNotContainKey("textos");
     }
 
     @Test

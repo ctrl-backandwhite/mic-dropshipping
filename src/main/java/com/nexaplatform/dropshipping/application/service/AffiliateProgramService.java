@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.AffiliateDtos.PayoutProfileView;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.notifications.NotificationsPublisher;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
@@ -97,8 +98,9 @@ public class AffiliateProgramService {
                 return;
             }
             String lang = Idiomas.corto(u.getLanguage());
-            deliver(u, eventType, title.of(lang, vars), body.of(lang, vars), null, ServiceNoticeLabel.AFF_CTA.of(lang),
-                    lang);
+            deliver(u, eventType, title.of(lang, vars), body.of(lang, vars),
+                    AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(title.of(l, vars), body.of(l, vars))),
+                    ServiceNoticeLabel.AFF_CTA.of(lang), lang);
         } catch (RuntimeException e) {
             log.warn("affiliate notify failed for {}: {}", userId, e.getMessage());
         }
@@ -120,6 +122,7 @@ public class AffiliateProgramService {
         extra.put("ctaLabel", ctaLabel);
         if (payload != null) {
             extra.putAll(payload);
+            extra.remove(AvisoEnElIdioma.TEXTOS);
         }
         notificationsPublisher.dispatch(eventType, u.getId(), u.getEmail(), extra, lang);
     }

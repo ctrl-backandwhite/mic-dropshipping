@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
+import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
@@ -27,7 +29,7 @@ import java.util.function.Function;
  *
  * <p>El aviso se guarda ya escrito, en el idioma que tenía el usuario ese día; quien cambia de idioma veía la
  * bandeja a medias en uno y en otro. Aquí se vuelven a escribir los de pedido y los de productos a partir de su
- * tipo y de los datos guardados. Lo que no se puede reconstruir —un aviso antiguo al que le falta un dato, o un
+ * tipo y de los datos guardados, o con sus ocho textos si los lleva ({@link #conTextos}). Lo que no se puede reconstruir —un aviso antiguo al que le falta un dato, o un
  * mensaje escrito a mano por un administrador— se queda como se guardó.
  */
 @Service
@@ -44,6 +46,11 @@ public class AvisoEnElIdioma {
     private static final String SLUG = "slug";
     private static final String CATEGORY_ID = "categoryId";
 
+    /** Los ocho textos ({@link #conTextos}); son de la bandeja y no salen de ella. */
+    public static final String TEXTOS = "textos";
+    private static final String TITLE = "title";
+    private static final String BODY = "body";
+
     private final ProductRepository productRepository;
     private final CategoryRepository categoryRepository;
 
@@ -56,6 +63,9 @@ public class AvisoEnElIdioma {
     private static PlatformNotification redacta(String lang, PlatformNotification aviso, Map<String, String> titulos,
             Map<String, String> categorias) {
         Map<String, Object> datos = aviso.getPayload() == null ? Map.of() : aviso.getPayload();
+        if (datos.containsKey(TEXTOS)) {
+            return deSusTextos(lang, aviso, datos);
+        }
         String tipo = aviso.getEventType() == null ? "" : aviso.getEventType();
         return switch (tipo) {
             case "NEW_PRODUCTS" -> aviso.withTitle(NewProductsEmailLabel.TITLE.of(lang))
@@ -65,6 +75,30 @@ public class AvisoEnElIdioma {
                     .withPayload(traducidos(datos, titulos, categorias));
             default -> deUnPedido(lang, aviso, tipo, datos);
         };
+    }
+
+    /**
+     * El {@code payload} con el aviso escrito en los ocho idiomas. Para lo que no se puede rehacer desde el tipo: el
+     * anuncio de una campaña (que puede cambiar o borrarse) y los avisos de afiliado (con sus importes de ese día).
+     */
+    public static Map<String, Object> conTextos(Function<String, TextoDeAviso> textoPorIdioma) {
+        Map<String, Object> textos = new HashMap<>();
+        for (String idioma : Idiomas.SOPORTADOS) {
+            TextoDeAviso texto = textoPorIdioma.apply(idioma);
+            textos.put(idioma, Map.of(TITLE, texto.title(), BODY, texto.body()));
+        }
+        return Map.of(TEXTOS, textos);
+    }
+
+    private static PlatformNotification deSusTextos(String lang, PlatformNotification aviso,
+            Map<String, Object> datos) {
+        Map<String, Object> sinTextos = new LinkedHashMap<>(datos);
+        Object textos = sinTextos.remove(TEXTOS);
+        PlatformNotification limpio = aviso.withPayload(sinTextos);
+        return textos instanceof Map<?, ?> porIdioma && porIdioma.get(Idiomas.corto(lang)) instanceof Map<?, ?> texto
+                && texto.get(TITLE) instanceof String titulo && texto.get(BODY) instanceof String cuerpo
+                        ? limpio.withTitle(titulo).withBody(cuerpo)
+                        : limpio;
     }
 
     private static PlatformNotification deUnPedido(String lang, PlatformNotification aviso, String tipo,
@@ -152,7 +186,7 @@ public class AvisoEnElIdioma {
         Map<String, Object> copia = new LinkedHashMap<>(datos);
         copia.put(GROUPS, mapas(datos.get(GROUPS)).stream().map(grupo -> {
             Map<String, Object> g = con(grupo, "name", categorias, CATEGORY_ID);
-            g.put(PRODUCTS, mapas(grupo.get(PRODUCTS)).stream().map(p -> con(p, "title", titulos, SLUG)).toList());
+            g.put(PRODUCTS, mapas(grupo.get(PRODUCTS)).stream().map(p -> con(p, TITLE, titulos, SLUG)).toList());
             return g;
         }).toList());
         return copia;

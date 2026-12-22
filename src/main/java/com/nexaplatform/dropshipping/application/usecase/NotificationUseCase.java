@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Use-case port for the notification aggregate (DROP-11). Operates on the
@@ -52,23 +53,19 @@ public interface NotificationUseCase {
     /** Deja el aviso de «lo que has estado viendo» (MARKETING); el toque abre el historial de visitas. */
     void viewedProducts(UUID userId, String lang, List<Map<String, Object>> groups);
 
-    /**
-     * Aviso masivo a TODOS los usuarios con un tipo de evento propio (p. ej. {@code PROMOTION_STARTED}); devuelve
-     * cuántos se han creado. El tipo decide la categoría de push, así que quien anuncia una rebaja no salta la
-     * baja de marketing de nadie: el buzón lo recibe todo el mundo, el push solo quien lo permite.
-     */
-    int broadcast(String title, String body, String eventType);
-
     /** Título y cuerpo de un aviso ya escritos en un idioma. */
     record TextoDeAviso(String title, String body) {
     }
 
     /**
-     * Como {@link #broadcast(String, String, String)} pero cada usuario recibe el texto en SU idioma
-     * ({@code users.language}; español si no tiene): {@code textoPorIdioma} se llama una vez por idioma
-     * distinto con el código de dos letras. Es el que hay que usar para todo aviso que escribe el sistema.
+     * Aviso masivo a TODOS los usuarios con un tipo de evento propio (p. ej. {@code PROMOTION_STARTED}); devuelve
+     * cuántos se han creado. El tipo decide la categoría de push, así que quien anuncia una rebaja no salta la
+     * baja de marketing de nadie: el buzón lo recibe todo el mundo, el push solo quien lo permite.
+     *
+     * <p>Cada usuario lo recibe en SU idioma ({@code users.language}; español si no tiene) y lo lee después en el
+     * de la pantalla: {@code textoPorIdioma} se llama una vez por cada uno de los ocho y los textos van guardados.
      */
-    int broadcast(java.util.function.Function<String, TextoDeAviso> textoPorIdioma, String eventType);
+    int broadcast(Function<String, TextoDeAviso> textoPorIdioma, String eventType);
 
     /**
      * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de

@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Function;
 
 /**
  * Notification use case (DROP-11). Operates on the {@link PlatformNotification}
@@ -180,7 +181,8 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         String lang = Idiomas.corto(cuenta.map(User::getLanguage)
                 .orElse(model.getPayload().get("lang") == null ? null : model.getPayload().get("lang").toString()));
         String title = mail.title.of(lang);
-        String body = mail.body.of(lang, Map.of("subject", subject == null ? "" : subject));
+        Map<String, String> datos = Map.of("subject", subject == null ? "" : subject);
+        String body = mail.body.of(lang, datos);
         Map<String, Object> vars = new HashMap<>();
         vars.put("title", title);
         vars.put("bodyHtml", "<p>" + escapeHtml(body) + "</p>");
@@ -188,7 +190,8 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         vars.put("footerNote", ServiceNoticeLabel.SUPPORT_STATUS_FOOTER.of(lang));
         emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
         // Buzón in-app si el solicitante tiene cuenta.
-        cuenta.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name()));
+        cuenta.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name(),
+                AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(mail.title.of(l), mail.body.of(l, datos)))));
         log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, CorreoOculto.de(email));
     }
 
@@ -234,36 +237,29 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     @Transactional
     public int sendAdminNotification(String target, String title, String body) {
         if (target == null || target.isBlank() || "all".equalsIgnoreCase(target.trim())) {
-            return broadcast(title, body, "ADMIN_BROADCAST");
+            // Lo escribe una persona: sale tal cual para todos.
+            List<User> todos = userRepository.findAll();
+            todos.forEach(u -> create(u.getId(), title, body, "ADMIN_BROADCAST", null));
+            return todos.size();
         }
         User user = userRepository.findByEmail(target.trim().toLowerCase())
                 .orElseThrow(() -> new BusinessException("Usuario no encontrado: " + target));
-        create(user.getId(), title, body, "ADMIN_MESSAGE");
+        create(user.getId(), title, body, "ADMIN_MESSAGE", null);
         return 1;
     }
 
     @Override
     @Transactional
-    public int broadcast(java.util.function.Function<String, TextoDeAviso> textoPorIdioma, String eventType) {
+    public int broadcast(Function<String, TextoDeAviso> textoPorIdioma, String eventType) {
         Map<String, TextoDeAviso> porIdioma = new HashMap<>();
-        int n = 0;
-        for (User u : userRepository.findAll()) {
-            TextoDeAviso t = porIdioma.computeIfAbsent(Idiomas.corto(u.getLanguage()), textoPorIdioma);
-            create(u.getId(), t.title(), t.body(), eventType);
-            n++;
+        Idiomas.SOPORTADOS.forEach(idioma -> porIdioma.put(idioma, textoPorIdioma.apply(idioma)));
+        Map<String, Object> payload = AvisoEnElIdioma.conTextos(porIdioma::get);
+        List<User> todos = userRepository.findAll();
+        for (User u : todos) {
+            TextoDeAviso t = porIdioma.get(Idiomas.corto(u.getLanguage()));
+            create(u.getId(), t.title(), t.body(), eventType, payload);
         }
-        return n;
-    }
-
-    @Override
-    @Transactional
-    public int broadcast(String title, String body, String eventType) {
-        int n = 0;
-        for (User u : userRepository.findAll()) {
-            create(u.getId(), title, body, eventType);
-            n++;
-        }
-        return n;
+        return todos.size();
     }
 
     @Override
@@ -361,8 +357,8 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
                 Map.of(AvisoEnElIdioma.PARCEL_NO, sequenceNo, AvisoEnElIdioma.PARCEL_COUNT, totalParcels));
     }
 
-    private void create(UUID userId, String title, String body, String eventType) {
+    private void create(UUID userId, String title, String body, String eventType, Map<String, Object> payload) {
         notificationRepository.save(PlatformNotification.builder().userId(userId).title(title).body(body)
-                .eventType(eventType).channel(IN_APP).build());
+                .eventType(eventType).channel(IN_APP).payload(payload).build());
     }
 }

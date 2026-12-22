@@ -2,7 +2,9 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.usecase.impl.SupportTicketUseCaseImpl;
+import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.UserRole;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.SupportTicket;
@@ -12,6 +14,8 @@ import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.domain.repository.SupportTicketRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupportTicketReplyEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupportTicketReplyJpaRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -19,6 +23,7 @@ import org.mockito.ArgumentCaptor;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -202,6 +207,12 @@ class Cov08SupportTicketRepliesTest {
         assertThat(aviso.getValue().getUserId()).isEqualTo(clienteId);
         assertThat(aviso.getValue().getEventType()).isEqualTo("SUPPORT_REPLY");
         assertThat(aviso.getValue().getTitle()).contains("No me llega");
+
+        PlatformNotification enAleman = new AvisoEnElIdioma(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("de", List.of(aviso.getValue())).getFirst();
+        assertThat(enAleman.getTitle())
+                .startsWith(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of("de", Map.of("subject", "No me llega")));
+        assertThat(enAleman.getBody()).as("lo que escribe el agente no se toca").isEqualTo("Ya está en camino");
     }
 
     @Test

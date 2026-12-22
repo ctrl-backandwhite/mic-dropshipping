@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.Folder;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.Status;
 import com.nexaplatform.dropshipping.application.usecase.impl.NotificationUseCaseImpl;
@@ -10,6 +11,8 @@ import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.domain.repository.NotificationRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -34,6 +37,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -286,6 +290,10 @@ class Cov03NotificationMailboxTest {
         verify(notificationRepository).save(creada.capture());
         assertThat(creada.getValue().getUserId()).isEqualTo(solicitante);
         assertThat(creada.getValue().getEventType()).isEqualTo("SUPPORT_STATUS_RESOLVED");
+        PlatformNotification enFrances = new AvisoEnElIdioma(mock(ProductRepository.class),
+                mock(CategoryRepository.class)).en("fr", List.of(creada.getValue())).getFirst();
+        assertThat(enFrances.getTitle()).isNotBlank().isNotEqualTo(creada.getValue().getTitle());
+        assertThat(enFrances.getBody()).isNotBlank().isNotEqualTo(creada.getValue().getBody());
         assertThat(creada.getValue().getChannel()).isEqualTo("IN_APP");
     }
 

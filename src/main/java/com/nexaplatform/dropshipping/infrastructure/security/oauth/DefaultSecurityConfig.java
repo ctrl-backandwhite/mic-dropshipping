@@ -215,7 +215,8 @@ public class DefaultSecurityConfig {
                 .authorizeHttpRequests(reg -> reg
                         .requestMatchers("/", "/login/**", "/register", "/activate", "/activate/**", "/password-reset",
                                 "/password-reset/**", "/error", "/.well-known/**", "/oauth2/**", "/userinfo",
-                                "/actuator/health", "/actuator/info",
+                                "/actuator/health", "/actuator/health/liveness", "/actuator/health/readiness",
+                                "/actuator/info",
                                 // Public storefront catalog + signed inbound webhooks + payment callbacks.
                                 "/api/v1/rate-limits/**", "/api/v1/invoices/**", "/api/v1/integrations/**",
                                 "/api/webhooks/**", "/css/**", "/js/**", "/img/**", "/assets/**", "/favicon.ico")

@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.PromotionAdminService;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
 import com.nexaplatform.dropshipping.application.usecase.impl.NotificationUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.enums.PromotionKind;
 import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
@@ -71,7 +72,7 @@ class PromocionAnunciadaEsMarketingTest {
         when(usuarios.findAll()).thenReturn(
                 List.of(User.builder().id(UUID.randomUUID()).build(), User.builder().id(UUID.randomUUID()).build()));
 
-        assertThat(useCase.broadcast("T", "B", "PROMOTION_STARTED")).isEqualTo(2);
+        assertThat(useCase.broadcast(l -> new TextoDeAviso("T", "B"), "PROMOTION_STARTED")).isEqualTo(2);
 
         ArgumentCaptor<PlatformNotification> captor = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(repo, times(2)).save(captor.capture());

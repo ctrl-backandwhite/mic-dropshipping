@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.service.PromotionAdminService;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
@@ -17,6 +18,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryT
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.CategoryRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
 import org.junit.jupiter.api.Test;
@@ -141,7 +143,11 @@ class PromocionAnunciadaPorIdiomaTest {
         verify(repo, times(4)).save(captor.capture());
         assertThat(captor.getAllValues()).extracting(PlatformNotification::getBody).containsExactly("cuerpo-es",
                 "cuerpo-de", "cuerpo-de", "cuerpo-es");
-        // Dos idiomas distintos (es, de): el texto de cada uno se calcula una sola vez.
-        assertThat(llamadas.get()).isEqualTo(2);
+        // Los ocho textos se calculan una sola vez, no uno por usuario.
+        assertThat(llamadas.get()).isEqualTo(8);
+        // Y van guardados: quien cambia la web a francés lee la campaña en francés.
+        AvisoEnElIdioma lector = new AvisoEnElIdioma(mock(ProductRepository.class), categorias);
+        assertThat(lector.en("fr", captor.getAllValues())).extracting(PlatformNotification::getBody)
+                .containsOnly("cuerpo-fr");
     }
 }

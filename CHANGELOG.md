@@ -4,6 +4,13 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.15] — 2026-12-22
+
+- **El anuncio de una campaña y los avisos de afiliado, de soporte y del plan se leen en el idioma de la pantalla**: guardan sus ocho textos al
+  crearse. Los anteriores se quedan en el idioma en que se mandaron.
+- `/actuator/health/liveness` y `/readiness` responden sin sesión en el puerto público, para el entorno que no tiene
+  puerto de gestión (DES). El resto de `/actuator` sigue pidiéndola.
+
 ## [0.1.0-alpha.14] — 2026-12-22
 
 **Avisos al comprador** (v219)

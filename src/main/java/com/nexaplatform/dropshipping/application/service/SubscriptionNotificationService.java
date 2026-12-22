@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.TextoDeAviso;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
 import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.SubscriptionCancelReminderEmailLabel;
@@ -71,7 +72,10 @@ public class SubscriptionNotificationService {
         try {
             notificationRepository.save(PlatformNotification.builder().userId(userId).eventType("PLAN_PAYMENT_FAILED")
                     .channel("IN_APP").title(ServiceNoticeLabel.PLANFAIL_TITLE.of(lang))
-                    .body(ServiceNoticeLabel.PLANFAIL_BODY.of(lang)).build());
+                    .body(ServiceNoticeLabel.PLANFAIL_BODY.of(lang))
+                    .payload(AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(ServiceNoticeLabel.PLANFAIL_TITLE.of(l),
+                            ServiceNoticeLabel.PLANFAIL_BODY.of(l))))
+                    .build());
         } catch (RuntimeException e) {
             log.warn("::> [BILLING] no se pudo crear la notificación in-app de pago fallido user={}: {}", userId,
                     e.getMessage());
@@ -122,12 +126,15 @@ public class SubscriptionNotificationService {
             String lang = user.getLanguage();
             String plan = SubscriptionPlanLabel.planName(planCode, lang);
             String date = cancelAt != null ? DATE.format(cancelAt) : "";
-            String body = SubscriptionCancelReminderEmailLabel.BODY.of(lang).replace("{plan}", plan).replace("{date}",
-                    date);
+            String body = cuerpoDelRecordatorio(lang, planCode, date);
             try {
-                notificationRepository.save(PlatformNotification.builder().userId(userId)
-                        .eventType("PLAN_CANCEL_REMINDER").channel("IN_APP")
-                        .title(SubscriptionCancelReminderEmailLabel.TITLE.of(lang)).body(body).build());
+                notificationRepository
+                        .save(PlatformNotification.builder().userId(userId).eventType("PLAN_CANCEL_REMINDER")
+                                .channel("IN_APP").title(SubscriptionCancelReminderEmailLabel.TITLE.of(lang)).body(body)
+                                .payload(AvisoEnElIdioma.conTextos(
+                                        l -> new TextoDeAviso(SubscriptionCancelReminderEmailLabel.TITLE.of(l),
+                                                cuerpoDelRecordatorio(l, planCode, date))))
+                                .build());
             } catch (RuntimeException e) {
                 log.warn("::> [BILLING] no se pudo crear la notificación in-app de recordatorio user={}: {}", userId,
                         e.getMessage());
@@ -166,13 +173,18 @@ public class SubscriptionNotificationService {
             String date = periodEnd != null ? DATE.format(periodEnd) : "";
             // Nombre del plan traducido al idioma del usuario (no el nombre crudo de la BD "Starter").
             String plan = SubscriptionPlanLabel.planName(planCode, lang);
-            String tpl = trial ? SubscriptionEmailLabel.BODY_TRIAL.of(lang) : SubscriptionEmailLabel.BODY_PAID.of(lang);
-            String body = cuerpoDeAlta(tpl, name, plan, date);
+            SubscriptionEmailLabel cuerpo = trial
+                    ? SubscriptionEmailLabel.BODY_TRIAL
+                    : SubscriptionEmailLabel.BODY_PAID;
+            String body = cuerpoDeAlta(cuerpo.of(lang), name, plan, date);
 
             // Notificación in-app (campana): la contratación queda en el buzón del usuario.
             try {
                 notificationRepository.save(PlatformNotification.builder().userId(userId).eventType("PLAN_ACTIVATED")
-                        .channel("IN_APP").title(SubscriptionEmailLabel.TITLE.of(lang)).body(body).build());
+                        .channel("IN_APP").title(SubscriptionEmailLabel.TITLE.of(lang)).body(body)
+                        .payload(AvisoEnElIdioma.conTextos(l -> new TextoDeAviso(SubscriptionEmailLabel.TITLE.of(l),
+                                cuerpoDeAlta(cuerpo.of(l), name, SubscriptionPlanLabel.planName(planCode, l), date))))
+                        .build());
             } catch (RuntimeException e) {
                 log.warn("::> [BILLING] no se pudo crear la notificación in-app de plan contratado user={}: {}", userId,
                         e.getMessage());
@@ -182,8 +194,8 @@ public class SubscriptionNotificationService {
             vars.put("title", SubscriptionEmailLabel.TITLE.of(lang));
             vars.put("preheader", SubscriptionEmailLabel.TITLE.of(lang));
             // El correo lo pinta como HTML: el nombre del usuario entra escapado. El buzón se queda en plano.
-            vars.put("bodyHtml",
-                    cuerpoDeAlta(tpl, HtmlUtils.htmlEscape(name, StandardCharsets.UTF_8.name()), plan, date));
+            vars.put("bodyHtml", cuerpoDeAlta(cuerpo.of(lang),
+                    HtmlUtils.htmlEscape(name, StandardCharsets.UTF_8.name()), plan, date));
             vars.put("ctaUrl", baseUrl + "/profile");
             vars.put("ctaLabel", SubscriptionEmailLabel.CTA.of(lang));
             vars.put("footer", "NX036");
@@ -206,5 +218,10 @@ public class SubscriptionNotificationService {
     private static String cuerpoDeAlta(String plantilla, String name, String plan, String date) {
         return plantilla.replace("{name}", name).replace("{plan}", plan).replace("{date}", date).replace("  ", " ")
                 .replace(" ,", ",");
+    }
+
+    private static String cuerpoDelRecordatorio(String lang, String planCode, String date) {
+        return SubscriptionCancelReminderEmailLabel.BODY.of(lang)
+                .replace("{plan}", SubscriptionPlanLabel.planName(planCode, lang)).replace("{date}", date);
     }
 }
