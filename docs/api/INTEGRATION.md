@@ -638,8 +638,8 @@ al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (13
 | `events[]` | `phase` | fase que declara el hito |
 
 **Al comprador `events[]` le llega resumido** (22-dic-2026), en la raíz y en cada `shipments[]`: un paso por fase, con
-la fecha en que empezó, y `description`, `location` y `source` a `null`. El cliente pinta el nombre de `phase` en su
-idioma. No incluye `EN_ALMACEN` ni hitos sin fase, y la raíz no incluye `ENTREGADO` hasta que han llegado todos los
+la fecha en que empezó, el nombre de la fase en `description` (en el idioma de la petición) y `location` y `source` a
+`null`. No incluye `EN_ALMACEN` ni hitos sin fase, y la raíz no incluye `ENTREGADO` hasta que han llegado todos los
 bultos. El administrador recibe todos los hitos, como los manda el transportista.
 
 **No se exponen** `proofOfDeliveryUrl` ni `actualFreight` del contrato: `ds.xms.epod.query` y
@@ -1265,7 +1265,8 @@ Responde `200` con `user` y **sin** `token` ni `refreshToken`, y pone dos cookie
 - **Sesión muerta**: la petición sigue como anónima. `GET /api/me` responde vacío y retira las cookies.
 - **`POST /api/auth/logout`** cierra solo la sesión con la que se llama, en la web y en la app.
 - **Google y GitHub**: `/oauth2/authorization/{google|github}?client=web&nonce=…` vuelve a
-  `/auth/callback#sesion=1&nonce=…`, con las cookies ya puestas.
+  `/auth/callback#sesion=1&nonce=…`, con las cookies ya puestas. Desde el 22-dic-2026 es la única vuelta a la web: sin
+  `client` también vuelve así, y los testigos solo van en la dirección de la app (`client=mobile`, iOS y Expo Go).
 
 ---
 

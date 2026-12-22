@@ -16,8 +16,6 @@ public interface AffiliateCommissionRepository extends JpaRepository<AffiliateCo
 
     List<AffiliateCommissionEntity> findByAffiliateIdOrderByCreatedAtDesc(UUID affiliateId);
 
-    List<AffiliateCommissionEntity> findByStatus(String status);
-
     /** Aprobadas que todavía no van en ninguna solicitud de pago. */
     List<AffiliateCommissionEntity> findByAffiliateIdAndStatusAndPayoutIdIsNull(UUID affiliateId, String status);
 

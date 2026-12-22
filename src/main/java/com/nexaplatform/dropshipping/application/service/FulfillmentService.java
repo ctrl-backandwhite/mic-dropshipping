@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseLabel;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
@@ -24,6 +25,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.Fulf
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
@@ -786,19 +788,21 @@ public class FulfillmentService {
 
     /**
      * Los pasos del viaje. El panel los ve todos, como los manda el transportista; el comprador, uno por fase —cuándo
-     * empezó— y sin el texto ni la ubicación del transportista, que llegan en inglés o en chino y cuentan
-     * movimientos internos. La web y la app ponen el nombre de la fase en el idioma de quien mira.
+     * empezó— con el nombre de la fase en su idioma y sin el texto ni la ubicación del transportista, que llegan en
+     * inglés o en chino y cuentan movimientos internos. El nombre va en {@code description} porque la app y la web
+     * juntan en uno los pasos del mismo estado que llegan sin ella.
      */
     private List<TrackingEventView> pasos(List<OrderTrackingEventEntity> hitos, boolean forAdmin) {
         if (forAdmin) {
             return trackingViewMapper.toEventViews(hitos);
         }
+        String lang = LocaleHolder.get();
         Map<ShipmentPhase, TrackingEventView> porFase = new EnumMap<>(ShipmentPhase.class);
         for (OrderTrackingEventEntity hito : hitos) {
             ShipmentPhase fase = ShipmentPhase.deNombre(hito.getPhase());
             if (fase != null && fase != ShipmentPhase.EN_ALMACEN) {
-                porFase.putIfAbsent(fase,
-                        new TrackingEventView(hito.getStatus(), null, null, null, hito.getOccurredAt(), fase.name()));
+                porFase.putIfAbsent(fase, new TrackingEventView(hito.getStatus(), ShipmentPhaseLabel.de(fase, lang),
+                        null, null, hito.getOccurredAt(), fase.name()));
             }
         }
         return porFase.values().stream().sorted(

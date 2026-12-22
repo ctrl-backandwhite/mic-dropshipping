@@ -94,17 +94,18 @@ class GoogleOAuth2SuccessHandlerTest {
     }
 
     @Test
-    void new_or_linked_account_issues_tokens_and_redirects_to_callback_fragment() throws Exception {
+    void una_cuenta_nueva_o_vinculada_vuelve_a_la_web_con_la_sesion_en_cookie() throws Exception {
         UUID userId = UUID.randomUUID();
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
+        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#token=ACCESS-T&refresh=REFRESH-T");
+        assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#sesion=1");
     }
 
     /**
@@ -244,23 +245,23 @@ class GoogleOAuth2SuccessHandlerTest {
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
+        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
-        assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#token=ACCESS-T&refresh=REFRESH-T");
+        assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#sesion=1");
     }
 
-    /** Con la web nueva los testigos no pasan por el navegador: ni en la dirección ni en ninguna cabecera legible. */
+    /** Los testigos no pasan por el navegador: ni en la dirección ni en ninguna cabecera legible. */
     @Test
-    void la_web_que_pide_cookie_vuelve_sin_testigos_en_la_direccion() throws Exception {
+    void la_web_vuelve_sin_testigos_en_la_direccion() throws Exception {
         UUID userId = UUID.randomUUID();
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user(userId, "jane@gmail.com"), false, "jane@gmail.com"));
         when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
         when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
-        request.getSession(true).setAttribute(OAuthClientTargetFilter.COOKIE_ATTRIBUTE, true);
-        request.getSession().setAttribute(OAuthClientTargetFilter.NONCE_ATTRIBUTE, "n1");
+        request.getSession(true).setAttribute(OAuthClientTargetFilter.NONCE_ATTRIBUTE, "n1");
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 

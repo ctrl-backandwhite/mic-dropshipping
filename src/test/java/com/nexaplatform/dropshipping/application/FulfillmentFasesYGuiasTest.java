@@ -14,12 +14,15 @@ import com.nexaplatform.dropshipping.application.service.ShipmentIncidentService
 import com.nexaplatform.dropshipping.application.service.ShipmentPhaseNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.domain.enums.OrderStatus;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
+import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseLabel;
 import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.repository.OrderRepository;
 import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
@@ -138,11 +141,33 @@ class FulfillmentFasesYGuiasTest {
 
         assertThat(pasos).extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO", "EN_ADUANA");
         assertThat(pasos.getFirst().occurredAt()).isEqualTo(salida);
-        assertThat(pasos).allSatisfy(p -> {
-            assertThat(p.description()).isNull();
-            assertThat(p.location()).isNull();
-        });
+        // Cada paso lleva su nombre: sin descripción, la app instalada los junta todos en uno.
+        assertThat(pasos).extracting(TrackingEventView::description).containsExactly("En tránsito", "En aduana");
+        assertThat(pasos).allSatisfy(p -> assertThat(p.location()).isNull());
         verify(mapper, never()).toEventViews(any());
+    }
+
+    @Test
+    void elNombreDelPasoSaleEnElIdiomaDeLaPeticion() {
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
+                .thenReturn(List.of(hito("EN_REPARTO", Instant.now())));
+        LocaleHolder.set("de");
+        try {
+            assertThat(service.myTrackingView(order.getUserId(), order.getId()).events().getFirst().description())
+                    .isEqualTo("In Zustellung");
+        } finally {
+            LocaleHolder.clear();
+        }
+    }
+
+    /** Una fase nueva que se enseñe sin nombre tumbaría el seguimiento de quien la tenga. */
+    @Test
+    void todasLasFasesQueVeElCompradorTienenNombre() {
+        for (ShipmentPhase fase : ShipmentPhase.values()) {
+            if (fase != ShipmentPhase.EN_ALMACEN) {
+                assertThat(ShipmentPhaseLabel.de(fase, "zh")).isNotBlank();
+            }
+        }
     }
 
     @Test

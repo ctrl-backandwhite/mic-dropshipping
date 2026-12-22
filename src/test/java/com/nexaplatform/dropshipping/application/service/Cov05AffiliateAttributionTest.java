@@ -321,32 +321,22 @@ class Cov05AffiliateAttributionTest {
         return c;
     }
 
+    /** El plazo corre desde la ENTREGA: contarlo desde el alta pagaría comisiones de pedidos aún sin llegar. */
     @Test
-    @DisplayName("solo se aprueban las comisiones que ya pasaron el periodo de devolución")
+    @DisplayName("se aprueban las comisiones de lo entregado antes del periodo de devolución")
     void soloSeApruebanLasComisionesVencidas() {
         AffiliateCommissionEntity due = commission("PENDING", Instant.now().minus(Duration.ofDays(20)), 500);
-        AffiliateCommissionEntity fresh = commission("PENDING", Instant.now().minus(Duration.ofDays(2)), 700);
-        when(commissionRepo.findByStatus("PENDING")).thenReturn(List.of(due, fresh));
+        when(commissionRepo.pendientesEntregadasAntesDe(any())).thenReturn(List.of(due));
         when(affiliateRepo.findById(AFFILIATE_ID)).thenReturn(Optional.of(affiliate("ACTIVE")));
         when(userRepository.findById(OWNER_ID)).thenReturn(Optional.of(affiliate("ACTIVE").getUser()));
 
-        int approved = service.approveDueCommissions();
+        assertThat(service.approveDueCommissions()).isEqualTo(1);
 
-        assertThat(approved).isEqualTo(1);
         assertThat(due.getStatus()).isEqualTo("APPROVED");
         assertThat(due.getApprovedAt()).isNotNull();
-        // Si se aprobara antes de tiempo, se pagaría comisión de pedidos que aún pueden devolverse.
-        assertThat(fresh.getStatus()).isEqualTo("PENDING");
-    }
-
-    @Test
-    @DisplayName("una comisión sin fecha de alta nunca se auto-aprueba")
-    void unaComisionSinFechaDeAltaNoSeAutoAprueba() {
-        AffiliateCommissionEntity noDate = commission("PENDING", null, 500);
-        when(commissionRepo.findByStatus("PENDING")).thenReturn(List.of(noDate));
-
-        assertThat(service.approveDueCommissions()).isZero();
-        assertThat(noDate.getStatus()).isEqualTo("PENDING");
+        ArgumentCaptor<Instant> corte = ArgumentCaptor.forClass(Instant.class);
+        verify(commissionRepo).pendientesEntregadasAntesDe(corte.capture());
+        assertThat(corte.getValue()).isBefore(Instant.now().minus(Duration.ofDays(1)));
     }
 
     /* ===================== revisión antifraude ===================== */

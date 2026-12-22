@@ -38,9 +38,8 @@ public class OAuthRedirectResolver {
      * <p>Si no hay testigo anotado no se inventa ninguno: el destino sale como antes y es el cliente
      * quien decide qué hacer con su ausencia.
      */
-    public String success(OAuthClientTarget target, String accessToken, String refreshToken, String nonce) {
-        String base = target == OAuthClientTarget.MOBILE ? mobileCallbackUrl : frontBaseUrl + "/auth/callback";
-        String destino = base + "#token=" + accessToken + "&refresh=" + refreshToken;
+    public String success(String accessToken, String refreshToken, String nonce) {
+        String destino = mobileCallbackUrl + "#token=" + accessToken + "&refresh=" + refreshToken;
         return nonce == null || nonce.isBlank() ? destino : destino + "&nonce=" + nonce;
     }
 

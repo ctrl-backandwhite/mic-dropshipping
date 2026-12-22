@@ -144,14 +144,15 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
         // evento llega antes de que este manejador cree al usuario, así que en un
         // primer acceso con Google no había a quién avisar y el correo se perdía.
         userUseCase.notifyLoginDetected(user.getEmail());
-        if (target == OAuthClientTarget.WEB && OAuthClientTargetFilter.quiereCookie(request)) {
+        // Al navegador nunca le llegan los testigos: la web recibe siempre la sesión en su cookie.
+        if (target == OAuthClientTarget.WEB) {
             CookiesDeSesionWeb.pon(response, sesionWebService.abre(user.getId(), dispositivo, tokens));
             response.sendRedirect(redirects.successConCookie(OAuthClientTargetFilter.consumeNonce(request)));
             return;
         }
-        // Tokens en el fragmento (#) — no llega al servidor ni a los logs del proxy.
+        // La app: tokens en el fragmento (#), que no llega al servidor ni a los registros del proxy.
         // El testigo con el que ESTE navegador arrancó el flujo, de vuelta y consumido.
-        response.sendRedirect(redirects.success(target, tokens.accessToken(), tokens.refreshToken(),
+        response.sendRedirect(redirects.success(tokens.accessToken(), tokens.refreshToken(),
                 OAuthClientTargetFilter.consumeNonce(request)));
     }
 

@@ -4,6 +4,40 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.14] — 2026-12-22
+
+**Avisos al comprador** (v219)
+
+- **Solo los esenciales**, por correo, bandeja y móvil: pago confirmado, enviado, en reparto, entregado (y cada paquete
+  si son varios), incidencia, devolución y reembolso. Dejan de mandarse los del almacén, la aduana y la llegada al país,
+  y se borran de la bandeja los ya guardados.
+- **La bandeja guarda los 300 últimos de cada usuario** y se lee en el idioma de la pantalla, no en el del día del envío.
+- **El seguimiento enseña un paso por fase**, sin el texto en inglés del transportista. El panel los sigue viendo todos.
+
+**Dinero** (v217 y v218)
+
+- No se devuelve un pedido que no se cobró; dos cancelaciones o reembolsos a la vez abonan una sola vez; una variante
+  de otro producto no se vende; un pedido de tienda no se duplica y las comisiones de una solicitud no se pagan dos veces.
+- Los webhooks de PayPal se comprueban con PayPal (`PAYPAL_WEBHOOK_ID`) y los cobros en USDT caducan a los 3 días.
+
+**Accesos** (v215)
+
+- La IP del CDN solo se acepta con su prueba; los límites y la revocación miran la ruta decodificada.
+- Revocaciones duraderas, direcciones internas cerradas a las tiendas, secretos de tiendas y webhooks cifrados, e
+  intentos limitados en el código de baja. Captcha de un solo uso entre réplicas.
+- Cambiar la verificación en dos pasos pide confirmar la identidad; renovar la sesión no cuenta como identificarse.
+- Retirado el formulario `/login` del servidor, y la vuelta de Google y GitHub a la web con los testigos en la dirección.
+
+**Catálogo y conectores**
+
+- La tienda del cliente recibe el precio de venta en su divisa e idioma, sin datos del proveedor; la API de socios, la
+  cotización, las zonas y las tarifas tampoco los dan, y cada webhook va solo a su socio.
+- Sin sesión solo se ve la primera página del catálogo, e importar por dirección exige sesión. Listados de administración
+  con tope de 200 y fotos de reseña de hasta 26 MP.
+- Los nombres no admiten `<` ni `>` y van escapados en los correos.
+
+**CI**: acciones e imágenes fijadas por huella; las llaves solo están en el trabajo que publica.
+
 ## [0.1.0-alpha.13] — 2026-12-22
 
 - **La web deja de tener los testigos de acceso: viven en la base de datos** (patrón BFF, RFC 10017 §6.1). Con
