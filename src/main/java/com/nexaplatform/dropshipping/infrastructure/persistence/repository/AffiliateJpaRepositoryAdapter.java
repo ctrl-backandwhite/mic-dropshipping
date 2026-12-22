@@ -1,8 +1,11 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
 import java.util.Optional;
@@ -22,4 +25,9 @@ public interface AffiliateJpaRepositoryAdapter extends JpaRepository<AffiliateEn
             + "and u.role <> com.nexaplatform.dropshipping.domain.enums.UserRole.OPERATOR "
             + "order by a.earningsUsdCents desc")
     List<AffiliateEntity> findAllWithUser();
+
+    /** La fila bloqueada hasta el final de la transacción, con lo último confirmado. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select x from AffiliateEntity x where x.id = :id")
+    Optional<AffiliateEntity> bloquea(@Param("id") UUID id);
 }

@@ -129,6 +129,9 @@ public interface PaymentUseCase extends BaseUseCase<Payment, Payment, UUID> {
      */
     boolean cancelaPagosEnCurso(UUID orderId);
 
+    /** Bloquea las filas de los pagos del pedido hasta el final de la transacción. */
+    void bloqueaPagos(UUID orderId);
+
     /* ============ Webhook dispatch (signature verified in the controller) ============ */
 
     /** Handle a signature-verified Stripe event; returns the HTTP body to echo back. */

@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -108,8 +109,8 @@ class Cov09PaymentRechargeTest {
                         .mock(com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
+                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     /** Usuario existente, wallet disponible y pasarela que abre el cobro sin incidencias. */

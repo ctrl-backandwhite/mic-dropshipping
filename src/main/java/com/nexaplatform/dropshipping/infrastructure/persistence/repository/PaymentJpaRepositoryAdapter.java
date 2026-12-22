@@ -30,4 +30,14 @@ public interface PaymentJpaRepositoryAdapter extends JpaRepository<PaymentEntity
     /** Proyección de la moneda de liquidación (sin cargar el usuario lazy) — para la factura. */
     @Query("SELECT p.settlementCurrency FROM PaymentEntity p WHERE p.orderId = :orderId ORDER BY p.createdAt DESC")
     List<String> findSettlementCurrenciesByOrderId(@Param("orderId") UUID orderId);
+
+    /** En Checkout la referencia es la sesión ({@code cs_…}) y el PaymentIntent solo consta en la respuesta. */
+    @Query(value = """
+            SELECT * FROM payment
+             WHERE provider = 'stripe'
+               AND (provider_ref = :intent OR provider_response ->> 'paymentIntent' = :intent
+                    OR provider_response ->> 'stripe_payment_intent' = :intent)
+             ORDER BY created_at DESC LIMIT 1
+            """, nativeQuery = true)
+    Optional<PaymentEntity> findByStripeIntent(@Param("intent") String intent);
 }

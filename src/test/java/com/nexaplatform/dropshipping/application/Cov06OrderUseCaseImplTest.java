@@ -149,6 +149,9 @@ class Cov06OrderUseCaseImplTest {
     @org.mockito.Mock
     com.nexaplatform.dropshipping.application.service.UnserviceableZoneService unserviceableZoneService;
 
+    @Mock
+    com.nexaplatform.dropshipping.application.service.OrderChargeService orderChargeService;
+
     @InjectMocks
     OrderUseCaseImpl useCase;
 
@@ -178,6 +181,7 @@ class Cov06OrderUseCaseImplTest {
             return o;
         });
         when(orderRepository.findById(any())).thenAnswer(inv -> Optional.ofNullable(guardadas.get(inv.getArgument(0))));
+        when(orderRepository.findByIdForUpdate(any())).thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
     }
 
     /* ============================ checkout ============================ */
@@ -422,9 +426,9 @@ class Cov06OrderUseCaseImplTest {
     void laLineaCongelaLaFotoDeLaVarianteAntesQueLaDelProducto() {
         ProductEntity producto = producto("10.00");
         producto.setImages(new ArrayList<>(List.of(imagen("https://1688/producto.jpg"))));
-        ProductVariantEntity variante = ProductVariantEntity.builder().sku("V1").price(new BigDecimal("10.00"))
-                .active(true).imageCdnUrl("https://cdn/variante.jpg").imageSourceUrl("https://1688/variante.jpg")
-                .build();
+        ProductVariantEntity variante = ProductVariantEntity.builder().product(producto).sku("V1")
+                .price(new BigDecimal("10.00")).active(true).imageCdnUrl("https://cdn/variante.jpg")
+                .imageSourceUrl("https://1688/variante.jpg").build();
         variante.setId(UUID.randomUUID());
         prepararCatalogo(producto, "10.00");
         when(variantRepository.findById(variante.getId())).thenReturn(Optional.of(variante));

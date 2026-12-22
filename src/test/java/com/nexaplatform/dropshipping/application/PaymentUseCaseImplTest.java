@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
@@ -84,8 +85,8 @@ class PaymentUseCaseImplTest {
                 userRepository, orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService,
-                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(CartService.class),
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
+                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     @Test
@@ -178,7 +179,7 @@ class PaymentUseCaseImplTest {
                 .status(com.nexaplatform.dropshipping.domain.enums.OrderStatus.AWAITING_PAYMENT).totalCents(5000)
                 .build();
         order.setId(orderId);
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(orderRepository.findByIdForUpdate(orderId)).thenReturn(Optional.of(order));
         com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity user = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity();
         user.setStripeCustomerId("cus_1");
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));

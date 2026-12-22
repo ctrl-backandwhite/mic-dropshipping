@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
@@ -138,8 +139,8 @@ class OrderLineSnapshotTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, router,
-                checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
+                tramos, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
+                orderEmailService, router, checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
                 mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
                 supplierPurchaseService, declarationGroups, trackingRepository, orderIndexer, orderSearchService,
                 mock(CartService.class));
@@ -227,6 +228,8 @@ class OrderLineSnapshotTest {
         pricedAt("100.00");
         UUID variantId = UUID.randomUUID();
         ProductVariantEntity v = new ProductVariantEntity();
+        v.setActive(true);
+        v.setProduct(productRepository.findById(productId).orElseThrow());
         v.setId(variantId);
         v.setImageCdnUrl("https://cdn/variante-roja.jpg");
         v.setImageSourceUrl("https://1688/variante-roja.jpg");
@@ -242,6 +245,8 @@ class OrderLineSnapshotTest {
         pricedAt("100.00");
         UUID variantId = UUID.randomUUID();
         ProductVariantEntity v = new ProductVariantEntity();
+        v.setActive(true);
+        v.setProduct(productRepository.findById(productId).orElseThrow());
         v.setId(variantId);
         v.setImageSourceUrl("https://1688/variante-roja.jpg");
         when(variantRepository.findById(variantId)).thenReturn(Optional.of(v));
@@ -257,6 +262,8 @@ class OrderLineSnapshotTest {
         pricedAt("100.00");
         UUID variantId = UUID.randomUUID();
         ProductVariantEntity v = new ProductVariantEntity();
+        v.setActive(true);
+        v.setProduct(productRepository.findById(productId).orElseThrow());
         v.setId(variantId);
         v.setImageCdnUrl("   ");
         v.setImageSourceUrl("");
@@ -305,6 +312,8 @@ class OrderLineSnapshotTest {
         pricedAt("100.00");
         UUID variantId = UUID.randomUUID();
         ProductVariantEntity v = new ProductVariantEntity();
+        v.setActive(true);
+        v.setProduct(productRepository.findById(productId).orElseThrow());
         v.setId(variantId);
         v.setPrice(new BigDecimal("85.50"));
         v.setSku("SKU-ROJO-M");

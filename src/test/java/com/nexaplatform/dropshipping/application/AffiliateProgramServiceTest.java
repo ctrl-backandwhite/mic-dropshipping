@@ -172,7 +172,8 @@ class AffiliateProgramServiceTest {
         AffiliateCommissionEntity c2 = AffiliateCommissionEntity.builder().affiliateId(affiliateId)
                 .conversionId(UUID.randomUUID()).amountCents(2500).currency("EUR").percentage(BigDecimal.TEN)
                 .status("APPROVED").build();
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(List.of(c1, c2));
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED"))
+                .thenReturn(List.of(c1, c2));
         WalletTransaction tx = new WalletTransaction();
         tx.setId(UUID.randomUUID());
         when(walletUseCase.adminTopup(eq(affiliateUserId), eq(5500L), any(), any())).thenReturn(tx);
@@ -185,7 +186,9 @@ class AffiliateProgramServiceTest {
             saved[0] = p;
             return p;
         });
-        when(payoutRepo.findById(any())).thenAnswer(i -> Optional.ofNullable(saved[0]));
+        when(commissionRepo.findByPayoutIdAndStatus(any(), eq("APPROVED"))).thenReturn(List.of(c1, c2));
+        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(a));
+        when(payoutRepo.bloquea(any())).thenAnswer(i -> Optional.ofNullable(saved[0]));
 
         long paid = service.payoutApproved(affiliateId, false); // 55.00 EUR ≥ 50.00 min
 
@@ -223,7 +226,8 @@ class AffiliateProgramServiceTest {
         AffiliateCommissionEntity c = AffiliateCommissionEntity.builder().affiliateId(affiliateId)
                 .conversionId(UUID.randomUUID()).amountCents(1000).currency("EUR").percentage(BigDecimal.TEN)
                 .status("APPROVED").build();
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(List.of(c));
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED"))
+                .thenReturn(List.of(c));
 
         assertThatThrownBy(() -> service.requestPayout(affiliateUserId)).isInstanceOf(BusinessException.class);
         verify(payoutRepo, never()).save(any());
@@ -236,7 +240,8 @@ class AffiliateProgramServiceTest {
         AffiliateCommissionEntity c1 = AffiliateCommissionEntity.builder().affiliateId(affiliateId)
                 .conversionId(UUID.randomUUID()).amountCents(1000).currency("EUR").percentage(BigDecimal.TEN)
                 .status("APPROVED").build();
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(List.of(c1));
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED"))
+                .thenReturn(List.of(c1));
 
         long paid = service.payoutApproved(affiliateId, false); // 10.00 < 50.00 min
 

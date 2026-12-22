@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -47,6 +48,22 @@ public interface PromotionRepository extends JpaRepository<PromotionEntity, UUID
     /** Resuelve un cupón por su código, sin distinguir mayúsculas. */
     @Query("select p from PromotionEntity p where upper(p.code) = upper(:code)")
     Optional<PromotionEntity> findByCodeIgnoreCase(@Param("code") String code);
+
+    /** Gasta un uso si queda alguno. Cero filas: el cupón se agotó mientras tanto. */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update PromotionEntity p set p.usedCount = p.usedCount + 1, p.updatedAt = :ahora
+             where p.id = :id and (p.maxUses is null or p.usedCount < p.maxUses)
+            """)
+    int reservaUso(@Param("id") UUID id, @Param("ahora") Instant ahora);
+
+    /** Devuelve un uso, sin bajar de cero. */
+    @Modifying(flushAutomatically = true)
+    @Query("""
+            update PromotionEntity p set p.usedCount = p.usedCount - 1, p.updatedAt = :ahora
+             where p.id = :id and p.usedCount > 0
+            """)
+    int devuelveUso(@Param("id") UUID id, @Param("ahora") Instant ahora);
 
     List<PromotionEntity> findAllByOrderByCreatedAtDesc();
 }

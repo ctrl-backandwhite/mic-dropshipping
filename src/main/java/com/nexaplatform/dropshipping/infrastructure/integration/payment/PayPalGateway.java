@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.payment;
 
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.domain.enums.PaymentClientTarget;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethod;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
@@ -48,6 +50,9 @@ public class PayPalGateway implements PaymentGateway {
     private String clientId;
     @Value("${nexadrop.paypal.client-secret:}")
     private String clientSecret;
+    /** Identificador del webhook en el panel de PayPal: hace falta para comprobar la firma de sus avisos. */
+    @Value("${nexadrop.paypal.webhook-id:}")
+    private String webhookId;
     @Value("${nexadrop.paypal.base-url:https://api-m.sandbox.paypal.com}")
     private String baseUrl;
     @Value("${nexadrop.paypal.return-url:http://localhost:3003/wallet/paypal-return}")
@@ -205,24 +210,64 @@ public class PayPalGateway implements PaymentGateway {
      * Digs the capture id out of a PayPal Orders Capture response
      * ({@code purchase_units[0].payments.captures[0].id}). Returns null if absent.
      */
-    @SuppressWarnings("unchecked")
     public static String extractCaptureId(Map<String, Object> captureResponse) {
-        if (captureResponse == null)
-            return null;
-        Object units = captureResponse.get("purchase_units");
-        if (!(units instanceof List<?> unitList) || unitList.isEmpty())
-            return null;
-        Object first = unitList.get(0);
-        if (!(first instanceof Map<?, ?> unit))
-            return null;
-        Object payments = ((Map<String, Object>) unit).get("payments");
-        if (!(payments instanceof Map<?, ?> pay))
-            return null;
-        Object captures = ((Map<String, Object>) pay).get("captures");
-        if (!(captures instanceof List<?> capList) || capList.isEmpty())
-            return null;
-        Object cap = capList.get(0);
-        return cap instanceof Map<?, ?> capMap ? String.valueOf(((Map<String, Object>) capMap).get("id")) : null;
+        return campoDeLaCaptura(captureResponse, "id");
+    }
+
+    /** Estado de la CAPTURA, que es donde consta si el dinero llegó. Null si la respuesta no la trae. */
+    public static String extractCaptureStatus(Map<String, Object> captureResponse) {
+        return campoDeLaCaptura(captureResponse, STATUS);
+    }
+
+    private static String campoDeLaCaptura(Map<String, Object> captureResponse, String campo) {
+        // El aviso de captura (webhook) trae la captura suelta; la respuesta de la API, dentro de la orden.
+        Object cap = hijo(hijo(hijo(hijo(hijo(captureResponse, "purchase_units"), 0), "payments"), "captures"), 0);
+        if (cap == null) {
+            cap = hijo(captureResponse, "webhook_capture");
+        }
+        Object valor = hijo(cap, campo);
+        return valor == null ? null : String.valueOf(valor);
+    }
+
+    /** Orden a la que pertenece un aviso: la suya en los de captura, el propio recurso en los demás. */
+    public static String ordenDelEvento(Map<String, Object> recurso) {
+        Object orden = hijo(hijo(hijo(recurso, "supplementary_data"), "related_ids"), "order_id");
+        return String.valueOf(orden != null ? orden : hijo(recurso, "id"));
+    }
+
+    private static Object hijo(Object padre, Object clave) {
+        if (padre instanceof Map<?, ?> mapa) {
+            return mapa.get(clave);
+        }
+        if (padre instanceof List<?> lista && clave instanceof Integer i && i < lista.size()) {
+            return lista.get(i);
+        }
+        return null;
+    }
+
+    /**
+     * ¿Mandó PayPal este aviso? Se lo preguntamos a PayPal ({@code verify-webhook-signature}): firma con su
+     * certificado, no con un secreto compartido. Sin el identificador del webhook, sin cabeceras o sin
+     * respuesta, el aviso se rechaza.
+     */
+    public boolean avisoAutentico(String payload, Map<String, String> cabeceras) {
+        if (!isActive() || webhookId == null || webhookId.isBlank()
+                || cabeceras.values().stream().anyMatch(v -> v == null || v.isBlank())) {
+            return false;
+        }
+        try {
+            Map<String, Object> cuerpo = new HashMap<>(cabeceras);
+            cuerpo.put("webhook_id", webhookId);
+            cuerpo.put("webhook_event", new ObjectMapper().readValue(payload, Map.class));
+            Map<String, Object> resp = webClientBuilder.build().post()
+                    .uri(baseUrl + "/v1/notifications/verify-webhook-signature")
+                    .header(AUTHORIZATION, BEARER + fetchAccessToken()).header(CONTENT_TYPE, APPLICATION_JSON)
+                    .bodyValue(cuerpo).retrieve().bodyToMono(MAP_TYPE).timeout(Duration.ofSeconds(15)).block();
+            return resp != null && "SUCCESS".equals(resp.get("verification_status"));
+        } catch (RuntimeException | JsonProcessingException e) {
+            log.warn("PayPal no ha podido verificar el aviso: {}", e.getMessage());
+            return false;
+        }
     }
 
     private String fetchAccessToken() {

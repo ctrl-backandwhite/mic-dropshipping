@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application;
 
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
 import com.nexaplatform.dropshipping.application.service.PromotionService.Discounted;
 import com.nexaplatform.dropshipping.domain.enums.PromotionKind;
@@ -29,7 +30,9 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -393,32 +396,46 @@ class PromotionServiceTest {
         // usarlo en el pedido que SÍ paga (tope por persona) y el cupón consume un uso que nadie disfrutó.
         UUID promo = UUID.randomUUID();
         UUID pedido = UUID.randomUUID();
-        PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
-        p.setUsedCount(3);
         PromotionRedemptionEntity canje = PromotionRedemptionEntity.builder().promotionId(promo)
                 .userId(UUID.randomUUID()).orderId(pedido).amountCents(500).build();
         when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of(canje));
-        when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
 
         assertThat(service.liberaCanje(pedido)).isEqualTo(1);
 
-        assertThat(p.getUsedCount()).isEqualTo(2);
+        verify(promotionRepository).devuelveUso(eq(promo), any());
         verify(redemptionRepository).deleteAll(List.of(canje));
     }
 
+    /** El último uso se lo lleva UN pedido: si la reserva no encuentra sitio, el pedido no sale con descuento. */
     @Test
-    void liberarElCuponNuncaDejaElContadorPorDebajoDeCero() {
+    void siElCuponSeAgotaMientrasSePagaElPedidoSeRechaza() {
         UUID promo = UUID.randomUUID();
+        when(promotionRepository.findById(promo))
+                .thenReturn(Optional.of(promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON)));
+        when(promotionRepository.reservaUso(eq(promo), any())).thenReturn(0);
+        UUID comprador = UUID.randomUUID();
+        UUID pedido = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.recordUse(promo, comprador, pedido, 500)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "COUPON_JUST_EXHAUSTED");
+        verify(redemptionRepository, never()).save(any());
+    }
+
+    /** Dos pedidos a la vez de la misma persona con un cupón de un uso por persona: el segundo no lo gasta. */
+    @Test
+    void elTopePorPersonaSeVuelveAMirarConElCuponReservado() {
+        UUID promo = UUID.randomUUID();
+        UUID comprador = UUID.randomUUID();
         UUID pedido = UUID.randomUUID();
         PromotionEntity p = promo("X", "10", PromotionScope.ALL, PromotionKind.COUPON);
-        p.setUsedCount(0);
-        when(redemptionRepository.findByOrderId(pedido)).thenReturn(List.of(PromotionRedemptionEntity.builder()
-                .promotionId(promo).userId(UUID.randomUUID()).orderId(pedido).amountCents(1).build()));
+        p.setId(promo);
+        p.setMaxUsesPerUser(1);
         when(promotionRepository.findById(promo)).thenReturn(Optional.of(p));
+        when(promotionRepository.reservaUso(eq(promo), any())).thenReturn(1);
+        when(redemptionRepository.countByPromotionIdAndUserId(promo, comprador)).thenReturn(1L);
 
-        service.liberaCanje(pedido);
-
-        assertThat(p.getUsedCount()).isZero();
+        assertThatThrownBy(() -> service.recordUse(promo, comprador, pedido, 500))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test

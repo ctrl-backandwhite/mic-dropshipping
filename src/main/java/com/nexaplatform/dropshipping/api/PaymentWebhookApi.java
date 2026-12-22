@@ -20,10 +20,14 @@ public interface PaymentWebhookApi {
     ResponseEntity<String> stripe(@RequestBody String payload,
             @RequestHeader(value = "Stripe-Signature", required = false) String sig);
 
-    @Operation(summary = "Receive a PayPal webhook event (HMAC verified)")
+    @Operation(summary = "Receive a PayPal webhook event (verified with PayPal)")
     @PostMapping("/paypal")
     ResponseEntity<String> paypal(@RequestBody String payload,
-            @RequestHeader(value = "PayPal-Transmission-Sig", required = false) String sig);
+            @RequestHeader(value = "PayPal-Transmission-Sig", required = false) String firma,
+            @RequestHeader(value = "PayPal-Auth-Algo", required = false) String algoritmo,
+            @RequestHeader(value = "PayPal-Cert-Url", required = false) String certificado,
+            @RequestHeader(value = "PayPal-Transmission-Id", required = false) String id,
+            @RequestHeader(value = "PayPal-Transmission-Time", required = false) String hora);
 
     @Operation(summary = "Receive a Coinbase Commerce webhook event (HMAC verified)")
     @PostMapping("/coinbase")

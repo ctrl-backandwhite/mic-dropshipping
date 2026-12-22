@@ -92,6 +92,11 @@ public class PaymentRepositoryImpl implements PaymentRepository {
     }
 
     @Override
+    public Optional<Payment> findByStripeIntent(String paymentIntentId) {
+        return paymentJpaRepositoryAdapter.findByStripeIntent(paymentIntentId).map(paymentEntityMapper::toDomain);
+    }
+
+    @Override
     public List<Payment> findByOrderIdOrderByCreatedAtDesc(UUID orderId) {
         return paymentEntityMapper.toDomainList(paymentJpaRepositoryAdapter.findByOrderIdOrderByCreatedAtDesc(orderId));
     }

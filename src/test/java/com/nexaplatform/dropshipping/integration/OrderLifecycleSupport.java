@@ -7,6 +7,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MediaType;
+import org.springframework.test.web.reactive.server.WebTestClient;
 
 import java.math.BigDecimal;
 import java.sql.Timestamp;
@@ -280,6 +281,18 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
      */
     protected Map<String, Object> checkout(UUID userId, UUID productoId, UUID varianteId, int cantidad, String metodo,
             String claveIdem) {
+        return pideCheckout(userId, productoId, varianteId, cantidad, metodo, claveIdem).expectStatus().isCreated()
+                .expectBody(MAPA).returnResult().getResponseBody();
+    }
+
+    /** El código con el que contesta el checkout, para los que se tienen que rechazar. */
+    protected int codigoDeCheckout(UUID userId, UUID productoId, UUID varianteId, int cantidad, String metodo) {
+        return pideCheckout(userId, productoId, varianteId, cantidad, metodo, null).returnResult(Void.class).getStatus()
+                .value();
+    }
+
+    private WebTestClient.ResponseSpec pideCheckout(UUID userId, UUID productoId, UUID varianteId, int cantidad,
+            String metodo, String claveIdem) {
         Map<String, Object> direccion = new LinkedHashMap<>();
         direccion.put("fullName", "Cliente Ciclo");
         direccion.put("phone", "+34600000001");
@@ -311,8 +324,7 @@ abstract class OrderLifecycleSupport extends BaseIntegration {
                     {
                         h.set("Idempotency-Key", claveIdem != null ? claveIdem : UUID.randomUUID().toString());
                     }
-                }).bodyValue(cuerpo).exchange().expectStatus().isCreated().expectBody(MAPA).returnResult()
-                .getResponseBody();
+                }).bodyValue(cuerpo).exchange();
     }
 
     /** Pedido PAGADO con saldo, listo para recorrer el ciclo. Devuelve su id. */

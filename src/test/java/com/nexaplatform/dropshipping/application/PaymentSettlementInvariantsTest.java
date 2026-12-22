@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -123,7 +124,8 @@ class PaymentSettlementInvariantsTest {
                 orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
                 customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
                 currencyRateService, new OrderAmounts(currencyRateService), stockService, supplierPurchaseService,
-                opsAlertService, cartService, notificationUseCase, new EfectosTrasCommit(null));
+                opsAlertService, mock(OrderChargeService.class), cartService, notificationUseCase,
+                new EfectosTrasCommit(null));
     }
 
     private Payment recharge(PaymentStatus status, String providerRef) {
@@ -454,7 +456,7 @@ class PaymentSettlementInvariantsTest {
         verify(supplierPurchaseService, never()).planPurchases(any());
         verify(stockService, never()).deductForOrder(any());
         verify(cartService, never()).removePurchased(any());
-        verify(auditLogger).log(eq("order_payment.refunded_on_closed_order"), any(), any());
+        verify(auditLogger).log(eq("order_payment.refunded_surplus"), any(), any());
     }
 
     @Test

@@ -522,7 +522,8 @@ nexadrop:
     enabled: ${PAYPAL_ENABLED:false}
     client-id: ${PAYPAL_CLIENT_ID:}
     client-secret: ${PAYPAL_CLIENT_SECRET:}
-    webhook-secret: ${PAYPAL_WEBHOOK_SECRET:}
+    # Identificador del webhook en el panel de PayPal. Sin él sus avisos se rechazan: no hay con qué comprobarlos.
+    webhook-id: ${PAYPAL_WEBHOOK_ID:}
     base-url: ${PAYPAL_BASE_URL:https://api-m.sandbox.paypal.com}
     return-url: ${PAYPAL_RETURN_URL:http://localhost:3003/wallet/paypal-return}
     cancel-url: ${PAYPAL_CANCEL_URL:http://localhost:3003/wallet/recharge?cancelled=1}

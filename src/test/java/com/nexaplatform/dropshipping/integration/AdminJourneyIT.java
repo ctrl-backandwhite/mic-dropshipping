@@ -1168,30 +1168,14 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(saldoCliente()).as("el dinero no se puede devolver dos veces").isEqualTo(antes);
                 }),
 
-                paso("Cancelar un pedido YA reembolsado no vuelve a mover dinero", () -> {
+                paso("Cancelar un pedido YA reembolsado no lo toca ni mueve dinero", () -> {
                     long antes = saldoCliente();
                     Respuesta r = llamar(HttpMethod.POST, "/api/admin/orders/" + idPedido + "/cancel", tokenAdmin,
                             null);
                     assertThat(r.status()).isEqualTo(200);
-                    assertThat(r.cuerpo().get("status").asText()).isEqualTo("CANCELLED");
+                    assertThat(r.cuerpo().get("status").asText()).isEqualTo("REFUNDED");
                     assertThat(saldoCliente()).isEqualTo(antes);
                 }),
-
-                paso("Reembolsar un pedido cancelado se rechaza y no mueve un céntimo", () -> {
-                    long antes = saldoCliente();
-                    Respuesta r = llamar(HttpMethod.POST, "/api/admin/orders/" + idPedido + "/refund", tokenAdmin,
-                            null);
-                    assertThat(r.status()).isEqualTo(422);
-                    assertThat(saldoCliente()).isEqualTo(antes);
-                    assertThat(textoEnBd("SELECT status FROM customer_order WHERE id = ?", idPedido))
-                            .isEqualTo("CANCELLED");
-                }),
-
-                paso("Cancelar un pedido ya cancelado es idempotente",
-                        () -> assertThat(
-                                llamar(HttpMethod.POST, "/api/admin/orders/" + idPedido + "/cancel", tokenAdmin, null)
-                                        .cuerpo().get("status").asText())
-                                .isEqualTo("CANCELLED")),
 
                 paso("Un lote de reembolsos sobre identificadores inexistentes no tumba la petición", () -> {
                     Respuesta r = llamar(HttpMethod.POST, "/api/admin/orders/bulk-refund", tokenAdmin,

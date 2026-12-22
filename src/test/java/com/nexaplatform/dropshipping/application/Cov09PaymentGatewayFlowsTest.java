@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -133,8 +134,8 @@ class Cov09PaymentGatewayFlowsTest {
                         .mock(com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
+                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     private Payment payment(PaymentMethod method, PaymentStatus status, String providerRef, boolean forOrder) {
@@ -190,7 +191,7 @@ class Cov09PaymentGatewayFlowsTest {
     @Test
     void unaCapturaCompletadaEnPaypalAbonaElSaldoDeLaRecarga() {
         Payment p = payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
-        when(paypal.capture("PAYID-1")).thenReturn(Map.of("status", "COMPLETED"));
+        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("COMPLETED"));
 
         Payment out = subject.capturePayPal(userId, paymentId);
 
@@ -242,7 +243,7 @@ class Cov09PaymentGatewayFlowsTest {
     void confirmarUnPedidoDePaypalDelegaEnLaCapturaDelLadoServidor() {
         payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", true);
         order(OrderStatus.AWAITING_PAYMENT);
-        when(paypal.capture("PAYID-1")).thenReturn(Map.of("status", "COMPLETED"));
+        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("COMPLETED"));
 
         assertThat(subject.confirmOrderPayment(userId, orderId, paymentId).getStatus())
                 .isEqualTo(PaymentStatus.SUCCEEDED);
@@ -562,5 +563,31 @@ class Cov09PaymentGatewayFlowsTest {
         payment(PaymentMethod.CARD, PaymentStatus.REQUIRES_ACTION, "cs_mock_x", false);
 
         assertThatThrownBy(() -> subject.confirmMockRecharge(userId, paymentId)).isInstanceOf(BusinessException.class);
+    }
+
+    /** Lo que contesta PayPal al capturar: la ORDEN siempre completada y, dentro, el estado del dinero. */
+    private static Map<String, Object> capturaDePayPal(String estado) {
+        return Map.of("status", "COMPLETED", "purchase_units",
+                List.of(Map.of("payments", Map.of("captures", List.of(Map.of("id", "CAP-1", "status", estado))))));
+    }
+
+    /** Un eCheck o una revisión de riesgo: la orden sale completada y el dinero no ha llegado. */
+    @Test
+    void unaCapturaRetenidaPorPaypalNoAbonaSaldoYSeAvisa() {
+        payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
+        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("PENDING"));
+
+        assertThat(subject.capturePayPal(userId, paymentId).getStatus()).isEqualTo(PaymentStatus.PROCESSING);
+
+        verify(walletUseCase, never()).deposit(any(), anyLong(), any(), any(), any());
+        verify(opsAlertService).paymentFailed(eq("paypal"), anyString(), anyString(), anyString());
+    }
+
+    @Test
+    void unaCapturaDenegadaPorPaypalFallaElPago() {
+        payment(PaymentMethod.PAYPAL, PaymentStatus.REQUIRES_ACTION, "PAYID-1", false);
+        when(paypal.capture("PAYID-1")).thenReturn(capturaDePayPal("DECLINED"));
+
+        assertThat(subject.capturePayPal(userId, paymentId).getStatus()).isEqualTo(PaymentStatus.FAILED);
     }
 }

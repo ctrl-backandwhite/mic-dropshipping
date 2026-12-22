@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.application.service.AffiliateProgramService
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ProductSubsidyService;
@@ -40,6 +41,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.core.context.SecurityContextHolder;
 
 import java.math.BigDecimal;
 import java.util.List;
@@ -93,6 +97,8 @@ class OrderUseCaseImplTest {
     @Mock
     PaymentUseCase paymentUseCase;
     @Mock
+    OrderChargeService orderChargeService;
+    @Mock
     OrderEmailService orderEmailService;
     @Mock
     FulfillmentProvider cainiao;
@@ -136,6 +142,9 @@ class OrderUseCaseImplTest {
         lenient().when(router.cotizarBultos(any(), anyList(), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
+        // El cerrojo relee la misma fila: aquí, lo que cada prueba diga que hay guardado.
+        lenient().when(orderRepository.findByIdForUpdate(any()))
+                .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         // Por defecto, sin impuesto ni recargo de despacho: total = subtotal + envío, como en los
         // tests de billing existentes. El envío devuelto es el mismo que entra (sin handling fee).
         lenient()
@@ -251,8 +260,8 @@ class OrderUseCaseImplTest {
         ProductEntity product = ProductEntity.builder().status(ProductStatus.ACTIVE).basePrice(new BigDecimal("10"))
                 .moq(1).titleZh("p").build();
         product.setId(productId);
-        ProductVariantEntity variant = ProductVariantEntity.builder().price(new BigDecimal("15")).sku("V1").stock(10)
-                .active(true).build();
+        ProductVariantEntity variant = ProductVariantEntity.builder().product(product).price(new BigDecimal("15"))
+                .sku("V1").stock(10).active(true).build();
         variant.setId(variantId);
 
         when(productRepository.findById(productId)).thenReturn(Optional.of(product));
@@ -314,6 +323,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-1").totalCents(2500)
                 .build();
         order.setId(id);
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -321,7 +331,7 @@ class OrderUseCaseImplTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.REFUNDED);
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(2500L),
-                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("refund-" + id),
+                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("order-refund-" + id),
                 org.mockito.ArgumentMatchers.anyString());
     }
 
@@ -334,6 +344,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-9").totalCents(1500)
                 .build();
         order.setId(id);
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -341,7 +352,7 @@ class OrderUseCaseImplTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(1500L),
-                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("cancel-" + id),
+                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("order-refund-" + id),
                 org.mockito.ArgumentMatchers.anyString());
     }
 
@@ -462,6 +473,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-7").totalCents(3000)
                 .build();
         order.setId(id);
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -469,7 +481,7 @@ class OrderUseCaseImplTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(walletUseCase).deposit(org.mockito.ArgumentMatchers.eq(buyer), org.mockito.ArgumentMatchers.eq(3000L),
-                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("cancel-" + id),
+                org.mockito.ArgumentMatchers.eq(id), org.mockito.ArgumentMatchers.eq("order-refund-" + id),
                 org.mockito.ArgumentMatchers.anyString());
     }
 
@@ -523,6 +535,7 @@ class OrderUseCaseImplTest {
         com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity();
         comprador.setEmail("comprador@example.com");
         comprador.setLanguage("es");
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
         when(paymentUseCase.listOrderPayments(id)).thenReturn(List.of());
@@ -552,6 +565,7 @@ class OrderUseCaseImplTest {
                 .build();
         order.setId(id);
         when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -560,7 +574,7 @@ class OrderUseCaseImplTest {
         assertThat(cancelado.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(walletUseCase, org.mockito.Mockito.times(1)).deposit(org.mockito.ArgumentMatchers.eq(buyer),
                 org.mockito.ArgumentMatchers.eq(1736L), org.mockito.ArgumentMatchers.eq(id),
-                org.mockito.ArgumentMatchers.eq("cancel-" + id), org.mockito.ArgumentMatchers.anyString());
+                org.mockito.ArgumentMatchers.eq("order-refund-" + id), org.mockito.ArgumentMatchers.anyString());
         verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.anyString());
         // El motivo del admin se queda en ESTA compra, no el genérico del pedido.
@@ -618,6 +632,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).totalCents(1736).build();
         order.setId(id);
         when(supplierPurchaseService.orderIdOf(compra)).thenReturn(id);
+        when(orderChargeService.cobradoConSaldo(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(walletUseCase.deposit(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
                 .thenThrow(new IllegalStateException("Stripe caído"));
@@ -662,10 +677,11 @@ class OrderUseCaseImplTest {
     }
 
     /** Variante comprable de un producto, para componer lotes mixtos. */
-    private UUID varianteDe(String sku) {
+    private UUID varianteDe(UUID productId, String sku) {
         UUID id = UUID.randomUUID();
-        ProductVariantEntity variant = ProductVariantEntity.builder().price(new BigDecimal("10")).sku(sku).stock(10)
-                .active(true).build();
+        ProductVariantEntity variant = ProductVariantEntity.builder()
+                .product(productRepository.findById(productId).orElseThrow()).price(new BigDecimal("10")).sku(sku)
+                .stock(10).active(true).build();
         variant.setId(id);
         lenient().when(variantRepository.findById(id)).thenReturn(Optional.of(variant));
         return id;
@@ -688,8 +704,8 @@ class OrderUseCaseImplTest {
         UUID producto = productoConMoq(2);
 
         Order order = orderUseCase.createOrder(UUID.randomUUID(), null,
-                pedidoCon(List.of(new OrderItemInput(producto, varianteDe("ROJO-M"), 1),
-                        new OrderItemInput(producto, varianteDe("AZUL-L"), 1))));
+                pedidoCon(List.of(new OrderItemInput(producto, varianteDe(producto, "ROJO-M"), 1),
+                        new OrderItemInput(producto, varianteDe(producto, "AZUL-L"), 1))));
 
         assertThat(order.getItems()).hasSize(2);
     }
@@ -759,5 +775,101 @@ class OrderUseCaseImplTest {
                 pedidoCon(List.of(new OrderItemInput(producto, null, 50))));
 
         assertThat(order.getItems()).hasSize(1);
+    }
+
+    /* ======================= seguridad: lo que se vende y lo que se devuelve ======================= */
+
+    /**
+     * El precio y el peso de la línea salen de la VARIANTE. Aceptar la de otro producto dejaba comprar un
+     * artículo caro al precio de uno barato (auditoría del 22-dic-2026, crítica).
+     */
+    @Test
+    void laVarianteDeOtroProductoNoSeVende() {
+        UUID caro = productoConMoq(1);
+        UUID barato = varianteDe(productoConMoq(1), "BARATA");
+        CreateOrderRequest req = pedidoCon(List.of(new OrderItemInput(caro, barato, 1)));
+
+        assertThatThrownBy(() -> orderUseCase.createOrder(null, null, req)).isInstanceOf(NotFoundException.class)
+                .hasFieldOrPropertyWithValue("code", "CART_ITEM_UNAVAILABLE");
+        verify(orderRepository, never()).save(any(Order.class));
+    }
+
+    @Test
+    void laVarianteRetiradaNoSeVende() {
+        UUID producto = productoConMoq(1);
+        UUID variante = varianteDe(producto, "RETIRADA");
+        variantRepository.findById(variante).orElseThrow().setActive(false);
+        CreateOrderRequest req = pedidoCon(List.of(new OrderItemInput(producto, variante, 1)));
+
+        assertThatThrownBy(() -> orderUseCase.createOrder(null, null, req)).isInstanceOf(NotFoundException.class);
+    }
+
+    private Order pedidoGuardado(OrderStatus estado) {
+        Order order = Order.builder().status(estado).userId(UUID.randomUUID()).orderNumber("NX-S").totalCents(3000)
+                .build();
+        order.setId(UUID.randomUUID());
+        when(orderRepository.findById(order.getId())).thenReturn(Optional.of(order));
+        lenient().when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
+        return order;
+    }
+
+    /** Un pedido que avanzó sin cobrarse no tiene nada que devolver: abonarlo regalaba saldo. */
+    @Test
+    void cancelarUnPedidoEnviadoQueNadiePagoNoRegalaSaldo() {
+        Order order = pedidoGuardado(OrderStatus.SHIPPED);
+
+        orderUseCase.cancelOrder(order.getId());
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.CANCELLED);
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+    }
+
+    @Test
+    void reembolsarUnPedidoQueNadiePagoSeRechaza() {
+        Order order = pedidoGuardado(OrderStatus.PENDING);
+        UUID id = order.getId();
+
+        assertThatThrownBy(() -> orderUseCase.refundOrder(id)).isInstanceOf(BusinessException.class)
+                .hasFieldOrPropertyWithValue("code", "ORDER_NOT_CHARGED");
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+    }
+
+    /** Cancelar lo ya reembolsado devolvería el dinero otra vez. */
+    @Test
+    void cancelarUnPedidoReembolsadoNoDevuelveOtraVez() {
+        Order order = pedidoGuardado(OrderStatus.REFUNDED);
+        lenient().when(orderChargeService.cobradoConSaldo(order.getId())).thenReturn(true);
+
+        assertThat(orderUseCase.cancelOrder(order.getId()).getStatus()).isEqualTo(OrderStatus.REFUNDED);
+        org.mockito.Mockito.verifyNoInteractions(walletUseCase);
+    }
+
+    /** Los pagos se bloquean ANTES que el pedido, como al confirmar un cobro: al revés se bloquean entre ellos. */
+    @Test
+    void laDevolucionBloqueaPrimeroLosPagosYLuegoElPedido() {
+        Order order = pedidoGuardado(OrderStatus.PENDING);
+
+        orderUseCase.cancelOrder(order.getId());
+
+        org.mockito.InOrder orden = org.mockito.Mockito.inOrder(paymentUseCase, orderRepository);
+        orden.verify(paymentUseCase).bloqueaPagos(order.getId());
+        orden.verify(orderRepository).findByIdForUpdate(order.getId());
+    }
+
+    /** Un operador despachaba un pedido impagado, gastaba su guía y cobraba la comisión de la entrega. */
+    @Test
+    void soloElAdministradorAvanzaUnPedidoSinCobrar() {
+        UUID id = pedidoGuardado(OrderStatus.PENDING).getId();
+        SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("op", "x",
+                List.of(new SimpleGrantedAuthority("ROLE_OPERATOR"))));
+        try {
+            assertThatThrownBy(() -> orderUseCase.forwardOrder(id)).isInstanceOf(BusinessException.class)
+                    .hasFieldOrPropertyWithValue("code", "ORDER_NOT_CHARGED");
+            SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken("ad", "x",
+                    List.of(new SimpleGrantedAuthority("ROLE_ADMIN"))));
+            assertThat(orderUseCase.forwardOrder(id).getStatus()).isEqualTo(OrderStatus.FORWARDED);
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 }

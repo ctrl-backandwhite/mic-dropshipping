@@ -139,7 +139,8 @@ class AffiliateRequestPayoutTest {
         stubConfig();
         when(affiliateRepo.findByUser_Id(userId)).thenReturn(Optional.of(affiliate()));
         when(payoutRepo.existsByAffiliateIdAndStatus(affiliateId, "REQUESTED")).thenReturn(false);
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(approvedCommissions(1000));
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED"))
+                .thenReturn(approvedCommissions(1000));
 
         assertThatThrownBy(() -> service.requestPayout(userId, "WALLET")).isInstanceOf(BusinessException.class);
 
@@ -155,7 +156,8 @@ class AffiliateRequestPayoutTest {
         a.setBankBic("CAIXESBBXXX");
         when(affiliateRepo.findByUser_Id(userId)).thenReturn(Optional.of(a));
         when(payoutRepo.existsByAffiliateIdAndStatus(affiliateId, "REQUESTED")).thenReturn(false);
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(approvedCommissions(6000));
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED"))
+                .thenReturn(approvedCommissions(6000));
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
 
         AffiliatePayoutEntity result = service.requestPayout(userId, "BANK");

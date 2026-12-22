@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api.controller;
 import com.nexaplatform.dropshipping.api.PaymentWebhookApi;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
+import com.nexaplatform.dropshipping.infrastructure.integration.payment.PayPalGateway;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
 import com.stripe.net.Webhook;
@@ -15,7 +16,9 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.util.HashMap;
 import java.util.HexFormat;
+import java.util.Map;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
@@ -36,11 +39,10 @@ public class PaymentWebhookController implements PaymentWebhookApi {
     private final PaymentUseCase paymentUseCase;
     /** Aviso al responsable si la pasarela deja de poder confirmar cobros. */
     private final OpsAlertService opsAlertService;
+    private final PayPalGateway payPalGateway;
 
     @Value("${nexadrop.stripe.webhook-secret:}")
     private String stripeWebhookSecret;
-    @Value("${nexadrop.paypal.webhook-secret:}")
-    private String paypalWebhookSecret;
     @Value("${nexadrop.coinbase.webhook-secret:}")
     private String coinbaseWebhookSecret;
 
@@ -75,15 +77,15 @@ public class PaymentWebhookController implements PaymentWebhookApi {
     }
 
     @Override
-    public ResponseEntity<String> paypal(String payload, String sig) {
-        // PayPal está DESACTIVADO (nexadrop.paypal.enabled=false y sin PAYPAL_WEBHOOK_SECRET en ningún
-        // entorno), así que esto YA falla cerrado: sin secreto, verifyHmac rechaza todo. No es un agujero
-        // —un webhook falso no se procesa—. PERO ojo antes de activar PayPal: esta verificación HMAC de
-        // secreto compartido es un MARCADOR, NO el esquema real de PayPal (firma RSA del transmisor contra
-        // su certificado, o la API verify-webhook-signature). Hay que implementarla ANTES de poner
-        // PAYPAL_ENABLED=true, o se rechazarían los webhooks legítimos de PayPal. La confirmación de cobro
-        // real NO depende de esto: va por captura en servidor (doCapturePayPal); el webhook es secundario.
-        if (!verifyHmac(payload, sig, paypalWebhookSecret)) {
+    public ResponseEntity<String> paypal(String payload, String firma, String algoritmo, String certificado, String id,
+            String hora) {
+        Map<String, String> cabeceras = new HashMap<>();
+        cabeceras.put("transmission_sig", firma);
+        cabeceras.put("auth_algo", algoritmo);
+        cabeceras.put("cert_url", certificado);
+        cabeceras.put("transmission_id", id);
+        cabeceras.put("transmission_time", hora);
+        if (!payPalGateway.avisoAutentico(payload, cabeceras)) {
             return ResponseEntity.status(400).body(BAD_SIGNATURE);
         }
         return ResponseEntity.ok(paymentUseCase.handlePayPalEvent(payload));

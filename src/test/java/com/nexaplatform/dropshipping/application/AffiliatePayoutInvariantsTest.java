@@ -105,6 +105,7 @@ class AffiliatePayoutInvariantsTest {
         a.setEarningsUsdCents(0L);
         a.setPayoutUsdCents(0L);
         a.setReferralsCount(0);
+        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(a));
         when(affiliateRepo.findById(affiliateId)).thenReturn(Optional.of(a));
         when(affiliateRepo.findByUser_Id(userId)).thenReturn(Optional.of(a));
         when(affiliateRepo.save(any())).thenAnswer(i -> i.getArgument(0));
@@ -118,7 +119,7 @@ class AffiliatePayoutInvariantsTest {
         p.setStatus(status);
         p.setMethod(method);
         p.setAmountCents(0L);
-        when(payoutRepo.findById(payoutId)).thenReturn(Optional.of(p));
+        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
         return p;
     }
@@ -132,7 +133,8 @@ class AffiliatePayoutInvariantsTest {
             c.setStatus("APPROVED");
             return c;
         }).toList();
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(list);
+        when(commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED")).thenReturn(list);
+        when(commissionRepo.findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED")).thenReturn(list);
         when(commissionRepo.save(any())).thenAnswer(i -> i.getArgument(0));
     }
 
@@ -356,7 +358,7 @@ class AffiliatePayoutInvariantsTest {
             if (p.getId() == null) {
                 p.setId(payoutId);
             }
-            when(payoutRepo.findById(payoutId)).thenReturn(Optional.of(p));
+            when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
             return p;
         });
         when(walletUseCase.adminTopup(any(), anyLong(), anyString(), anyString()))
@@ -373,5 +375,45 @@ class AffiliatePayoutInvariantsTest {
 
         assertThat(service().payoutApproved(affiliateId, true)).isZero();
         verify(payoutRepo, never()).save(any());
+    }
+
+    // ---------------------------------------------------------------- qué comisiones paga cada solicitud
+
+    /**
+     * La solicitud se queda con las comisiones que había al pedirla. Con el total recalculado al aprobar, el
+     * administrador transfería un importe y se marcaban como pagadas comisiones que no iban en él.
+     */
+    @Test
+    void laSolicitudSeQuedaConSusComisionesYEnLaMonedaDeEstas() {
+        affiliate();
+        config(1_000L);
+        approvedCommissions(5_000L);
+        AffiliateCommissionEntity comision = commissionRepo
+                .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, "APPROVED").getFirst();
+        comision.setCurrency("USD");
+        when(payoutRepo.save(any())).thenAnswer(i -> {
+            AffiliatePayoutEntity p = i.getArgument(0);
+            p.setId(payoutId);
+            return p;
+        });
+
+        AffiliatePayoutEntity solicitud = service().requestPayout(userId, "WALLET");
+
+        assertThat(comision.getPayoutId()).isEqualTo(payoutId);
+        assertThat(solicitud.getCurrency()).isEqualTo("USD");
+    }
+
+    /** Rechazar una solicitud no puede dejar sus comisiones atrapadas: el afiliado no volvería a cobrarlas. */
+    @Test
+    void rechazarLaSolicitudDevuelveSusComisiones() {
+        payout("REQUESTED", "BANK");
+        approvedCommissions(4_000L);
+        AffiliateCommissionEntity comision = commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED").getFirst();
+        comision.setPayoutId(payoutId);
+
+        assertThat(service().rejectPayout(payoutId, "datos erróneos").getStatus()).isEqualTo("REJECTED");
+
+        assertThat(comision.getPayoutId()).isNull();
+        assertThat(comision.getStatus()).isEqualTo("APPROVED");
     }
 }

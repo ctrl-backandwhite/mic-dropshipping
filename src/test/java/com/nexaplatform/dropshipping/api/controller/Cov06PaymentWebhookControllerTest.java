@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.usecase.PaymentUseCase;
+import com.nexaplatform.dropshipping.infrastructure.integration.payment.PayPalGateway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -16,12 +17,14 @@ import java.security.GeneralSecurityException;
 import java.time.Instant;
 import java.util.HexFormat;
 import java.util.Locale;
+import java.util.Map;
 
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
@@ -42,6 +45,8 @@ class Cov06PaymentWebhookControllerTest {
     PaymentUseCase paymentUseCase;
     @Mock
     OpsAlertService opsAlertService;
+    @Mock
+    PayPalGateway payPalGateway;
 
     @InjectMocks
     PaymentWebhookController controller;
@@ -50,7 +55,6 @@ class Cov06PaymentWebhookControllerTest {
     void configurarSecretos() {
         // Los secretos llegan por @Value; en un test unitario hay que ponerlos a mano.
         ReflectionTestUtils.setField(controller, "stripeWebhookSecret", SECRETO);
-        ReflectionTestUtils.setField(controller, "paypalWebhookSecret", SECRETO);
         ReflectionTestUtils.setField(controller, "coinbaseWebhookSecret", SECRETO);
     }
 
@@ -105,57 +109,58 @@ class Cov06PaymentWebhookControllerTest {
         assertThat(resp.getBody()).isEqualTo("ok");
     }
 
-    /* ------------------------------ HMAC (PayPal / Coinbase) ------------------------------ */
+    /* ------------------------------ PayPal ------------------------------ */
 
-    /**
-     * Fail-closed: sin secreto configurado NO se acepta ningún webhook. La versión anterior devolvía
-     * "válido" cuando no había secreto, así que cualquiera podía falsificar un pago.
-     */
+    /** Si PayPal no reconoce el aviso, no se procesa: cualquiera podría marcar pedidos como pagados. */
     @Test
-    void paypalSinSecretoRechazaAunqueLaFirmaVengaVacia() {
-        ReflectionTestUtils.setField(controller, "paypalWebhookSecret", "");
+    void paypalQueNoReconoceElAvisoNoLlegaAlCasoDeUso() {
+        when(payPalGateway.avisoAutentico(anyString(), anyMap())).thenReturn(false);
 
-        ResponseEntity<String> resp = controller.paypal("{}", hmacHex("{}"));
+        ResponseEntity<String> resp = controller.paypal("{}", "f", "a", "c", "i", "h");
 
         assertThat(resp.getStatusCode().value()).isEqualTo(400);
         verifyNoInteractions(paymentUseCase);
     }
 
+    /** Las cinco cabeceras de PayPal llegan con el nombre que pide su API de verificación. */
     @Test
-    void paypalSinFirmaRechaza() {
-        ResponseEntity<String> resp = controller.paypal("{}", null);
-
-        assertThat(resp.getStatusCode().value()).isEqualTo(400);
-        verifyNoInteractions(paymentUseCase);
-    }
-
-    /** Una firma que ni siquiera es hexadecimal es un webhook a rechazar, no un 500 del servidor. */
-    @Test
-    void paypalConFirmaNoHexadecimalRechazaSinReventar() {
-        ResponseEntity<String> resp = controller.paypal("{}", "no-es-hexadecimal");
-
-        assertThat(resp.getStatusCode().value()).isEqualTo(400);
-        verifyNoInteractions(paymentUseCase);
-    }
-
-    /** La firma correcta de OTRO contenido no vale para este: si no, se podrían replicar mensajes. */
-    @Test
-    void paypalConFirmaDeOtroContenidoRechaza() {
-        ResponseEntity<String> resp = controller.paypal("{\"event\":\"PAYMENT.CAPTURE.COMPLETED\"}", hmacHex("{}"));
-
-        assertThat(resp.getStatusCode().value()).isEqualTo(400);
-        verifyNoInteractions(paymentUseCase);
-    }
-
-    @Test
-    void paypalConFirmaValidaDelegaEnElCasoDeUso() {
-        String payload = "{\"event\":\"PAYMENT.CAPTURE.COMPLETED\"}";
+    void paypalAutenticoDelegaEnElCasoDeUsoConLasCincoCabeceras() {
+        String payload = "{\"event_type\":\"PAYMENT.CAPTURE.COMPLETED\"}";
+        when(payPalGateway.avisoAutentico(payload,
+                Map.of("transmission_sig", "firma", "auth_algo", "SHA256withRSA", "cert_url",
+                        "https://api.paypal.com/cert", "transmission_id", "id-1", "transmission_time", "hoy")))
+                .thenReturn(true);
         when(paymentUseCase.handlePayPalEvent(payload)).thenReturn("ok");
 
-        ResponseEntity<String> resp = controller.paypal(payload, hmacHex(payload));
+        ResponseEntity<String> resp = controller.paypal(payload, "firma", "SHA256withRSA",
+                "https://api.paypal.com/cert", "id-1", "hoy");
 
         assertThat(resp.getStatusCode().value()).isEqualTo(200);
         assertThat(resp.getBody()).isEqualTo("ok");
+    }
+
+    /* ------------------------------ HMAC (Coinbase) ------------------------------ */
+
+    /** Sin secreto configurado NO se acepta ningún aviso, ni aunque traiga firma. */
+    @Test
+    void coinbaseSinSecretoRechaza() {
+        ReflectionTestUtils.setField(controller, "coinbaseWebhookSecret", "");
+
+        assertThat(controller.coinbase("{}", hmacHex("{}")).getStatusCode().value()).isEqualTo(400);
+        verifyNoInteractions(paymentUseCase);
+    }
+
+    @Test
+    void coinbaseSinFirmaRechaza() {
+        assertThat(controller.coinbase("{}", null).getStatusCode().value()).isEqualTo(400);
+        verifyNoInteractions(paymentUseCase);
+    }
+
+    /** Una firma que ni siquiera es hexadecimal es un aviso a rechazar, no un 500 del servidor. */
+    @Test
+    void coinbaseConFirmaNoHexadecimalRechazaSinReventar() {
+        assertThat(controller.coinbase("{}", "no-es-hexadecimal").getStatusCode().value()).isEqualTo(400);
+        verifyNoInteractions(paymentUseCase);
     }
 
     /** La firma se compara en bytes: mayúsculas/minúsculas y espacios sobrantes no invalidan un envío legítimo. */

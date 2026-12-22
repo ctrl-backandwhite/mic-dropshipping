@@ -48,6 +48,10 @@ public class CustomerOrderEntity extends BaseEntity {
     @Column(name = "external_order_id", length = 120)
     private String externalOrderId;
 
+    /** Tienda conectada que mandó el pedido. Con su referencia externa forma una clave única. */
+    @Column(name = "shop_connection_id")
+    private UUID shopConnectionId;
+
     /** Clave de idempotencia del checkout (hash del carrito): reintentos del mismo
      *  carrito reutilizan la orden aún sin pagar en vez de crear un duplicado. */
     @Column(name = "idempotency_key", length = 80)

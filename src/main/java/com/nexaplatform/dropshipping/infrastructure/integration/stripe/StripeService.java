@@ -15,6 +15,7 @@ import com.stripe.model.SetupIntent;
 import com.stripe.model.Subscription;
 import com.stripe.model.TaxRate;
 import com.stripe.model.checkout.Session;
+import com.stripe.net.RequestOptions;
 import com.stripe.net.Webhook;
 import com.stripe.param.CustomerCreateParams;
 import com.stripe.param.CustomerUpdateParams;
@@ -191,16 +192,19 @@ public class StripeService {
      * Si la tarjeta exige autenticación (3DS), Stripe lanza {@link CardException} con el PaymentIntent en
      * {@code requires_action}: se devuelve su {@code client_secret} para que el navegador complete la
      * autenticación y luego se confirme. Metadata {@code purpose=order} + {@code orderId} para distinguirlo
-     * en el dashboard del ingreso por planes.
+     * en el dashboard del ingreso por planes, y {@code paymentId} para que el webhook encuentre el pago.
      */
     public OffSessionResult chargeSavedCardOffSession(String customerId, String paymentMethodId, long amountMinor,
-            String currency, String orderId) throws StripeException {
+            String currency, String orderId, String paymentId) throws StripeException {
         PaymentIntentCreateParams params = PaymentIntentCreateParams.builder().setCustomer(customerId)
                 .setPaymentMethod(paymentMethodId).setAmount(amountMinor).setCurrency(currency.toLowerCase())
                 .setConfirm(true).setOffSession(true).putMetadata(PLATFORM, platformId).putMetadata("env", platformEnv)
-                .putMetadata(PURPOSE, "order").putMetadata("orderId", orderId).build();
+                .putMetadata(PURPOSE, "order").putMetadata("orderId", orderId).putMetadata("paymentId", paymentId)
+                .build();
+        // Una clave por pago: si la petición se repite, Stripe devuelve el mismo cobro en vez de hacer otro.
+        RequestOptions unaSolaVez = RequestOptions.builder().setIdempotencyKey("order-card-" + paymentId).build();
         try {
-            PaymentIntent pi = PaymentIntent.create(params);
+            PaymentIntent pi = PaymentIntent.create(params, unaSolaVez);
             return new OffSessionResult(pi.getId(), pi.getStatus(), pi.getClientSecret());
         } catch (CardException e) {
             PaymentIntent pi = e.getStripeError() != null ? e.getStripeError().getPaymentIntent() : null;

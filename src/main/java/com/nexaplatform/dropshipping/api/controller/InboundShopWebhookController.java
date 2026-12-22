@@ -23,7 +23,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
@@ -32,6 +36,8 @@ import java.util.UUID;
 @RequestMapping("/api/v1/integrations/shops")
 @RequiredArgsConstructor
 public class InboundShopWebhookController implements InboundShopWebhookApi {
+
+    private static final int MAX_REFERENCIA = 120;
 
     private final ShopConnectionRepository shopRepo;
     private final ShopProductListingRepository listingRepo;
@@ -67,7 +73,7 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
                 log.warn("Inbound webhook from shop {} with a non-object body", shopId);
                 return ResponseEntity.badRequest().build();
             }
-            req = parsePayload(root, shop, idempotencyKey);
+            req = parsePayload(root, rawBody, shop, idempotencyKey);
         } catch (UnknownLineItemException e) {
             log.warn("Inbound order from shop {}: unmapped SKU {}", shopId, e.sku);
             return ResponseEntity.unprocessableEntity().build();
@@ -78,7 +84,7 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
 
         // userId del owner de la shop_connection → la orden queda asociada a su cuenta.
         UUID userId = shop.getUser().getId();
-        OrderView view = partnerOrderDtoMapper.toOrderView(orderUseCase.createOrder(null, userId, req));
+        OrderView view = partnerOrderDtoMapper.toOrderView(orderUseCase.createShopOrder(shopId, userId, req));
         log.info("Inbound order created from shop {} platform={} externalId={} orderId={}", shopId, shop.getPlatform(),
                 req.externalOrderId(), view.id());
         return ResponseEntity.status(201).body(view);
@@ -91,8 +97,9 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
     }
 
     /** Acepta tanto el shape canónico de NexaDrop como Shopify-style. */
-    private CreateOrderRequest parsePayload(JsonNode root, ShopConnectionEntity shop, String idempotencyKey) {
-        String externalId = externalOrderId(root, shop, idempotencyKey);
+    private CreateOrderRequest parsePayload(JsonNode root, byte[] rawBody, ShopConnectionEntity shop,
+            String idempotencyKey) {
+        String externalId = externalOrderId(root, rawBody, idempotencyKey);
         List<OrderItemInput> items = parseItems(root, shop);
         AddressInput shipping = parseShippingAddress(root);
         return new CreateOrderRequest(externalId, shipping, null, items, text(root, "notes"));
@@ -101,14 +108,27 @@ public class InboundShopWebhookController implements InboundShopWebhookApi {
     /**
      * Referencia externa del pedido. La Idempotency-Key manda sobre el id del payload: es la que la tienda
      * reenvía al reintentar, así que es la única que garantiza no duplicar el pedido. Si no llega ninguna
-     * de las dos se sintetiza una, que al menos deja el pedido trazable a la tienda de origen.
+     * de las dos vale la huella del cuerpo: el mismo aviso reenviado da la misma referencia.
      */
-    private static String externalOrderId(JsonNode root, ShopConnectionEntity shop, String idempotencyKey) {
-        if (idempotencyKey != null) {
-            return idempotencyKey;
+    private static String externalOrderId(JsonNode root, byte[] rawBody, String idempotencyKey) {
+        if (idempotencyKey != null && !idempotencyKey.isBlank()) {
+            return referenciaQueCabe(idempotencyKey.trim());
         }
         String fromPayload = text(root, "externalOrderId", "id");
-        return fromPayload != null ? fromPayload : "shop-" + shop.getId() + "-" + System.currentTimeMillis();
+        return fromPayload != null ? referenciaQueCabe(fromPayload) : "shop-" + huella(rawBody);
+    }
+
+    /** La columna admite 120 caracteres; recortar sin más haría iguales dos referencias distintas. */
+    private static String referenciaQueCabe(String referencia) {
+        return referencia.length() <= MAX_REFERENCIA ? referencia : huella(referencia.getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static String huella(byte[] contenido) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(contenido));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** Líneas del pedido: se aceptan bajo la clave {@code items} o {@code line_items}. */

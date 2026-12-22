@@ -10,6 +10,7 @@ import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PromotionService;
@@ -145,8 +146,8 @@ class CheckoutCartEmptiedTest {
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
-                tramos, affiliateProgramService, stockService, paymentUseCase, orderEmailService, router,
-                checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
+                tramos, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
+                orderEmailService, router, checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
                 mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
                 supplierPurchaseService,
                 mock(com.nexaplatform.dropshipping.application.service.CustomsDeclarationGroupService.class),

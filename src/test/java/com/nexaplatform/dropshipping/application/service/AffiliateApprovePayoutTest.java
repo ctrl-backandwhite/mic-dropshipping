@@ -110,10 +110,10 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_walletMethod_callsAdminTopupAndSetsWalletTxId() {
         AffiliatePayoutEntity p = payout("WALLET", "REQUESTED");
-        when(payoutRepo.findById(payoutId)).thenReturn(Optional.of(p));
-        when(affiliateRepo.findById(affiliateId)).thenReturn(Optional.of(affiliate()));
+        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
+        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(affiliate()));
         List<AffiliateCommissionEntity> approved = approvedCommissions(6000);
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(approved);
+        when(commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED")).thenReturn(approved);
         WalletTransaction tx = new WalletTransaction();
         UUID txId = UUID.randomUUID();
         tx.setId(txId);
@@ -134,10 +134,10 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_bankMethodWithReference_marksPaidWithoutTouchingWallet() {
         AffiliatePayoutEntity p = payout("BANK", "REQUESTED");
-        when(payoutRepo.findById(payoutId)).thenReturn(Optional.of(p));
-        when(affiliateRepo.findById(affiliateId)).thenReturn(Optional.of(affiliate()));
+        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
+        when(affiliateRepo.bloquea(affiliateId)).thenReturn(Optional.of(affiliate()));
         List<AffiliateCommissionEntity> approved = approvedCommissions(6000);
-        when(commissionRepo.findByAffiliateIdAndStatus(affiliateId, "APPROVED")).thenReturn(approved);
+        when(commissionRepo.findByPayoutIdAndStatus(payoutId, "APPROVED")).thenReturn(approved);
         when(payoutRepo.save(any())).thenAnswer(i -> i.getArgument(0));
 
         AffiliatePayoutEntity result = service.approvePayout(payoutId, adminId, "REF-123");
@@ -154,7 +154,7 @@ class AffiliateApprovePayoutTest {
     @Test
     void approvePayout_alreadyPaid_isIdempotentAndDoesNotRepay() {
         AffiliatePayoutEntity p = payout("BANK", "PAID");
-        when(payoutRepo.findById(payoutId)).thenReturn(Optional.of(p));
+        when(payoutRepo.bloquea(payoutId)).thenReturn(Optional.of(p));
 
         AffiliatePayoutEntity result = service.approvePayout(payoutId, adminId, "REF-999");
 
@@ -162,7 +162,7 @@ class AffiliateApprovePayoutTest {
         assertThat(result.getStatus()).isEqualTo("PAID");
         verify(payoutRepo, never()).save(any());
         verify(walletUseCase, never()).adminTopup(any(), anyLong(), any(), any());
-        verify(affiliateRepo, never()).findById(any());
-        verify(commissionRepo, never()).findByAffiliateIdAndStatus(any(), any());
+        verify(affiliateRepo, never()).bloquea(any());
+        verify(commissionRepo, never()).findByPayoutIdAndStatus(any(), any());
     }
 }

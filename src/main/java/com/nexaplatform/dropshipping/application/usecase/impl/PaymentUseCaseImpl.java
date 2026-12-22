@@ -11,6 +11,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -132,6 +133,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private final SupplierPurchaseService supplierPurchaseService;
     /** Avisos al responsable cuando una pasarela deja de cobrar. */
     private final OpsAlertService opsAlertService;
+    private final OrderChargeService orderChargeService;
     /** La cesta sincronizada: lo comprado sale de ella en cuanto el pedido queda PAGADO. */
     private final CartService cartService;
     /** El aviso del pago en el buzón de la app (y, por él, el push «mis pedidos»). */
@@ -400,7 +402,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Order order = orderRepository.findByIdForUpdate(p.getOrderId()).orElse(null);
         if (order != null
                 && (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED)) {
-            reembolsaPagoSobrePedidoCerrado(p, order);
+            reembolsaPagoSobrante(p, order);
+            return;
+        }
+        // El pedido ya lo pagó OTRO cobro (dos pestañas, tarjeta y saldo): este dinero sobra y vuelve por donde
+        // vino. Antes se quedaba cobrado y nadie se enteraba.
+        if (order != null && pagadoPorOtroCobro(p, order)) {
+            reembolsaPagoSobrante(p, order);
             return;
         }
         // ¿Es ESTA confirmación la que paga el pedido? Distinguirlo de "el pedido ya estaba pagado" es lo
@@ -436,26 +444,35 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         }
     }
 
+    private boolean pagadoPorOtroCobro(Payment p, Order order) {
+        return order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.AWAITING_PAYMENT
+                && (paymentRepository.findByOrderIdOrderByCreatedAtDesc(order.getId()).stream().anyMatch(
+                        otro -> otro.getStatus() == PaymentStatus.SUCCEEDED && !otro.getId().equals(p.getId()))
+                        || orderChargeService.cobradoConSaldo(order.getId()));
+    }
+
     /**
      * Un cobro que llega cuando el pedido ya está cerrado (cancelado por sustitución o caducidad, o
      * reembolsado): el comprador dejó una pestaña de pago abierta y pagó a destiempo, o el webhook llegó
      * después de que se cancelara. No hay nada que preparar —ni compra al proveedor, ni stock, ni cesta, ni
      * correo de «pago confirmado»—: el dinero se devuelve por el mismo método y el pago queda REFUNDED.
      *
+     * <p>También el segundo cobro de un pedido que ya pagó otro.
+     *
      * <p>Si la devolución falla (cripto no reembolsable, pasarela caída) el pago se queda SUCCEEDED, se
      * avisa al responsable y NO se propaga: tumbar aquí el webhook solo lo reintentaría tres días contra un
      * error que no se arregla solo.
      */
-    private void reembolsaPagoSobrePedidoCerrado(Payment p, Order order) {
+    private void reembolsaPagoSobrante(Payment p, Order order) {
         try {
             doRefundOrderPayment(p, order.getId(), 0);
-            auditLogger.log("order_payment.refunded_on_closed_order", p.getUserEmail(),
+            auditLogger.log("order_payment.refunded_surplus", p.getUserEmail(),
                     Map.of(PAYMENTID, p.getId(), ORDERID, order.getId(), METHOD, p.getMethod(), "orderStatus",
                             order.getStatus(), AMOUNT_USD_CENTS, p.getAmountUsdCents()));
         } catch (RuntimeException e) {
-            log.error("Cobro {} sobre el pedido cerrado {} ({}): no se pudo devolver", p.getId(), order.getId(),
+            log.error("Cobro sobrante {} del pedido {} ({}): no se pudo devolver", p.getId(), order.getId(),
                     order.getStatus(), e);
-            opsAlertService.paymentFailed(String.valueOf(p.getProvider()), "cobro sobre pedido cerrado",
+            opsAlertService.paymentFailed(String.valueOf(p.getProvider()), "devolver un cobro sobrante",
                     order.getOrderNumber(), ErrorMessages.humanize(e));
         }
     }
@@ -532,6 +549,18 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         return paymentRepository.save(p);
     }
 
+    /** El dinero aún no ha llegado: ni saldo ni pedido pagado. Lo cierra el aviso de PayPal, o una persona. */
+    private Payment dejaPendienteDePayPal(Payment p, Map<String, Object> resp) {
+        p.setStatus(PaymentStatus.PROCESSING);
+        Map<String, Object> merged = new HashMap<>(
+                p.getProviderResponse() != null ? p.getProviderResponse() : Map.of());
+        merged.putAll(resp);
+        p.setProviderResponse(merged);
+        opsAlertService.paymentFailed("paypal", "completar la captura", String.valueOf(p.getId()),
+                "PayPal ha dejado la captura PENDIENTE. El pago no se da por cobrado hasta que la complete.");
+        return paymentRepository.save(p);
+    }
+
     @Override
     @Transactional
     public Payment capturePayPal(UUID userId, UUID paymentId) {
@@ -554,10 +583,19 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         Map<String, Object> resp = pp.capture(p.getProviderRef());
         rechazaRespuestaFabricadaEnEntornoReal(resp);
         String status = String.valueOf(resp.getOrDefault(STATUS, ""));
-        if ("COMPLETED".equalsIgnoreCase(status) || Boolean.TRUE.equals(resp.get("mock"))) {
+        if (Boolean.TRUE.equals(resp.get("mock"))) {
             return doConfirmSucceeded(p.getId(), resp);
         }
-        return doMarkFailed(p.getId(), "PayPal capture returned " + status, resp);
+        // La ORDEN sale COMPLETED aunque el dinero no haya llegado: quien lo dice es la CAPTURA. Un eCheck o una
+        // revisión de riesgo la dejan PENDING, y darla por cobrada regalaba saldo o mercancía si se denegaba.
+        String captura = PayPalGateway.extractCaptureStatus(resp);
+        if ("COMPLETED".equalsIgnoreCase(status) && "COMPLETED".equalsIgnoreCase(captura)) {
+            return doConfirmSucceeded(p.getId(), resp);
+        }
+        if ("COMPLETED".equalsIgnoreCase(status) && "PENDING".equalsIgnoreCase(captura)) {
+            return dejaPendienteDePayPal(p, resp);
+        }
+        return doMarkFailed(p.getId(), "PayPal capture returned " + status + "/" + captura, resp);
     }
 
     @Override
@@ -607,12 +645,26 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         if (p.getOrderId() == null) {
             return;
         }
-        Order order = orderRepository.findById(p.getOrderId()).orElse(null);
-        if (order != null && order.getStatus() != OrderStatus.PENDING
-                && order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
+        orderRepository.findById(p.getOrderId()).ifPresent(PaymentUseCaseImpl::exigePedidoPorPagar);
+    }
+
+    /**
+     * Solo se cobra un pedido que está por pagar. Es una lista de lo que SÍ vale, no de lo que no: con la
+     * contraria, un pedido enviado o entregado se podía volver a «pagar» con saldo —sin descontar nada, porque
+     * el cargo es único por pedido—, retrocedía a PAID y desde ahí el comprador lo cancelaba y se le devolvía.
+     */
+    private static void exigePedidoPorPagar(Order order) {
+        if (order.getStatus() != OrderStatus.PENDING && order.getStatus() != OrderStatus.AWAITING_PAYMENT) {
             throw new DomainException(ORDER_NOT_PAYABLE,
                     "Order " + order.getId() + " is " + order.getStatus() + " and cannot be paid");
         }
+    }
+
+    @Override
+    @Transactional
+    public void bloqueaPagos(UUID orderId) {
+        paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)
+                .forEach(p -> paymentRepository.findByIdForUpdate(p.getId()));
     }
 
     @Override
@@ -956,13 +1008,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
 
         Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
         assertOrderOwnedBy(order, userId);
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
-            throw new BusinessException("Order is " + order.getStatus() + " and cannot be paid");
-        }
-        // Un pedido ya PAGADO no se vuelve a cobrar (evita doble cargo al reintentar con otra clave idem).
-        if (order.getStatus() == OrderStatus.PAID) {
-            throw new BusinessException("Order is already PAID");
-        }
+        exigePedidoPorPagar(order);
 
         long amountUsdCents = order.getTotalCents();
         if (amountUsdCents < 100)
@@ -1040,20 +1086,21 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         if (!stripeService.isEnabled()) {
             throw new BusinessException("Los pagos con tarjeta no están activos en este entorno.");
         }
+        // Con la fila del pedido bloqueada, y ANTES de buscar la clave: Stripe cobra en el acto, así que dos
+        // peticiones a la vez (doble clic, reintento del móvil) cobraban dos veces. La segunda espera aquí y
+        // encuentra el pago de la primera o el pedido ya PAGADO.
+        Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
+        assertOrderOwnedBy(order, userId);
         Optional<Payment> existing = existingByIdempotencyKey(idempotencyKey, userId);
         if (existing.isPresent()) {
             Payment p0 = existing.get();
             return new SavedCardPayResult(p0.getStatus() == PaymentStatus.SUCCEEDED ? "succeeded" : "pending", null,
                     p0.getId());
         }
-        Order order = orderRepository.findById(orderId).orElseThrow(() -> new NotFoundException("Order"));
-        assertOrderOwnedBy(order, userId);
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
-            throw new BusinessException("Order is " + order.getStatus() + " and cannot be paid");
-        }
         if (order.getStatus() == OrderStatus.PAID) {
             return new SavedCardPayResult("succeeded", null, null);
         }
+        exigePedidoPorPagar(order);
         long amountUsdCents = order.getTotalCents();
         if (amountUsdCents < 100) {
             throw new BusinessException("Order total below $1.00 USD — refusing to charge");
@@ -1084,7 +1131,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         p = paymentRepository.save(p);
 
         StripeService.OffSessionResult r = stripeService.chargeSavedCardOffSession(customerId, paymentMethodId, minor,
-                settlementCcy, orderId.toString());
+                settlementCcy, orderId.toString(), p.getId().toString());
         p.setProviderRef(r.id());
         paymentRepository.save(p);
 
@@ -1122,17 +1169,19 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     }
 
     private Payment doChargeWalletForOrder(UUID orderId, UUID userId, String idempotencyKey) {
+        // El dueño, antes de tocar ningún cobro suyo; se repite abajo con la fila ya bloqueada.
+        orderRepository.findById(orderId).ifPresent(o -> assertOrderOwnedBy(o, userId));
+        // Las sesiones de tarjeta o PayPal que quedaran abiertas se anulan: pagarlas después sería cobrar dos
+        // veces. Va antes del pedido por el orden de cerrojos (pago y luego pedido) y, si el cobro con saldo no
+        // sale, el rollback las deja como estaban.
+        if (cancelaPagosEnCurso(orderId)) {
+            throw new DomainException(ORDER_NOT_PAYABLE, "Order " + orderId + " already has a settled payment");
+        }
         // Con la fila del pedido bloqueada: una cancelación sin cobro simultánea (sustitución o caducidad)
         // espera a este cobro y lo ve, o este cobro espera a ella y ve el pedido CANCELLED.
         Order order = orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException("Order"));
         assertOrderOwnedBy(order, userId);
-        if (order.getStatus() == OrderStatus.CANCELLED || order.getStatus() == OrderStatus.REFUNDED) {
-            throw new BusinessException("Order is " + order.getStatus() + " and cannot be paid");
-        }
-        // Un pedido ya PAGADO no se vuelve a cobrar (evita doble débito del wallet con otra clave idem).
-        if (order.getStatus() == OrderStatus.PAID) {
-            throw new BusinessException("Order is already PAID");
-        }
+        exigePedidoPorPagar(order);
         UUID payerUserId = order.getUserId() != null ? order.getUserId() : userId;
         if (payerUserId == null)
             throw new BusinessException("Cannot resolve payer user for this order");
@@ -1261,7 +1310,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     /**
      * IDOR: la orden debe pertenecer al usuario que paga/confirma. Si es de otro, 404 (no filtramos la
      * existencia de pedidos ajenos ni permitimos cargar el wallet del dueño desde otra cuenta). Se tolera
-     * {@code order.userId == null} (pedido sin dueño explícito) por compatibilidad.
+     * {@code order.userId == null}: son los pedidos de socio, que ya han pasado por
+     * {@link #assertOrderOwnedByPartner}, y quien paga lo hace siempre con su propio dinero.
      */
     private void assertOrderOwnedBy(Order order, UUID userId) {
         if (order.getUserId() != null && userId != null && !order.getUserId().equals(userId)) {
@@ -1331,7 +1381,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     /** Pago de esa orden o 404. Sin anotar: lo usan confirmar y devolver, que ya abren su transacción. */
     private Payment requireOrderPayment(UUID orderId, UUID paymentId) {
         Payment p = paymentRepository.findByIdForUpdate(paymentId).orElseThrow(() -> new NotFoundException(PAYMENT));
-        if (p.getOrderId() != null && !p.getOrderId().equals(orderId)) {
+        if (!orderId.equals(p.getOrderId())) {
             throw new NotFoundException(PAYMENT);
         }
         return p;
@@ -1400,6 +1450,11 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
                 return "ok";
             }
 
+            if (eventType.startsWith("charge.dispute.") || "charge.refunded".equals(eventType)) {
+                avisaDeDineroQueSeVa(eventType, data);
+                return "ok";
+            }
+
             // String.valueOf(null) devuelve la CADENA "null", no null: sin este segundo control un evento
             // sin metadata que además no casa con ningún pago se colaba hasta UUID.fromString("null") y
             // reventaba. Antes daba igual porque el fallo se tragaba; ahora haría que Stripe reintentase
@@ -1423,6 +1478,25 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             throw webhookFailure("stripe", eventType, e);
         }
         return "ok";
+    }
+
+    /**
+     * Un contracargo, o una devolución hecha desde el panel de Stripe, se lleva dinero sin que la tienda se
+     * entere: el saldo recargado o el pedido siguen como si nada. No se deshace solo —hay plazo para responder
+     * a la disputa y puede haber mercancía en camino—, pero quien decide tiene que saberlo.
+     */
+    private void avisaDeDineroQueSeVa(String eventType, Map<String, Object> data) {
+        String intentId = String.valueOf(data.get("payment_intent"));
+        Payment p = paymentRepository.findByStripeIntent(intentId).orElse(null);
+        if (p != null && p.getStatus() == PaymentStatus.REFUNDED) {
+            return; // la devolución la hizo la tienda
+        }
+        String destino = p == null
+                ? "sin pago local que case"
+                : p.getOrderId() != null ? "pedido " + p.getOrderId() : "recarga de saldo del usuario " + p.getUserId();
+        opsAlertService.paymentFailed("stripe", "conservar un cobro (" + eventType + ")", intentId,
+                "Importe: " + data.get("amount") + " " + data.get("currency") + ". Afecta a: " + destino
+                        + ". Revísalo en Stripe y, si procede, congela el saldo o para el envío.");
     }
 
     /**
@@ -1464,12 +1538,13 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             Map<String, Object> root = objectMapper.readValue(payload, Map.class);
             String eventType = String.valueOf(root.get("event_type"));
             Map<String, Object> resource = (Map<String, Object>) root.get("resource");
-            String orderId = String.valueOf(resource.get("id"));
-            Payment p = paymentRepository.findByProviderAndProviderRef("paypal", orderId).orElse(null);
+            // En los eventos de CAPTURA `id` es el de la captura; la orden, que es lo que guardamos, va aparte.
+            Payment p = paymentRepository.findByProviderAndProviderRef("paypal", PayPalGateway.ordenDelEvento(resource))
+                    .orElse(null);
             if (p == null)
                 return NO_MATCH;
             if (eventType != null && eventType.contains("CAPTURE.COMPLETED")) {
-                doConfirmSucceeded(p.getId(), resource);
+                doConfirmSucceeded(p.getId(), Map.of("webhook_capture", resource));
             } else if (eventType != null && eventType.contains("DENIED")) {
                 doMarkFailed(p.getId(), "PayPal: " + eventType, resource);
             }

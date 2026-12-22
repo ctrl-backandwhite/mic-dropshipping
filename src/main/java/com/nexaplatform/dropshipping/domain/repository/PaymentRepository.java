@@ -35,6 +35,9 @@ public interface PaymentRepository extends BaseRepository<Payment, Payment, UUID
     /** Payments initiated by a user, newest first. */
     List<Payment> findByUserIdOrderByCreatedAtDesc(UUID userId);
 
+    /** El pago que cobró ese PaymentIntent de Stripe, venga de una sesión de Checkout o de una tarjeta guardada. */
+    Optional<Payment> findByStripeIntent(String paymentIntentId);
+
     /** Payment attempts for an order, newest first. */
     List<Payment> findByOrderIdOrderByCreatedAtDesc(UUID orderId);
 }

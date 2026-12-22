@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -125,7 +126,8 @@ class PaymentMethodAvailabilityTest {
                 mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
                 mock(CurrencyRateService.class), new OrderAmounts(mock(CurrencyRateService.class)),
                 mock(StockService.class), mock(SupplierPurchaseService.class), mock(OpsAlertService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
+                new EfectosTrasCommit(null));
         ReflectionTestUtils.setField(u, "activeProfiles", profiles);
         return u;
     }

@@ -17,6 +17,7 @@ import com.nexaplatform.dropshipping.application.service.CustomsDeclarationGroup
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.ParcelAggregator;
 import com.nexaplatform.dropshipping.application.service.PlanDeEnvio;
@@ -71,6 +72,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.repository.Produ
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nexaplatform.dropshipping.infrastructure.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -83,6 +85,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.security.SecureRandom;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -144,6 +147,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     /** Divisor del peso volumétrico con que se reparte para cotizar: el MISMO que la vista previa del checkout. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
     private int divisorVolumetrico = 8000;
+    private static final Duration MAX_ESPERA_CRIPTO = Duration.ofDays(3);
+
     private final OrderRepository orderRepository;
     // Repo JPA de la entidad (mismo nombre simple que el puerto de dominio → FQN): se usa
     // solo para la idempotencia a nivel de orden (buscar reutilizable + sellar el idem).
@@ -164,6 +169,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private final AffiliateProgramService affiliateProgramService;
     private final StockService stockService;
     private final PaymentUseCase paymentUseCase;
+    private final OrderChargeService orderChargeService;
     private final OrderEmailService orderEmailService;
     /**
      * Cotiza preguntando a TODOS los transportistas que puedan llevar el pedido. El proveedor de arriba
@@ -193,6 +199,27 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Transactional
     public Order createOrder(UUID partnerAppId, UUID userId, CreateOrderRequest req) {
         return newOrder(partnerAppId, userId, req);
+    }
+
+    @Override
+    @Transactional
+    public Order createShopOrder(UUID shopConnectionId, UUID userId, CreateOrderRequest req) {
+        // Una tienda reintenta el mismo aviso si no le contestamos a tiempo, y una petición firmada se puede
+        // reenviar tal cual: la referencia de la tienda identifica el pedido y el segundo aviso recibe el primero.
+        orderEntityRepository.esperaTurno("tienda:" + shopConnectionId + ":" + req.externalOrderId());
+        Optional<CustomerOrderEntity> yaCreado = orderEntityRepository
+                .findFirstByShopConnectionIdAndExternalOrderId(shopConnectionId, req.externalOrderId());
+        if (yaCreado.isPresent()) {
+            return orderRepository.findById(yaCreado.get().getId())
+                    .orElseThrow(() -> new NotFoundException(ORDER_RESOURCE));
+        }
+        exigeDestinoServible(req.shippingAddress());
+        Order creado = newOrder(null, userId, req);
+        orderEntityRepository.findById(creado.getId()).ifPresent(e -> {
+            e.setShopConnectionId(shopConnectionId);
+            orderEntityRepository.save(e);
+        });
+        return creado;
     }
 
     /**
@@ -350,6 +377,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
                         // Variante inexistente (carrito obsoleto: el catálogo se re-importó y la variante
                         // cambió de ID). Código específico + variantId en detail para que el checkout
                         // identifique y quite del carrito la línea rota, en vez de un 404 genérico.
+                        // Una variante de OTRO producto o retirada se trata igual: el precio y el peso salen de la
+                        // variante, así que aceptarla dejaba comprar un artículo caro al precio de uno barato.
+                        .filter(v -> v.isActive() && product.getId().equals(v.getProduct().getId()))
                         .orElseThrow(() -> new NotFoundException("CART_ITEM_UNAVAILABLE",
                                 List.of(itemReq.variantId().toString())));
 
@@ -806,6 +836,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order createOrderForPartner(Jwt jwt, CreateOrderRequest req) {
+        exigeDestinoServible(req.shippingAddress());
         return newOrder(resolvePartnerId(jwt), null, req);
     }
 
@@ -1001,6 +1032,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException(
                     "Solo se puede enviar al proveedor un pedido pendiente o pagado; este está " + o.getStatus());
         }
+        // Avanzar un pedido SIN COBRAR es decisión del administrador (los que crea a mano y cobra por fuera). Un
+        // operador podía despachar un pedido impagado, gastar su guía y cobrar la comisión de la entrega.
+        if (o.getStatus() != OrderStatus.PAID && !SecurityUtils.isAdmin()) {
+            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED.name(), "Order " + id + " has not been paid");
+        }
         requireCustomsDataOnItems(o);
         o.setStatus(OrderStatus.FORWARDED);
         o.setForwardedAt(Instant.now());
@@ -1104,17 +1140,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order cancelOrder(UUID id) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
-        if (o.getStatus() == OrderStatus.CANCELLED) {
+        Order o = bloqueaParaDevolver(id);
+        // Un pedido REEMBOLSADO ya devolvió su dinero: anularlo después lo devolvería otra vez.
+        if (o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED) {
             return enrich(o); // idempotente
         }
-        // Si el pedido ya estaba PAGADO (aunque haya avanzado), al cancelarlo se le devuelve el dinero
-        // al cliente (a su método de pago original o al wallet). Los no pagados no generan reembolso.
-        boolean wasPaid = o.getStatus() == OrderStatus.PAID || o.getStatus() == OrderStatus.FORWARDED
-                || o.getStatus() == OrderStatus.SHIPPED || o.getStatus() == OrderStatus.DELIVERED;
-        boolean aLaBilletera = false;
-        if (wasPaid) {
-            aLaBilletera = issueRefund(o, "cancel-");
+        // Se devuelve lo que CONSTE cobrado, no lo que diga el estado: un pedido que avanzó sin pagar no tiene
+        // nada que devolver, y suponerlo abonaba en la billetera un dinero que nadie había puesto.
+        Devolucion devolucion = devuelveLoCobrado(o);
+        if (devolucion != Devolucion.NADA) {
             stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         }
         // Solo lo que aún no se ha comprado: lo ya pagado al proveedor sigue en el tablero porque esa
@@ -1124,8 +1158,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        if (wasPaid) {
-            sendRefundEmail(o, aLaBilletera);
+        if (devolucion != Devolucion.NADA) {
+            sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
@@ -1199,10 +1233,15 @@ public class OrderUseCaseImpl implements OrderUseCase {
         return previas.substring(0, Math.min(hueco, previas.length())) + " | " + motivo;
     }
 
+    /** Un depósito que no ha llegado en tres días ya no llega: sin tope, el pedido conservaba precio y cupón siempre. */
+    private static boolean depositoAbandonado(Payment p) {
+        return p.getCreatedAt() != null && p.getCreatedAt().isBefore(Instant.now().minus(MAX_ESPERA_CRIPTO));
+    }
+
     /** ¿Espera el pedido un depósito USDT? Cripto en curso: el pago no ha vencido ni fallado. */
     private boolean tienePagoCriptoEnCurso(UUID orderId) {
         return paymentUseCase.listOrderPayments(orderId).stream()
-                .anyMatch(p -> p.getMethod() == PaymentMethod.USDT
+                .anyMatch(p -> p.getMethod() == PaymentMethod.USDT && !depositoAbandonado(p)
                         && (p.getStatus() == PaymentStatus.PENDING || p.getStatus() == PaymentStatus.PROCESSING
                                 || p.getStatus() == PaymentStatus.REQUIRES_ACTION));
     }
@@ -1231,20 +1270,23 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order refundOrder(UUID id) {
-        Order o = orderRepository.findById(id).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+        Order o = bloqueaParaDevolver(id);
         if (o.getStatus() == OrderStatus.REFUNDED) {
             return enrich(o); // idempotent
         }
         if (o.getStatus() == OrderStatus.CANCELLED) {
             throw new BusinessException("Cannot refund a cancelled order");
         }
-        boolean aLaBilletera = issueRefund(o, "refund-");
+        Devolucion devolucion = devuelveLoCobrado(o);
+        if (devolucion == Devolucion.NADA) {
+            throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED.name(), "Order " + id + " was never charged");
+        }
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
         supplierPurchaseService.cancelUnbought(id, "Pedido reembolsado");
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        sendRefundEmail(o, aLaBilletera);
+        sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
         return publishAndEnrich(o, "order.refunded");
     }
 
@@ -1269,6 +1311,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (o.getUserId() == null || !o.getUserId().equals(userId)) {
             throw new NotFoundException("ORDER_NOT_FOUND", ORDER_NOT_FOUND); // no filtramos pedidos ajenos
         }
+        o = bloqueaParaDevolver(orderId);
         if (o.getStatus() != OrderStatus.PAID) {
             // Ya avanzó (enviado a proveedor/en camino/entregado) o ya está cancelado/reembolsado.
             throw new BusinessException("ORDER_NOT_CANCELLABLE",
@@ -1282,7 +1325,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException("ORDER_NOT_CANCELLABLE",
                     "The order can no longer be cancelled: the goods were already purchased from the supplier.");
         }
-        boolean aLaBilletera = issueRefund(o, "cancel-");
+        Devolucion devolucion = devuelveLoCobrado(o);
         stockService.restoreForOrder(o); // estaba PAID (stock ya descontado) → lo devolvemos al no concretarse
         // Sin esto la compra se quedaba en el tablero y el admin acababa comprándola en 1688.
         supplierPurchaseService.cancelUnbought(orderId, "Pedido cancelado por el cliente");
@@ -1290,35 +1333,60 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
         affiliateProgramService.rejectForOrder(o.getId());
-        sendRefundEmail(o, aLaBilletera);
+        if (devolucion != Devolucion.NADA) {
+            sendRefundEmail(o, devolucion == Devolucion.A_LA_BILLETERA);
+        }
         return publishAndEnrich(o, "order.cancelled");
     }
 
+    /** A dónde ha vuelto el dinero de un pedido. */
+    private enum Devolucion {
+        /** El pedido no llegó a cobrarse. */
+        NADA, A_LA_BILLETERA, AL_METODO_ORIGINAL
+    }
+
     /**
-     * Devuelve el importe del pedido al MÉTODO ORIGINAL: si se pagó con tarjeta o PayPal, el reembolso se
-     * hace EN el proveedor (con sus tiempos); si se pagó con la billetera —o no hubo pago externo— se
-     * abona la billetera, al instante. {@code refPrefix} identifica el movimiento (idempotencia del abono).
-     *
-     * @return cierto si el dinero fue a la billetera; falso si se devolvió en el proveedor de pago.
+     * El pedido con sus pagos y su fila bloqueados, para que dos devoluciones a la vez —el comprador cancela
+     * mientras el administrador reembolsa— no paguen dos veces. Los pagos primero: es el orden de cerrojos de la
+     * confirmación de un cobro, y al revés se bloquearían entre ellos.
      */
-    private boolean issueRefund(Order o, String refPrefix) {
-        Payment external = paymentUseCase.listOrderPayments(o.getId()).stream()
-                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
-                .filter(p -> "stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())).findFirst()
-                .orElse(null);
-        if (external != null) {
-            paymentUseCase.refundOrderPayment(o.getId(), external.getId(), 0); // reembolso total en el proveedor
-            return false;
+    private Order bloqueaParaDevolver(UUID orderId) {
+        paymentUseCase.bloqueaPagos(orderId);
+        return orderRepository.findByIdForUpdate(orderId).orElseThrow(() -> new NotFoundException(ORDER_NOT_FOUND));
+    }
+
+    /**
+     * Devuelve TODO lo que consta cobrado del pedido, cada cobro por donde vino: tarjeta y PayPal, en el
+     * proveedor (con sus tiempos); el saldo, a la billetera y al instante.
+     *
+     * <p>Manda el dinero y no el estado del pedido: sin un cobro que conste no se abona nada. La clave del abono
+     * es única por pedido, la devuelva quien la devuelva.
+     */
+    private Devolucion devuelveLoCobrado(Order o) {
+        List<Payment> cobros = paymentUseCase.listOrderPayments(o.getId()).stream()
+                .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED).toList();
+        Devolucion devolucion = Devolucion.NADA;
+        for (Payment p : cobros) {
+            if ("stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())) {
+                paymentUseCase.refundOrderPayment(o.getId(), p.getId(), 0); // reembolso total en el proveedor
+                devolucion = Devolucion.AL_METODO_ORIGINAL;
+            }
+        }
+        // Lo demás (saldo, y la cripto que ninguna pasarela sabe devolver) vuelve a la billetera.
+        boolean sinPasarela = cobros.stream().anyMatch(
+                p -> p.getProvider() != null && !"stripe".equals(p.getProvider()) && !"paypal".equals(p.getProvider()));
+        if (o.getUserId() == null || !(sinPasarela || orderChargeService.cobradoConSaldo(o.getId()))) {
+            return devolucion;
         }
         // El arancel de la UE no lo reintegra el transportista una vez el paquete entra en su almacén.
         // En desistimiento lo asume el comercio —la Directiva obliga a devolver todo—; si la devolución
         // nace de una causa del cliente, se descuenta. Así está escrito en las condiciones (v140).
         long amountCents = RefundPolicy.refundableCents(o, RefundPolicy.Reason.WITHDRAWAL);
-        if (o.getUserId() != null && amountCents > 0) {
-            walletUseCase.deposit(o.getUserId(), amountCents, o.getId(), refPrefix + o.getId(),
+        if (amountCents > 0) {
+            walletUseCase.deposit(o.getUserId(), amountCents, o.getId(), "order-refund-" + o.getId(),
                     "Refund order " + o.getOrderNumber());
         }
-        return true;
+        return devolucion == Devolucion.NADA ? Devolucion.A_LA_BILLETERA : devolucion;
     }
 
     @Override
@@ -1400,6 +1468,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
 
         List<OrderItemInput> items = req.getItems().stream()
                 .map(i -> new OrderItemInput(i.getProductId(), i.getVariantId(), i.getQuantity())).toList();
+
+        // Un comprador, un checkout a la vez: dos peticiones simultáneas con la misma clave no se veían entre sí,
+        // creaban dos pedidos y, con saldo, cobraban los dos.
+        orderEntityRepository.esperaTurno("checkout:" + userId);
 
         // Idempotencia a nivel de orden: si este mismo carrito (mismo idem) ya creó una
         // orden AÚN SIN PAGAR, la reutilizamos en vez de crear un duplicado. Así un intento
@@ -1539,6 +1611,12 @@ public class OrderUseCaseImpl implements OrderUseCase {
         if (addr == null) {
             throw new BusinessException("SHIPPING_ADDRESS_REQUIRED", "Shipping address is required");
         }
+        exigeDestinoServible(addr);
+        return addr;
+    }
+
+    /** Lo que se cobra tiene que poder entregarse, venga el pedido de la web, de un socio o de una tienda. */
+    private void exigeDestinoServible(AddressInput addr) {
         String destino = addr.country();
         // Al ROUTER y no a un transportista suelto: con uno solo se rechazaban los destinos que únicamente
         // cubre el otro. Ver FulfillmentRouter.algunoLlegaA.
@@ -1557,7 +1635,6 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException("UNSERVICEABLE_POSTAL_CODE", "El transportista no entrega en el código postal "
                     + addr.postalCode() + ". Prueba con otra dirección.").withParams(addr.postalCode());
         }
-        return addr;
     }
 
     /**

@@ -2,12 +2,14 @@ package com.nexaplatform.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.DomainException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.AuditLogger;
 import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -115,8 +117,8 @@ class PaymentInitiationTest {
                         .mock(com.nexaplatform.dropshipping.infrastructure.integration.stripe.StripeService.class),
                 auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(CartService.class),
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
+                mock(CartService.class), mock(NotificationUseCase.class), new EfectosTrasCommit(null));
     }
 
     /** Pedido de 2 × 40,00 $ + 10,00 $ de envío + 5,40 $ de impuesto = 95,40 $. */
@@ -175,12 +177,12 @@ class PaymentInitiationTest {
     // ------------------------------------------------------------ lo que se rechaza antes de cobrar
 
     @ParameterizedTest
-    @ValueSource(strings = {"CANCELLED", "REFUNDED"})
-    void noSeCobraUnPedidoCanceladoNiYaDevuelto(String status) {
+    @ValueSource(strings = {"CANCELLED", "REFUNDED", "PAID", "FORWARDED", "SHIPPED", "DELIVERED"})
+    void soloSeCobraUnPedidoPorPagar(String status) {
         order(OrderStatus.valueOf(status), 9540);
 
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1"))
-                .isInstanceOf(BusinessException.class).hasMessageContaining("cannot be paid");
+                .isInstanceOf(DomainException.class).hasFieldOrPropertyWithValue("code", "ORDER_NOT_PAYABLE");
 
         verify(gateway, never()).initiate(any());
     }

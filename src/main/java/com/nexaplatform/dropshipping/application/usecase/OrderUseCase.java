@@ -25,6 +25,9 @@ public interface OrderUseCase extends BaseUseCase<Order, Order, UUID> {
     /** Creates an order, computing totals and snapshotting line items. */
     Order createOrder(UUID partnerAppId, UUID userId, CreateOrderRequest req);
 
+    /** Pedido que llega firmado de una tienda conectada. Repetir la misma referencia devuelve el mismo pedido. */
+    Order createShopOrder(UUID shopConnectionId, UUID userId, CreateOrderRequest req);
+
     /**
      * DROP-690: admin manual order creation. Resolves the buyer by email (optional; must exist when
      * provided) and reuses the core {@link #createOrder} flow. Used by the admin "create order" and

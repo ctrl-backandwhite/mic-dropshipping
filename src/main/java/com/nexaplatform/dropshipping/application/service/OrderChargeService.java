@@ -58,10 +58,16 @@ public class OrderChargeService {
             Instant refundedAt = p.getStatus() == PaymentStatus.REFUNDED ? p.getUpdatedAt() : null;
             return Optional.of(new Charge(destinationOf(p), refundedAt));
         }
-        if (walletTransactionRepository.findByIdempotencyKey(WalletUseCase.claveDeCargoDePedido(orderId)).isPresent()) {
+        if (cobradoConSaldo(orderId)) {
             return Optional.of(new Charge("WALLET", null));
         }
         return Optional.empty();
+    }
+
+    /** ¿Salió de la billetera el dinero de este pedido? Lo dice el libro, no el estado del pedido. */
+    public boolean cobradoConSaldo(UUID orderId) {
+        return walletTransactionRepository.findByIdempotencyKey(WalletUseCase.claveDeCargoDePedido(orderId))
+                .isPresent();
     }
 
     /**

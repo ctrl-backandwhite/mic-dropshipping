@@ -836,7 +836,8 @@ pedidos. Desde ahora:
   pasan a `CANCELLED` en silencio (sin correo ni aviso), con la nota «Sustituido por NX-…», su cupón se libera y
   sus cobros en curso se anulan (`payment.status = CANCELLED`; la sesión de Stripe se expira o el PaymentIntent se
   cancela; PayPal solo se marca). **Excepción:** un pedido con un pago USDT en curso (`PENDING`, `PROCESSING` o
-  `REQUIRES_ACTION`) no se sustituye ni caduca: el comprador puede estar enviando el depósito.
+  `REQUIRES_ACTION`) no se sustituye, y caduca a los 3 días en vez de a las 24 h: el comprador puede estar enviando
+  el depósito.
 - **Caducidad a las 24 h.** Un cron (cada 15 min) cancela con la nota «Caducado sin pago» los pedidos
   `PENDING`/`AWAITING_PAYMENT` creados hace más de `nexadrop.orders.unpaid-expiry` (`ORDERS_UNPAID_EXPIRY`,
   ISO-8601, `PT24H` por defecto; el cron, `ORDERS_UNPAID_EXPIRY_CRON`).
@@ -845,12 +846,25 @@ pedidos. Desde ahora:
   `ORDER_NOT_PAYABLE` (traducido a los 8 idiomas). Si el pago ya estaba `SUCCEEDED` sigue siendo idempotente.
   El front debe mandar al comprador de vuelta a su carrito. Un cobro que llega tarde (webhook de Stripe sobre una
   sesión que no se pudo expirar) NO reabre el pedido: se reembolsa solo por el mismo método y el pago queda
-  `REFUNDED` (auditoría `order_payment.refunded_on_closed_order`).
+  `REFUNDED` (auditoría `order_payment.refunded_surplus`).
 - **«Mis pedidos» (`GET /api/me/orders`, con y sin `page`) oculta lo que nunca se cobró:** los `PENDING` y los
   `CANCELLED` sin ningún pago `SUCCEEDED`/`REFUNDED` ni movimiento del monedero. Se mantienen los
   `AWAITING_PAYMENT` (USDT esperando el depósito) y los cancelados que sí movieron dinero. `GET /api/me/orders/{id}`
   sigue devolviendo cualquier pedido propio por id (la página de vuelta del pago lo necesita) y el listado de
   administración no cambia. `years` solo cuenta los pedidos visibles.
+- **Lo que se comprueba al vender y al devolver (22-dic-2026)**:
+  - La `variantId` de una línea tiene que ser de ESE `productId` y estar activa; si no, `CART_ITEM_UNAVAILABLE`.
+  - Solo se inicia un cobro de un pedido en `PENDING` o `AWAITING_PAYMENT`; en cualquier otro estado, `409 ORDER_NOT_PAYABLE`.
+    Si dos cobros del mismo pedido acaban bien, el segundo se devuelve solo.
+  - `POST /api/admin/orders/{id}/forward` de un pedido sin pagar es solo de `ADMIN`; a un operador le da `422 ORDER_NOT_CHARGED`.
+  - `POST /api/admin/orders/{id}/refund` de un pedido sin ningún cobro da `422 ORDER_NOT_CHARGED`. Cancelar uno que nunca se
+    cobró no abona nada, y cancelar uno ya `REFUNDED` responde 200 sin tocarlo.
+  - El cupón se gasta al crear el pedido; si se agota en ese momento, `COUPON_JUST_EXHAUSTED` y no hay pedido.
+  - Una captura de PayPal que PayPal retiene (`PENDING`) deja el pago en `PROCESSING`; se abona al llegar su webhook.
+  - **PayPal**: `POST /api/webhooks/paypal` verifica cada evento con PayPal y necesita `PAYPAL_WEBHOOK_ID` (sustituye a
+    `PAYPAL_WEBHOOK_SECRET`). Sin él, los eventos se rechazan.
+  - **Webhook de tienda** (5.3): el mismo aviso repetido devuelve el pedido ya creado. Lo identifica `Idempotency-Key`,
+    después `externalOrderId`/`id` y, a falta de ambos, el contenido del cuerpo.
 
 ---
 

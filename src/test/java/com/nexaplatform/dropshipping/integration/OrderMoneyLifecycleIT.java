@@ -34,10 +34,8 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     private static final String ADMIN = "ADMIN";
     private static final String OPERATOR = "OPERATOR";
 
-    /** Clave con la que el reembolso del admin sella su abono (idempotencia del movimiento). */
-    private static final String CLAVE_REEMBOLSO = "refund-";
-    /** Clave con la que la cancelación sella su abono. */
-    private static final String CLAVE_CANCELACION = "cancel-";
+    /** La clave del abono es UNA por pedido, lo cancele quien lo cancele: así no hay dos abonos posibles. */
+    private static final String CLAVE_DEVOLUCION = "order-refund-";
 
     /* ==================== Cobro ==================== */
 
@@ -79,7 +77,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(saldoDe(compradorId)).as("y por tanto el saldo vuelve exactamente al de partida")
                 .isEqualTo(SALDO_INICIAL_CENTS);
         assertThat(sumaMovimientos(compradorId)).as("cobro y abono se anulan en el libro").isZero();
-        assertThat(abonosCon(pedidoId, CLAVE_REEMBOLSO)).as("un único apunte de reembolso").isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un único apunte de reembolso").isEqualTo(1);
     }
 
     @Test
@@ -125,7 +123,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
         assertThat(saldoDe(compradorId)).as("el saldo no se mueve en los reintentos").isEqualTo(saldoTrasElPrimero)
                 .isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_REEMBOLSO)).as("un solo apunte de reembolso en el libro").isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un solo apunte de reembolso en el libro").isEqualTo(1);
         assertThat(sumaMovimientos(compradorId)).as("el libro sigue cuadrado").isZero();
     }
 
@@ -144,8 +142,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
                 .isEqualTo(422);
 
         assertThat(saldoDe(compradorId)).isEqualTo(saldoTrasCancelar).isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_REEMBOLSO)).as("no hay apunte de reembolso").isZero();
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).as("solo el de la cancelación").isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("solo el de la cancelación").isEqualTo(1);
     }
 
     @Test
@@ -159,10 +156,10 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(transicionAdmin(pedidoId, "refund", admin)).isEqualTo(200);
         assertThat(transicionAdmin(pedidoId, "cancel", admin)).isEqualTo(200);
 
-        assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
+        assertThat(estadoDe(pedidoId)).as("lo reembolsado se queda reembolsado").isEqualTo("REFUNDED");
         assertThat(saldoDe(compradorId)).as("el cliente ya cobró su reembolso: no cobra dos veces")
                 .isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).as("la cancelación no genera abono propio").isZero();
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un solo abono, el del reembolso").isEqualTo(1);
     }
 
     /* ==================== Cancelaciones ==================== */
@@ -181,7 +178,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
         assertThat(saldoDe(compradorId) - saldoTrasCobro).isEqualTo(esperado);
         assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
     }
 
     @Test
@@ -214,13 +211,13 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(200);
 
         assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
         assertThat(sumaMovimientos(compradorId)).isZero();
 
         // Reintentar la cancelación ya no procede (el pedido está CANCELLED) y no puede abonar de nuevo.
         assertThat(cancelarComoCliente(compradorId, pedidoId)).isEqualTo(422);
         assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
         assertThat(totalDe(pedidoId)).as("el total del pedido no se toca al cancelar").isEqualTo(esperado);
     }
 
@@ -240,24 +237,69 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
     }
 
     @Test
-    @DisplayName("SOSPECHOSO: reembolsar un pedido NO pagado abona igualmente el total al monedero (dinero de la nada)")
-    void reembolsarUnPedidoSinPagarAbonaDinero() {
+    @DisplayName("reembolsar un pedido NO pagado se rechaza: 422 y ni un céntimo al monedero")
+    void reembolsarUnPedidoSinPagarNoAbonaNada() {
         UUID productoId = sembrarEscenarioDeCompra();
         UUID compradorId = crearCompradorConSaldo();
-        int total = totalEsperadoCents(2);
         UUID pedidoId = pedidoSinPagar(compradorId, productoId, 2);
-        assertThat(saldoDe(compradorId)).as("el pedido con tarjeta no cobró nada").isEqualTo(SALDO_INICIAL_CENTS);
 
-        assertThat(transicionAdmin(pedidoId, "refund", jwt.userToken(ADMIN))).isEqualTo(200);
+        // Hasta el 22-dic-2026 respondía 200 y abonaba el total: dinero creado de la nada.
+        assertThat(transicionAdmin(pedidoId, "refund", jwt.userToken(ADMIN))).isEqualTo(422);
 
-        // refundOrder no comprueba que el pedido estuviera PAGADO: solo descarta REFUNDED y CANCELLED.
-        // Con un pedido PENDING (pago externo que nunca se completó) no hay pago que devolver, y aun así
-        // acredita el total al monedero del cliente. La cancelación, en cambio, sí distingue (ver el test
-        // de arriba). Esto se deja EN VERDE porque documenta lo que hace hoy el sistema, pero es dinero
-        // creado de la nada y debería exigir que el pedido estuviera pagado, igual que hace cancelOrder.
-        assertThat(saldoDe(compradorId)).as("comportamiento ACTUAL: el monedero crece sin que hubiera habido cobro")
-                .isEqualTo(SALDO_INICIAL_CENTS + total);
-        assertThat(sumaMovimientos(compradorId)).isEqualTo(total);
+        assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
+        assertThat(sumaMovimientos(compradorId)).isZero();
+        assertThat(estadoDe(pedidoId)).isEqualTo("PENDING");
+    }
+
+    @Test
+    @DisplayName("un operador no avanza un pedido sin cobrar, y cancelar uno que avanzó sin pagarse no abona nada")
+    void unPedidoSinCobrarNiAvanzaElOperadorNiDevuelveSaldo() {
+        UUID productoId = sembrarEscenarioDeCompra();
+        UUID compradorId = crearCompradorConSaldo();
+        String operador = tokenDe(crearUsuario(OPERATOR), OPERATOR);
+        UUID pedidoId = pedidoSinPagar(compradorId, productoId, 2);
+
+        assertThat(transicionAdmin(pedidoId, "forward", operador)).isEqualTo(422);
+        assertThat(estadoDe(pedidoId)).isEqualTo("PENDING");
+
+        forzarEstado(pedidoId, "SHIPPED");
+        assertThat(transicionAdmin(pedidoId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
+        assertThat(saldoDe(compradorId)).as("nunca se cobró").isEqualTo(SALDO_INICIAL_CENTS);
+        assertThat(sumaMovimientos(compradorId)).isZero();
+    }
+
+    @Test
+    @DisplayName("la variante de OTRO producto no se vende: ni se crea el pedido ni se cobra")
+    void laVarianteDeOtroProductoNoSeVende() {
+        UUID uno = sembrarEscenarioDeCompra();
+        UUID otro = crearProductoActivo();
+        UUID compradorId = crearCompradorConSaldo();
+
+        assertThat(codigoDeCheckout(compradorId, uno, variantePrincipal(otro), 1, "WALLET")).isBetween(400, 499);
+
+        assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM customer_order WHERE user_id = ?", Integer.class,
+                compradorId)).isZero();
+    }
+
+    @Test
+    @DisplayName("el comprador cancela mientras el administrador reembolsa: el dinero vuelve UNA vez")
+    void cancelarYReembolsarALaVezAbonaUnaVez() throws Exception {
+        UUID productoId = sembrarEscenarioDeCompra();
+        UUID compradorId = crearCompradorConSaldo();
+        UUID pedidoId = pedidoPagado(compradorId, productoId, 2);
+        String admin = jwt.userToken(ADMIN);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        List<Callable<Integer>> intentos = List.of(() -> cancelarComoCliente(compradorId, pedidoId),
+                () -> transicionAdmin(pedidoId, "refund", admin));
+        for (Future<Integer> r : pool.invokeAll(intentos)) {
+            assertThat(r.get()).isLessThan(500);
+        }
+        pool.shutdown();
+
+        assertThat(saldoDe(compradorId)).isEqualTo(SALDO_INICIAL_CENTS);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
     }
 
     @Test
@@ -283,7 +325,7 @@ class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
         assertThat(pool.awaitTermination(30, TimeUnit.SECONDS)).isTrue();
 
         assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).as("un único abono pase lo que pase").isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un único abono pase lo que pase").isEqualTo(1);
         assertThat(saldoDe(compradorId)).as("el saldo vuelve al de partida, no al doble")
                 .isEqualTo(SALDO_INICIAL_CENTS);
     }

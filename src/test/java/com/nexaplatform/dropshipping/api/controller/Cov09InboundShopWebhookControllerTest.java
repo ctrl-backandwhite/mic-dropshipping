@@ -36,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -81,7 +80,7 @@ class Cov09InboundShopWebhookControllerTest {
                 partnerOrderDtoMapper, hmac, json);
         when(partnerOrderDtoMapper.toOrderView(any())).thenReturn(new OrderView(UUID.randomUUID(), "NX-1", "PENDING",
                 null, null, null, null, "USD", null, null, List.of()));
-        when(orderUseCase.createOrder(any(), any(), any())).thenReturn(new Order());
+        when(orderUseCase.createShopOrder(any(), any(), any())).thenReturn(new Order());
     }
 
     /** Tienda conectada con secreto de entrada configurado y dueño conocido. */
@@ -139,7 +138,7 @@ class Cov09InboundShopWebhookControllerTest {
         ResponseEntity<OrderView> res = subject.receiveOrder(shopId, "cafe", null, raw);
 
         assertThat(res.getStatusCode().value()).isEqualTo(401);
-        verify(orderUseCase, never()).createOrder(any(), any(), any());
+        verify(orderUseCase, never()).createShopOrder(any(), any(), any());
     }
 
     @Test
@@ -150,7 +149,7 @@ class Cov09InboundShopWebhookControllerTest {
         ResponseEntity<OrderView> res = subject.receiveOrder(shopId, firma(bytes("otro cuerpo")), null, raw);
 
         assertThat(res.getStatusCode().value()).isEqualTo(401);
-        verify(orderUseCase, never()).createOrder(any(), any(), any());
+        verify(orderUseCase, never()).createShopOrder(any(), any(), any());
     }
 
     // ---------------------------------------------------------------- cuerpos que no se entienden
@@ -171,7 +170,7 @@ class Cov09InboundShopWebhookControllerTest {
         ResponseEntity<OrderView> res = post("{\"shippingAddress\":{\"city\":\"Madrid\"}}", null);
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
-        verify(orderUseCase, never()).createOrder(any(), any(), any());
+        verify(orderUseCase, never()).createShopOrder(any(), any(), any());
     }
 
     @Test
@@ -191,7 +190,7 @@ class Cov09InboundShopWebhookControllerTest {
                 null);
 
         assertThat(res.getStatusCode().value()).isEqualTo(400);
-        verify(orderUseCase, never()).createOrder(any(), any(), any());
+        verify(orderUseCase, never()).createShopOrder(any(), any(), any());
     }
 
     @Test
@@ -208,7 +207,7 @@ class Cov09InboundShopWebhookControllerTest {
                  "country_code":"ES"}}""", null);
 
         assertThat(res.getStatusCode().value()).isEqualTo(422);
-        verify(orderUseCase, never()).createOrder(any(), any(), any());
+        verify(orderUseCase, never()).createShopOrder(any(), any(), any());
     }
 
     @Test
@@ -235,7 +234,7 @@ class Cov09InboundShopWebhookControllerTest {
 
         assertThat(res.getStatusCode().value()).isEqualTo(201);
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
-        verify(orderUseCase).createOrder(isNull(), eq(ownerId), captor.capture());
+        verify(orderUseCase).createShopOrder(eq(shopId), eq(ownerId), captor.capture());
         CreateOrderRequest req = captor.getValue();
         assertThat(req.items()).singleElement().satisfies(it -> assertThat(it.productId()).isEqualTo(productId));
         assertThat(req.items().get(0).quantity()).isEqualTo(3);
@@ -254,7 +253,7 @@ class Cov09InboundShopWebhookControllerTest {
                 .formatted(productId), "IDEM-1");
 
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
-        verify(orderUseCase).createOrder(any(), any(), captor.capture());
+        verify(orderUseCase).createShopOrder(any(), any(), captor.capture());
         assertThat(captor.getValue().externalOrderId()).isEqualTo("IDEM-1");
     }
 
@@ -270,12 +269,12 @@ class Cov09InboundShopWebhookControllerTest {
                 .formatted(productId), null);
 
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
-        verify(orderUseCase).createOrder(any(), any(), captor.capture());
+        verify(orderUseCase).createShopOrder(any(), any(), captor.capture());
         assertThat(captor.getValue().externalOrderId()).isEqualTo("DEL-PAYLOAD");
     }
 
     @Test
-    void sinIdentificadorDeNingunTipoSeSintetizaUnoTrazableALaTienda() {
+    void sinIdentificadorDeNingunTipoSeSintetizaUno() {
         shop(SECRET);
         when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
                 .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
@@ -283,8 +282,8 @@ class Cov09InboundShopWebhookControllerTest {
         post(canonico(), null);
 
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
-        verify(orderUseCase).createOrder(any(), any(), captor.capture());
-        assertThat(captor.getValue().externalOrderId()).startsWith("shop-" + shopId);
+        verify(orderUseCase).createShopOrder(eq(shopId), eq(ownerId), captor.capture());
+        assertThat(captor.getValue().externalOrderId()).startsWith("shop-");
     }
 
     @Test
@@ -305,7 +304,7 @@ class Cov09InboundShopWebhookControllerTest {
 
         assertThat(res.getStatusCode().value()).isEqualTo(201);
         ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
-        verify(orderUseCase).createOrder(any(), any(), captor.capture());
+        verify(orderUseCase).createShopOrder(any(), any(), captor.capture());
         assertThat(captor.getValue().shippingAddress().fullName()).isEqualTo("Ada Lovelace");
         assertThat(captor.getValue().shippingAddress().line1()).isEqualTo("1 Babbage Way");
         assertThat(captor.getValue().shippingAddress().postalCode()).isEqualTo("EC1A1");
@@ -369,5 +368,21 @@ class Cov09InboundShopWebhookControllerTest {
         post(canonico(), null);
 
         verify(listingRepo, never()).save(any());
+    }
+
+    /** La misma petición reenviada tal cual da la MISMA referencia: con una al azar creaba otro pedido. */
+    @Test
+    void sinIdentificadorElMismoCuerpoDaSiempreLaMismaReferencia() {
+        shop(SECRET);
+        when(listingRepo.findByShopConnection_IdAndProduct_Id(shopId, productId))
+                .thenReturn(Optional.of(mock(ShopProductListingEntity.class)));
+
+        post(canonico(), null);
+        post(canonico(), null);
+
+        ArgumentCaptor<CreateOrderRequest> captor = ArgumentCaptor.forClass(CreateOrderRequest.class);
+        verify(orderUseCase, org.mockito.Mockito.times(2)).createShopOrder(any(), any(), captor.capture());
+        assertThat(captor.getAllValues().get(0).externalOrderId())
+                .isEqualTo(captor.getAllValues().get(1).externalOrderId());
     }
 }

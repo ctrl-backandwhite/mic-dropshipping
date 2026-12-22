@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.domain.enums.PromotionScope;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -159,8 +161,7 @@ public class PromotionService {
         if (p.getUserId() != null && !p.getUserId().equals(userId)) {
             return new CouponCheck(false, "Ese cupón no está disponible para tu cuenta", p);
         }
-        if (p.getMaxUsesPerUser() != null && userId != null
-                && redemptionRepository.countByPromotionIdAndUserId(p.getId(), userId) >= p.getMaxUsesPerUser()) {
+        if (agotadoParaLaPersona(p, userId)) {
             return new CouponCheck(false, "Ya has usado ese cupón", p);
         }
         if (p.getMinOrderCents() != null && subtotalCents < p.getMinOrderCents()) {
@@ -168,6 +169,11 @@ public class PromotionService {
             return new CouponCheck(false, "Ese cupón necesita un pedido mínimo de " + min, p);
         }
         return new CouponCheck(true, null, p);
+    }
+
+    private boolean agotadoParaLaPersona(PromotionEntity p, UUID userId) {
+        return p.getMaxUsesPerUser() != null && userId != null
+                && redemptionRepository.countByPromotionIdAndUserId(p.getId(), userId) >= p.getMaxUsesPerUser();
     }
 
     /**
@@ -182,9 +188,13 @@ public class PromotionService {
             if (orderId != null && redemptionRepository.existsByPromotionIdAndOrderId(promotionId, orderId)) {
                 return; // reintento de pago: el descuento ya estaba anotado
             }
-            p.setUsedCount(p.getUsedCount() + 1);
-            p.setUpdatedAt(Instant.now());
-            promotionRepository.save(p);
+            // El uso se RESERVA con un UPDATE condicionado, que además bloquea la fila del cupón hasta el final:
+            // leer el contador, sumar y guardar dejaba que varios pedidos a la vez gastaran un cupón de un solo
+            // uso. Con la fila bloqueada, el recuento por persona ya ve los canjes de los demás.
+            if (promotionRepository.reservaUso(promotionId, Instant.now()) == 0 || agotadoParaLaPersona(p, userId)) {
+                throw new BusinessException(ErrorCode.COUPON_JUST_EXHAUSTED.name(),
+                        "Coupon " + promotionId + " exhausted");
+            }
             if (userId != null) {
                 redemptionRepository.save(PromotionRedemptionEntity.builder().promotionId(promotionId).userId(userId)
                         .orderId(orderId).amountCents(amountCents).redeemedAt(Instant.now()).build());
@@ -208,11 +218,7 @@ public class PromotionService {
         }
         List<PromotionRedemptionEntity> canjes = redemptionRepository.findByOrderId(orderId);
         for (PromotionRedemptionEntity canje : canjes) {
-            promotionRepository.findById(canje.getPromotionId()).ifPresent(p -> {
-                p.setUsedCount(Math.max(0, p.getUsedCount() - 1));
-                p.setUpdatedAt(Instant.now());
-                promotionRepository.save(p);
-            });
+            promotionRepository.devuelveUso(canje.getPromotionId(), Instant.now());
         }
         redemptionRepository.deleteAll(canjes);
         return canjes.size();

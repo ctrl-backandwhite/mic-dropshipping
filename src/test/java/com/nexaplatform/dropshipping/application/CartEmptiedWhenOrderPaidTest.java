@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.EfectosTrasCommit;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
+import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
 import com.nexaplatform.dropshipping.application.service.PartnerPlanSyncService;
 import com.nexaplatform.dropshipping.application.service.StockService;
@@ -123,8 +124,8 @@ class CartEmptiedWhenOrderPaidTest {
                 userRepository, orderRepository, walletUseCase, mock(StripeService.class), auditLogger,
                 partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
                 new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, supplierPurchaseService, mock(OpsAlertService.class), cartService,
-                mock(NotificationUseCase.class), new EfectosTrasCommit(null));
+                stockService, supplierPurchaseService, mock(OpsAlertService.class), mock(OrderChargeService.class),
+                cartService, mock(NotificationUseCase.class), new EfectosTrasCommit(null));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment saved = i.getArgument(0);
             if (saved.getId() == null) {

@@ -27,6 +27,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -572,7 +573,12 @@ public class AffiliateProgramService {
             conv.setStatus("CANCELLED");
             conversionRepo.save(conv);
             commissionRepo.findByConversionId(conv.getId()).ifPresent(comm -> {
-                if (!"PAID".equals(comm.getStatus())) {
+                if ("PAID".equals(comm.getStatus())) {
+                    notifyStaff("AFFILIATE_PAID_COMMISSION_REFUNDED", "Comisión ya pagada de un pedido devuelto",
+                            "El pedido " + orderId
+                                    + " se ha devuelto y su comisión ya estaba pagada: hay que descontarla.");
+                } else {
+                    quitaDeLaSolicitud(comm);
                     comm.setStatus(REJECTED);
                     comm.setNote("Pedido cancelado/reembolsado");
                     commissionRepo.save(comm);
@@ -585,23 +591,35 @@ public class AffiliateProgramService {
         });
     }
 
+    /** La solicitud pendiente que incluía esta comisión pasa a pedir ese importe de menos. */
+    private void quitaDeLaSolicitud(AffiliateCommissionEntity comm) {
+        if (comm.getPayoutId() == null) {
+            return;
+        }
+        payoutRepo.bloquea(comm.getPayoutId()).ifPresent(payout -> {
+            payout.setAmountCents(Math.max(0, payout.getAmountCents() - comm.getAmountCents()));
+            payout.setCommissionCount(Math.max(0, payout.getCommissionCount() - 1));
+            payoutRepo.save(payout);
+        });
+        comm.setPayoutId(null);
+    }
+
     /** Moves PENDING commissions past the return period to APPROVED. Returns how many were approved. */
     @Transactional
     public int approveDueCommissions() {
         int days = currentConfig().getReturnPeriodDays();
         Instant cutoff = Instant.now().minus(Duration.ofDays(days));
         int approved = 0;
-        for (AffiliateCommissionEntity comm : commissionRepo.findByStatus(PENDING)) {
-            if (comm.getCreatedAt() != null && comm.getCreatedAt().isBefore(cutoff)) {
-                comm.setStatus(APPROVED);
-                comm.setApprovedAt(Instant.now());
-                commissionRepo.save(comm);
-                approved++;
-                affiliateRepo.findById(comm.getAffiliateId())
-                        .ifPresent(a -> notify(a.getUser() != null ? a.getUser().getId() : null,
-                                "AFFILIATE_COMMISSION_APPROVED", ServiceNoticeLabel.AFF_APPROVED_COMMISSION_TITLE,
-                                ServiceNoticeLabel.AFF_APPROVED_COMMISSION_BODY));
-            }
+        // El plazo de devolución corre desde la ENTREGA, que es cuando el comprador puede empezar a devolver.
+        for (AffiliateCommissionEntity comm : commissionRepo.pendientesEntregadasAntesDe(cutoff)) {
+            comm.setStatus(APPROVED);
+            comm.setApprovedAt(Instant.now());
+            commissionRepo.save(comm);
+            approved++;
+            affiliateRepo.findById(comm.getAffiliateId())
+                    .ifPresent(a -> notify(a.getUser() != null ? a.getUser().getId() : null,
+                            "AFFILIATE_COMMISSION_APPROVED", ServiceNoticeLabel.AFF_APPROVED_COMMISSION_TITLE,
+                            ServiceNoticeLabel.AFF_APPROVED_COMMISSION_BODY));
         }
         return approved;
     }
@@ -654,6 +672,7 @@ public class AffiliateProgramService {
         }
         AffiliateEntity affiliate = affiliateRepo.findByUser_Id(userId)
                 .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
+        affiliateRepo.bloquea(affiliate.getId());
         if ("BANK".equals(m) && (affiliate.getBankIban() == null || affiliate.getBankHolder() == null)) {
             throw new BusinessException("PAYOUT_DETAILS_MISSING", "Configura tus datos bancarios primero");
         }
@@ -663,23 +682,41 @@ public class AffiliateProgramService {
         if (payoutRepo.existsByAffiliateIdAndStatus(affiliate.getId(), REQUESTED)) {
             throw new BusinessException("Ya tienes una solicitud de pago pendiente");
         }
-        List<AffiliateCommissionEntity> approved = commissionRepo.findByAffiliateIdAndStatus(affiliate.getId(),
-                APPROVED);
+        List<AffiliateCommissionEntity> approved = commissionRepo
+                .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliate.getId(), APPROVED);
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         AffiliateProgramConfigEntity cfg = currentConfig();
         if (total < cfg.getMinPayoutCents()) {
             throw new BusinessException("Saldo aprobado por debajo del pago mínimo");
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId())
-                .amountCents(total).currency(cfg.getCurrency()).status(REQUESTED).method(m)
+                .amountCents(total).currency(monedaDe(approved, cfg)).status(REQUESTED).method(m)
                 .commissionCount(approved.size()).requestedAt(Instant.now()).note("Solicitud del afiliado")
                 .destHolder("BANK".equals(m) ? affiliate.getBankHolder() : null)
                 .destIban("BANK".equals(m) ? affiliate.getBankIban() : null)
                 .destBic("BANK".equals(m) ? affiliate.getBankBic() : null)
                 .destPaypalEmail("PAYPAL".equals(m) ? affiliate.getPaypalEmail() : null).build());
+        ataLasComisiones(approved, payout);
         notifyStaff("AFFILIATE_PAYOUT_REQUEST", "Solicitud de pago de afiliado",
                 "Un afiliado ha solicitado el pago de sus comisiones aprobadas (" + m + ").");
         return payout;
+    }
+
+    /**
+     * La solicitud paga ESTAS comisiones y no las que haya cuando se apruebe: con el total recalculado, las
+     * aprobadas entre medias quedaban como pagadas por un importe distinto del que se transfirió.
+     */
+    private void ataLasComisiones(List<AffiliateCommissionEntity> comisiones, AffiliatePayoutEntity payout) {
+        comisiones.forEach(comm -> {
+            comm.setPayoutId(payout.getId());
+            commissionRepo.save(comm);
+        });
+    }
+
+    /** La moneda en la que están las comisiones. La del programa es EUR y ponía «€» a céntimos de dólar. */
+    private static String monedaDe(List<AffiliateCommissionEntity> comisiones, AffiliateProgramConfigEntity cfg) {
+        return comisiones.stream().map(AffiliateCommissionEntity::getCurrency).filter(Objects::nonNull).findFirst()
+                .orElse(cfg.getCurrency());
     }
 
     /**
@@ -711,7 +748,8 @@ public class AffiliateProgramService {
      * la abre siempre el método público de entrada.
      */
     private AffiliatePayoutEntity executePayout(UUID payoutId, UUID adminUserId, String reference) {
-        AffiliatePayoutEntity payout = payoutRepo.findById(payoutId)
+        // La fila bloqueada y releída: dos aprobaciones a la vez abonaban dos veces las mismas comisiones.
+        AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
                 .orElseThrow(() -> new NotFoundException("Payout not found"));
         if ("PAID".equals(payout.getStatus())) {
             return payout; // idempotent — never pay twice
@@ -719,10 +757,9 @@ public class AffiliateProgramService {
         if (REJECTED.equals(payout.getStatus())) {
             throw new BusinessException("El pago fue rechazado");
         }
-        AffiliateEntity affiliate = affiliateRepo.findById(payout.getAffiliateId())
+        AffiliateEntity affiliate = affiliateRepo.bloquea(payout.getAffiliateId())
                 .orElseThrow(() -> new NotFoundException(AFFILIATE_NOT_FOUND));
-        List<AffiliateCommissionEntity> approved = commissionRepo.findByAffiliateIdAndStatus(affiliate.getId(),
-                APPROVED);
+        List<AffiliateCommissionEntity> approved = commissionRepo.findByPayoutIdAndStatus(payout.getId(), APPROVED);
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         if (total <= 0) {
             payout.setStatus(REJECTED);
@@ -767,7 +804,7 @@ public class AffiliateProgramService {
 
     @Transactional
     public AffiliatePayoutEntity rejectPayout(UUID payoutId, String reason) {
-        AffiliatePayoutEntity payout = payoutRepo.findById(payoutId)
+        AffiliatePayoutEntity payout = payoutRepo.bloquea(payoutId)
                 .orElseThrow(() -> new NotFoundException("Payout not found"));
         if ("PAID".equals(payout.getStatus())) {
             throw new BusinessException("El pago ya se ejecutó");
@@ -775,6 +812,10 @@ public class AffiliateProgramService {
         payout.setStatus(REJECTED);
         payout.setProcessedAt(Instant.now());
         payout.setNote(reason != null ? reason : "Rechazado por el operador");
+        commissionRepo.findByPayoutIdAndStatus(payoutId, APPROVED).forEach(comm -> {
+            comm.setPayoutId(null); // vuelven a estar disponibles para otra solicitud
+            commissionRepo.save(comm);
+        });
         return payoutRepo.save(payout);
     }
 
@@ -786,8 +827,10 @@ public class AffiliateProgramService {
         if (affiliateRepo.findById(affiliateId).isEmpty()) {
             throw new NotFoundException(AFFILIATE_NOT_FOUND);
         }
-        long approvedTotal = commissionRepo.findByAffiliateIdAndStatus(affiliateId, APPROVED).stream()
-                .mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
+        affiliateRepo.bloquea(affiliateId);
+        List<AffiliateCommissionEntity> aprobadas = commissionRepo
+                .findByAffiliateIdAndStatusAndPayoutIdIsNull(affiliateId, APPROVED);
+        long approvedTotal = aprobadas.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         if (approvedTotal <= 0) {
             return 0;
         }
@@ -795,8 +838,9 @@ public class AffiliateProgramService {
             return 0;
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliateId)
-                .amountCents(approvedTotal).currency(currentConfig().getCurrency()).status(APPROVED).method(WALLET)
-                .requestedAt(Instant.now()).note("Pago directo del operador").build());
+                .amountCents(approvedTotal).currency(monedaDe(aprobadas, currentConfig())).status(APPROVED)
+                .method(WALLET).requestedAt(Instant.now()).note("Pago directo del operador").build());
+        ataLasComisiones(aprobadas, payout);
         AffiliatePayoutEntity done = executePayout(payout.getId(), null, null);
         return "PAID".equals(done.getStatus()) ? done.getAmountCents() : 0;
     }

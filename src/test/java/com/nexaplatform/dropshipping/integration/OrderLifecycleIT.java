@@ -182,15 +182,13 @@ class OrderLifecycleIT extends OrderLifecycleSupport {
     }
 
     @Test
-    @DisplayName("un pedido reembolsado todavía se puede cancelar y pasa a CANCELLED")
+    @DisplayName("cancelar un pedido reembolsado no lo toca: 200 y sigue REFUNDED")
     void cancelarUnReembolsado() {
         UUID pedidoId = pedidoEnEstado("REFUNDED");
 
-        // Asimetría deliberada del código: refund rechaza lo cancelado, pero cancel acepta lo reembolsado.
-        // No hay doble abono (REFUNDED no cuenta como "estaba pagado"), y eso se comprueba en el bloque
-        // de dinero; aquí solo se fija el estado resultante para que nadie lo cambie sin darse cuenta.
+        // Pasarlo a CANCELLED borraba de su ficha que el dinero ya se había devuelto.
         assertThat(transicionAdmin(pedidoId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
-        assertThat(estadoDe(pedidoId)).isEqualTo("CANCELLED");
+        assertThat(estadoDe(pedidoId)).isEqualTo("REFUNDED");
     }
 
     @Test
