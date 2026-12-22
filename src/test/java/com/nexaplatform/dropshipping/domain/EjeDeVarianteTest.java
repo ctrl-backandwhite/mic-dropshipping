@@ -24,7 +24,7 @@ class EjeDeVarianteTest {
     /** Los términos que el front sabe traducir. Si alguno cambia allí, esta prueba lo caza. */
     private static final String[] LOS_QUE_EL_FRONT_TRADUCE = {"Color", "Talla", "Tamaño", "Longitud (cm)",
             "Altura recomendada", "Medidas", "Estampado", "Talla de calcetín infantil", "Capacidad",
-            "Medidas (largo x ancho en cm)", "Pureza", "Modelo"};
+            "Medidas (largo x ancho en cm)", "Pureza", "Modelo", "Formato del producto"};
 
     @Test
     @DisplayName("traduce los ejes que de verdad manda 1688")
@@ -44,6 +44,8 @@ class EjeDeVarianteTest {
         assertThat(EjeDeVariante.canonicoDe("规格")).contains("Medidas");
         assertThat(EjeDeVariante.canonicoDe("尺寸规格")).contains("Medidas");
         assertThat(EjeDeVariante.canonicoDe("款式")).contains("Modelo");
+        // El único que quedaba sin vocabulario en PRE el 22-dic-2026: papel higiénico, «一提20卷».
+        assertThat(EjeDeVariante.canonicoDe("产品规格")).contains("Formato del producto");
     }
 
     @Test

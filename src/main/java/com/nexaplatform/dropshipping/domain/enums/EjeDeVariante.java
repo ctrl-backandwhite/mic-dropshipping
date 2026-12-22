@@ -37,7 +37,8 @@ public enum EjeDeVariante {
     // eje de PRE y PRO —86, 8 y 1 ejes—. No los traía el importador de ropa; entran con bolsos
     // (capacidad), ropa de cama (medidas) y bisutería (pureza del metal).
     CAPACIDAD("Capacidad", "容量"), MEDIDAS_LARGO_ANCHO("Medidas (largo x ancho en cm)", "规格（长*宽cm）",
-            "规格(长*宽cm)"), PUREZA("Pureza", "纯度"), MODELO("Modelo", "款式", "型号");
+            "规格(长*宽cm)"), PUREZA("Pureza",
+                    "纯度"), MODELO("Modelo", "款式", "型号"), FORMATO_PRODUCTO("Formato del producto", "产品规格");
 
     private final String canonico;
     private final String[] enChino;
