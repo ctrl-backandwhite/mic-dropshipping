@@ -16,6 +16,7 @@ Decisión del titular (23-oct-2026): activo a fondo en PRE; en PRO solo lo que N
 Solo lectura salvo el bloque de límite de peticiones (PRE), que hace logins fallidos —no crea nada—.
 """
 import argparse
+import http.client
 import json
 import ssl
 import sys
@@ -199,10 +200,17 @@ def main():
     if intrusivo:
         lim = Runner("SEC-RATE · límite de peticiones (INTRUSIVO, solo PRE)")
         vistos = []
+        # Todo por UNA conexión: el límite cuenta por IP y hay redes que salen con una distinta en cada conexión
+        # nueva (visto el 22-dic-2026). Abriendo catorce, cada intento estrenaba cupo y parecía que no había límite.
+        conexion = http.client.HTTPSConnection(bases["front"].removeprefix("https://"), timeout=30, context=_CTX)
         for _ in range(14):
-            resp = C("POST", "/api/auth/login",
-                        body={"email": "no-existe-xyz@nx036.com", "password": "x"})
-            vistos.append(resp.status)
+            conexion.request("POST", "/api/auth/login",
+                             json.dumps({"email": "no-existe-xyz@nx036.com", "password": "x"}),
+                             {"Content-Type": "application/json", "User-Agent": "nx036-certificacion"})
+            respuesta = conexion.getresponse()
+            respuesta.read()
+            vistos.append(respuesta.status)
+        conexion.close()
         lim.case("RATE-01", "el login corta con 429 antes del intento 14", 429 in vistos,
                  f"estados={vistos}")
         bloques.append(lim)
