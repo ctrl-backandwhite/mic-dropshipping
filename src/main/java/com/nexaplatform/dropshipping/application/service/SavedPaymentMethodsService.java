@@ -84,7 +84,7 @@ public class SavedPaymentMethodsService {
         // Cuentas PayPal (correo descifrado solo para enmascarar).
         for (PayPalPaymentMethodEntity pp : paypalRepository.findByUserIdOrderByCreatedAtDesc(userId)) {
             out.add(PaymentMethodDtoOut.builder().id(PAYPAL_PREFIX + pp.getId()).type("PAYPAL")
-                    .paypalEmail(mask(safeDecrypt(pp.getPaypalEmailEnc()))).build());
+                    .paypalEmail(CorreoOculto.de(safeDecrypt(pp.getPaypalEmailEnc()))).build());
         }
         markDefault(userId, out);
         return out;
@@ -287,21 +287,6 @@ public class SavedPaymentMethodsService {
             log.warn("No se pudo descifrar el correo de PayPal: {}", e.getMessage());
             return null;
         }
-    }
-
-    /** Enmascara el correo: {@code john.doe@example.com} → {@code j***@example.com}. */
-    private static String mask(String email) {
-        if (email == null || email.isBlank()) {
-            return null;
-        }
-        int at = email.indexOf('@');
-        if (at <= 0) {
-            return "***";
-        }
-        String local = email.substring(0, at);
-        String domain = email.substring(at);
-        String head = local.substring(0, 1);
-        return head + "***" + domain;
     }
 
     private UserEntity loadUser(UUID userId) {

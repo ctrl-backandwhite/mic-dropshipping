@@ -14,16 +14,16 @@ import java.util.UUID;
 public interface TotpUseCase {
 
     /** Start 2FA setup: returns the secret + otpauth URL (does not enable yet). */
-    TotpSetup setup(UUID userId);
+    TotpSetup setup(UUID userId, String password, UUID dispositivo);
 
     /** Verify the OTP, enable 2FA and return the freshly generated backup codes. */
-    List<String> verifyAndEnable(UUID userId, String otp);
+    List<String> verifyAndEnable(UUID userId, String otp, String password, UUID dispositivo);
 
     /** Disable 2FA after re-checking the user's account password. */
     void disableWithPassword(UUID userId, String rawPassword);
 
     /** Regenerate the backup codes (previous become invalid) and return them. */
-    List<String> regenerateBackupCodes(UUID userId);
+    List<String> regenerateBackupCodes(UUID userId, String password, String otp);
 
     /** Whether 2FA is currently enabled for the user. */
     boolean isEnabled(UUID userId);

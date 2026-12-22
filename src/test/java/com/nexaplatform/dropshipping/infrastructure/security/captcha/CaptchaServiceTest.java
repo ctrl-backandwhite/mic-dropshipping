@@ -2,14 +2,24 @@ package com.nexaplatform.dropshipping.infrastructure.security.captcha;
 
 import com.nexaplatform.dropshipping.api.dto.out.CaptchaChallengeDtoOut;
 import org.junit.jupiter.api.Test;
+import org.springframework.dao.QueryTimeoutException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
 import java.util.Base64;
+import java.util.HashSet;
 import java.util.HexFormat;
+import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * Verifica el protocolo ALTCHA del {@link CaptchaService}: un reto legítimo se resuelve y valida una
@@ -58,6 +68,37 @@ class CaptchaServiceTest {
 
         assertThat(s.verify(payload)).isTrue();
         // Segundo intento con el mismo payload: rechazado (anti-reutilización).
+        assertThat(s.verify(payload)).isFalse();
+    }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void unaSolucionGastadaEnUnaReplicaNoValeEnLasDemas() {
+        Set<String> gastadas = new HashSet<>();
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        ValueOperations<String, String> valores = mock(ValueOperations.class);
+        when(redis.opsForValue()).thenReturn(valores);
+        when(valores.setIfAbsent(anyString(), anyString(), any(Duration.class)))
+                .thenAnswer(i -> gastadas.add(i.getArgument(0)));
+        CaptchaService una = service(2000, 300, true);
+        CaptchaService otra = service(2000, 300, true);
+        ReflectionTestUtils.setField(una, "redis", redis);
+        ReflectionTestUtils.setField(otra, "redis", redis);
+        String payload = solve(una.createChallenge());
+
+        assertThat(una.verify(payload)).isTrue();
+        assertThat(otra.verify(payload)).isFalse();
+    }
+
+    @Test
+    void sinRedisDisponibleSigueValiendoUnaSolaVezEnEstaReplica() {
+        StringRedisTemplate redis = mock(StringRedisTemplate.class);
+        when(redis.opsForValue()).thenThrow(new QueryTimeoutException("caído"));
+        CaptchaService s = service(2000, 300, true);
+        ReflectionTestUtils.setField(s, "redis", redis);
+        String payload = solve(s.createChallenge());
+
+        assertThat(s.verify(payload)).isTrue();
         assertThat(s.verify(payload)).isFalse();
     }
 

@@ -144,6 +144,8 @@ public class UserUseCaseImpl implements UserUseCase {
             // lanzaba ConflictException → 409, que permitía distinguir "email registrado" de "libre". No
             // creamos ni reenviamos nada; devolvemos un id efímero para que la respuesta sea idéntica.
             auditLogger.log("auth.register.duplicate", email, Map.of());
+            // El mismo trabajo que un alta de verdad: sin el hash, el tiempo de respuesta delataba la cuenta.
+            passwordEncoder.encode(rawPassword);
             return User.builder().id(UUID.randomUUID()).email(email).role(UserRole.USER).active(false).build();
         }
 

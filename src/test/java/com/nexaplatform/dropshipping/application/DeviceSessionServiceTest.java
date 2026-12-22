@@ -493,4 +493,25 @@ class DeviceSessionServiceTest {
         assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
         assertThat(captor.getValue().getRevokedAt()).isNull();
     }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("solo cuenta como recién identificado un dispositivo propio, abierto y de hace poco")
+    void recienIdentificado() {
+        UUID dueno = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        UserSessionEntity sesion = UserSessionEntity.builder().userId(dueno).deviceToken("t")
+                .lastSeenAt(java.time.Instant.now()).build();
+        when(repository.findById(id)).thenReturn(Optional.of(sesion));
+        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+
+        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
+        assertThat(service.recienIdentificado(UUID.randomUUID(), id, margen)).isFalse();
+
+        sesion.setRevokedAt(java.time.Instant.now());
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+
+        sesion.setRevokedAt(null);
+        sesion.setLastSeenAt(java.time.Instant.now().minus(java.time.Duration.ofHours(1)));
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+    }
 }

@@ -34,7 +34,6 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.util.List;
 import java.util.Set;
@@ -66,11 +65,11 @@ class Cov05AuthUseCaseImplTest {
     @Mock
     AuthenticationManager authenticationManager;
     @Mock
-    PasswordEncoder passwordEncoder;
-    @Mock
     UserDtoMapper mapper;
     @Mock
     DeviceSessionService deviceSessionService;
+    @Mock
+    com.nexaplatform.dropshipping.application.service.Reautenticacion reautenticacion;
     @Mock
     UserTokenService userTokenService;
     @Mock

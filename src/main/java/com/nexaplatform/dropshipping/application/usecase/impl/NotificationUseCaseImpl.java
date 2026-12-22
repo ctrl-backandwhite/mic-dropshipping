@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.CorreoOculto;
 import com.nexaplatform.dropshipping.application.service.PieDeCorreo;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
@@ -190,7 +191,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         emailQueue.enqueue(email, title, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
         // Buzón in-app si el solicitante tiene cuenta.
         cuenta.ifPresent(u -> create(u.getId(), title, body, "SUPPORT_STATUS_" + status.name()));
-        log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, email);
+        log.info("::> [SUPPORT] Aviso de estado {} enviado a {}", status, CorreoOculto.de(email));
     }
 
     private static String escapeHtml(String s) {

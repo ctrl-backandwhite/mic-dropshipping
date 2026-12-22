@@ -18,7 +18,6 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
@@ -60,7 +59,7 @@ class Cov03TotpBackupCodesTest {
     @Mock
     ObjectMapper mapper;
     @Mock
-    PasswordEncoder passwordEncoder;
+    com.nexaplatform.dropshipping.application.service.Reautenticacion reautenticacion;
 
     @InjectMocks
     TotpService service;
@@ -80,7 +79,8 @@ class Cov03TotpBackupCodesTest {
         when(crypto.decrypt("enc")).thenReturn(SECRET);
         when(mapper.writeValueAsString(any())).thenReturn("[]");
 
-        TotpService.EnableResult res = service.verifyAndEnable(userId, totp(SECRET, System.currentTimeMillis() / 1000));
+        TotpService.EnableResult res = service.verifyAndEnable(userId, totp(SECRET, System.currentTimeMillis() / 1000),
+                "good", null);
 
         assertThat(res.backupCodes()).hasSize(10).doesNotHaveDuplicates()
                 .allMatch(c -> c.matches("[A-Z2-7]{5}-[A-Z2-7]{5}"));
@@ -96,7 +96,7 @@ class Cov03TotpBackupCodesTest {
         when(crypto.decrypt("enc")).thenReturn(SECRET);
         String otp = totp(SECRET, System.currentTimeMillis() / 1000);
 
-        TotpService.EnableResult res = service.verifyAndEnable(userId, otp);
+        TotpService.EnableResult res = service.verifyAndEnable(userId, otp, "good", null);
 
         ArgumentCaptor<List<String>> hashes = ArgumentCaptor.captor();
         verify(mapper).writeValueAsString(hashes.capture());
@@ -108,14 +108,16 @@ class Cov03TotpBackupCodesTest {
     void noSePuedeActivarDosVecesElSegundoFactor() {
         when(repo.findById(userId)).thenReturn(Optional.of(registro(true)));
 
-        assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456")).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456", "good", null))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
     void noSePuedeActivarSinHaberPedidoAntesElCodigoQr() {
         when(repo.findById(userId)).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456")).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.verifyAndEnable(userId, "123456", "good", null))
+                .isInstanceOf(NotFoundException.class);
     }
 
     @Test
@@ -126,7 +128,7 @@ class Cov03TotpBackupCodesTest {
         when(repo.findById(userId)).thenReturn(Optional.of(previo));
         when(crypto.encrypt(anyString())).thenReturn("enc2");
 
-        TotpService.SetupResult res = service.setup(userId);
+        TotpService.SetupResult res = service.setup(userId, "good", null);
 
         assertThat(res.otpauthUrl()).contains("digits=6").contains("period=30").contains("u%40x.com");
         assertThat(previo.getSecretEnc()).isEqualTo("enc2");
@@ -190,7 +192,7 @@ class Cov03TotpBackupCodesTest {
         when(repo.findById(userId)).thenReturn(Optional.of(rec));
         when(mapper.writeValueAsString(any())).thenReturn("[\"nuevo\"]");
 
-        List<String> codigos = service.regenerateBackupCodes(userId);
+        List<String> codigos = service.regenerateBackupCodes(userId, "good", null);
 
         assertThat(codigos).hasSize(10).doesNotHaveDuplicates();
         assertThat(rec.getRecoveryCodesHash()).isEqualTo("[\"nuevo\"]");
@@ -200,10 +202,12 @@ class Cov03TotpBackupCodesTest {
     @Test
     void noSePuedenRegenerarCodigosSiElSegundoFactorNoEstaActivo() {
         when(repo.findById(userId)).thenReturn(Optional.of(registro(false)));
-        assertThatThrownBy(() -> service.regenerateBackupCodes(userId)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "good", null))
+                .isInstanceOf(BusinessException.class);
 
         when(repo.findById(userId)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.regenerateBackupCodes(userId)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.regenerateBackupCodes(userId, "good", null))
+                .isInstanceOf(NotFoundException.class);
     }
 
     /* ==================== estado y desactivación ==================== */

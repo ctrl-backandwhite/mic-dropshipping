@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.api;
 
 import com.nexaplatform.dropshipping.api.dto.in.TotpDisableDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.TotpReauthDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.TotpVerifyDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.TotpBackupCodesDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.TotpEnableDtoOut;
@@ -25,7 +26,7 @@ public interface TotpApi {
 
     @Operation(summary = "Start 2FA setup — returns secret + otpauth URL for QR")
     @PostMapping("/setup")
-    ResponseEntity<TotpSetupDtoOut> setup(Authentication auth);
+    ResponseEntity<TotpSetupDtoOut> setup(Authentication auth, @RequestBody(required = false) TotpReauthDtoIn req);
 
     @Operation(summary = "Verify the OTP and enable 2FA — returns backup codes once")
     @PostMapping("/verify")
@@ -37,7 +38,8 @@ public interface TotpApi {
 
     @Operation(summary = "Regenerate the 10 backup codes (previous become invalid)")
     @PostMapping("/backup-codes/regenerate")
-    ResponseEntity<TotpBackupCodesDtoOut> regenerate(Authentication auth);
+    ResponseEntity<TotpBackupCodesDtoOut> regenerate(Authentication auth,
+            @RequestBody(required = false) TotpReauthDtoIn req);
 
     @Operation(summary = "Check whether 2FA is currently enabled for the user")
     @GetMapping("/status")

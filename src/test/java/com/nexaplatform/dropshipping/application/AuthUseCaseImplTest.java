@@ -46,6 +46,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anySet;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -68,11 +69,11 @@ class AuthUseCaseImplTest {
     @Mock
     AuthenticationManager authenticationManager;
     @Mock
-    org.springframework.security.crypto.password.PasswordEncoder passwordEncoder;
-    @Mock
     UserDtoMapper mapper;
     @Mock
     DeviceSessionService deviceSessionService;
+    @Mock
+    com.nexaplatform.dropshipping.application.service.Reautenticacion reautenticacion;
     @Mock
     UserTokenService userTokenService;
     @Mock
@@ -501,11 +502,9 @@ class AuthUseCaseImplTest {
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("oldPw")
                 .newPassword("Str0ngN3wP@ssw0rd!").build();
         when(userUseCase.findById(id)).thenReturn(user);
-        when(passwordEncoder.matches("oldPw", "$2a$hash")).thenReturn(true);
-
         useCase.changePassword(auth, req);
 
-        verify(passwordEncoder).matches("oldPw", "$2a$hash");
+        verify(reautenticacion).exigeContrasena(id, "oldPw");
         verify(userUseCase).changePassword(user, "Str0ngN3wP@ssw0rd!");
     }
 
@@ -514,14 +513,12 @@ class AuthUseCaseImplTest {
     void changePassword_wrongCurrent_rejected() {
         UUID id = UUID.randomUUID();
         Authentication auth = new UsernamePasswordAuthenticationToken(id.toString(), null, List.of());
-        User user = user(id, "user@example.com");
         ChangePasswordDtoIn req = ChangePasswordDtoIn.builder().currentPassword("wrong")
                 .newPassword("Str0ngN3wP@ssw0rd!").build();
-        when(userUseCase.findById(id)).thenReturn(user);
-        when(passwordEncoder.matches("wrong", "$2a$hash")).thenReturn(false);
+        BusinessException mala = new BusinessException("INVALID_PASSWORD", "mala");
+        doThrow(mala).when(reautenticacion).exigeContrasena(id, "wrong");
 
-        assertThatThrownBy(() -> useCase.changePassword(auth, req)).isInstanceOf(BusinessException.class)
-                .hasMessageContaining("Current password");
+        assertThatThrownBy(() -> useCase.changePassword(auth, req)).isSameAs(mala);
         verify(userUseCase, never()).changePassword(any(), any());
     }
 

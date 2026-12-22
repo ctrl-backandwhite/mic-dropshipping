@@ -19,4 +19,7 @@ public class TotpVerifyDtoIn {
     @NotBlank
     @Schema(description = "One-time code from the authenticator app", example = "123456")
     private String otp;
+
+    @Schema(description = "Current account password; optional right after signing in")
+    private String password;
 }

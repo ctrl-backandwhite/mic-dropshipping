@@ -1156,6 +1156,22 @@ audiencia es `GOOGLE_CLIENT_ID`.
 
 ---
 
+## 6 quater bis. Verificación en dos pasos y cambio de contraseña (22-dic-2026)
+
+Un testigo válido ya no basta para tocar la verificación en dos pasos. Todos bajo `/api/me/2fa`, con sesión:
+
+| Ruta | Cuerpo | Qué se exige |
+|---|---|---|
+| `POST /setup` | `{ "password"? }` (el cuerpo entero es opcional) | La contraseña, o haber iniciado sesión en este dispositivo hace 15 min o menos |
+| `POST /verify` | `{ "otp", "password"? }` | Lo mismo que `setup` |
+| `POST /disable` | `{ "password" }` | La contraseña |
+| `POST /backup-codes/regenerate` | `{ "password"? , "otp"? }` | La contraseña o el código actual de la app |
+
+Errores (`422`, con `code` y `message` en el idioma de la petición): `REAUTH_REQUIRED` (falta confirmar),
+`INVALID_PASSWORD`, `INVALID_OTP`, `ACCOUNT_LOCKED`. Cada contraseña o código mal escrito, aquí y en
+`POST /api/me/password`, cuenta para el mismo bloqueo del acceso (5 fallos, 15 minutos). Las cuentas creadas
+con Google no tienen contraseña: confirman volviendo a iniciar sesión.
+
 ## 6 quinquies. Sesión de la web en el servidor (22-dic-2026)
 
 **Los testigos no llegan al navegador.** Se guardan cifrados en `web_session` y el servidor los recupera en cada
@@ -1264,6 +1280,11 @@ ya no devuelve la validez a un testigo revocado.
 
 **Código de baja de la cuenta**: 5 intentos por código y 10 en 24 horas. Agotados, el código deja de valer aunque sea
 el bueno y la respuesta es la misma que con un código erróneo.
+
+Las soluciones del captcha (ALTCHA) valen una sola vez en todo el servicio, no una por réplica.
+
+El cliente de pruebas `demo-partner-paid` tiene secreto propio (`PARTNER_PAID_SECRET`); sin él no existe. Antes era
+el de `demo-partner` con `-paid`.
 
 Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
 propias políticas (`review.*`), documentadas en la sección 6 bis.

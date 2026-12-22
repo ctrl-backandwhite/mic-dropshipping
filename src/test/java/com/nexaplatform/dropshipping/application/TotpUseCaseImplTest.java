@@ -35,26 +35,27 @@ class TotpUseCaseImplTest {
     @Test
     void setup_delegatesAndMapsSetupResultIntoDomainValue() {
         UUID userId = UUID.randomUUID();
-        when(totpService.setup(userId)).thenReturn(
+        when(totpService.setup(userId, "good", null)).thenReturn(
                 new TotpService.SetupResult("JBSWY3DPEHPK3PXP", "otpauth://totp/NX036:u@x?secret=JBSWY3DPEHPK3PXP"));
 
-        TotpSetup result = useCase.setup(userId);
+        TotpSetup result = useCase.setup(userId, "good", null);
 
         assertThat(result.getBase32Secret()).isEqualTo("JBSWY3DPEHPK3PXP");
         assertThat(result.getOtpauthUrl()).isEqualTo("otpauth://totp/NX036:u@x?secret=JBSWY3DPEHPK3PXP");
-        verify(totpService).setup(userId);
+        verify(totpService).setup(userId, "good", null);
     }
 
     @Test
     void verifyAndEnable_delegatesWithOtpAndReturnsBackupCodes() {
         UUID userId = UUID.randomUUID();
         List<String> codes = List.of("AAAAA-BBBBB", "CCCCC-DDDDD");
-        when(totpService.verifyAndEnable(userId, "123456")).thenReturn(new TotpService.EnableResult(codes));
+        when(totpService.verifyAndEnable(userId, "123456", "good", null))
+                .thenReturn(new TotpService.EnableResult(codes));
 
-        List<String> result = useCase.verifyAndEnable(userId, "123456");
+        List<String> result = useCase.verifyAndEnable(userId, "123456", "good", null);
 
         assertThat(result).isEqualTo(codes);
-        verify(totpService).verifyAndEnable(userId, "123456");
+        verify(totpService).verifyAndEnable(userId, "123456", "good", null);
     }
 
     @Test
@@ -70,12 +71,12 @@ class TotpUseCaseImplTest {
     void regenerateBackupCodes_delegatesAndPropagatesCodes() {
         UUID userId = UUID.randomUUID();
         List<String> codes = List.of("11111-22222", "33333-44444");
-        when(totpService.regenerateBackupCodes(userId)).thenReturn(codes);
+        when(totpService.regenerateBackupCodes(userId, "good", null)).thenReturn(codes);
 
-        List<String> result = useCase.regenerateBackupCodes(userId);
+        List<String> result = useCase.regenerateBackupCodes(userId, "good", null);
 
         assertThat(result).isSameAs(codes);
-        verify(totpService).regenerateBackupCodes(userId);
+        verify(totpService).regenerateBackupCodes(userId, "good", null);
     }
 
     @Test

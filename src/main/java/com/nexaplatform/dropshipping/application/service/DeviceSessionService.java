@@ -87,6 +87,14 @@ public class DeviceSessionService {
         return id;
     }
 
+    /** ¿Entró este usuario en ese dispositivo hace menos de {@code margen}? Solo un acceso mueve esa fecha. */
+    @Transactional(readOnly = true)
+    public boolean recienIdentificado(UUID userId, UUID dispositivo, Duration margen) {
+        Instant desde = Instant.now().minus(margen);
+        return repository.findById(dispositivo).filter(s -> userId.equals(s.getUserId()) && s.getRevokedAt() == null
+                && s.getLastSeenAt() != null && s.getLastSeenAt().isAfter(desde)).isPresent();
+    }
+
     /** Dispositivos conectados (no revocados) del usuario, marcando el actual. */
     @Transactional(readOnly = true)
     public List<SessionView> list(UUID userId, UUID actual, HttpServletRequest req) {
