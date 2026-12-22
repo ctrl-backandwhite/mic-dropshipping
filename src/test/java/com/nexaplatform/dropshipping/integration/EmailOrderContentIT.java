@@ -325,7 +325,7 @@ class EmailOrderContentIT extends EmailITSupport {
         MimeMessage correo = unicoCorreoPara(CLIENTE);
         String html = cuerpoHtml(correo);
         assertThat(asuntoDe(correo)).isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("en"));
-        assertThat(html).contains("customs clearance").contains("YT2699999999999999")
+        assertThat(html).contains("the courier is bringing it to your address").contains("YT2699999999999999")
                 .contains("import taxes are paid when you receive");
     }
 

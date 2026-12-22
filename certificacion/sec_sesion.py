@@ -89,6 +89,7 @@ comprueba("la cookie de sesión es HttpOnly, Secure, Strict, sin Domain",
 comprueba("ninguna cookie lleva un JWT", not any(JWT.search(v) for v in set_a.values()))
 comprueba("la sesión sirve", quien(a) == (200, yo), quien(a))
 estado, texto, cab = pide("GET", "/api/me/sessions", a)
+inicio = max((s["createdAt"] for s in json.loads(texto) if s.get("current")), default="") if estado == 200 else ""
 comprueba("ni las sesiones activas ni sus cabeceras enseñan testigos o el identificador",
           estado == 200 and not JWT.search(texto + str(cab)) and a[SESION] not in texto, estado)
 
@@ -120,8 +121,8 @@ for raro in ("", "a" * 5000, "../../etc/passwd", "' OR 1=1--", "%00", "é"):
     estado, texto, _ = pide("GET", "/api/me/orders", f"{SESION}={raro}".encode("utf-8").decode("latin-1"))
     comprueba(f"cookie rara ({raro[:12]!r}) no entra ni rompe nada", estado in (400, 401, 431, 494), f"{estado} {texto[:80]}")
 
-for _ in range(80):
-    quien(plantada)
+with ThreadPoolExecutor(10) as ex:
+    list(ex.map(lambda _: quien(plantada), range(80)))
 comprueba("ochenta cookies muertas no dejan fuera a las buenas de la misma IP", quien(b) == (200, yo), quien(b))
 
 # Alcance
@@ -146,7 +147,8 @@ sesiones = json.loads(pide("GET", "/api/me/sessions", d)[1])
 sesiones = sesiones if isinstance(sesiones, list) else sesiones.get("items", [])
 comprueba("el perfil señala este equipo aunque falte nx_device", sum(bool(s.get("current")) for s in sesiones) == 1, len(sesiones))
 for s in sesiones:
-    if not s.get("current"):
+    # Solo las que ha abierto este guion: la cuenta de pruebas puede tener cientos de otros equipos.
+    if not s.get("current") and s["createdAt"] >= inicio:
         pide("POST", f"/api/me/sessions/{s['id']}/revoke", d, {}, **buenas(d))
 time.sleep(1)
 comprueba("cerrar un equipo desde el perfil lo cierra, aunque borre su nx_device", quien(c) == (200, None) and quien(b) == (200, None), (quien(b), quien(c)))

@@ -65,13 +65,14 @@ class SecretosEIntentosDeAccesoIT extends BaseIntegration {
             return tienda.getId();
         });
 
-        String guardado = columna("SELECT metadata::text FROM shop_connection WHERE id = ?", id);
+        String guardado = columna("SELECT metadata::text FROM user_shop_connection WHERE id = ?", id);
         assertThat(guardado).contains("gcm:").contains("visible").doesNotContain("shhh-en-claro");
         assertThat(enTransaccion(() -> em.find(ShopConnectionEntity.class, id).getMetadata()))
                 .containsEntry("inboundSecret", "shhh-en-claro");
 
         // Una fila de antes, con el secreto en claro, se sigue leyendo.
-        jdbcTemplate.update("UPDATE shop_connection SET metadata = '{\"inboundSecret\":\"antiguo\"}' WHERE id = ?", id);
+        jdbcTemplate.update("UPDATE user_shop_connection SET metadata = '{\"inboundSecret\":\"antiguo\"}' WHERE id = ?",
+                id);
         assertThat(enTransaccion(() -> em.find(ShopConnectionEntity.class, id).getMetadata()))
                 .containsEntry("inboundSecret", "antiguo");
     }

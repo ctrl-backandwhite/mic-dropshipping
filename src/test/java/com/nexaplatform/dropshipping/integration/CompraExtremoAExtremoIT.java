@@ -337,8 +337,9 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
         JsonNode seguimiento = miSeguimiento(pedidoId);
         assertThat(seguimiento.get("status").asText()).isEqualTo(OrderStatus.DELIVERED.name());
         assertThat(seguimiento.get("trackingNumber").asText()).isEqualTo(GUIA);
-        assertThat(descripcionesDe(seguimiento)).as("el cliente ve el camino entero, no solo el desenlace")
-                .contains(PASO_ALTA, PASO_RECOGIDA, PASO_LLEGADA, PASO_REPARTO, PASO_ENTREGA);
+        assertThat(descripcionesDe(seguimiento))
+                .as("el cliente ve los pasos clave, en su idioma y sin las frases del transportista")
+                .containsExactly("En tránsito", "En el país de destino", "En reparto", "Entregado");
     }
 
     @Test

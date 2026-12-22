@@ -1541,7 +1541,8 @@ class AdminJourneyIT extends BaseIntegration {
                     assertThat(r.status()).isEqualTo(200);
                     assertThat(r.cuerpo()).hasSize(1);
                     assertThat(r.cuerpo().get(0).get("id").asText()).isEqualTo(idPedido.toString());
-                    assertThat(r.cuerpo().get(0).get("status").asText()).isEqualTo("CANCELLED");
+                    // Se reembolsó y luego se intentó anular: anularlo ya no lo mueve, o devolvería dos veces.
+                    assertThat(r.cuerpo().get(0).get("status").asText()).isEqualTo("REFUNDED");
                     assertThat(r.cuerpo().get(0).get("totalCents").asLong()).isEqualTo(TOTAL_PEDIDO);
                 }));
     }

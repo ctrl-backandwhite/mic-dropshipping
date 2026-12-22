@@ -147,6 +147,7 @@ class CustomerJourneyIT extends BaseIntegration {
     private String otpUsado;
     private String tokenVisitante;
     private List<String> codigosRespaldo = List.of();
+    private String codigoDeBaja;
     private UUID idOtroCliente;
     private String tokenOtroCliente;
     private long totalPedidoCentimos;
@@ -446,7 +447,11 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Regenerar los códigos de respaldo invalida el juego anterior", () -> {
-                    Respuesta r = llamar(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", tokenCliente, null);
+                    // Con la sesión no basta, ni recién abierta: quien la robe se llevaría diez llaves nuevas.
+                    assertThat(llamar(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", tokenCliente, null)
+                            .cuerpo().get("code").asText()).isEqualTo("REAUTH_REQUIRED");
+                    Respuesta r = llamar(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", tokenCliente,
+                            Map.of("password", CONTRASENA));
                     assertThat(r.status()).isEqualTo(200);
                     List<String> nuevos = new ArrayList<>();
                     r.cuerpo().get("backupCodes").forEach(n -> nuevos.add(n.asText()));
@@ -472,9 +477,9 @@ class CustomerJourneyIT extends BaseIntegration {
                             .as("el secreto se borra de la base al dar de baja").isZero();
                 }),
 
-                paso("Dada de baja, regenerar códigos de respaldo ya no es posible", () -> assertThat(
-                        llamar(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", tokenCliente, null).status())
-                        .isEqualTo(404)),
+                paso("Dada de baja, regenerar códigos de respaldo ya no es posible",
+                        () -> assertThat(llamar(HttpMethod.POST, "/api/me/2fa/backup-codes/regenerate", tokenCliente,
+                                Map.of("password", CONTRASENA)).status()).isEqualTo(404)),
 
                 paso("Y sin doble factor vuelve a entrar solo con su contraseña", () -> {
                     Respuesta r = llamarDesde(IP_ACCESOS, HttpMethod.POST, "/api/auth/login", null,
@@ -1377,13 +1382,14 @@ class CustomerJourneyIT extends BaseIntegration {
         return List.of(paso("Pide la baja y recibe un código de confirmación de seis dígitos", () -> {
             // 202: la baja se ACEPTA y queda pendiente de que el usuario confirme con el código.
             assertThat(llamar(HttpMethod.POST, "/api/me/delete/request", tokenCliente, null).status()).isEqualTo(202);
-            String codigo = textoEnBd("SELECT deletion_code FROM users WHERE id = ?", idCliente);
-            assertThat(codigo).hasSize(6).containsOnlyDigits();
+            codigoDeBaja = ultimoCodigoPorCorreo();
+            // En la base solo queda su huella: quien lea la tabla no puede dar de baja a nadie.
+            assertThat(textoEnBd("SELECT deletion_code FROM users WHERE id = ?", idCliente)).hasSize(64)
+                    .doesNotContain(codigoDeBaja);
         }),
 
                 paso("Confirmar la baja con un código equivocado no da de baja la cuenta", () -> {
-                    String bueno = textoEnBd("SELECT deletion_code FROM users WHERE id = ?", idCliente);
-                    String malo = bueno.equals("000000") ? "111111" : "000000";
+                    String malo = codigoDeBaja.equals("000000") ? "111111" : "000000";
                     Respuesta r = llamar(HttpMethod.POST, "/api/me/delete/confirm", tokenCliente, Map.of("code", malo));
                     assertThat(r.status()).isEqualTo(422);
                     assertThat(r.cuerpo().get("code").asText()).isEqualTo("DELETION_CODE_INVALID");
@@ -1391,9 +1397,8 @@ class CustomerJourneyIT extends BaseIntegration {
                 }),
 
                 paso("Con el código correcto la cuenta se da de baja SIN borrar la fila", () -> {
-                    String codigo = textoEnBd("SELECT deletion_code FROM users WHERE id = ?", idCliente);
-                    assertThat(llamar(HttpMethod.POST, "/api/me/delete/confirm", tokenCliente, Map.of("code", codigo))
-                            .status()).isEqualTo(204);
+                    assertThat(llamar(HttpMethod.POST, "/api/me/delete/confirm", tokenCliente,
+                            Map.of("code", codigoDeBaja)).status()).isEqualTo(204);
                     // Borrado LÓGICO: la fila sigue ahí (el histórico de pedidos y facturas depende de ella).
                     assertThat(enteroEnBd("SELECT count(*) FROM users WHERE id = ?", idCliente)).isEqualTo(1);
                     assertThat(booleanoEnBd("SELECT active FROM users WHERE id = ?", idCliente)).isFalse();
@@ -1717,6 +1722,16 @@ class CustomerJourneyIT extends BaseIntegration {
         cuerpo.put("sourceCurrency", "CNY");
         cuerpo.put("quantity", cantidad);
         return cuerpo;
+    }
+
+    /** El código de 6 cifras del último correo al cliente. */
+    private String ultimoCodigoPorCorreo() {
+        Matcher codigo = Pattern.compile(">\\s*(\\d{6})\\s*<")
+                .matcher(textoEnBd(
+                        "SELECT body_html FROM outbound_email WHERE to_address = ? ORDER BY created_at DESC LIMIT 1",
+                        emailCliente));
+        assertThat(codigo.find()).as("el correo lleva el código de 6 cifras").isTrue();
+        return codigo.group(1);
     }
 
     private String textoEnBd(String sql, Object parametro) {

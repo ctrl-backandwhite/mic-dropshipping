@@ -47,10 +47,11 @@ class RefundPolicyIT extends OrderLifecycleSupport {
 
     private static final String ADMIN = "ADMIN";
 
-    /** Clave con la que la cancelación sella su abono al monedero (idempotencia del movimiento). */
-    private static final String CLAVE_CANCELACION = "cancel-";
-    /** Clave con la que el reembolso del admin sella el suyo. */
-    private static final String CLAVE_REEMBOLSO = "refund-";
+    /**
+     * Clave con la que el pedido sella su abono al monedero. Es UNA, lo cancele quien lo cancele o lo reembolse el
+     * admin: con una por vía, cancelar y reembolsar el mismo pedido abonaba dos veces.
+     */
+    private static final String CLAVE_DEVOLUCION = "order-refund-";
 
     /**
      * El derecho fijo de la Unión, en céntimos USD.
@@ -106,7 +107,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         assertThat(saldoDe(compradorId)).as("el monedero vuelve exactamente al saldo de partida")
                 .isEqualTo(SALDO_INICIAL_CENTS);
         assertThat(sumaMovimientos(compradorId)).as("cobro y abono se anulan en el libro").isZero();
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).as("un único apunte de cancelación").isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).as("un único apunte de cancelación").isEqualTo(1);
     }
 
     /* ==================================================================================
@@ -145,7 +146,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         assertThat(transicionAdmin(pedidoId, "cancel", jwt.userToken(ADMIN))).isEqualTo(200);
 
         assertThat(saldoDe(compradorId) - saldoTrasCobro).isEqualTo(totalConArancelCents());
-        assertThat(abonosCon(pedidoId, CLAVE_CANCELACION)).isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
     }
 
     /* ==================================================================================
@@ -237,7 +238,7 @@ class RefundPolicyIT extends OrderLifecycleSupport {
         assertThat(saldoDe(compradorId) - saldoTrasCobro)
                 .as("y por tanto NO coincide con lo que tocaría si la causa fuese del cliente")
                 .isNotEqualTo(porCausaDelCliente);
-        assertThat(abonosCon(pedidoId, CLAVE_REEMBOLSO)).isEqualTo(1);
+        assertThat(abonosCon(pedidoId, CLAVE_DEVOLUCION)).isEqualTo(1);
     }
 
     /* ==================================================================================

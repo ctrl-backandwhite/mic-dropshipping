@@ -739,7 +739,7 @@ class AffiliateFlowIT extends BaseIntegration {
     }
 
     /**
-     * Comisión llevada hasta APROBADA por el camino real: se compra, se retrasa la fecha del apunte más
+     * Comisión llevada hasta APROBADA por el camino real: se compra, se da el pedido por entregado más
      * allá del periodo de devolución y el administrador lanza la aprobación de las vencidas. Se baja
      * además el mínimo de pago del programa para que la retirada sea posible con importes de prueba.
      */
@@ -750,6 +750,10 @@ class AffiliateFlowIT extends BaseIntegration {
 
         json(HttpMethod.PUT, ADMIN_CONFIG, adminToken, Map.of("minPayoutCents", 1L), 200);
         jdbcTemplate.update("UPDATE affiliate_commission SET created_at = now() - interval '60 days'");
+        // El plazo corre desde la ENTREGA: un apunte viejo de un pedido sin entregar aún se puede devolver.
+        assertThat(numero(json(HttpMethod.POST, ADMIN_APROBAR_VENCIDAS, adminToken, null, 200), "approved"))
+                .as("sin entregar no se aprueba").isZero();
+        jdbcTemplate.update("UPDATE customer_order SET delivered_at = now() - interval '60 days'");
         Map<String, Object> resultado = json(HttpMethod.POST, ADMIN_APROBAR_VENCIDAS, adminToken, null, 200);
         assertThat(numero(resultado, "approved")).as("una comisión vencida pasa a aprobada").isEqualTo(1L);
 
