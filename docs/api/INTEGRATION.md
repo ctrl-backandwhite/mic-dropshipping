@@ -572,12 +572,8 @@ factura** (mismo número) pero **anulada**.
   atrasada** del pedido, ignorando las canceladas; `null` si el pedido no tiene compras o todas están canceladas
   (pedidos anteriores al tablero de compras). No está en el listado. Los textos de pantalla los pone el front en
   los 8 idiomas; el valor es el contrato.
-- **Avisos del camino al almacén** (`eventType` del buzón y del push, con `payload.orderId` y `data.orderId`
-  como los de 5.9): **`ORDER_TO_WAREHOUSE`** al pasar a `TO_WAREHOUSE` y **`ORDER_AT_WAREHOUSE`** al pasar a
-  `AT_WAREHOUSE`. Uno por (pedido, etapa), persistido en `order_stage_notice` (clave `(order_id, stage)`), con
-  correo, buzón y push en los 8 idiomas. Solo salen mientras el pedido no esté `SHIPPED`, `DELIVERED`,
-  `CANCELLED` ni `REFUNDED`, y con varias compras salen cuando la **última** alcanza la etapa. No se avisa de
-  `PENDING` ni de `PURCHASED`.
+- **El tramo proveedor -> almacén ya no genera avisos** (22-dic-2026): `ORDER_TO_WAREHOUSE` y `ORDER_AT_WAREHOUSE`
+  se retiraron. La etapa se sigue leyendo en `sourcingStage`.
 
 ### 5.9 Seguimiento del envío por fases, avisos e incidencias (24-nov-2026)
 
@@ -604,21 +600,26 @@ al seguir el viaje, y `DEVUELTO`, que cierra el viaje). Con 4PX el tramo `D` (13
 | `shipments[]` (solo admin) | `lastTrackedAt`, `labelUrl`, `openIncidents` | última consulta, etiqueta guardada y nº de incidencias abiertas del bulto; `null` para el comprador |
 | `events[]` | `phase` | fase que declara el hito |
 
+**Al comprador `events[]` le llega resumido** (22-dic-2026), en la raíz y en cada `shipments[]`: un paso por fase, con
+la fecha en que empezó, y `description`, `location` y `source` a `null`. El cliente pinta el nombre de `phase` en su
+idioma. No incluye `EN_ALMACEN` ni hitos sin fase, y la raíz no incluye `ENTREGADO` hasta que han llegado todos los
+bultos. El administrador recibe todos los hitos, como los manda el transportista.
+
 **No se exponen** `proofOfDeliveryUrl` ni `actualFreight` del contrato: `ds.xms.epod.query` y
 `ds.xms.order.getFreight` no se han implementado (sin un envío real no se conoce la forma de su respuesta).
 
 **Avisos.** Un aviso por (bulto, fase), nunca por hito, persistido en `shipment_phase_notice` (clave
 `(shipment_id, phase)`). Correo (texto propio de la fase en los 8 idiomas, nunca el texto del transportista),
-buzón de la app y push con el mismo disparador. `eventType`: `ORDER_SHIPPED`, `ORDER_IN_CUSTOMS`,
-`ORDER_IN_DESTINATION`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERED`, `ORDER_PARCEL_DELIVERED`,
-`ORDER_SHIPMENT_INCIDENT`, `ORDER_RETURNED`, y los dos del tramo previo al almacén (5.8): `ORDER_TO_WAREHOUSE`,
-`ORDER_AT_WAREHOUSE`. **`orderId` va en `payload.orderId` del aviso del buzón
+buzón de la app y push con el mismo disparador. **Solo se avisa de lo esencial** (22-dic-2026). `eventType`:
+`ORDER_SHIPPED`, `ORDER_OUT_FOR_DELIVERY`, `ORDER_DELIVERED`, `ORDER_PARCEL_DELIVERED`, `ORDER_SHIPMENT_INCIDENT`,
+`ORDER_RETURNED`. Se retiraron `ORDER_IN_CUSTOMS`, `ORDER_IN_DESTINATION`, `ORDER_TO_WAREHOUSE` y
+`ORDER_AT_WAREHOUSE`, y se borraron del buzón los ya guardados (v219). **`orderId` va en `payload.orderId` del aviso del buzón
 (`PlatformNotificationDtoOut.payload`) y en `data.orderId` del push.** `ORDER_SHIPPED` y `ORDER_DELIVERED`
 salen una vez por pedido, con su correo de siempre, al cambiar el estado del pedido; el resto, por bulto.
 `ORDER_PARCEL_DELIVERED` (14-dic-2026) es el correo y el aviso «Paquete N de M entregado» de un pedido que viaja en
 varios bultos, uno por bulto y solo mientras quede alguno en camino (con el último sale `ORDER_DELIVERED`). Si el
 pedido aún no ha salido, los avisos de fase del sondeo se mandan DESPUÉS de «va en camino». En DDU los avisos de
-aduana, destino y reparto añaden que el impuesto se paga al recibir. En DDP, el hito «impuestos pendientes»
+enviado y de reparto añaden que el impuesto se paga al recibir. En DDP, el hito «impuestos pendientes»
 (`TAXES_PAYABLE`) no se le cuenta al comprador: abre una incidencia de nuestros datos y avisa al equipo. Una incidencia que
 solo es de nuestros datos (marca ajena, partida incompleta) **no** se le cuenta al comprador: la ve el equipo. El
 push lo reparte el emisor FCM de 5.10 (`nexadrop.push.enabled`, apagado por defecto).
@@ -646,6 +647,15 @@ usuario, tras el commit. Solo se filtra el **push**: el aviso del buzón se guar
 (`nexadrop.push.enabled`); sin la credencial de Firebase queda desactivado con un aviso en el registro, sin tumbar
 el arranque (ver `DESPLIEGUE.md`).
 
+**El buzón guarda los 300 últimos avisos de cada usuario** (22-dic-2026), contando archivados y papelera: al entrar
+uno nuevo se borran los más antiguos. Las `CONTACT_REQUEST` sin resolver ni cuentan ni se borran.
+
+**`title` y `body` salen en el idioma de la petición** (`X-Lang`), no en el que tenía el usuario cuando se mandó, para
+`ORDER_*`, `NEW_PRODUCTS` y `VIEWED_PRODUCTS` (estos, también con los títulos y categorías de `payload.groups`). Si al
+aviso le falta el dato para redactarlo, y en los mensajes escritos a mano por un administrador, sale el texto guardado.
+Los `ORDER_*` llevan `payload.orderNumber`; los de fase, `payload.taxesOnDelivery`; `ORDER_PARCEL_DELIVERED`,
+`payload.parcelNo` y `payload.parcelCount`.
+
 **Correos que ahora también dejan aviso** (`eventType`, categoría de push):
 
 | Correo | `eventType` | Categoría | `data.target` |
@@ -657,7 +667,7 @@ el arranque (ver `DESPLIEGUE.md`).
 | Afiliados | `AFFILIATE_*` | MARKETING | `INBOX` |
 | Pago confirmado (tarjeta, PayPal, monedero) | `ORDER_PAID` | PEDIDO | `ORDER` |
 | Reembolso | `ORDER_REFUNDED` | PEDIDO | `ORDER` |
-| Fases del envío y camino al almacén (5.8, 5.9) | `ORDER_*` | PEDIDO | `ORDER` |
+| Fases del envío (5.9) | `ORDER_*` | PEDIDO | `ORDER` |
 
 La **categoría se deduce del `eventType`** (no hay columna): `ORDER_*` es PEDIDO; `NEW_PRODUCTS`,
 `VIEWED_PRODUCTS`, `PROMOTION_STARTED`, `ADMIN_BROADCAST` y `AFFILIATE_*` son MARKETING; lo demás (soporte,

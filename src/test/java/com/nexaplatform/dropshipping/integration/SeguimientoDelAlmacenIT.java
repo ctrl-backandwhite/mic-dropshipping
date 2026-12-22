@@ -1,6 +1,5 @@
 package com.nexaplatform.dropshipping.integration;
 
-import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.config.BaseIntegration;
 import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
@@ -24,8 +23,6 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -44,8 +41,6 @@ class SeguimientoDelAlmacenIT extends BaseIntegration {
     private YunFulfillmentClient client;
     @MockitoBean
     private FulfillmentSyncScheduler fulfillmentSync;
-    @MockitoBean
-    private SourcingStageNotifier stageNotifier;
 
     @Autowired
     private YunfulfillmentPackOrderService service;
@@ -135,6 +130,5 @@ class SeguimientoDelAlmacenIT extends BaseIntegration {
         PackOrderRegistrationEntity r = repository.findByOrderIdOrderByGrupoAsc(pedido).get(0);
         assertThat(r.getCheckError()).contains("Allowed memory size");
         assertThat(r.getCheckFailingSince()).isNotNull();
-        verify(stageNotifier, never()).avisaSiAvanza(eq(pedido));
     }
 }

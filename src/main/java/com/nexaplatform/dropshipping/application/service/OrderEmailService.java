@@ -5,8 +5,6 @@ import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.PaymentMethodLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
-import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
-import com.nexaplatform.dropshipping.domain.enums.SourcingStageMessage;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.email.EmailQueueService;
 import lombok.RequiredArgsConstructor;
@@ -107,7 +105,7 @@ public class OrderEmailService {
                         OrderEmailLabel.CTA_VIEW_ORDER.of(lang), "clipboard-check", lang));
     }
 
-    public void shipped(Order o, String email, String locale) {
+    public void shipped(Order o, String email, String locale, boolean taxesOnDelivery) {
         if (blank(email)) {
             return;
         }
@@ -121,6 +119,9 @@ public class OrderEmailService {
             if (!blank(o.getCarrier())) {
                 body.append(" (").append(o.getCarrier()).append(")");
             }
+        }
+        if (taxesOnDelivery) {
+            body.append(BR).append(BR).append(ShipmentPhaseMessage.ddu(lang));
         }
         notify(email, o, new Notice(OrderEmailLabel.SHIPPED_TITLE.of(lang), body.toString(),
                 OrderEmailLabel.CTA_TRACK.of(lang), "truck-fast", lang));
@@ -282,20 +283,6 @@ public class OrderEmailService {
         }
         notify(email, o,
                 new Notice(message.title(lang), body.toString(), OrderEmailLabel.CTA_TRACK.of(lang), icon, lang));
-    }
-
-    /**
-     * Aviso de que el pedido va camino del almacén o ha llegado a él. Uno por (pedido, etapa); el texto es
-     * propio, en el idioma del comprador, y no nombra al proveedor.
-     */
-    public void sourcingStage(Order o, String email, String locale, SourcingStage stage) {
-        SourcingStageMessage message = SourcingStageMessage.of(stage);
-        if (blank(email) || message == null) {
-            return;
-        }
-        String lang = InvoiceLabel.lang(locale);
-        notify(email, o, new Notice(message.title(lang), message.bodyHtml(lang, o.getOrderNumber()),
-                OrderEmailLabel.CTA_VIEW_ORDER.of(lang), "truck-fast", lang));
     }
 
     /** El icono de FontAwesome de cada fase. */

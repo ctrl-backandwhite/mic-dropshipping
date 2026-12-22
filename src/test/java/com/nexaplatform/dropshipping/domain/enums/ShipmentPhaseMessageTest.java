@@ -31,7 +31,7 @@ class ShipmentPhaseMessageTest {
     @Test
     void losTextosDeCadaIdiomaSonDistintosEntreSi() {
         // Colar el texto alemán en el hueco del italiano compila igual: se comprueba que los ocho difieren.
-        for (ShipmentPhase fase : List.of(ShipmentPhase.EN_ADUANA, ShipmentPhase.INCIDENCIA)) {
+        for (ShipmentPhase fase : List.of(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA)) {
             ShipmentPhaseMessage mensaje = ShipmentPhaseMessage.of(fase);
             assertThat(IDIOMAS.stream().map(mensaje::title).distinct()).hasSize(8);
         }
@@ -39,15 +39,17 @@ class ShipmentPhaseMessageTest {
 
     @Test
     void unIdiomaDesconocidoCaeEnEspanolYElCorreoResaltaElPedido() {
-        assertThat(ShipmentPhaseMessage.IN_CUSTOMS.title("xx")).isEqualTo(ShipmentPhaseMessage.IN_CUSTOMS.title("es"));
-        assertThat(ShipmentPhaseMessage.IN_CUSTOMS.title(null)).isEqualTo(ShipmentPhaseMessage.IN_CUSTOMS.title("es"));
-        assertThat(ShipmentPhaseMessage.IN_CUSTOMS.bodyHtml("es", "NX-7")).contains("<strong>NX-7</strong>");
-        assertThat(ShipmentPhaseMessage.IN_CUSTOMS.body("es", null)).doesNotContain("{order}");
+        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("xx"))
+                .isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
+        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title(null))
+                .isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
+        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.bodyHtml("es", "NX-7")).contains("<strong>NX-7</strong>");
+        assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.body("es", null)).doesNotContain("{order}");
     }
 
     @Test
-    void soloLasFasesDeAduanaYPuertaRecuerdanElImpuesto() {
-        assertThat(ShipmentPhaseMessage.IN_CUSTOMS.recuerdaElImpuesto()).isTrue();
+    void elImpuestoSeRecuerdaAlSalirYEnElReparto() {
+        assertThat(ShipmentPhaseMessage.SHIPPED.recuerdaElImpuesto()).isTrue();
         assertThat(ShipmentPhaseMessage.OUT_FOR_DELIVERY.recuerdaElImpuesto()).isTrue();
         assertThat(ShipmentPhaseMessage.INCIDENT.recuerdaElImpuesto()).isFalse();
         assertThat(ShipmentPhaseMessage.DELIVERED.recuerdaElImpuesto()).isFalse();

@@ -17,8 +17,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class PushCategoryTest {
 
     @ParameterizedTest
-    @ValueSource(strings = {"ORDER_PAID", "ORDER_REFUNDED", "ORDER_SHIPPED", "ORDER_DELIVERED", "ORDER_TO_WAREHOUSE",
-            "ORDER_PARCEL_DELIVERED", "ORDER_SHIPMENT_INCIDENT"})
+    @ValueSource(strings = {"ORDER_PAID", "ORDER_REFUNDED", "ORDER_SHIPPED", "ORDER_DELIVERED",
+            "ORDER_OUT_FOR_DELIVERY", "ORDER_PARCEL_DELIVERED", "ORDER_SHIPMENT_INCIDENT"})
     void losAvisosDePedidoSonPedido(String tipo) {
         assertThat(PushCategory.deTipo(tipo)).isEqualTo(PushCategory.PEDIDO);
     }

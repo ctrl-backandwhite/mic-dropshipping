@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.notifications.NotificationsPubl
 import com.nexaplatform.dropshipping.application.service.AffiliateProgramService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsValuationService;
+import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OrderChargeService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -104,6 +105,8 @@ class OrderUseCaseImplTest {
     FulfillmentProvider cainiao;
     @Mock
     FulfillmentRouter router;
+    @Mock
+    FulfillmentProviderSelector transportistas;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
     @Mock

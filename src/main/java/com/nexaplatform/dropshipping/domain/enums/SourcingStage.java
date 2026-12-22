@@ -5,24 +5,20 @@ package com.nexaplatform.dropshipping.domain.enums;
  * {@link SupplierPurchaseStatus}: el comprador no distingue «recibido» de «reempaquetado», así que
  * {@code AT_WAREHOUSE} y {@code PACKED} dan la misma etapa.
  *
+ * <p>Se ve en la ficha del pedido y no manda avisos: el tramo hasta nuestro almacén no le interesa por correo.
+ *
  * <p>El nombre de la constante es el contrato de la API ({@code sourcingStage} del detalle del pedido).
  */
 public enum SourcingStage {
 
     /** Pagado, falta comprar. */
-    PENDING(null),
+    PENDING,
     /** Comprado al proveedor; todavía no lo ha despachado. */
-    PURCHASED(null),
-    /** El proveedor lo ha enviado a nuestro almacén. Se avisa. */
-    TO_WAREHOUSE("ORDER_TO_WAREHOUSE"),
-    /** Ya está en nuestro almacén. Se avisa. */
-    AT_WAREHOUSE("ORDER_AT_WAREHOUSE");
-
-    private final String eventType;
-
-    SourcingStage(String eventType) {
-        this.eventType = eventType;
-    }
+    PURCHASED,
+    /** El proveedor lo ha enviado a nuestro almacén. */
+    TO_WAREHOUSE,
+    /** Ya está en nuestro almacén. */
+    AT_WAREHOUSE;
 
     /**
      * Etapa de una compra viva.
@@ -38,15 +34,5 @@ public enum SourcingStage {
             case AT_WAREHOUSE, PACKED -> AT_WAREHOUSE;
             case CANCELLED -> throw new IllegalArgumentException("Una compra cancelada no tiene etapa");
         };
-    }
-
-    /** ¿Esta etapa se avisa al comprador? Solo las dos del camino al almacén. */
-    public boolean avisaAlComprador() {
-        return eventType != null;
-    }
-
-    /** Tipo de evento del buzón y del push, o {@code null} si la etapa no se avisa. */
-    public String eventType() {
-        return eventType;
     }
 }

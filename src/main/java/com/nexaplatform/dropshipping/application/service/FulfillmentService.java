@@ -40,6 +40,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -765,19 +767,43 @@ public class FulfillmentService {
 
     private TrackingView view(Order o, boolean forAdmin) {
         List<OrderTrackingEventEntity> all = trackingRepository.findByOrderIdOrderByOccurredAtAsc(o.getId());
-        List<TrackingEventView> events = trackingViewMapper.toEventViews(all);
         // Los bultos se leen una sola vez y se reparten entre el desglose y las declaraciones: son la
         // misma pantalla, y pedirlos dos veces sería una consulta de más por cada visita a la ficha.
         List<OrderShipmentEntity> shipments = shipmentRepository.findByOrderIdOrderBySequenceNoAsc(o.getId());
         FulfillmentProvider transportista = transportistas.para(o).orElse(null);
         ShipmentPhase phase = ShipmentPhase
                 .delPedido(shipments.stream().map(sh -> ShipmentPhase.deNombre(sh.getPhase())).toList());
+        // Con dos paquetes, que uno haya llegado no es «entregado» para el pedido: ese paso se ve en su paquete.
+        List<TrackingEventView> events = pasos(all, forAdmin).stream().filter(e -> forAdmin || phase == null
+                || phase == ShipmentPhase.ENTREGADO || !ShipmentPhase.ENTREGADO.name().equals(e.phase())).toList();
         boolean ddu = transportista != null && transportista.taxModeFor(o.getShippingCountry()) == TaxMode.DDU;
         return new TrackingView(o.getStatus() != null ? o.getStatus().name() : null, o.getCarrier(),
                 o.getTrackingNumber(), o.getEstimatedDeliveryAt(), o.getLastTrackedAt(), events,
                 shipmentViews(o, all, shipments, transportista, forAdmin),
                 forAdmin ? declarationViews(shipments) : List.of(), phase != null ? phase.name() : null,
                 urlDe(transportista, o.getTrackingNumber()), ddu);
+    }
+
+    /**
+     * Los pasos del viaje. El panel los ve todos, como los manda el transportista; el comprador, uno por fase —cuándo
+     * empezó— y sin el texto ni la ubicación del transportista, que llegan en inglés o en chino y cuentan
+     * movimientos internos. La web y la app ponen el nombre de la fase en el idioma de quien mira.
+     */
+    private List<TrackingEventView> pasos(List<OrderTrackingEventEntity> hitos, boolean forAdmin) {
+        if (forAdmin) {
+            return trackingViewMapper.toEventViews(hitos);
+        }
+        Map<ShipmentPhase, TrackingEventView> porFase = new EnumMap<>(ShipmentPhase.class);
+        for (OrderTrackingEventEntity hito : hitos) {
+            ShipmentPhase fase = ShipmentPhase.deNombre(hito.getPhase());
+            if (fase != null && fase != ShipmentPhase.EN_ALMACEN) {
+                porFase.putIfAbsent(fase,
+                        new TrackingEventView(hito.getStatus(), null, null, null, hito.getOccurredAt(), fase.name()));
+            }
+        }
+        return porFase.values().stream().sorted(
+                Comparator.comparing(TrackingEventView::occurredAt, Comparator.nullsFirst(Comparator.naturalOrder())))
+                .toList();
     }
 
     private static String urlDe(FulfillmentProvider transportista, String trackingNumber) {
@@ -846,8 +872,8 @@ public class FulfillmentService {
         }
         List<ShipmentTrackingView> views = new ArrayList<>();
         for (OrderShipmentEntity shipment : shipments) {
-            List<TrackingEventView> own = trackingViewMapper
-                    .toEventViews(allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList());
+            List<TrackingEventView> own = pasos(
+                    allEvents.stream().filter(e -> shipment.getId().equals(e.getShipmentId())).toList(), forAdmin);
             views.add(trackingViewMapper.toShipmentView(shipment, own,
                     parcelItems(contenidos.getOrDefault(shipment.getId(), List.of()), lineas),
                     urlDe(transportista, shipment.getTrackingNumber()), forAdmin ? shipment.getLastTrackedAt() : null,

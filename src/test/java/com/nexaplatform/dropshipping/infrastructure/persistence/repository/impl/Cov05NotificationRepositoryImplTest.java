@@ -240,13 +240,13 @@ class Cov05NotificationRepositoryImplTest {
     @Test
     void elAvisoAnunciadoLlevaElPedidoDelPayload() {
         UUID pedido = UUID.randomUUID();
-        when(notificationEntityMapper.toDomain(any()))
-                .thenReturn(PlatformNotification.builder().id(NOTIFICATION_ID).userId(USER_ID).title("t").body("b")
-                        .eventType("ORDER_IN_CUSTOMS").payload(java.util.Map.of("orderId", pedido.toString())).build());
+        when(notificationEntityMapper.toDomain(any())).thenReturn(PlatformNotification.builder().id(NOTIFICATION_ID)
+                .userId(USER_ID).title("t").body("b").eventType("ORDER_OUT_FOR_DELIVERY")
+                .payload(java.util.Map.of("orderId", pedido.toString())).build());
         when(userRepository.findById(USER_ID)).thenReturn(Optional.of(user()));
 
         repository.save(PlatformNotification.builder().userId(USER_ID).title("t").body("b")
-                .eventType("ORDER_IN_CUSTOMS").payload(java.util.Map.of("orderId", pedido.toString())).build());
+                .eventType("ORDER_OUT_FOR_DELIVERY").payload(java.util.Map.of("orderId", pedido.toString())).build());
 
         ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
         verify(eventos).publishEvent(captor.capture());

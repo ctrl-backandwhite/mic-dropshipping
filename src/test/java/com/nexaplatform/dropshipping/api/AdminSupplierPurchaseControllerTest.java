@@ -4,11 +4,9 @@ import com.nexaplatform.dropshipping.api.controller.AdminSupplierPurchaseControl
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPackOrderCancelDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseBoughtDtoIn;
-import com.nexaplatform.dropshipping.api.dto.in.AdminPurchaseShippedDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminSupplierPurchaseDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.PackOrderRegistrationDtoOut;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
-import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
@@ -62,8 +60,6 @@ class AdminSupplierPurchaseControllerTest {
     private PackOrderExportService packOrderExportService;
     @Mock
     private CurrencyRateService currencyRateService;
-    @Mock
-    private SourcingStageNotifier sourcingStageNotifier;
     @Mock
     private OrderUseCase orderUseCase;
     @Mock
@@ -303,33 +299,5 @@ class AdminSupplierPurchaseControllerTest {
         when(packOrderRegistrationService.isEnabled()).thenReturn(true);
 
         assertThat(controller.packSheetPreview().getBody()).containsEntry("apiRegistrationEnabled", true);
-    }
-
-    @Test
-    @DisplayName("tras marcar enviada la compra se avisa de la etapa del pedido")
-    void trasEnviarSeAvisaDeLaEtapa() {
-        when(purchaseService.markShipped(eq(PURCHASE_ID), any(), any())).thenReturn(compra);
-
-        controller.shipped(PURCHASE_ID, new AdminPurchaseShippedDtoIn());
-
-        verify(sourcingStageNotifier).avisaSiAvanza(ORDER_ID);
-    }
-
-    @Test
-    @DisplayName("tras marcar recibida la compra se avisa de la etapa del pedido")
-    void trasRecibirSeAvisaDeLaEtapa() {
-        when(purchaseService.markReceived(PURCHASE_ID)).thenReturn(compra);
-
-        controller.received(PURCHASE_ID);
-
-        verify(sourcingStageNotifier).avisaSiAvanza(ORDER_ID);
-    }
-
-    @Test
-    @DisplayName("comprar no avisa del camino al almacén: aún no hay nada en camino")
-    void comprarNoAvisaDeLaEtapa() {
-        marcarComprada();
-
-        verify(sourcingStageNotifier, never()).avisaSiAvanza(any());
     }
 }

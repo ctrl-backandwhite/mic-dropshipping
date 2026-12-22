@@ -9,7 +9,6 @@ import com.nexaplatform.dropshipping.application.service.PackOrderExportService.
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.Readiness;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.ReadyGroup;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.ReadyOrder;
-import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService.RunSummary;
@@ -74,8 +73,6 @@ class YunfulfillmentPackOrderServiceTest {
     OrderRepository orderRepository;
 
     @Mock
-    SourcingStageNotifier stageNotifier;
-    @Mock
     FulfillmentSyncScheduler fulfillmentSync;
     @Mock
     AvisoDelAlmacenAlPersonal staffNotice;
@@ -85,7 +82,7 @@ class YunfulfillmentPackOrderServiceTest {
     @BeforeEach
     void setUp() {
         service = new YunfulfillmentPackOrderService(client, exportService, purchaseService, repository,
-                orderRepository, stageNotifier, fulfillmentSync, staffNotice);
+                orderRepository, fulfillmentSync, staffNotice);
         ReflectionTestUtils.setField(service, "enabled", true);
         ReflectionTestUtils.setField(service, "verify", true);
         ReflectionTestUtils.setField(service, "pendingAlertDays", 3);

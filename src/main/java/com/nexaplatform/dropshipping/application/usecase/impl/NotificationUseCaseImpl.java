@@ -2,17 +2,15 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.service.PieDeCorreo;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.domain.enums.Idiomas;
-import com.nexaplatform.dropshipping.domain.enums.InvoiceLabel;
 import com.nexaplatform.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.OrderEmailLabel;
 import com.nexaplatform.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhaseMessage;
-import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
-import com.nexaplatform.dropshipping.domain.enums.SourcingStageMessage;
 import com.nexaplatform.dropshipping.domain.enums.ViewedProductsEmailLabel;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
@@ -274,7 +272,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
             return;
         }
         guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.PAID_TITLE.of(lang),
-                OrderEmailLabel.PAID_BODY.of(lang, orderNumber), "ORDER_PAID");
+                OrderEmailLabel.PAID_BODY.of(lang, orderNumber), "ORDER_PAID", Map.of());
     }
 
     @Override
@@ -284,7 +282,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
             return;
         }
         guardaAvisoDePedido(userId, orderId, orderNumber, OrderEmailLabel.REFUNDED_TITLE.of(lang),
-                OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, orderNumber), "ORDER_REFUNDED");
+                OrderEmailLabel.REFUNDED_INAPP_BODY.of(lang, orderNumber), "ORDER_REFUNDED", Map.of());
     }
 
     @Override
@@ -327,12 +325,14 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         }
     }
 
+    /** Con el pedido y lo que haga falta para volver a redactarlo en otro idioma ({@link AvisoEnElIdioma}). */
     private void guardaAvisoDePedido(UUID userId, UUID orderId, String orderNumber, String title, String body,
-            String eventType) {
+            String eventType, Map<String, Object> datos) {
+        Map<String, Object> payload = new HashMap<>(datos);
+        payload.put("orderId", orderId.toString());
+        payload.put(AvisoEnElIdioma.ORDER_NUMBER, orderNumber == null ? "" : orderNumber);
         notificationRepository.save(PlatformNotification.builder().userId(userId).title(title).body(body)
-                .eventType(eventType).channel(IN_APP)
-                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
-                .build());
+                .eventType(eventType).channel(IN_APP).payload(payload).build());
     }
 
     @Override
@@ -343,46 +343,25 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
         if (userId == null || orderId == null || message == null || phase.eventType() == null) {
             return;
         }
-        String body = message.body(lang, orderNumber);
-        if (taxesOnDelivery && message.recuerdaElImpuesto()) {
-            body = body + " " + ShipmentPhaseMessage.ddu(lang);
-        }
-        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(lang)).body(body)
-                .eventType(phase.eventType()).channel("IN_APP")
-                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
-                .build());
+        guardaAvisoDePedido(userId, orderId, orderNumber, message.title(lang),
+                AvisoEnElIdioma.cuerpoDeLaFase(lang, message, orderNumber, taxesOnDelivery), phase.eventType(),
+                Map.of(AvisoEnElIdioma.TAXES_ON_DELIVERY, taxesOnDelivery));
     }
 
     @Override
     @Transactional
-    public void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, String parcel, String lang) {
+    public void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, int sequenceNo, int totalParcels,
+            String lang) {
         if (userId == null || orderId == null) {
             return;
         }
-        ShipmentPhaseMessage message = ShipmentPhaseMessage.PARCEL_DELIVERED;
-        String body = message.body(lang, orderNumber) + (parcel == null || parcel.isBlank() ? "" : " " + parcel);
-        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(lang)).body(body)
-                .eventType("ORDER_PARCEL_DELIVERED").channel("IN_APP")
-                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
-                .build());
-    }
-
-    @Override
-    @Transactional
-    public void orderSourcingStage(UUID userId, UUID orderId, String orderNumber, SourcingStage stage, String lang) {
-        SourcingStageMessage message = SourcingStageMessage.of(stage);
-        if (userId == null || orderId == null || message == null) {
-            return;
-        }
-        String shortLang = InvoiceLabel.lang(lang);
-        notificationRepository.save(PlatformNotification.builder().userId(userId).title(message.title(shortLang))
-                .body(message.body(shortLang, orderNumber)).eventType(stage.eventType()).channel("IN_APP")
-                .payload(Map.of("orderId", orderId.toString(), "orderNumber", orderNumber == null ? "" : orderNumber))
-                .build());
+        guardaAvisoDePedido(userId, orderId, orderNumber, ShipmentPhaseMessage.PARCEL_DELIVERED.title(lang),
+                AvisoEnElIdioma.cuerpoDelPaquete(lang, orderNumber, sequenceNo, totalParcels), "ORDER_PARCEL_DELIVERED",
+                Map.of(AvisoEnElIdioma.PARCEL_NO, sequenceNo, AvisoEnElIdioma.PARCEL_COUNT, totalParcels));
     }
 
     private void create(UUID userId, String title, String body, String eventType) {
         notificationRepository.save(PlatformNotification.builder().userId(userId).title(title).body(body)
-                .eventType(eventType).channel("IN_APP").build());
+                .eventType(eventType).channel(IN_APP).build());
     }
 }

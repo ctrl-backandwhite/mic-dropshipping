@@ -3,7 +3,9 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -49,4 +51,8 @@ public interface CategoryRepository extends JpaRepository<CategoryEntity, UUID> 
     /** Product counts per category in a single GROUP BY: rows of {@code [categoryId, count]}. */
     @Query("SELECT p.category.id, COUNT(p) FROM ProductEntity p WHERE p.category IS NOT NULL GROUP BY p.category.id")
     List<Object[]> productCountByCategory();
+
+    /** Pares {@code [id, nombre]} de esas categorías en un idioma. */
+    @Query("SELECT c.id, t.name FROM CategoryEntity c JOIN c.translations t WHERE c.id IN :ids AND t.language = :lang")
+    List<Object[]> nombresPorId(@Param("ids") Collection<UUID> ids, @Param("lang") String lang);
 }

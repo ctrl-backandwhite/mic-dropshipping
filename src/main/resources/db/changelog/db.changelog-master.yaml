@@ -441,3 +441,5 @@ databaseChangeLog:
       file: db/changelog/schema-v217-pedido-de-tienda-unico.sql
   - include:
       file: db/changelog/schema-v218-comisiones-de-la-solicitud.sql
+  - include:
+      file: db/changelog/schema-v219-avisos-esenciales.sql

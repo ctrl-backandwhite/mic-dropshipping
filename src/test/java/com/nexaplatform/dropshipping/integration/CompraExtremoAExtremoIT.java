@@ -115,10 +115,9 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
 
     private static final long SALDO_INICIAL_CENTS = 100_000L;
 
-    /** Asunto del aviso por paso intermedio del envío, en el idioma del comprador. */
-    /** Asuntos de los correos de aviso por fase (los dos que salen en este recorrido). */
-    private static final List<String> AVISOS_DE_SEGUIMIENTO = List.of(ShipmentPhaseMessage.IN_DESTINATION.title("es"),
-            ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
+    /** Asunto del único correo por paso intermedio que recibe el comprador: «en reparto». */
+    private static final List<String> AVISOS_DE_SEGUIMIENTO = List
+            .of(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("es"));
 
     /* ---------- Lo que devuelve el transportista doblado ---------- */
 
@@ -291,17 +290,14 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
                 .as("registrar la guía no adelanta el estado: el paquete todavía no lo ha recogido nadie")
                 .isEqualTo(OrderStatus.FORWARDED.name());
 
-        // 11 · Llega la trazabilidad: el transportista recoge y el pedido pasa a «en camino». El paso
-        // intermedio que viene en la misma tanda —la llegada al país de destino— tiene aviso propio: no lo
-        // cubre ningún cambio de estado del pedido y es justo lo que el comprador espera que le cuenten.
+        // 11 · Llega la trazabilidad: el transportista recoge y el pedido pasa a «en camino». La
+        // llegada al país de destino que viene en la misma tanda se ve en el seguimiento, pero no se avisa:
+        // al comprador solo se le escribe por los pasos esenciales.
         devolverTrazabilidad(enCamino());
         sincronizarSeguimiento(pedidoId);
         assertThat(estadoDelPedido(pedidoId)).isEqualTo(OrderStatus.SHIPPED.name());
         assertThat(asuntosDeCorreosDelCliente()).contains("Tu pedido va en camino");
-        assertThat(avisosDeSeguimiento())
-                .as("la llegada al país de destino es UNA fase nueva para el comprador y se le avisa, una sola vez")
-                .isEqualTo(1);
-        assertThat(avisosEnElBuzon("ORDER_IN_DESTINATION")).isEqualTo(1);
+        assertThat(avisosDeSeguimiento()).as("la llegada al país de destino no es un aviso esencial").isZero();
         assertThat(avisosEnElBuzon("ORDER_SHIPPED")).as("el aviso de «en camino» del buzón, una vez por pedido")
                 .isEqualTo(1);
 
@@ -313,7 +309,7 @@ class CompraExtremoAExtremoIT extends BaseIntegration {
         assertThat(avisosDeSeguimiento())
                 .as("el sondeo pasó de «llegó al país» directo a «entregado»: «en reparto» se atravesó sin que"
                         + " nadie lo viera y no se avisa tarde de ello; la entrega la avisa su propio correo")
-                .isEqualTo(1);
+                .isZero();
         assertThat(avisosEnElBuzon("ORDER_OUT_FOR_DELIVERY")).isZero();
         assertThat(avisosEnElBuzon("ORDER_DELIVERED")).isEqualTo(1);
 

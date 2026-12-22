@@ -15,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -654,4 +655,8 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
     @Query("UPDATE ProductEntity p SET p.videoMirrorStatus = "
             + "com.nexaplatform.dropshipping.domain.enums.MirrorStatus.PENDING WHERE p.id IN :ids")
     void requeueVideos(@Param("ids") List<UUID> ids);
+
+    /** Pares {@code [slug, título]} en un idioma, para volver a redactar los avisos que llevan productos. */
+    @Query("SELECT p.slug, t.title FROM ProductEntity p JOIN p.translations t WHERE p.slug IN :slugs AND t.language = :lang")
+    List<Object[]> titulosPorSlug(@Param("slugs") Collection<String> slugs, @Param("lang") String lang);
 }

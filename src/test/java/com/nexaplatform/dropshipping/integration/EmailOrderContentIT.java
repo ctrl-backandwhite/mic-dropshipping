@@ -302,7 +302,7 @@ class EmailOrderContentIT extends EmailITSupport {
         pedido.setTrackingNumber("YT2612345678901234");
         pedido.setCarrier("YunExpress");
 
-        orderEmailService.shipped(pedido, CLIENTE, "es");
+        orderEmailService.shipped(pedido, CLIENTE, "es", false);
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
@@ -318,13 +318,13 @@ class EmailOrderContentIT extends EmailITSupport {
         Order pedido = pedidoDeUnaLinea();
         pedido.setTrackingNumber("YT2699999999999999");
 
-        orderEmailService.shipmentPhase(pedido, CLIENTE, "en", ShipmentPhase.EN_ADUANA, "YT2699999999999999", null,
+        orderEmailService.shipmentPhase(pedido, CLIENTE, "en", ShipmentPhase.EN_REPARTO, "YT2699999999999999", null,
                 true);
         despacharCola();
 
         MimeMessage correo = unicoCorreoPara(CLIENTE);
         String html = cuerpoHtml(correo);
-        assertThat(asuntoDe(correo)).isEqualTo(ShipmentPhaseMessage.IN_CUSTOMS.title("en"));
+        assertThat(asuntoDe(correo)).isEqualTo(ShipmentPhaseMessage.OUT_FOR_DELIVERY.title("en"));
         assertThat(html).contains("customs clearance").contains("YT2699999999999999")
                 .contains("import taxes are paid when you receive");
     }
@@ -335,7 +335,7 @@ class EmailOrderContentIT extends EmailITSupport {
         Order pedido = pedidoDeUnaLinea();
         pedido.setTrackingNumber(null);
 
-        orderEmailService.shipped(pedido, CLIENTE, "es");
+        orderEmailService.shipped(pedido, CLIENTE, "es", false);
         despacharCola();
 
         String html = cuerpoHtml(unicoCorreoPara(CLIENTE));
@@ -520,7 +520,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @DisplayName("sin dirección de correo no se encola nada (el pedido sigue su curso)")
     void sinDireccionNoSeEncolaNada() {
         orderEmailService.paymentConfirmed(pedidoDeUnaLinea(), null, "es", "CARD");
-        orderEmailService.shipped(pedidoDeUnaLinea(), "  ", "es");
+        orderEmailService.shipped(pedidoDeUnaLinea(), "  ", "es", false);
         despacharCola();
 
         assertThat(correosEnviados()).isEmpty();

@@ -110,8 +110,8 @@ public class ShipmentPhaseNotifier {
                     order.getOrderNumber(), e.getMessage());
         }
         try {
-            notificationUseCase.orderParcelDelivered(order.getUserId(), order.getId(), order.getOrderNumber(), parcel,
-                    user.getLanguage());
+            notificationUseCase.orderParcelDelivered(order.getUserId(), order.getId(), order.getOrderNumber(),
+                    shipment.getSequenceNo(), totalParcels, user.getLanguage());
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar en el buzón el paquete {} entregado del pedido {}: {}", shipment.getSequenceNo(),
                     order.getOrderNumber(), e.getMessage());

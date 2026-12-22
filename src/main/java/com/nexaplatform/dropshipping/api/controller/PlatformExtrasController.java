@@ -27,6 +27,7 @@ import com.nexaplatform.dropshipping.api.mapper.PodDesignDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.ShippingDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.SupportTicketDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.WarehouseDtoMapper;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.OdmProjectUseCase;
 import com.nexaplatform.dropshipping.application.usecase.PodDesignUseCase;
@@ -34,6 +35,7 @@ import com.nexaplatform.dropshipping.application.usecase.ShippingUseCase;
 import com.nexaplatform.dropshipping.application.usecase.SupportTicketUseCase;
 import com.nexaplatform.dropshipping.application.usecase.WarehouseUseCase;
 import com.nexaplatform.dropshipping.domain.model.SupportTicketReply;
+import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHolder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -67,6 +69,7 @@ public class PlatformExtrasController implements PlatformExtrasApi {
 
     private final NotificationDtoMapper notificationMapper;
     private final NotificationUseCase notificationUseCase;
+    private final AvisoEnElIdioma avisoEnElIdioma;
 
     private final WarehouseDtoMapper warehouseMapper;
     private final WarehouseUseCase warehouseUseCase;
@@ -206,7 +209,8 @@ public class PlatformExtrasController implements PlatformExtrasApi {
         } catch (IllegalArgumentException e) {
             f = NotificationUseCase.Folder.INBOX;
         }
-        return notificationMapper.toDtoOutList(notificationUseCase.myNotifications(UUID.fromString(auth.getName()), f));
+        return notificationMapper.toDtoOutList(avisoEnElIdioma.en(LocaleHolder.get(),
+                notificationUseCase.myNotifications(UUID.fromString(auth.getName()), f)));
     }
 
     @Override

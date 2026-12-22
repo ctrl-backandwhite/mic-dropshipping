@@ -54,12 +54,20 @@ class ShipmentPhaseTest {
 
     @Test
     void soloSeAvisaAlCompradorDeLasFasesQueNoCubreElAvisoDelPedido() {
-        assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::avisaAlComprador)).containsExactly(
-                ShipmentPhase.EN_ADUANA, ShipmentPhase.EN_DESTINO, ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA,
-                ShipmentPhase.DEVUELTO);
+        assertThat(Arrays.stream(ShipmentPhase.values()).filter(ShipmentPhase::avisaAlComprador))
+                .containsExactly(ShipmentPhase.EN_REPARTO, ShipmentPhase.INCIDENCIA, ShipmentPhase.DEVUELTO);
         assertThat(ShipmentPhase.ENTREGADO.eventType()).isEqualTo("ORDER_DELIVERED");
         assertThat(ShipmentPhase.EN_TRANSITO.eventType()).isEqualTo("ORDER_SHIPPED");
         assertThat(ShipmentPhase.EN_ALMACEN.eventType()).isNull();
+        assertThat(ShipmentPhase.EN_ADUANA.eventType()).isNull();
+        assertThat(ShipmentPhase.EN_DESTINO.eventType()).isNull();
+    }
+
+    @Test
+    void cadaTipoDeAvisoVuelveASuFase() {
+        assertThat(ShipmentPhase.deEvento("ORDER_OUT_FOR_DELIVERY")).isEqualTo(ShipmentPhase.EN_REPARTO);
+        assertThat(ShipmentPhase.deEvento("ORDER_PAID")).isNull();
+        assertThat(ShipmentPhase.deEvento(null)).isNull();
     }
 
     @Test

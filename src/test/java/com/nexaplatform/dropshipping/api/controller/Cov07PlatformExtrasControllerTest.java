@@ -15,6 +15,7 @@ import com.nexaplatform.dropshipping.api.mapper.PodDesignDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.ShippingDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.SupportTicketDtoMapper;
 import com.nexaplatform.dropshipping.api.mapper.WarehouseDtoMapper;
+import com.nexaplatform.dropshipping.application.service.AvisoEnElIdioma;
 import com.nexaplatform.dropshipping.application.usecase.NotificationUseCase;
 import com.nexaplatform.dropshipping.application.usecase.OdmProjectUseCase;
 import com.nexaplatform.dropshipping.application.usecase.PodDesignUseCase;
@@ -74,6 +75,8 @@ class Cov07PlatformExtrasControllerTest {
     NotificationDtoMapper notificationMapper;
     @Mock
     NotificationUseCase notificationUseCase;
+    @Mock
+    AvisoEnElIdioma avisoEnElIdioma;
     @Mock
     WarehouseDtoMapper warehouseMapper;
     @Mock

@@ -28,6 +28,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class NotificationRepositoryImpl implements NotificationRepository {
 
+    /** Lo que guarda el buzón de cada usuario (decisión del titular, 22-dic-2026). */
+    static final int MAXIMO_POR_USUARIO = 300;
+
     private final NotificationEntityMapper notificationEntityMapper;
     private final NotificationJpaRepositoryAdapter notificationJpaRepositoryAdapter;
     private final UserRepository userRepository;
@@ -44,6 +47,7 @@ public class NotificationRepositoryImpl implements NotificationRepository {
         NotificationEntity saved = notificationJpaRepositoryAdapter.save(entity);
         PlatformNotification guardado = notificationEntityMapper.toDomain(saved);
         if (esAlta) {
+            notificationJpaRepositoryAdapter.borraLosAntiguos(guardado.getUserId(), MAXIMO_POR_USUARIO);
             Object pedido = guardado.getPayload() != null ? guardado.getPayload().get("orderId") : null;
             AvisoDestino destino = AvisoDestino.de(guardado.getPayload());
             eventos.publishEvent(new AvisoCreado(guardado.getUserId(), guardado.getId(), guardado.getTitle(),

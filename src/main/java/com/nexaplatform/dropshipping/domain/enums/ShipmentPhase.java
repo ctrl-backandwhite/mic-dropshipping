@@ -10,9 +10,9 @@ import java.util.Collection;
  * <p>Se guarda y viaja <b>por nombre</b>: el nombre es el contrato con la web y la app, así que no se
  * renombra una constante sin migrar las filas.
  *
- * <p>Cinco de las ocho dan lugar a un aviso al comprador ({@link #eventType()}); {@code EN_ALMACEN} no se
- * avisa nunca y {@code EN_TRANSITO} y {@code ENTREGADO} los cubren los avisos del pedido
- * ({@code ORDER_SHIPPED} / {@code ORDER_DELIVERED}, que salen al cambiar el estado del pedido).
+ * <p>Al comprador se le avisa solo de lo esencial (decisión del titular, 22-dic-2026), como en cualquier tienda:
+ * que ha salido, que está en reparto, que ha llegado y que algo va mal. {@code EN_ALMACEN}, {@code EN_ADUANA} y
+ * {@code EN_DESTINO} se ven en el seguimiento pero no mandan nada.
  *
  * <p>No hay fase de «listo para recoger»: se retiró el 14-dic-2026 (v201). Entregamos siempre a domicilio y la
  * única vía que llegaba a ella eran dos nodos de la terminal de carga aérea, que mandaban al comprador a un
@@ -20,8 +20,8 @@ import java.util.Collection;
  */
 public enum ShipmentPhase {
 
-    EN_ALMACEN(0, null), EN_TRANSITO(1, "ORDER_SHIPPED"), EN_ADUANA(2, "ORDER_IN_CUSTOMS"), EN_DESTINO(3,
-            "ORDER_IN_DESTINATION"), EN_REPARTO(4, "ORDER_OUT_FOR_DELIVERY"), ENTREGADO(7, "ORDER_DELIVERED"),
+    EN_ALMACEN(0, null), EN_TRANSITO(1, "ORDER_SHIPPED"), EN_ADUANA(2, null), EN_DESTINO(3, null), EN_REPARTO(4,
+            "ORDER_OUT_FOR_DELIVERY"), ENTREGADO(7, "ORDER_DELIVERED"),
     /** Algo va mal y alguien tiene que mirarlo. Fuera de la escala de avance: puede llegar en cualquier punto. */
     INCIDENCIA(-1, "ORDER_SHIPMENT_INCIDENT"),
     /** El paquete vuelve al origen. Terminal, y NO reembolsa solo: lo decide el administrador. */
@@ -41,11 +41,11 @@ public enum ShipmentPhase {
     }
 
     /**
-     * ¿Se avisa al comprador desde el seguimiento al llegar a esta fase? Las dos que ya cubre el aviso del
-     * pedido ({@code EN_TRANSITO}, {@code ENTREGADO}) y {@code EN_ALMACEN} quedan fuera.
+     * ¿Se avisa al comprador desde el seguimiento al llegar a esta fase? {@code EN_TRANSITO} y {@code ENTREGADO}
+     * quedan fuera porque los cubre el aviso del pedido, al cambiar su estado.
      */
     public boolean avisaAlComprador() {
-        return this != EN_ALMACEN && this != EN_TRANSITO && this != ENTREGADO;
+        return this == EN_REPARTO || this == INCIDENCIA || this == DEVUELTO;
     }
 
     /** ¿Después de esta fase ya no hay nada que seguir? */
@@ -96,6 +96,16 @@ public enum ShipmentPhase {
             }
         }
         return incidencia ? INCIDENCIA : menor;
+    }
+
+    /** La fase que avisa con este {@code eventType} del buzón, o {@code null} si no es de ninguna. */
+    public static ShipmentPhase deEvento(String eventType) {
+        for (ShipmentPhase fase : values()) {
+            if (fase.eventType != null && fase.eventType.equals(eventType)) {
+                return fase;
+            }
+        }
+        return null;
     }
 
     /** La fase guardada por nombre, o {@code null} si está vacía o es un valor que ya no existe. */

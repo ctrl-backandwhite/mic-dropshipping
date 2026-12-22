@@ -99,7 +99,6 @@ public class YunfulfillmentPackOrderService {
     private final SupplierPurchaseService purchaseService;
     private final PackOrderRegistrationRepository repository;
     private final OrderRepository orderRepository;
-    private final SourcingStageNotifier stageNotifier;
     private final FulfillmentSyncScheduler fulfillmentSync;
     private final AvisoDelAlmacenAlPersonal staffNotice;
 
@@ -151,8 +150,7 @@ public class YunfulfillmentPackOrderService {
 
     /**
      * Lee el estado de UNA orden y hace avanzar lo nuestro. Idempotente y solo avanza: una compra que el admin
-     * ya marcó no se repite ni retrocede, y un aviso al comprador sale una vez (lo garantiza
-     * {@link SourcingStageNotifier}). Si el almacén no responde no cambia ningún estado: solo anota desde cuándo.
+     * ya marcó no se repite ni retrocede. Si el almacén no responde no cambia ningún estado: solo anota desde cuándo.
      *
      * <p>No es transaccional a propósito: hay una llamada de red en medio y cada paso (marcar una compra,
      * guardar la orden) ya es su propia transacción.
@@ -177,12 +175,9 @@ public class YunfulfillmentPackOrderService {
         boolean salio = estado.salidaEl() != null || estado.estado() == EstadoDelAlmacen.ENVIADA;
         boolean reempaquetada = estado.reempaquetadoEl() != null || salio;
 
-        boolean avanzo = marcaLlegadas(reg.getOrderId(), estado.llegadas());
+        marcaLlegadas(reg.getOrderId(), estado.llegadas());
         if (reempaquetada) {
-            avanzo |= marcaReempaquetado(reg, estado);
-        }
-        if (avanzo) {
-            stageNotifier.avisaSiAvanza(reg.getOrderId());
+            marcaReempaquetado(reg, estado);
         }
 
         reg.setWarehouseStatus(estado.estado());
@@ -223,24 +218,20 @@ public class YunfulfillmentPackOrderService {
     }
 
     /** Las compras del pedido cuyo seguimiento nacional el almacén ya recibió pasan a «en el almacén». */
-    private boolean marcaLlegadas(UUID orderId, Map<String, Instant> llegadas) {
-        boolean avanzo = false;
+    private void marcaLlegadas(UUID orderId, Map<String, Instant> llegadas) {
         for (SupplierPurchaseEntity p : purchaseService.forOrder(orderId)) {
             String domestic = p.getDomesticTracking() == null ? null : p.getDomesticTracking().trim();
             if (domestic != null && llegadas.get(domestic) != null && enCamino(p)) {
                 purchaseService.markReceived(p.getId());
-                avanzo = true;
             }
         }
-        return avanzo;
     }
 
     /**
      * El almacén reempaquetó: todas las compras vigentes DEL GRUPO pasan a PACKED. Una que aún no constaba como llegada
      * pasa antes por «en el almacén» (si lo reempaquetó, llegó).
      */
-    private boolean marcaReempaquetado(PackOrderRegistrationEntity reg, EstadoDeOrdenDelAlmacen estado) {
-        boolean avanzo = false;
+    private void marcaReempaquetado(PackOrderRegistrationEntity reg, EstadoDeOrdenDelAlmacen estado) {
         Set<String> delGrupo = domesticOf(reg);
         for (SupplierPurchaseEntity p : purchaseService.forOrder(reg.getOrderId())) {
             if (p.getStatus() == SupplierPurchaseStatus.CANCELLED || p.getStatus() == SupplierPurchaseStatus.PACKED) {
@@ -256,13 +247,11 @@ public class YunfulfillmentPackOrderService {
                     purchaseService.markReceived(p.getId());
                 }
                 purchaseService.markPacked(p.getId(), reg.getOrderCode(), reg.getServiceType());
-                avanzo = true;
             } catch (RuntimeException e) {
                 // Una compra que no se deja marcar (p. ej. sin volcado previo) no impide anotar el resto.
                 log.warn("Yunfulfillment: no se pudo marcar reempaquetada la compra {}: {}", p.getId(), e.getMessage());
             }
         }
-        return avanzo;
     }
 
     private static boolean enCamino(SupplierPurchaseEntity p) {

@@ -15,6 +15,7 @@ import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsDataCheck;
 import com.nexaplatform.dropshipping.application.service.CustomsDeclarationGroupService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
 import com.nexaplatform.dropshipping.application.service.OrderChargeService;
@@ -176,6 +177,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * se queda para lo que todavía va por uno solo; la cotización ya no puede ir por ahí.
      */
     private final FulfillmentRouter router;
+    private final FulfillmentProviderSelector transportistas;
     private final CheckoutTotalsService checkoutTotalsService;
     private final ProductSubsidyService productSubsidyService;
     private final CustomsDutyLinesService customsDutyLinesService;
@@ -1725,12 +1727,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         userRepository.findById(o.getUserId()).ifPresent(u -> {
             switch (kind) {
                 case "shipped" -> {
-                    orderEmailService.shipped(o, u.getEmail(), u.getLanguage());
-                    avisoEnLaApp(o, ShipmentPhase.EN_TRANSITO, u.getLanguage());
+                    boolean alRecibir = transportistas.pagaImpuestosAlRecibir(o);
+                    orderEmailService.shipped(o, u.getEmail(), u.getLanguage(), alRecibir);
+                    avisoEnLaApp(o, ShipmentPhase.EN_TRANSITO, u.getLanguage(), alRecibir);
                 }
                 case "delivered" -> {
                     orderEmailService.delivered(o, u.getEmail(), u.getLanguage());
-                    avisoEnLaApp(o, ShipmentPhase.ENTREGADO, u.getLanguage());
+                    avisoEnLaApp(o, ShipmentPhase.ENTREGADO, u.getLanguage(), false);
                 }
                 default -> {
                     /* sin email para otros estados */ }
@@ -1743,9 +1746,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * {@code ORDER_DELIVERED}. Va aquí, con el correo y no con los de fase del seguimiento, para que salga una
      * sola vez por pedido y también cuando un administrador lo marca a mano. Best-effort: no tumba la transición.
      */
-    private void avisoEnLaApp(Order o, ShipmentPhase phase, String lang) {
+    private void avisoEnLaApp(Order o, ShipmentPhase phase, String lang, boolean taxesOnDelivery) {
         try {
-            notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang, false);
+            notificationUseCase.orderShipmentPhase(o.getUserId(), o.getId(), o.getOrderNumber(), phase, lang,
+                    taxesOnDelivery);
         } catch (RuntimeException e) {
             log.warn("No se pudo dejar el aviso {} del pedido {} en el buzón: {}", phase.eventType(),
                     o.getOrderNumber(), e.getMessage());

@@ -2,7 +2,6 @@ package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.application.service.AvisoDelAlmacenAlPersonal;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
-import com.nexaplatform.dropshipping.application.service.SourcingStageNotifier;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.domain.enums.EstadoDelAlmacen;
@@ -66,8 +65,6 @@ class SeguimientoDelAlmacenTest {
     @Mock
     OrderRepository orderRepository;
     @Mock
-    SourcingStageNotifier stageNotifier;
-    @Mock
     FulfillmentSyncScheduler fulfillmentSync;
     @Mock
     AvisoDelAlmacenAlPersonal staffNotice;
@@ -79,7 +76,7 @@ class SeguimientoDelAlmacenTest {
     @BeforeEach
     void setUp() {
         service = new YunfulfillmentPackOrderService(client, exportService, purchaseService, repository,
-                orderRepository, stageNotifier, fulfillmentSync, staffNotice);
+                orderRepository, fulfillmentSync, staffNotice);
         ReflectionTestUtils.setField(service, "enabled", true);
         Instant now = Instant.now();
         reg = PackOrderRegistrationEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
@@ -137,7 +134,6 @@ class SeguimientoDelAlmacenTest {
         assertThat(compras.get(0).getStatus()).isEqualTo(SupplierPurchaseStatus.AT_WAREHOUSE);
         // Qué se rompe: la segunda pasada (20 min después) volvería a marcar la llegada y a avisar al comprador.
         verify(purchaseService, times(1)).markReceived(compras.get(0).getId());
-        verify(stageNotifier, times(1)).avisaSiAvanza(ORDER_ID);
         assertThat(reg.getArrivedCount()).isEqualTo(1);
         assertThat(reg.getExpectedCount()).isEqualTo(1);
         assertThat(reg.getWarehouseStatus()).isEqualTo(EstadoDelAlmacen.PENDIENTE_DE_ENVIO);
@@ -290,7 +286,7 @@ class SeguimientoDelAlmacenTest {
         service.seguirOrden(reg);
 
         assertThat(compras.get(0).getStatus()).isEqualTo(SupplierPurchaseStatus.IN_TRANSIT);
-        verifyNoInteractions(stageNotifier, staffNotice, fulfillmentSync);
+        verifyNoInteractions(staffNotice, fulfillmentSync);
         verify(purchaseService, never()).markReceived(any());
         assertThat(reg.getCheckError()).contains("Allowed memory size");
         assertThat(primera).isNotNull();

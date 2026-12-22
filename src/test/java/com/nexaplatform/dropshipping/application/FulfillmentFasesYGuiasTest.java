@@ -6,6 +6,7 @@ import com.nexaplatform.dropshipping.api.exception.ConflictException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.TrackingViewMapper;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService;
+import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingEventView;
 import com.nexaplatform.dropshipping.application.service.FulfillmentService.TrackingView;
 import com.nexaplatform.dropshipping.application.service.OpsAlertService;
 import com.nexaplatform.dropshipping.application.service.OrderEmailService;
@@ -20,12 +21,14 @@ import com.nexaplatform.dropshipping.domain.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -117,6 +120,60 @@ class FulfillmentFasesYGuiasTest {
         assertThat(vista.taxesOnDelivery()).isFalse();
         assertThat(vista.phase()).isNull();
         assertThat(vista.trackingUrl()).isNull();
+    }
+
+    /**
+     * El transportista manda decenas de hitos en inglés («Departed from facility»). El comprador ve cuándo empezó
+     * cada fase, sin su frase ni su ubicación; el panel, el registro completo.
+     */
+    @Test
+    void alCompradorLeLlegaUnPasoPorFaseYSinElTextoDelTransportista() {
+        Instant salida = Instant.parse("2026-12-10T08:00:00Z");
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId()))
+                .thenReturn(List.of(hito("EN_ALMACEN", salida.minusSeconds(60)), hito("EN_TRANSITO", salida),
+                        hito("EN_TRANSITO", salida.plusSeconds(60)), hito(null, salida.plusSeconds(90)),
+                        hito("EN_ADUANA", salida.plusSeconds(120))));
+
+        List<TrackingEventView> pasos = service.myTrackingView(order.getUserId(), order.getId()).events();
+
+        assertThat(pasos).extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO", "EN_ADUANA");
+        assertThat(pasos.getFirst().occurredAt()).isEqualTo(salida);
+        assertThat(pasos).allSatisfy(p -> {
+            assertThat(p.description()).isNull();
+            assertThat(p.location()).isNull();
+        });
+        verify(mapper, never()).toEventViews(any());
+    }
+
+    @Test
+    void elPanelSigueViendoTodosLosHitos() {
+        List<OrderTrackingEventEntity> hitos = List.of(hito("EN_TRANSITO", Instant.now()),
+                hito("EN_TRANSITO", Instant.now()));
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(hitos);
+
+        service.adminTrackingView(order.getId());
+
+        verify(mapper).toEventViews(hitos);
+    }
+
+    /** Con un paquete entregado y otro en camino, «Entregado» en el pedido haría creer que ha llegado todo. */
+    @Test
+    void conUnBultoAunEnCaminoElPedidoNoEnsenaElPasoEntregado() {
+        bulto.setPhase("ENTREGADO");
+        OrderShipmentEntity otro = OrderShipmentEntity.builder().orderId(order.getId()).sequenceNo(3)
+                .waybillNumber("WB3").phase("EN_TRANSITO").build();
+        otro.setId(UUID.randomUUID());
+        when(shipmentRepository.findByOrderIdOrderBySequenceNoAsc(order.getId())).thenReturn(List.of(bulto, otro));
+        when(trackingRepository.findByOrderIdOrderByOccurredAtAsc(order.getId())).thenReturn(
+                List.of(hito("EN_TRANSITO", Instant.now().minusSeconds(60)), hito("ENTREGADO", Instant.now())));
+
+        assertThat(service.myTrackingView(order.getUserId(), order.getId()).events())
+                .extracting(TrackingEventView::phase).containsExactly("EN_TRANSITO");
+    }
+
+    private OrderTrackingEventEntity hito(String fase, Instant cuando) {
+        return OrderTrackingEventEntity.builder().orderId(order.getId()).status("IN_TRANSIT").phase(fase)
+                .description("Departed from facility").location("SHENZHEN").occurredAt(cuando).build();
     }
 
     @Test

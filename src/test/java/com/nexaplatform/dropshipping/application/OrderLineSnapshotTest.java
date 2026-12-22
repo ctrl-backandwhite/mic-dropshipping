@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.application.service.AffiliateProgramService
 import com.nexaplatform.dropshipping.application.service.CartService;
 import com.nexaplatform.dropshipping.application.service.CheckoutTotalsService;
 import com.nexaplatform.dropshipping.application.service.CustomsDutyLinesService;
+import com.nexaplatform.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nexaplatform.dropshipping.application.service.FulfillmentRouter;
 import com.nexaplatform.dropshipping.application.service.OperatorCommissionService;
 import com.nexaplatform.dropshipping.application.service.OrderChargeService;
@@ -140,10 +141,10 @@ class OrderLineSnapshotTest {
                 notificationsPublisher,
                 mock(com.nexaplatform.dropshipping.application.usecase.NotificationUseCase.class), pricingService,
                 tramos, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
-                orderEmailService, router, checkoutTotalsService, subvenciones(), new CustomsDutyLinesService(null),
-                mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
-                supplierPurchaseService, declarationGroups, trackingRepository, orderIndexer, orderSearchService,
-                mock(CartService.class));
+                orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService,
+                subvenciones(), new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class),
+                operatorCommissionService, promotionService, supplierPurchaseService, declarationGroups,
+                trackingRepository, orderIndexer, orderSearchService, mock(CartService.class));
     }
 
     private ProductEntity product() {

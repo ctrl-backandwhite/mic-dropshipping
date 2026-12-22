@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.application.service;
 
+import com.nexaplatform.dropshipping.domain.enums.TaxMode;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import org.springframework.stereotype.Service;
@@ -46,6 +47,11 @@ public class FulfillmentProviderSelector {
      */
     public Optional<FulfillmentProvider> para(Order pedido) {
         return llamado(pedido == null ? null : pedido.getShippingCarrier());
+    }
+
+    /** ¿El comprador de este pedido paga los impuestos al recibirlo, en vez de haberlos pagado ya en la tienda? */
+    public boolean pagaImpuestosAlRecibir(Order pedido) {
+        return para(pedido).map(t -> t.taxModeFor(pedido.getShippingCountry()) == TaxMode.DDU).orElse(false);
     }
 
     /**

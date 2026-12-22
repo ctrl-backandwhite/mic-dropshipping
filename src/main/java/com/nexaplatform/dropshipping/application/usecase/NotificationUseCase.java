@@ -1,7 +1,6 @@
 package com.nexaplatform.dropshipping.application.usecase;
 
 import com.nexaplatform.dropshipping.domain.enums.ShipmentPhase;
-import com.nexaplatform.dropshipping.domain.enums.SourcingStage;
 import com.nexaplatform.dropshipping.domain.model.PlatformNotification;
 import com.nexaplatform.dropshipping.domain.model.UnreadCount;
 
@@ -73,8 +72,7 @@ public interface NotificationUseCase {
 
     /**
      * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido salió o llegó, o de
-     * que un bulto cambió de fase: {@code eventType} es uno de {@code ORDER_SHIPPED}, {@code ORDER_IN_CUSTOMS},
-     * {@code ORDER_IN_DESTINATION}, {@code ORDER_OUT_FOR_DELIVERY},
+     * que un bulto cambió de fase: {@code eventType} es uno de {@code ORDER_SHIPPED}, {@code ORDER_OUT_FOR_DELIVERY},
      * {@code ORDER_DELIVERED}, {@code ORDER_SHIPMENT_INCIDENT} u {@code ORDER_RETURNED}. El pedido va en
      * {@code payload.orderId}. Con {@code taxesOnDelivery} el texto recuerda que el impuesto se paga al recibir.
      *
@@ -85,17 +83,11 @@ public interface NotificationUseCase {
 
     /**
      * Deja en el buzón ({@code ORDER_PARCEL_DELIVERED}, y por él en el móvil) que uno de los paquetes de un pedido
-     * que viaja en varios ya se entregó. {@code parcel} es el texto «Paquete 2 de 3» en el idioma del comprador.
+     * que viaja en varios ya se entregó: el {@code sequenceNo} de {@code totalParcels}.
      * Se llama best-effort.
      */
-    void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, String parcel, String lang);
-
-    /**
-     * Deja en el buzón (y, por el evento del buzón, en el móvil) el aviso de que el pedido va camino del
-     * almacén o ha llegado a él: {@code ORDER_TO_WAREHOUSE} u {@code ORDER_AT_WAREHOUSE}. El pedido va en
-     * {@code payload.orderId}. Una etapa que no se avisa no deja nada. Se llama best-effort.
-     */
-    void orderSourcingStage(UUID userId, UUID orderId, String orderNumber, SourcingStage stage, String lang);
+    void orderParcelDelivered(UUID userId, UUID orderId, String orderNumber, int sequenceNo, int totalParcels,
+            String lang);
 
     /** Lists the user's notifications in a folder, newest first. */
     List<PlatformNotification> myNotifications(UUID userId, Folder folder);
