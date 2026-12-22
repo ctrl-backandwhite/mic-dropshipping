@@ -16,7 +16,6 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.io.ByteArrayOutputStream;
 import java.util.List;
@@ -31,7 +30,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -49,7 +47,7 @@ class TotpServiceTest {
     @Mock
     ObjectMapper mapper;
     @Mock
-    PasswordEncoder passwordEncoder;
+    com.nexaplatform.dropshipping.application.service.Reautenticacion reautenticacion;
     @InjectMocks
     TotpService service;
 
@@ -58,14 +56,14 @@ class TotpServiceTest {
     @Test
     void setup_throwsNotFoundWhenUserMissing() {
         when(userRepo.findById(userId)).thenReturn(Optional.empty());
-        assertThatThrownBy(() -> service.setup(userId)).isInstanceOf(NotFoundException.class);
+        assertThatThrownBy(() -> service.setup(userId, "good", null)).isInstanceOf(NotFoundException.class);
     }
 
     @Test
     void setup_throwsWhenAlreadyEnabled() {
         when(userRepo.findById(userId)).thenReturn(Optional.of(UserEntity.builder().email("u@x").build()));
         when(repo.findById(userId)).thenReturn(Optional.of(enabledRec()));
-        assertThatThrownBy(() -> service.setup(userId)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.setup(userId, "good", null)).isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -74,7 +72,7 @@ class TotpServiceTest {
         when(repo.findById(userId)).thenReturn(Optional.empty());
         when(crypto.encrypt(anyString())).thenReturn("enc");
 
-        TotpService.SetupResult result = service.setup(userId);
+        TotpService.SetupResult result = service.setup(userId, "good", null);
 
         assertThat(result.base32Secret()).isNotBlank();
         assertThat(result.otpauthUrl()).contains("issuer=NX036").contains("secret=" + result.base32Secret());
@@ -116,7 +114,8 @@ class TotpServiceTest {
         when(crypto.decrypt("enc")).thenReturn(SECRET);
         String valid = totp(SECRET, System.currentTimeMillis() / 1000);
         String wrong = valid.equals("000000") ? "111111" : "000000";
-        assertThatThrownBy(() -> service.verifyAndEnable(userId, wrong)).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> service.verifyAndEnable(userId, wrong, "good", null))
+                .isInstanceOf(BusinessException.class);
     }
 
     @Test
@@ -134,20 +133,9 @@ class TotpServiceTest {
     }
 
     @Test
-    void disableWithPassword_wrongPasswordThrowsAndDoesNotDelete() {
-        when(userRepo.findById(userId))
-                .thenReturn(Optional.of(UserEntity.builder().email("u@x").passwordHash("h").build()));
-        when(passwordEncoder.matches("bad", "h")).thenReturn(false);
-        assertThatThrownBy(() -> service.disableWithPassword(userId, "bad")).isInstanceOf(BusinessException.class);
-        verify(repo, never()).deleteById(any());
-    }
-
-    @Test
     void disableWithPassword_correctPasswordDeletesRecord() {
-        when(userRepo.findById(userId))
-                .thenReturn(Optional.of(UserEntity.builder().email("u@x").passwordHash("h").build()));
-        when(passwordEncoder.matches("good", "h")).thenReturn(true);
         service.disableWithPassword(userId, "good");
+        verify(reautenticacion).exigeContrasena(userId, "good");
         verify(repo).deleteById(userId);
     }
 

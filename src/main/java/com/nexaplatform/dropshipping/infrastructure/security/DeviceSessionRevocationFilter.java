@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import jakarta.servlet.FilterChain;
@@ -14,6 +15,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 /**
@@ -46,8 +48,11 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
             // caduca sola por su tiempo de vida.
             SecurityContextHolder.clearContext();
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
-            response.setContentType("application/json");
-            response.getWriter().write("{\"code\":\"SESSION_REVOKED\",\"message\":\"Sesión revocada\"}");
+            response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+            response.setContentType("application/json;charset=UTF-8");
+            String code = ErrorCode.SESSION_REVOKED.name();
+            response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\""
+                    + ErrorCode.localize(code, IdiomaDeLaPeticion.de(request)) + "\"}");
             return;
         }
         chain.doFilter(request, response);

@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -16,6 +17,7 @@ import org.springframework.security.oauth2.client.registration.ClientRegistratio
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.jwt.JwtDecoderFactory;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter;
 
@@ -47,7 +49,7 @@ public class DefaultSecurityConfig {
      * Se reutiliza el mismo interruptor que la cookie de sesión ({@code false} en local sobre HTTP,
      * {@code true} en dev/pre/pro sobre HTTPS). Así la cookie CSRF y la de sesión no se pueden desalinear:
      * marcar {@code Secure} a mano en local haría que el navegador descartara la cookie sobre HTTP y el
-     * formulario de login dejaría de validar el token.
+     * acceso social dejaría de funcionar.
      */
     @Value("${server.servlet.session.cookie.secure:false}")
     private boolean secureCookies;
@@ -55,11 +57,10 @@ public class DefaultSecurityConfig {
     /**
      * Repositorio del token CSRF (patrón de doble envío) con los atributos de cookie que faltaban.
      *
-     * <p>OWASP ZAP levantó «cookie sin atributo SameSite» en {@code /login}. La cookie señalada NO es la de
+     * <p>OWASP ZAP levantó «cookie sin atributo SameSite» en el antiguo formulario. La cookie señalada NO es la de
      * sesión —{@code JSESSIONID} ya sale con {@code SameSite=Lax} y {@code HttpOnly} por
      * {@code server.servlet.session.cookie.*}—, sino {@code XSRF-TOKEN}: Spring Security construye esa
-     * cookie sin {@code SameSite} salvo que se le pase un customizer, y {@code login.html} la provoca al
-     * renderizar el campo {@code _csrf}.
+     * cookie sin {@code SameSite} salvo que se le pase un customizer.
      *
      * <p>Se fija {@code SameSite=Lax} (el navegador no la manda en peticiones cross-site con efectos, que
      * es justo lo que quita valor a robarla) y {@code Secure} donde hay HTTPS. Sigue SIN {@code HttpOnly}
@@ -130,7 +131,7 @@ public class DefaultSecurityConfig {
      * <p>POR QUÉ HACE FALTA. Mover actuator a su propio puerto no lo saca de esta cadena de
      * seguridad: comprobado en preproducción, con el 9090 ya escuchando, {@code /actuator/health}
      * respondía 200 —está en la lista pública— pero {@code /actuator/health/readiness} devolvía 302
-     * al formulario de acceso, porque cae en la regla {@code /actuator/** → ROLE_ADMIN}. Las sondas
+     * al formulario de acceso que había entonces, porque cae en la regla {@code /actuator/** → ROLE_ADMIN}. Las sondas
      * de Kubernetes no pasaban y el pod no llegaba a estar listo nunca.
      *
      * <p>Y no vale con añadir esas rutas a la lista pública: el Ingress del backend enruta
@@ -186,7 +187,7 @@ public class DefaultSecurityConfig {
         // peticiones ajenas a esta cadena de seguridad. Aquí solo lo usa quien debe.
         OAuthClientTargetFilter oauthClientTargetFilter = new OAuthClientTargetFilter();
         http.cors(Customizer.withDefaults())
-                // ÚNICA cadena con sesión y formulario, y por eso la ÚNICA con CSRF ACTIVO. Las otras tres
+                // ÚNICA cadena con sesión (el ida y vuelta del acceso social), y por eso la ÚNICA con CSRF ACTIVO. Las otras tres
                 // (authorization server, partners y BFF) son stateless con Bearer y ahí sí se desactiva.
                 // Los atributos de la cookie XSRF-TOKEN (SameSite/Secure) se fijan en csrfTokenRepository().
                 // NOSONAR java:S4502 — CSRF habilitado en esta cadena.
@@ -212,9 +213,9 @@ public class DefaultSecurityConfig {
                         .frameOptions(fo -> fo.deny())
                         .referrerPolicy(r -> r.policy(ReferrerPolicyHeaderWriter.ReferrerPolicy.NO_REFERRER)))
                 .authorizeHttpRequests(reg -> reg
-                        .requestMatchers("/", LOGIN, "/login/**", "/register", "/activate", "/activate/**",
-                                "/password-reset", "/password-reset/**", "/error", "/.well-known/**", "/oauth2/**",
-                                "/userinfo", "/actuator/health", "/actuator/info",
+                        .requestMatchers("/", "/login/**", "/register", "/activate", "/activate/**", "/password-reset",
+                                "/password-reset/**", "/error", "/.well-known/**", "/oauth2/**", "/userinfo",
+                                "/actuator/health", "/actuator/info",
                                 // Public storefront catalog + signed inbound webhooks + payment callbacks.
                                 "/api/v1/rate-limits/**", "/api/v1/invoices/**", "/api/v1/integrations/**",
                                 "/api/webhooks/**", "/css/**", "/js/**", "/img/**", "/assets/**", "/favicon.ico")
@@ -226,7 +227,11 @@ public class DefaultSecurityConfig {
                         // El resto de actuator (metrics/prometheus) NO debe quedar visible a cualquier usuario
                         // autenticado: solo ADMIN. health/info siguen públicos (arriba).
                         .requestMatchers("/actuator/**").hasAuthority("ROLE_ADMIN").anyRequest().authenticated())
-                .formLogin(form -> form.loginPage(LOGIN).permitAll()).oauth2Login(oauth -> oauth.loginPage(LOGIN)
+                // Sin formulario propio: validaba la contraseña SIN segundo factor. Lo protegido responde 401; quien
+                // entra lo hace por /api/auth/login o por el acceso social.
+                .exceptionHandling(e -> e.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
+                // loginPage sigue declarada solo para que Spring no genere una página de acceso propia.
+                .oauth2Login(oauth -> oauth.loginPage(LOGIN)
                         // GitHub no habla OIDC, así que su email verificado lo resuelve nuestro propio
                         // servicio de usuario. Google sí lo habla y se queda con el que trae Spring.
                         .userInfoEndpoint(userInfo -> userInfo.userService(githubOAuth2UserService))

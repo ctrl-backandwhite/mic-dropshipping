@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.PartnerWebhookDispatcherService;
 import com.nexaplatform.dropshipping.application.service.PublicHttpUrl;
 import com.nexaplatform.dropshipping.application.service.WebhookDispatcherService;
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -47,6 +49,8 @@ class PartnerWebhookDispatcherServiceTest {
 
     @Mock
     JdbcTemplate jdbc;
+    @Spy
+    TokenCryptoService crypto = new TokenCryptoService("", false);
     @InjectMocks
     PartnerWebhookDispatcherService service;
 

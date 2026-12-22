@@ -94,6 +94,8 @@ public class UserUseCaseImpl implements UserUseCase {
     private static final String INVALID_RESET = "Invalid or expired token";
     private static final Pattern SEIS_CIFRAS = Pattern.compile("\\d{6}");
     public static final int DELETION_CODE_TTL_MINUTES = 30;
+    private static final int DELETION_CODE_MAX_ATTEMPTS = 5;
+    private static final int DELETION_MAX_ATTEMPTS_PER_DAY = 10;
 
     private static final SecureRandom RNG = new SecureRandom();
 
@@ -142,6 +144,8 @@ public class UserUseCaseImpl implements UserUseCase {
             // lanzaba ConflictException → 409, que permitía distinguir "email registrado" de "libre". No
             // creamos ni reenviamos nada; devolvemos un id efímero para que la respuesta sea idéntica.
             auditLogger.log("auth.register.duplicate", email, Map.of());
+            // El mismo trabajo que un alta de verdad: sin el hash, el tiempo de respuesta delataba la cuenta.
+            passwordEncoder.encode(rawPassword);
             return User.builder().id(UUID.randomUUID()).email(email).role(UserRole.USER).active(false).build();
         }
 
@@ -280,6 +284,10 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setActivationCodeExpiresAt(Instant.now().plus(ACTIVATION_TTL_HOURS, ChronoUnit.HOURS));
         user.setActivationAttempts(0);
         return code;
+    }
+
+    private static String hashDelCodigoDeBaja(UUID userId, String code) {
+        return sha256("baja:" + userId + ":" + code);
     }
 
     private static String hashDelCodigoDeActivacion(String email, String code) {
@@ -496,9 +504,10 @@ public class UserUseCaseImpl implements UserUseCase {
         User user = loadUser(userId);
         // Código numérico de 6 dígitos, fácil de teclear desde el email. SecureRandom (no Math.random).
         String code = String.format("%06d", RNG.nextInt(1_000_000));
-        user.setDeletionCode(code);
+        user.setDeletionCode(hashDelCodigoDeBaja(userId, code));
         user.setDeletionCodeExpiresAt(Instant.now().plus(DELETION_CODE_TTL_MINUTES, ChronoUnit.MINUTES));
         userRepository.update(user);
+        userRepository.reiniciaIntentosDeBorrado(userId);
         // EN EL IDIOMA DE LA CUENTA, como el resto de correos: el aviso de borrado salía siempre en
         // español, de modo que quien se registró en inglés recibía instrucciones que no entiende justo
         // en el correo que le pide un código para borrarse.
@@ -515,25 +524,23 @@ public class UserUseCaseImpl implements UserUseCase {
         auditLogger.log("auth.account.delete.request", user.getEmail(), Map.of(USERID, userId));
     }
 
+    /**
+     * {@code noRollbackFor}: un código malo lanza el error pero el intento TIENE que quedar anotado; con el rollback por
+     * defecto se deshacía y el millón de códigos se podía probar entero.
+     */
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public void confirmAccountDeletion(UUID userId, String code) {
         User user = loadUser(userId);
-        String provided = code == null ? null : code.trim();
-        boolean fresh = user.getDeletionCodeExpiresAt() != null
+        String provided = code == null ? "" : code.trim();
+        boolean vigente = user.getDeletionCode() != null && user.getDeletionCodeExpiresAt() != null
                 && !user.getDeletionCodeExpiresAt().isBefore(Instant.now());
-        // Comparación en tiempo CONSTANTE del código.
-        boolean codeOk = user.getDeletionCode() != null && provided != null
-                && java.security.MessageDigest.isEqual(provided.getBytes(java.nio.charset.StandardCharsets.UTF_8),
-                        user.getDeletionCode().getBytes(java.nio.charset.StandardCharsets.UTF_8));
-        if (!(fresh && codeOk)) {
-            // Un intento con código ERRÓNEO (dentro de la ventana) QUEMA el código, para que no se pueda
-            // forzar por fuerza bruta el código de 6 dígitos durante su validez. Hay que solicitarlo de nuevo.
-            if (fresh && !codeOk && user.getDeletionCode() != null) {
-                user.setDeletionCode(null);
-                user.setDeletionCodeExpiresAt(null);
-                userRepository.update(user);
-            }
+        // El intento se RESERVA antes de comparar, para que varias peticiones a la vez no prueben de más.
+        if (!vigente
+                || !userRepository.reservaIntentoDeBorrado(userId, DELETION_CODE_MAX_ATTEMPTS,
+                        DELETION_MAX_ATTEMPTS_PER_DAY)
+                || !MessageDigest.isEqual(hashDelCodigoDeBaja(userId, provided).getBytes(StandardCharsets.UTF_8),
+                        user.getDeletionCode().getBytes(StandardCharsets.UTF_8))) {
             throw new BusinessException("DELETION_CODE_INVALID",
                     "El código de eliminación no es válido o ha expirado.");
         }

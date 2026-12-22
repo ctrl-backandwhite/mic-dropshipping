@@ -409,6 +409,8 @@ nexadrop:
     issuer: ${OAUTH_ISSUER:http://localhost:18082}
     partner-api:
       default-secret: ${PARTNER_DEFAULT_SECRET:dev-partner-secret-change-me}
+      # Secreto PROPIO del cliente demo-partner-paid; vacío = ese cliente no existe.
+      paid-secret: ${PARTNER_PAID_SECRET:}
 
   # Seguridad: nº de proxies de confianza por delante (para resolver la IP real en el rate limit).
   security:

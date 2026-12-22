@@ -999,7 +999,7 @@ comprueban los tres cubos y solo si los tres admiten se consume en los tres: una
 
 Además hay un **freno previo y barato en el filtro** de límites (`review.ip.pre`, solo por IP, 30 POST por hora), porque el
 interceptor corre cuando Spring ya leyó el multipart (hasta 10 MB). Compara la ruta decodificada y normalizada
-(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable cuenta) y responde el mismo
+(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable recibe `400` antes) y responde el mismo
 429 `REVIEW_RATE_LIMITED` con `Retry-After`. Es deliberadamente más holgado que las reglas del interceptor, que
 son las que mandan.
 
@@ -1217,6 +1217,26 @@ audiencia es `GOOGLE_CLIENT_ID`.
 
 ---
 
+## 6 quater bis. Verificación en dos pasos y cambio de contraseña (22-dic-2026)
+
+Un testigo válido ya no basta para tocar la verificación en dos pasos. Todos bajo `/api/me/2fa`, con sesión:
+
+| Ruta | Cuerpo | Qué se exige |
+|---|---|---|
+| `POST /setup` | `{ "password"? }` (el cuerpo entero es opcional) | La contraseña, o haber presentado credenciales (contraseña, Google, 2FA) en este dispositivo hace 15 min o menos; renovar el testigo no cuenta |
+| `POST /verify` | `{ "otp", "password"? }` | Lo mismo que `setup` |
+| `POST /disable` | `{ "password" }` | La contraseña |
+| `POST /backup-codes/regenerate` | `{ "password"? , "otp"? }` | La contraseña o el código actual de la app |
+
+Errores (`422`, con `code` y `message` en el idioma de la petición): `REAUTH_REQUIRED` (falta confirmar),
+`INVALID_PASSWORD`, `INVALID_OTP`, `ACCOUNT_LOCKED`. Cada contraseña o código mal escrito, aquí y en
+`POST /api/me/password`, cuenta para el mismo bloqueo del acceso (5 fallos, 15 minutos). Las cuentas creadas
+con Google no tienen contraseña: confirman volviendo a iniciar sesión.
+
+Desde el 22-dic-2026, el acceso web de la app (`/oauth2/authorization/google?client=mobile`) solo vuelve a
+`nx036://` si no viene de un Android: allí se usa el selector nativo y el esquema lo puede registrar cualquier app. Desde
+un Android el flujo termina en la web. Sigue valiendo para iOS y Expo Go (fuera de Android).
+
 ## 6 quinquies. Sesión de la web en el servidor (22-dic-2026)
 
 **Los testigos no llegan al navegador.** Se guardan cifrados en `web_session` y el servidor los recupera en cada
@@ -1313,6 +1333,32 @@ Retry-After: 22
 {"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
 ```
 
+### A quién se le cuenta (22-dic-2026)
+
+- El `sub` y el `plan` de un Bearer **solo valen si la firma del testigo es nuestra y no ha caducado**. Un token
+  inventado o ilegible cuenta por IP y con el cupo `sandbox`. Lo mismo en `chat.ask` y `cart.suggestions`: por
+  cuenta con sesión, por IP sin ella.
+- La IP del cliente es `CF-Connecting-IP` **solo si la petición demuestra haber pasado por el CDN** (cabecera
+  `X-Nexadrop-Edge` con `CDN_SHARED_SECRET`); si no, la que añade el proxy de confianza. Sin secreto configurado
+  se cree la cabecera, como en local, y queda un aviso en el registro.
+- Límites, revocación y canal de precio miran la ruta **decodificada**. Una ruta que no se puede decodificar
+  responde `400` `INVALID_PATH`.
+- Webhooks entrantes (`/api/v1/integrations/shops/{id}/**`): además del cupo por tienda (240/min) hay uno por IP,
+  `inbound.shop.ip`, de 600/min, que se comprueba antes. En memoria cada política tiene su propio almacén.
+- Los `401` de sesión cerrada o testigo revocado llevan `code` `SESSION_REVOKED` o `TOKEN_REVOKED` y el mensaje
+  en el idioma de la petición (`X-Lang` / `Accept-Language`).
+
+Las revocaciones de testigos se guardan además en la base de datos (`jwt_revocation`): que Redis desaloje la clave
+ya no devuelve la validez a un testigo revocado.
+
+**Código de baja de la cuenta**: 5 intentos por código y 10 en 24 horas. Agotados, el código deja de valer aunque sea
+el bueno y la respuesta es la misma que con un código erróneo.
+
+Las soluciones del captcha (ALTCHA) valen una sola vez en todo el servicio, no una por réplica.
+
+El cliente de pruebas `demo-partner-paid` tiene secreto propio (`PARTNER_PAID_SECRET`); sin él no existe. Antes era
+el de `demo-partner` con `-paid`.
+
 Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
 propias políticas (`review.*`), documentadas en la sección 6 bis.
 
@@ -1329,6 +1375,11 @@ El plan se resuelve en cada emisión de JWT (a través del token customizer):
 ---
 
 ## 8. Cifrado de secretos at-rest (AES-256-GCM)
+
+Desde la v215 (22-dic-2026) también van cifrados el `inboundSecret` de cada tienda (dentro de `metadata`) y los
+secretos de firma de webhooks (`webhook_subscription.secret`, `partner_app.webhook_secret`). Un valor antiguo en
+claro se sigue leyendo y queda cifrado al volver a escribirse. La API no cambia. En la sesión web, en cambio, los
+testigos guardados tienen que venir cifrados: un valor en claro no se acepta.
 
 Se cifran con AES-256-GCM antes de tocar la BD: los `accessToken` de las shops conectadas, el secreto 2FA,
 el email de PayPal guardado, la clave privada de los JWK y, desde la v194 (9-dic-2026), los datos de cobro de
@@ -1360,7 +1411,9 @@ cifrado quedaría ilegible en el siguiente reinicio.
 ## 9. OpenAPI / Swagger UI
 
 - JSON spec: `GET /v3/api-docs/partner` (también `/storefront`, `/admin`)
-- UI navegable: `https://api.tu-host/swagger-ui.html` (requiere sesión ADMIN u OPERATOR)
+- UI navegable: `/swagger-ui.html` (rol ADMIN u OPERATOR). Desde el 22-dic-2026 **no hay formulario de acceso del
+  servidor** (`/login`): validaba la contraseña sin segundo factor. Lo protegido responde `401` sin redirigir, así que
+  la interfaz no se puede abrir ya desde un navegador; `/actuator/**` se consulta por el puerto de gestión.
 - Grupos visibles: **Partner** (OAuth2), **Storefront** (anon), **Admin** (cookie)
 
 ---

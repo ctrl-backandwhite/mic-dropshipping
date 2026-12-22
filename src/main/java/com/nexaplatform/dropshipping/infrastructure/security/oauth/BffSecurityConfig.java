@@ -48,14 +48,8 @@ public class BffSecurityConfig {
         OAuth2TokenValidator<Jwt> accessOnly = jwt -> "access".equals(jwt.getClaimAsString("typ"))
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Access token required", null));
-        OAuth2TokenValidator<Jwt> notRevoked = jwt -> {
-            long iat = jwt.getIssuedAt() != null ? jwt.getIssuedAt().getEpochSecond() : 0L;
-            return revocation.isStillValid(jwt.getSubject(), iat)
-                    ? OAuth2TokenValidatorResult.success()
-                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token revoked", null));
-        };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
-                accessOnly, notRevoked));
+                accessOnly, new RevocacionDelSujeto(revocation)));
         return decoder;
     }
 
@@ -109,7 +103,7 @@ public class BffSecurityConfig {
                 "/api/chat",
                 // Cumplimiento del Reglamento (UE) 2023/988. Tiene que estar AQUÍ además de en las reglas
                 // de autorización de abajo: lo que no entra en este securityMatcher lo atiende la cadena
-                // del servidor de autorización, que responde 302 hacia /login — o sea, la ruta parece
+                // del servidor de autorización, que responde 401 — o sea, la ruta parece
                 // protegida pero en realidad ni siquiera llega a evaluarse como API.
                 "/api/compliance", "/api/compliance/**",
                 // Textos legales: cualquiera debe poder leerlos ANTES de registrarse.

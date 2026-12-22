@@ -3,9 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.security;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
-import com.nimbusds.jwt.JWTClaimsSet;
-import com.nimbusds.jwt.JWTParser;
-import io.github.bucket4j.Bandwidth;
+import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.CubosEnMemoria;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
@@ -13,35 +11,38 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.JwtException;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
-import java.net.URLDecoder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Duration;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 import java.util.regex.Pattern;
 
 /**
  * Per-client / per-IP rate limiting with RFC-9239-style response headers.
  *
  * Three rule scopes:
- *   - PARTNER  /api/v1/partner/**  → bucket keyed by JWT subject (client_id), tier by URI path.
+ *   - PARTNER  /api/v1/partner/**  → bucket keyed by the VERIFIED JWT subject (client_id), else by client IP.
  *   - PUBLIC   /api/v1/rate-limits,/api/v1/invoices + inbound → bucket keyed by client IP, low quota.
  *   - AUTH     /api/auth/*, /oauth2/token, /login → bucket keyed by client IP, abuse-prevention quota.
  *
@@ -65,6 +66,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String PER_CLIENT_ID_JWT_SUB = "per client_id (JWT sub)";
     private static final String SANDBOX = "sandbox";
+    private static final String PAID = "paid";
+    private static final String PER_USER_OR_IP = "per authenticated user, per IP without a valid token";
     private static final String PER_IP = "per IP";
 
     // Plan 300k: factory inyectable. Por defecto in-memory (suficiente para
@@ -114,23 +117,37 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Value("${nexadrop.ratelimit.build-capacity:1200}")
     private long buildCapacity = 1200;
 
+    /** Techo de webhooks entrantes por IP, holgado: una plataforma manda los de muchas tiendas desde pocas. */
+    private static final int WEBHOOKS_POR_IP = 600;
+
     private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
     private static final ObjectMapper JSON = new ObjectMapper();
 
-    private final Map<String, Bucket> buckets = new ConcurrentHashMap<>();
+    /** Cubos en memoria de ESTA réplica: con tope y caducidad, para que nadie los haga crecer sin fin. */
+    private final CubosEnMemoria buckets = new CubosEnMemoria();
+    private final Supplier<JwtDecoder> decodificador;
+    private final GeolocalizacionDelCdn cdn;
 
     /**
-     * Inyección por constructor (java:S6813). Va anotado porque hay un segundo constructor: con más de uno
-     * y ninguno marcado, Spring elegiría el vacío y el filtro se quedaría sin la factoría compartida.
+     * Inyección por constructor (java:S6813). Va anotado porque hay más constructores: con varios y ninguno
+     * marcado, Spring elegiría el vacío y el filtro se quedaría sin la factoría compartida. El decodificador se
+     * pide tarde: el filtro nace con el contenedor de servlets, antes que las claves de firma.
      */
     @Autowired
-    public RateLimitFilter(BucketFactory bucketFactory) {
-        this.bucketFactory = bucketFactory;
+    public RateLimitFilter(BucketFactory bucketFactory, ObjectProvider<JwtDecoder> decodificador,
+            GeolocalizacionDelCdn cdn) {
+        this(bucketFactory, (Supplier<JwtDecoder>) decodificador::getIfAvailable, cdn);
     }
 
-    /** Sin factoría: cada instancia lleva sus propios cubos en memoria. Lo usan las pruebas del filtro. */
+    RateLimitFilter(BucketFactory bucketFactory, Supplier<JwtDecoder> decodificador, GeolocalizacionDelCdn cdn) {
+        this.bucketFactory = bucketFactory;
+        this.decodificador = decodificador;
+        this.cdn = cdn;
+    }
+
+    /** Sin factoría ni verificación de testigos: cubos propios y todo por IP. Lo usan las pruebas del filtro. */
     public RateLimitFilter() {
-        this(null);
+        this(null, () -> null, new GeolocalizacionDelCdn());
     }
 
     @Override
@@ -140,16 +157,17 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
             return;
         }
-        String path = req.getRequestURI();
-        // El plan se lee del JWT (claim `plan`); por defecto SANDBOX para
-        // requests no-partner o JWT sin claim.
-        JwtInfo info = bearerInfo(req).orElse(null);
-        String plan = info != null ? info.plan() : SANDBOX;
+        String path = RutaDeLaPeticion.de(req);
 
         // Freno BARATO y previo al cuerpo de la publicación de reseñas; luego sigue el flujo normal.
         if (esPublicacionDeResena(req, path) && !aplicaFrenoPrevioDeResenas(req, res)) {
             return;
         }
+
+        // El testigo solo se mira donde decide algo (socios y cupos por persona) y solo vale si la firma es
+        // nuestra: un Bearer inventado lo escribe cualquiera y estrenaría un cubo en cada petición.
+        TestigoVerificado testigo = dependeDelTestigo(path) ? testigoVerificado(req).orElse(null) : null;
+        String plan = testigo != null && PAID.equalsIgnoreCase(testigo.plan()) ? PAID : SANDBOX;
 
         RateRule rule = esCompilacionInterna(req, path)
                 ? new RateRule("build.prerender", Scope.IP, buildCapacity, Duration.ofMinutes(1))
@@ -158,8 +176,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
             return;
         }
-        String principal = principal(req, rule, info);
-        String key = rule.name + ":" + plan + ":" + principal;
+        // El identificador de tienda lo escribe quien llama: primero el cupo de su IP, y solo si pasa se le abre (o
+        // se le cuenta) el cubo de la tienda. Así inventar identificadores no da cupo ni claves sin fin.
+        if (rule.scope == Scope.PATH_SEG_3 && !pasaElCupoDeWebhooksPorIp(req, res)) {
+            return;
+        }
+        String key = clave(rule, principal(req, path, rule, testigo));
         ConsumptionProbe probe = consumir(key, rule);
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
         res.setHeader("RateLimit-Limit", String.valueOf(rule.capacity));
@@ -170,13 +192,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (probe.isConsumed()) {
             chain.doFilter(req, res);
         } else {
-            long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
-            res.setStatus(429);
-            res.setHeader("Retry-After", String.valueOf(retryAfter));
-            res.setContentType("application/json");
-            res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\""
-                    + rule.name + "\",\"retryAfterSeconds\":" + retryAfter + "}");
+            rechaza(res, rule, probe);
         }
+    }
+
+    private boolean pasaElCupoDeWebhooksPorIp(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        RateRule regla = new RateRule("inbound.shop.ip", Scope.IP, WEBHOOKS_POR_IP, Duration.ofMinutes(1));
+        ConsumptionProbe probe = consumir(clave(regla, "ip:" + clientIp(req)), regla);
+        if (probe.isConsumed()) {
+            return true;
+        }
+        res.setHeader("X-RateLimit-Policy", regla.name);
+        rechaza(res, regla, probe);
+        return false;
+    }
+
+    private static void rechaza(HttpServletResponse res, RateRule rule, ConsumptionProbe probe) throws IOException {
+        long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
+        res.setStatus(429);
+        res.setHeader("Retry-After", String.valueOf(retryAfter));
+        res.setContentType("application/json");
+        res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\"" + rule.name
+                + "\",\"retryAfterSeconds\":" + retryAfter + "}");
     }
 
     /**
@@ -200,41 +237,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
     }
 
-    /**
-     * ¿Es el POST que publica una reseña? La ruta se compara DECODIFICADA y normalizada, no cruda: Spring casa la
-     * ruta ya decodificada, así que {@code /%72eviews}, {@code //} o {@code ;x} llegan al mismo controlador y no
-     * pueden esquivar la regla. Si no se puede decodificar, se trata como coincidente: falla hacia limitar.
-     */
-    private static boolean esPublicacionDeResena(HttpServletRequest req, String rawPath) {
-        if (!"POST".equalsIgnoreCase(req.getMethod())) {
-            return false;
-        }
-        try {
-            return RESENA_POST.matcher(normaliza(rawPath)).matches();
-        } catch (IllegalArgumentException e) {
-            return true;
-        }
-    }
-
-    /** Quita los parámetros de ruta ({@code ;…}), decodifica, colapsa barras y resuelve {@code .}/{@code ..}. */
-    static String normaliza(String rawPath) {
-        List<String> segmentos = new ArrayList<>();
-        for (String segmento : rawPath.split("/", -1)) {
-            int punto = segmento.indexOf(';');
-            String limpio = URLDecoder.decode(punto >= 0 ? segmento.substring(0, punto) : segmento,
-                    StandardCharsets.UTF_8);
-            if (limpio.isEmpty() || ".".equals(limpio)) {
-                continue;
-            }
-            if ("..".equals(limpio)) {
-                if (!segmentos.isEmpty()) {
-                    segmentos.remove(segmentos.size() - 1);
-                }
-                continue;
-            }
-            segmentos.add(limpio);
-        }
-        return "/" + String.join("/", segmentos);
+    private static boolean esPublicacionDeResena(HttpServletRequest req, String path) {
+        return "POST".equalsIgnoreCase(req.getMethod()) && RESENA_POST.matcher(path).matches();
     }
 
     /**
@@ -247,7 +251,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      */
     private boolean aplicaFrenoPrevioDeResenas(HttpServletRequest req, HttpServletResponse res) throws IOException {
         RateRule regla = new RateRule("review.ip.pre", Scope.IP, 30, Duration.ofHours(1));
-        ConsumptionProbe probe = consumir("review.ip.pre:" + clientIp(req), regla);
+        ConsumptionProbe probe = consumir(clave(regla, "ip:" + clientIp(req)), regla);
         if (probe.isConsumed()) {
             return true;
         }
@@ -255,7 +259,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
         String code = ErrorCode.REVIEW_RATE_LIMITED.name();
         Map<String, Object> cuerpo = new LinkedHashMap<>();
         cuerpo.put("code", code);
-        cuerpo.put("message", ErrorCode.localize(code, idiomaDe(req)));
+        cuerpo.put("message", ErrorCode.localize(code, IdiomaDeLaPeticion.de(req)));
         cuerpo.put("details", List.of());
         cuerpo.put("timestamp", ZonedDateTime.now(ZoneOffset.UTC).toString());
         cuerpo.put("policy", regla.name);
@@ -269,25 +273,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         return false;
     }
 
-    /** Idioma elegido en la web ({@code X-Lang}) o, si no, el primero de {@code Accept-Language}. */
-    private static String idiomaDe(HttpServletRequest req) {
-        String elegido = req.getHeader("X-Lang");
-        String cabecera = elegido != null && !elegido.isBlank() ? elegido : req.getHeader("Accept-Language");
-        if (cabecera == null || cabecera.isBlank()) {
-            return "es";
-        }
-        return cabecera.split("[,;]")[0].trim();
-    }
-
     /**
      * El cubo en memoria de ESTA instancia. Es el limitador por defecto cuando no hay cupo distribuido, y
      * la red de seguridad cuando el distribuido (Redis) falla: degradar aquí mantiene el freno por réplica
      * —el mismo que corre PRO sin RATELIMIT_REDIS— en lugar de abrir del todo.
      */
     private Bucket cuboLocal(String key, RateRule rule) {
-        return buckets.computeIfAbsent(key, k -> Bucket.builder().addLimit(
-                Bandwidth.builder().capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build())
-                .build());
+        return buckets.cubo(key, rule.capacity, rule.period);
     }
 
     /**
@@ -340,8 +332,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return new RateRule("auth.reset.req", Scope.IP, 20, Duration.ofHours(1));
         if (path.equals("/api/auth/password-reset/confirm"))
             return new RateRule("auth.reset.conf", Scope.IP, 5, Duration.ofHours(1));
-        if (path.equals("/login"))
-            return new RateRule("auth.login", Scope.IP, 20, Duration.ofMinutes(1));
         if (path.equals("/oauth2/token"))
             return new RateRule("oauth.token", Scope.IP, 30, Duration.ofMinutes(1));
         return null;
@@ -349,7 +339,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /** Partner API per-client buckets — keyed by JWT subject (client_id), CAPACIDAD por plan. */
     private RateRule partnerRule(String path, String plan) {
-        long partnerCapacity = "paid".equalsIgnoreCase(plan) ? 5L : 1L;
+        long partnerCapacity = PAID.equals(plan) ? 5L : 1L;
         if (path.startsWith("/api/v1/partner/catalog"))
             return new RateRule("partner.catalog.read", Scope.PARTNER, partnerCapacity, Duration.ofMinutes(1));
         if (path.startsWith("/api/v1/partner/orders"))
@@ -362,7 +352,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Webhooks entrantes y API pública (SPA y desarrolladores): cubos por IP. */
     private RateRule publicRule(String path) {
         // Inbound webhooks signed with HMAC — per shop connection (path segment).
-        if (path.startsWith("/api/v1/integrations/shops/"))
+        if (path.startsWith("/api/v1/integrations/shops/") || path.equals("/api/v1/integrations/shops"))
             return new RateRule("inbound.shop", Scope.PATH_SEG_3, 240, Duration.ofMinutes(1));
 
         // Asistente conversacional: cada mensaje se paga por tokens al proveedor del modelo, así que el
@@ -435,38 +425,54 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 buildToken.getBytes(StandardCharsets.UTF_8)) && esCaminoDeEscaparate(path);
     }
 
-    /** Extracts the bucket key part (without the rule name) based on the rule scope. */
-    private String principal(HttpServletRequest req, RateRule rule, JwtInfo info) {
+    /** A quién se le cuenta. Sin testigo verificado, a la IP: es lo único que quien llama no elige. */
+    private String principal(HttpServletRequest req, String path, RateRule rule, TestigoVerificado testigo) {
         return switch (rule.scope) {
-            case PARTNER -> (info != null && info.sub() != null) ? "client:" + info.sub() : "ip:" + clientIp(req);
+            case PARTNER -> testigo != null ? "client:" + testigo.sub() : "ip:" + clientIp(req);
             case PATH_SEG_3 -> {
-                String[] segs = req.getRequestURI().split("/");
+                String[] segs = path.split("/");
                 yield segs.length > 5 ? "shop:" + segs[5] : "ip:" + clientIp(req);
             }
             case IP -> "ip:" + clientIp(req);
         };
     }
 
-    /** Plan + subject extraídos del JWT del partner (sin verificación; ya la hizo el resource server). */
-    private record JwtInfo(String sub, String plan) {
+    /** Clave de longitud fija: el identificador viene de fuera y no decide cuánto ocupa en memoria o en Redis. */
+    private static String clave(RateRule rule, String principal) {
+        try {
+            byte[] resumen = MessageDigest.getInstance("SHA-256").digest(principal.getBytes(StandardCharsets.UTF_8));
+            return rule.name + ":" + rule.capacity + ":" + HexFormat.of().formatHex(resumen);
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
-    private Optional<JwtInfo> bearerInfo(HttpServletRequest req) {
+    private static boolean dependeDelTestigo(String path) {
+        return path.startsWith("/api/v1/partner/") || "/api/chat".equals(path)
+                || "/api/catalog/cart-suggestions".equals(path);
+    }
+
+    private record TestigoVerificado(String sub, String plan) {
+    }
+
+    private Optional<TestigoVerificado> testigoVerificado(HttpServletRequest req) {
         String auth = req.getHeader("Authorization");
-        if (auth == null || !auth.startsWith("Bearer "))
+        JwtDecoder decoder = decodificador.get();
+        if (auth == null || !auth.startsWith("Bearer ") || decoder == null) {
             return Optional.empty();
+        }
         try {
-            JWTClaimsSet claims = JWTParser.parse(auth.substring(7)).getJWTClaimsSet();
-            String sub = claims.getSubject();
-            String plan = claims.getStringClaim("plan");
-            return Optional.of(new JwtInfo(sub, plan != null ? plan : SANDBOX));
-        } catch (Exception e) {
+            Jwt jwt = decoder.decode(auth.substring(7));
+            return jwt.getSubject() == null
+                    ? Optional.empty()
+                    : Optional.of(new TestigoVerificado(jwt.getSubject(), jwt.getClaimAsString("plan")));
+        } catch (JwtException e) {
             return Optional.empty();
         }
     }
 
     private String clientIp(HttpServletRequest req) {
-        return ClientIpResolver.resolve(req, trustedProxyCount);
+        return ClientIpResolver.resolve(req, trustedProxyCount, cdn);
     }
 
     /**
@@ -478,6 +484,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 planTiered("partner.orders.write", "/api/v1/partner/orders/**", PER_CLIENT_ID_JWT_SUB),
                 planTiered("partner.shop.sync", "/api/v1/partner/shop/**", PER_CLIENT_ID_JWT_SUB),
                 policy("inbound.shop", "/api/v1/integrations/shops/{id}/**", "per shopConnection id", 240, "1m"),
+                policy("inbound.shop.ip", "/api/v1/integrations/shops/**", PER_IP, WEBHOOKS_POR_IP, "1m"),
                 policy("storefront", "/api/v1/rate-limits, /api/v1/invoices", PER_IP, 60, "1m"),
                 policy("storefront.web", "/api/catalog/**, /api/search, ... (navegación pública)", PER_IP, 100, "1m"),
                 policy("review.ip.pre", "POST /api/catalog/products/{id}/reviews (antes del cuerpo)", PER_IP, 30, "1h"),
@@ -486,10 +493,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
                         "1h"),
                 policy("review.user.day", "POST /api/catalog/products/{id}/reviews", "per authenticated user", 10,
                         "1d"),
-                policy("chat.ask", "/api/chat", PER_CLIENT_ID_JWT_SUB, 15, "1m"),
-                policy("cart.suggestions", "/api/catalog/cart-suggestions", PER_CLIENT_ID_JWT_SUB, 20, "1m"),
+                policy("chat.ask", "/api/chat", PER_USER_OR_IP, 15, "1m"),
+                policy("cart.suggestions", "/api/catalog/cart-suggestions", PER_USER_OR_IP, 20, "1m"),
                 policy("oauth.token", "/oauth2/token", PER_IP, 30, "1m"),
-                policy("auth.login", "/login", PER_IP, 20, "1m"),
                 policy("auth.login.api", "/api/auth/login", PER_IP, 10, "1m"),
                 policy("auth.refresh", "/api/auth/refresh", PER_IP, 30, "1m"),
                 policy("auth.register", "/api/auth/register", PER_IP, 5, "1h"),
@@ -504,8 +510,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     /** Política partner con cuota diferenciada por plan (sandbox vs paid). */
     private static Map<String, Object> planTiered(String name, String path, String scope) {
-        return Map.of("name", name, "path", path, "scope", scope, "period", "1m", "tiers",
-                Map.of(SANDBOX, 1, "paid", 5));
+        return Map.of("name", name, "path", path, "scope", scope, "period", "1m", "tiers", Map.of(SANDBOX, 1, PAID, 5));
     }
 
     private enum Scope {
@@ -525,14 +530,9 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * al siguiente y aparecían 429 donde el caso medía 401/403.
      */
     public void reset() {
-        buckets.clear();
+        buckets.vacia();
         if (bucketFactory != null) {
             bucketFactory.clear();
         }
-    }
-
-    /** For dependency-free unit reflection. */
-    static List<Map<String, Object>> staticPoliciesForDocs() {
-        return Collections.emptyList();
     }
 }

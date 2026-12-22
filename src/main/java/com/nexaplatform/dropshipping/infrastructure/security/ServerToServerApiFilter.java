@@ -32,7 +32,7 @@ public class ServerToServerApiFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        if (req.getRequestURI().startsWith("/api/v1/") && isBrowserOriginated(req)) {
+        if (RutaDeLaPeticion.de(req).startsWith("/api/v1/") && isBrowserOriginated(req)) {
             String message = BrowserBlockedMessage.forCode(resolveLang(req)).message();
             res.setStatus(HttpServletResponse.SC_FORBIDDEN);
             res.setContentType("application/json;charset=UTF-8");

@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.api.controller;
 
 import com.nexaplatform.dropshipping.api.TotpApi;
 import com.nexaplatform.dropshipping.api.dto.in.TotpDisableDtoIn;
+import com.nexaplatform.dropshipping.api.dto.in.TotpReauthDtoIn;
 import com.nexaplatform.dropshipping.api.dto.in.TotpVerifyDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.TotpBackupCodesDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.TotpEnableDtoOut;
@@ -9,6 +10,7 @@ import com.nexaplatform.dropshipping.api.dto.out.TotpSetupDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.TotpStatusDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.TotpDtoMapper;
 import com.nexaplatform.dropshipping.application.usecase.TotpUseCase;
+import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -33,16 +35,18 @@ public class TotpController implements TotpApi {
     private final TotpUseCase useCase;
 
     @Override
-    public ResponseEntity<TotpSetupDtoOut> setup(Authentication auth) {
-        return new ResponseEntity<>(mapper.toSetupDtoOut(useCase.setup(UUID.fromString(auth.getName()))),
+    public ResponseEntity<TotpSetupDtoOut> setup(Authentication auth, TotpReauthDtoIn req) {
+        String password = req == null ? null : req.getPassword();
+        return new ResponseEntity<>(
+                mapper.toSetupDtoOut(
+                        useCase.setup(UUID.fromString(auth.getName()), password, UserTokenService.dispositivoDe(auth))),
                 HttpStatus.OK);
     }
 
     @Override
     public ResponseEntity<TotpEnableDtoOut> verifyAndEnable(Authentication auth, TotpVerifyDtoIn req) {
-        return new ResponseEntity<>(
-                mapper.toEnableDtoOut(useCase.verifyAndEnable(UUID.fromString(auth.getName()), req.getOtp())),
-                HttpStatus.OK);
+        return new ResponseEntity<>(mapper.toEnableDtoOut(useCase.verifyAndEnable(UUID.fromString(auth.getName()),
+                req.getOtp(), req.getPassword(), UserTokenService.dispositivoDe(auth))), HttpStatus.OK);
     }
 
     @Override
@@ -52,9 +56,10 @@ public class TotpController implements TotpApi {
     }
 
     @Override
-    public ResponseEntity<TotpBackupCodesDtoOut> regenerate(Authentication auth) {
-        return new ResponseEntity<>(
-                mapper.toBackupCodesDtoOut(useCase.regenerateBackupCodes(UUID.fromString(auth.getName()))),
+    public ResponseEntity<TotpBackupCodesDtoOut> regenerate(Authentication auth, TotpReauthDtoIn req) {
+        TotpReauthDtoIn datos = req == null ? new TotpReauthDtoIn() : req;
+        return new ResponseEntity<>(mapper.toBackupCodesDtoOut(
+                useCase.regenerateBackupCodes(UUID.fromString(auth.getName()), datos.getPassword(), datos.getOtp())),
                 HttpStatus.OK);
     }
 

@@ -12,7 +12,6 @@ import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoS
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -66,7 +65,7 @@ public class TotpService {
     private final UserRepository userRepo;
     private final TokenCryptoService crypto;
     private final ObjectMapper mapper;
-    private final PasswordEncoder passwordEncoder;
+    private final Reautenticacion reautenticacion;
     private final SecureRandom rng = new SecureRandom();
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(10);
 
@@ -76,16 +75,10 @@ public class TotpService {
     public record EnableResult(List<String> backupCodes) {
     }
 
-    /**
-     * Disable 2FA after re-checking the user's account password. Moves the
-     * password verification previously living in the controller into the service.
-     */
-    @Transactional
+    /** Disable 2FA after re-checking the user's account password. */
+    @Transactional(noRollbackFor = BusinessException.class)
     public void disableWithPassword(UUID userId, String rawPassword) {
-        UserEntity user = userRepo.findById(userId).orElseThrow(() -> new BusinessException("User not found"));
-        if (!passwordEncoder.matches(rawPassword, user.getPasswordHash())) {
-            throw new BusinessException("Invalid password");
-        }
+        reautenticacion.exigeContrasena(userId, rawPassword);
         deleteSecret(userId);
     }
 
@@ -93,8 +86,9 @@ public class TotpService {
      * Genera un secret nuevo (o reusa el existente si aún no está activo) y
      * devuelve los datos para mostrar el QR. NO activa 2FA — eso pasa en verifyAndEnable.
      */
-    @Transactional
-    public SetupResult setup(UUID userId) {
+    @Transactional(noRollbackFor = BusinessException.class)
+    public SetupResult setup(UUID userId, String password, UUID dispositivo) {
+        reautenticacion.exigeContrasenaOSesionReciente(userId, password, dispositivo);
         UserEntity user = userRepo.findById(userId).orElseThrow(() -> new NotFoundException("User"));
         TotpSecretEntity existing = repo.findById(userId).orElse(null);
         if (existing != null && existing.isEnabled()) {
@@ -118,8 +112,9 @@ public class TotpService {
     }
 
     /** Verifica el OTP introducido por el usuario contra el secret pendiente y activa 2FA. */
-    @Transactional
-    public EnableResult verifyAndEnable(UUID userId, String otp) {
+    @Transactional(noRollbackFor = BusinessException.class)
+    public EnableResult verifyAndEnable(UUID userId, String otp, String password, UUID dispositivo) {
+        reautenticacion.exigeContrasenaOSesionReciente(userId, password, dispositivo);
         TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not initialized"));
         if (rec.isEnabled())
             throw new BusinessException("2FA already enabled");
@@ -209,8 +204,10 @@ public class TotpService {
         repo.deleteById(userId);
     }
 
-    @Transactional
-    public List<String> regenerateBackupCodes(UUID userId) {
+    @Transactional(noRollbackFor = BusinessException.class)
+    public List<String> regenerateBackupCodes(UUID userId, String password, String otp) {
+        // verifyOtp se llama dentro de esta misma transacción: también impide repetir el código.
+        reautenticacion.exigeContrasenaUOtp(userId, password, otp, () -> verifyOtp(userId, otp));
         TotpSecretEntity rec = repo.findById(userId).orElseThrow(() -> new NotFoundException("2FA not enabled"));
         if (!rec.isEnabled())
             throw new BusinessException("Enable 2FA first");

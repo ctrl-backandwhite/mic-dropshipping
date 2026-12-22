@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.CifradoEnReposoConverter;
 import jakarta.persistence.*;
+import jakarta.persistence.Convert;
 import lombok.*;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
@@ -31,7 +33,8 @@ public class WebhookSubscriptionEntity extends BaseEntity {
     @Column(name = "target_url", nullable = false, length = 800)
     private String targetUrl;
 
-    @Column(nullable = false, length = 120)
+    @Convert(converter = CifradoEnReposoConverter.class)
+    @Column(nullable = false, length = 512)
     private String secret;
 
     /** Event type filter, e.g. ["order.created","order.shipped"]; empty list = subscribe to all. */

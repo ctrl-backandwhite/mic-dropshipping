@@ -28,8 +28,12 @@ import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.lang.reflect.Field;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -38,6 +42,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyMap;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -77,6 +82,7 @@ class Cov10UserUseCaseImplTest {
 
     @BeforeEach
     void setUp() throws Exception {
+        when(userRepository.reservaIntentoDeBorrado(any(), anyInt(), anyInt())).thenReturn(true);
         jwtRevocationService = mock(JwtRevocationService.class);
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
                 emailQueueService, auditLogger, userUpdateMapper,
@@ -161,9 +167,50 @@ class Cov10UserUseCaseImplTest {
 
         useCase.requestAccountDeletion(id);
 
-        assertThat(u.getDeletionCode()).matches("\\d{6}");
+        ArgumentCaptor<Map<String, Object>> datos = ArgumentCaptor.forClass(Map.class);
+        verify(emailQueueService).enqueue(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"),
+                datos.capture());
+        String codigo = (String) datos.getValue().get("code");
+        assertThat(codigo).matches("\\d{6}");
+        // En la base, solo su huella: leer la tabla no sirve para dar de baja a nadie.
+        assertThat(u.getDeletionCode()).hasSize(64).doesNotContain(codigo);
         assertThat(u.getDeletionCodeExpiresAt()).isAfter(Instant.now());
-        verify(emailQueueService).enqueue(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"), anyMap());
+        verify(userRepository).reiniciaIntentosDeBorrado(id);
+    }
+
+    private static String huella(UUID id, String codigo) {
+        try {
+            return HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256")
+                    .digest(("baja:" + id + ":" + codigo).getBytes(StandardCharsets.UTF_8)));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    @Test
+    void cadaIntentoDeBajaSeReservaAntesDeCompararYSinReservaNiElBuenoVale() {
+        UUID id = UUID.randomUUID();
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+                .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
+        when(userRepository.getById(id)).thenReturn(u);
+        when(userRepository.reservaIntentoDeBorrado(id, 5, 10)).thenReturn(false);
+
+        assertThatThrownBy(() -> useCase.confirmAccountDeletion(id, "123456")).isInstanceOf(BusinessException.class);
+        assertThat(u.isActive()).isTrue();
+    }
+
+    @Test
+    void unFalloNoBorraElCodigoPeroQuedaContado() {
+        UUID id = UUID.randomUUID();
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
+                .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
+        when(userRepository.getById(id)).thenReturn(u);
+        when(userRepository.reservaIntentoDeBorrado(id, 5, 10)).thenReturn(true);
+
+        assertThatThrownBy(() -> useCase.confirmAccountDeletion(id, "999999")).isInstanceOf(BusinessException.class);
+
+        verify(userRepository).reservaIntentoDeBorrado(id, 5, 10);
+        assertThat(u.getDeletionCode()).isEqualTo(huella(id, "123456"));
     }
 
     /**
@@ -190,7 +237,7 @@ class Cov10UserUseCaseImplTest {
     @Test
     void confirmarLaBajaConUnCodigoQueNoCoincideSeRechaza() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode("123456")
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -202,7 +249,7 @@ class Cov10UserUseCaseImplTest {
     @Test
     void confirmarLaBajaConUnCodigoCaducadoSeRechaza() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode("123456")
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().minusSeconds(1)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -222,7 +269,7 @@ class Cov10UserUseCaseImplTest {
     @Test
     void laBajaEsLogicaLaFilaNoSeBorraSoloSeMarcaYDesactiva() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode("123456")
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 
@@ -248,7 +295,7 @@ class Cov10UserUseCaseImplTest {
     @Test
     void laBajaDesvinculaLaCuentaDeGoogleParaQueNoSePuedaVolverAEntrar() {
         UUID id = UUID.randomUUID();
-        User u = User.builder().id(id).email("ana@x.com").deletionCode("123456")
+        User u = User.builder().id(id).email("ana@x.com").deletionCode(huella(id, "123456"))
                 .deletionCodeExpiresAt(Instant.now().plusSeconds(600)).active(true).googleLinked(true).build();
         when(userRepository.getById(id)).thenReturn(u);
 

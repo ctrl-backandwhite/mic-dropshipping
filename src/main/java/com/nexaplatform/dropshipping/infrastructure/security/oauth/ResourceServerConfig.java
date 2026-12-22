@@ -10,6 +10,7 @@ import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.config.http.SessionCreationPolicy;
+import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
 import org.springframework.security.oauth2.jwt.JwtValidators;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
@@ -40,15 +41,15 @@ public class ResourceServerConfig {
     @Bean
     @Order(1)
     public SecurityFilterChain partnerApiFilterChain(HttpSecurity http, JwtRevocationFilter revocationFilter,
-            JWKSource<SecurityContext> jwkSource, @Value("${nexadrop.oauth.issuer}") String issuer) {
+            JWKSource<SecurityContext> jwkSource, JwtRevocationService revocationService,
+            @Value("${nexadrop.oauth.issuer}") String issuer) {
         JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
         JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
         authoritiesConverter.setAuthoritiesClaimName("scope");
         authoritiesConverter.setAuthorityPrefix("SCOPE_");
         converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
 
-        NimbusJwtDecoder decoder = (NimbusJwtDecoder) OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
-        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(issuer));
+        NimbusJwtDecoder decoder = partnerJwtDecoder(jwkSource, revocationService, issuer);
 
         http.securityMatcher("/api/v1/partner/**")// NOSONAR java:S4502 — API de partners con token Bearer: sin cookies de sesión, CSRF no aplica.
                 .csrf(csrf -> csrf.disable()).cors(Customizer.withDefaults()) // NOSONAR java:S4502 — API de partners con Bearer
@@ -62,5 +63,17 @@ public class ResourceServerConfig {
                         oauth -> oauth.jwt(jwt -> jwt.decoder(decoder).jwtAuthenticationConverter(converter)));
 
         return http.build();
+    }
+
+    /**
+     * La revocación se comprueba TAMBIÉN aquí, y no solo en {@link JwtRevocationFilter}: el filtro decide por la ruta
+     * y el decodificador ve todo testigo que llegue a autenticar algo.
+     */
+    static NimbusJwtDecoder partnerJwtDecoder(JWKSource<SecurityContext> jwkSource, JwtRevocationService revocation,
+            String issuer) {
+        NimbusJwtDecoder decoder = (NimbusJwtDecoder) OAuth2AuthorizationServerConfiguration.jwtDecoder(jwkSource);
+        decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
+                new RevocacionDelSujeto(revocation)));
+        return decoder;
     }
 }

@@ -438,6 +438,8 @@ databaseChangeLog:
   - include:
       file: db/changelog/schema-v214-sesion-web-en-el-servidor.sql
   - include:
+      file: db/changelog/schema-v215-seguridad-de-accesos.sql
+  - include:
       file: db/changelog/schema-v217-pedido-de-tienda-unico.sql
   - include:
       file: db/changelog/schema-v218-comisiones-de-la-solicitud.sql

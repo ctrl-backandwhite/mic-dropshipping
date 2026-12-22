@@ -5,7 +5,10 @@ import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nexaplatform.dropshipping.api.dto.out.CaptchaChallengeDtoOut;
 import jakarta.annotation.PostConstruct;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataAccessException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 
 import java.nio.charset.StandardCharsets;
@@ -32,6 +35,7 @@ public class CaptchaService {
 
     private static final String ALGORITHM = "SHA-256";
     private static final String HMAC_ALGORITHM = "HmacSHA256";
+    private static final String CLAVE_GASTADA = "nx036:captcha:";
     private final SecureRandom secureRandom = new SecureRandom();
 
     /**
@@ -61,6 +65,9 @@ public class CaptchaService {
      * caduca por fecha y ya no hace falta recordarla.
      */
     private Cache<String, Boolean> consumed;
+
+    @Autowired(required = false)
+    private StringRedisTemplate redis;
 
     @PostConstruct
     void init() {
@@ -129,14 +136,30 @@ public class CaptchaService {
                 return false;
             }
             // 4) Un solo uso: la firma identifica el reto de forma única.
-            if (consumed.getIfPresent(p.signature) != null) {
-                return false;
-            }
-            consumed.put(p.signature, Boolean.TRUE);
-            return true;
+            return primerUso(p.signature);
         } catch (RuntimeException e) {
             log.debug("CAPTCHA: payload inválido: {}", e.getMessage());
             return false;
+        }
+    }
+
+    /**
+     * Gasta la solución en esta réplica y, con Redis, en todas. Sin Redis (o caído) queda la memoria local: mejor
+     * admitir un reintento en otra réplica que dejar a la gente sin poder enviar el formulario.
+     */
+    private boolean primerUso(String firma) {
+        if (consumed.asMap().putIfAbsent(firma, Boolean.TRUE) != null) {
+            return false;
+        }
+        if (redis == null) {
+            return true;
+        }
+        try {
+            return !Boolean.FALSE.equals(redis.opsForValue().setIfAbsent(CLAVE_GASTADA + firma, "1",
+                    Duration.ofSeconds(expirySeconds + 60)));
+        } catch (DataAccessException e) {
+            log.warn("CAPTCHA: Redis no disponible, el uso único queda solo en esta réplica: {}", e.getMessage());
+            return true;
         }
     }
 

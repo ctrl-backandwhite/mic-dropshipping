@@ -35,21 +35,27 @@ public class RegisteredClientConfig {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String SANDBOX = "sandbox";
+    private static final String PAID_CLIENT = "demo-partner-paid";
     /** Secreto de partner por defecto del yml: nunca debe usarse en un entorno real. */
     private static final String DEFAULT_PARTNER_SECRET = "dev-partner-secret-change-me";
 
     @Value("${nexadrop.oauth.partner-api.default-secret}")
     private String partnerSecret;
 
+    @Value("${nexadrop.oauth.partner-api.paid-secret:}")
+    private String paidSecret;
+
     private final PasswordEncoder passwordEncoder;
     private final RegisteredClientRepository repo;
     private final Environment environment;
+    private final JdbcTemplate jdbc;
 
     public RegisteredClientConfig(PasswordEncoder passwordEncoder, RegisteredClientRepository repo,
-            Environment environment) {
+            Environment environment, JdbcTemplate jdbc) {
         this.passwordEncoder = passwordEncoder;
         this.repo = repo;
         this.environment = environment;
+        this.jdbc = jdbc;
     }
 
     @Bean
@@ -85,9 +91,24 @@ public class RegisteredClientConfig {
         // Free / sandbox tier — 1 req/min. UPSERT: re-aplicamos settings y TTL si ya existe.
         upsertPartnerClient("demo-partner", "Demo Partner — Sandbox / Free (server-to-server)", partnerSecret, SANDBOX);
 
-        // Paid tier — 5 req/min.
-        upsertPartnerClient("demo-partner-paid", "Demo Partner — Paid (server-to-server)", partnerSecret + "-paid",
-                "paid");
+        siembraElDePago();
+    }
+
+    /**
+     * El de pago (5 req/min) tiene su PROPIO secreto: antes era el de sandbox con {@code -paid}, así que quien tenía
+     * uno tenía los dos. Sin secreto propio no se registra, y la fila que quedara con el derivado se borra.
+     */
+    private void siembraElDePago() {
+        if (paidSecret == null || paidSecret.isBlank()) {
+            jdbc.update("DELETE FROM oauth2_registered_client WHERE client_id = ?", PAID_CLIENT);
+            return;
+        }
+        boolean deducible = paidSecret.equals(partnerSecret) || paidSecret.equals(partnerSecret + "-paid");
+        if (deducible && environment.acceptsProfiles(Profiles.of("pro", "pre"))) {
+            throw new IllegalStateException("PARTNER_PAID_SECRET no puede deducirse del de sandbox en un entorno "
+                    + "pro/pre. Define un secreto propio o déjalo vacío.");
+        }
+        upsertPartnerClient(PAID_CLIENT, "Demo Partner — Paid (server-to-server)", paidSecret, "paid");
     }
 
     /** Crea o actualiza el RegisteredClient. Idempotente — corrige TTL/plan en reinicio. */

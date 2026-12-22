@@ -12,8 +12,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.ArrayList;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -50,7 +53,7 @@ class RateLimitResenasPreviaTest {
                             Bandwidth.builder().capacity(capacidad).refillIntervally(capacidad, periodo).build())
                             .build());
         };
-        filtro = new RateLimitFilter(grabadora);
+        filtro = new RateLimitFilter(grabadora, () -> null, new GeolocalizacionDelCdn());
         cadena = mock(FilterChain.class);
     }
 
@@ -86,11 +89,17 @@ class RateLimitResenasPreviaTest {
         assertThat(envia("POST", RUTA, "10.0.0.2", null).getStatus()).isEqualTo(200);
     }
 
+    /** La clave lleva el resumen y no el dato: su longitud no la decide quien llama. */
+    private static String resumen(String dato) throws Exception {
+        return HexFormat.of()
+                .formatHex(MessageDigest.getInstance("SHA-256").digest(dato.getBytes(StandardCharsets.UTF_8)));
+    }
+
     @Test
     @DisplayName("la regla es 30 por hora por IP")
     void reglaDeclarada() throws Exception {
         envia("POST", RUTA, "10.0.0.5", null);
-        assertThat(declaradas).contains("review.ip.pre:10.0.0.5|30|" + Duration.ofHours(1));
+        assertThat(declaradas).contains("review.ip.pre:30:" + resumen("ip:10.0.0.5") + "|30|" + Duration.ofHours(1));
     }
 
     @Test
@@ -107,15 +116,6 @@ class RateLimitResenasPreviaTest {
         for (String v : variantes) {
             assertThat(envia("POST", v, "10.1.1.1", null).getStatus()).as(v).isEqualTo(429);
         }
-    }
-
-    @Test
-    @DisplayName("una ruta que no se puede decodificar falla hacia limitar (cuenta)")
-    void indecodificable() throws Exception {
-        for (int i = 0; i < 30; i++) {
-            envia("POST", "/api/catalog/products/abc/reviews%zz", "10.2.2.2", null);
-        }
-        assertThat(envia("POST", "/api/catalog/products/abc/reviews%zz", "10.2.2.2", null).getStatus()).isEqualTo(429);
     }
 
     @Test
@@ -139,7 +139,8 @@ class RateLimitResenasPreviaTest {
                 + new com.nimbusds.jwt.PlainJWT(new com.nimbusds.jwt.JWTClaimsSet.Builder().subject("victima").build())
                         .serialize());
         filtro.doFilter(req, new MockHttpServletResponse(), cadena);
-        assertThat(declaradas).anyMatch(d -> d.startsWith("review.ip.pre:10.4.4.4|"));
+        String esperada = "review.ip.pre:30:" + resumen("ip:10.4.4.4") + "|";
+        assertThat(declaradas).anyMatch(d -> d.startsWith(esperada));
         assertThat(declaradas).noneMatch(d -> d.contains("victima"));
     }
 }

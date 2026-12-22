@@ -399,4 +399,19 @@ class UserUseCaseImplTest {
         verify(userRepository).save(u);
         verify(auditLogger).log(eq("auth.google.link"), eq("u@gmail.com"), anyMap());
     }
+
+    @Test
+    @DisplayName("register: un correo ya registrado cuesta lo mismo que uno nuevo (no se enumera por el tiempo)")
+    void register_duplicate_still_hashes() {
+        PasswordEncoder contado = mock(PasswordEncoder.class);
+        UserUseCaseImpl conContador = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository,
+                contado, policy, emailQueueService, auditLogger, userUpdateMapper,
+                mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
+                jwtRevocationService, webSessionRepository);
+        when(userRepository.existsByEmail("user@example.com")).thenReturn(true);
+
+        conContador.register(User.builder().email("user@example.com").build(), "Str0ngP@ssword!");
+
+        verify(contado).encode("Str0ngP@ssword!");
+    }
 }

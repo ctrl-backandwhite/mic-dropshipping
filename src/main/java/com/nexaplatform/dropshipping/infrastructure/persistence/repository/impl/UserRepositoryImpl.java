@@ -97,6 +97,18 @@ public class UserRepositoryImpl implements UserRepository {
                 ahora.minus(1, ChronoUnit.DAYS)) == 1;
     }
 
+    @Override
+    public boolean reservaIntentoDeBorrado(UUID id, int maxPorCodigo, int maxAlDia) {
+        Instant ahora = Instant.now();
+        return userJpaRepository.reservaIntentoDeBorrado(id, maxPorCodigo, maxAlDia, ahora,
+                ahora.minus(1, ChronoUnit.DAYS)) == 1;
+    }
+
+    @Override
+    public void reiniciaIntentosDeBorrado(UUID id) {
+        userJpaRepository.reiniciaIntentosDeBorrado(id);
+    }
+
     private UserEntity resolveEntity(User model) {
         if (model.getId() != null) {
             return userJpaRepository.findById(model.getId()).orElseThrow(() -> new NotFoundException("User not found"));

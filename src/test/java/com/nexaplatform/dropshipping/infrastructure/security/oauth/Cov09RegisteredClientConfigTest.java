@@ -61,6 +61,9 @@ class Cov09RegisteredClientConfigTest {
     @Mock
     org.springframework.core.env.Environment environment;
 
+    @Mock
+    org.springframework.jdbc.core.JdbcTemplate jdbc;
+
     @InjectMocks
     private RegisteredClientConfig subject;
 
@@ -68,11 +71,16 @@ class Cov09RegisteredClientConfigTest {
     void buildSubject() {
         when(passwordEncoder.encode(any())).thenAnswer(i -> "enc(" + i.getArgument(0) + ")");
         secreto("s3cret0");
+        campo("paidSecret", "otro-s3cret0");
     }
 
     private void secreto(String valor) {
+        campo("partnerSecret", valor);
+    }
+
+    private void campo(String nombre, String valor) {
         try {
-            Field f = RegisteredClientConfig.class.getDeclaredField("partnerSecret");
+            Field f = RegisteredClientConfig.class.getDeclaredField(nombre);
             f.setAccessible(true);
             f.set(subject, valor);
         } catch (ReflectiveOperationException e) {
@@ -123,9 +131,32 @@ class Cov09RegisteredClientConfigTest {
 
         RegisteredClient pago = sembrados().get(1);
         assertThat(pago.getClientId()).isEqualTo("demo-partner-paid");
-        assertThat(pago.getClientSecret()).isEqualTo("enc(s3cret0-paid)");
+        // Independiente: conocer el de sandbox no abre el de pago.
+        assertThat(pago.getClientSecret()).isEqualTo("enc(otro-s3cret0)");
         String plan = pago.getClientSettings().getSetting("nexadrop.plan");
         assertThat(plan).isEqualTo("paid");
+    }
+
+    @Test
+    void sinSecretoPropioElClienteDePagoNiSeRegistraNiSobrevive() {
+        campo("paidSecret", " ");
+
+        subject.seedClients(null);
+
+        ArgumentCaptor<RegisteredClient> captor = ArgumentCaptor.forClass(RegisteredClient.class);
+        verify(repo).save(captor.capture());
+        assertThat(captor.getValue().getClientId()).isEqualTo("demo-partner");
+        // La fila que ya existiera lleva el secreto derivado del de sandbox: se borra.
+        verify(jdbc).update("DELETE FROM oauth2_registered_client WHERE client_id = ?", "demo-partner-paid");
+    }
+
+    @Test
+    void enUnEntornoRealElSecretoDePagoNoPuedeDeducirseDelDeSandbox() {
+        campo("paidSecret", "s3cret0-paid");
+        when(environment.acceptsProfiles(any(org.springframework.core.env.Profiles.class))).thenReturn(true);
+
+        assertThatThrownBy(() -> subject.seedClients(null)).isInstanceOf(IllegalStateException.class)
+                .hasMessageContaining("PARTNER_PAID_SECRET");
     }
 
     @Test

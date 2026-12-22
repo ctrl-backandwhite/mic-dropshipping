@@ -51,4 +51,27 @@ public interface UserRepository extends JpaRepository<UserEntity, UUID> {
             """, nativeQuery = true)
     int reservaIntentoDeActivacion(@Param("id") UUID id, @Param("maxPorCodigo") int maxPorCodigo,
             @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant ahora, @Param("haceUnDia") Instant haceUnDia);
+
+    /**
+     * Reserva un intento del código de baja de forma ATÓMICA, con los mismos dos topes que la activación: por código y
+     * por ventana de 24 h, que pedir otro código no reinicia. Devuelve 1 si lo reserva y 0 si no.
+     */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+            UPDATE users SET deletion_attempts = deletion_attempts + 1,
+                deletion_attempts_day = CASE WHEN deletion_attempts_since IS NULL
+                    OR deletion_attempts_since < :haceUnDia THEN 1 ELSE deletion_attempts_day + 1 END,
+                deletion_attempts_since = CASE WHEN deletion_attempts_since IS NULL
+                    OR deletion_attempts_since < :haceUnDia THEN :ahora ELSE deletion_attempts_since END
+            WHERE id = :id AND deletion_attempts < :maxPorCodigo
+                AND (deletion_attempts_since IS NULL OR deletion_attempts_since < :haceUnDia
+                    OR deletion_attempts_day < :maxAlDia)
+            """, nativeQuery = true)
+    int reservaIntentoDeBorrado(@Param("id") UUID id, @Param("maxPorCodigo") int maxPorCodigo,
+            @Param("maxAlDia") int maxAlDia, @Param("ahora") Instant ahora, @Param("haceUnDia") Instant haceUnDia);
+
+    /** El código nuevo estrena sus intentos (no los de la ventana de 24 h). */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = "UPDATE users SET deletion_attempts = 0 WHERE id = :id", nativeQuery = true)
+    void reiniciaIntentosDeBorrado(@Param("id") UUID id);
 }

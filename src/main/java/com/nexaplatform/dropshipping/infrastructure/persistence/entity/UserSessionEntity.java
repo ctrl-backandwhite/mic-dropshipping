@@ -55,6 +55,10 @@ public class UserSessionEntity {
     @Builder.Default
     private Instant lastSeenAt = Instant.now();
 
+    /** Última vez que aquí se presentó contraseña, Google o segundo factor. Renovar el testigo no la mueve. */
+    @Column(name = "authenticated_at")
+    private Instant authenticatedAt;
+
     @Column(name = "revoked_at")
     private Instant revokedAt;
 }

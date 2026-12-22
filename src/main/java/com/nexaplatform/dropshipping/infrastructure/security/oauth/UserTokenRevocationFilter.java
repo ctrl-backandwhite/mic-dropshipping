@@ -1,5 +1,8 @@
 package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
+import com.nexaplatform.dropshipping.infrastructure.security.IdiomaDeLaPeticion;
+import com.nexaplatform.dropshipping.infrastructure.security.RutaDeLaPeticion;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.FilterChain;
@@ -39,7 +42,7 @@ public class UserTokenRevocationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = req.getRequestURI();
+        String path = RutaDeLaPeticion.de(req);
         if (!path.startsWith("/api/me/") && !path.startsWith("/api/admin/")) {
             chain.doFilter(req, res);
             return;
@@ -56,14 +59,15 @@ public class UserTokenRevocationFilter extends OncePerRequestFilter {
             // en el acto para que el resto del filtro trabaje solo con java.time (java:S2143).
             Instant iat = claims.getIssueTime() == null ? null : claims.getIssueTime().toInstant();
             if (sub != null && iat != null && !revocationService.isStillValid(sub, iat.getEpochSecond())) {
+                String code = ErrorCode.TOKEN_REVOKED.name();
                 res.setStatus(401);
                 res.setCharacterEncoding("UTF-8");
                 res.setHeader("WWW-Authenticate",
                         "Bearer error=\"invalid_token\", error_description=\"Token revoked (role or account "
                                 + "changed). Refresh via /api/auth/refresh.\"");
                 res.setContentType("application/json;charset=UTF-8");
-                res.getWriter().write("{\"code\":\"TOKEN_REVOKED\",\"message\":\"Tu sesión se ha actualizado. Vuelve a "
-                        + "iniciar sesión para continuar.\"}");
+                res.getWriter().write("{\"code\":\"" + code + "\",\"message\":\""
+                        + ErrorCode.localize(code, IdiomaDeLaPeticion.de(req)) + "\"}");
                 return;
             }
         } catch (Exception e) {

@@ -74,7 +74,7 @@ public class ContactService {
         notifyAdminsByEmail(admins, cleanName, cleanEmail, cleanSubject, cleanMessage, title);
         sendAcknowledgement(cleanName, cleanEmail, cleanSubject);
 
-        log.info("::> [CONTACT] Solicitud de {} → notificados {} admin(s)", cleanEmail, admins.size());
+        log.info("::> [CONTACT] Solicitud de {} → notificados {} admin(s)", CorreoOculto.de(cleanEmail), admins.size());
     }
 
     /**
@@ -109,7 +109,7 @@ public class ContactService {
         vars.put("footerNote", ServiceNoticeLabel.CONTACT_REPLY_FOOTER.of(lang));
         emailQueue.enqueue(cleanEmail, cleanSubject, "emails/notification", PieDeCorreo.enIdioma(vars, lang));
 
-        log.info("::> [CONTACT] Respuesta de admin enviada a {}", cleanEmail);
+        log.info("::> [CONTACT] Respuesta de admin enviada a {}", CorreoOculto.de(cleanEmail));
     }
 
     private void notifyAdminsByEmail(List<User> admins, String name, String senderEmail, String subject, String message,

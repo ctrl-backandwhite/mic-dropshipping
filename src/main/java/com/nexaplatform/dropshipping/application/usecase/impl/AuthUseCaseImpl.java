@@ -24,6 +24,7 @@ import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AccesoConGoogle;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.application.service.Reautenticacion;
 import com.nexaplatform.dropshipping.application.service.SesionWebService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
@@ -47,7 +48,6 @@ import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
-import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -70,7 +70,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     private final UserUseCase userUseCase;
     private final AuthenticationManager authenticationManager;
-    private final PasswordEncoder passwordEncoder;
+    private final Reautenticacion reautenticacion;
     private final UserDtoMapper mapper;
     private final DeviceSessionService deviceSessionService;
     private final UserTokenService userTokenService;
@@ -216,7 +216,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         UUID dispositivo = refresco.dispositivo() != null
                 ? refresco.dispositivo()
-                : deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+                : deviceSessionService.recordRenovacion(user.getId(), httpRequest, httpResponse);
         return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
     }
 
@@ -351,17 +351,14 @@ public class AuthUseCaseImpl implements AuthUseCase {
     }
 
     @Override
-    @Transactional
+    @Transactional(noRollbackFor = BusinessException.class)
     public void changePassword(Authentication authentication, ChangePasswordDtoIn req) {
         if (authentication == null) {
             throw new BusinessException("Not authenticated");
         }
         UUID id = UUID.fromString(authentication.getName());
-        User user = userUseCase.findById(id);
-        if (!passwordEncoder.matches(req.getCurrentPassword(), user.getPasswordHash())) {
-            throw new BusinessException("Current password does not match");
-        }
-        userUseCase.changePassword(user, req.getNewPassword());
+        reautenticacion.exigeContrasena(id, req.getCurrentPassword());
+        userUseCase.changePassword(userUseCase.findById(id), req.getNewPassword());
     }
 
     @Override

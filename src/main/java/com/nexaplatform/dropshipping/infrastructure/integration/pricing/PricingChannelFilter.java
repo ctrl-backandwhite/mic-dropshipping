@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.pricing;
 
 import com.nexaplatform.dropshipping.application.service.PricingChannelHolder;
 import com.nexaplatform.dropshipping.domain.enums.PriceRuleChannel;
+import com.nexaplatform.dropshipping.infrastructure.security.RutaDeLaPeticion;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,9 +27,8 @@ public class PricingChannelFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = req.getRequestURI();
-        boolean integration = path != null
-                && (path.startsWith("/api/v1/partner/") || path.startsWith("/api/v1/integrations/"));
+        String path = RutaDeLaPeticion.de(req);
+        boolean integration = path.startsWith("/api/v1/partner/") || path.startsWith("/api/v1/integrations/");
         try {
             if (integration) {
                 PricingChannelHolder.set(PriceRuleChannel.INTEGRATION);

@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
+import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -56,6 +58,9 @@ class DeviceSessionServiceTest {
     UserSessionRepository repository;
     @Mock
     com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
+
+    @Spy
+    GeolocalizacionDelCdn cdn;
 
     @InjectMocks
     DeviceSessionService service;
@@ -487,5 +492,51 @@ class DeviceSessionServiceTest {
         assertThat(captor.getValue()).isNotSameAs(cerrada);
         assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
         assertThat(captor.getValue().getRevokedAt()).isNull();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("solo cuenta como recién identificado un dispositivo propio, abierto y de hace poco")
+    void recienIdentificado() {
+        UUID dueno = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        UserSessionEntity sesion = UserSessionEntity.builder().userId(dueno).deviceToken("t")
+                .authenticatedAt(java.time.Instant.now()).build();
+        when(repository.findById(id)).thenReturn(Optional.of(sesion));
+        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+
+        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
+        assertThat(service.recienIdentificado(UUID.randomUUID(), id, margen)).isFalse();
+
+        sesion.setRevokedAt(java.time.Instant.now());
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+
+        sesion.setRevokedAt(null);
+        sesion.setAuthenticatedAt(null);
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
+    }
+
+    @Test
+    @org.junit.jupiter.api.DisplayName("un acceso de verdad vale 15 minutos para los cambios delicados, ni uno más")
+    void accesoRealCaducaALosQuinceMinutos() {
+        UUID dueno = UUID.randomUUID();
+        UUID id = UUID.randomUUID();
+        when(repository.save(any())).thenAnswer(i -> {
+            UserSessionEntity fila = i.getArgument(0);
+            fila.setId(id);
+            return fila;
+        });
+        service.recordLogin(dueno, new org.springframework.mock.web.MockHttpServletRequest(),
+                new org.springframework.mock.web.MockHttpServletResponse());
+        org.mockito.ArgumentCaptor<UserSessionEntity> fila = org.mockito.ArgumentCaptor
+                .forClass(UserSessionEntity.class);
+        org.mockito.Mockito.verify(repository).save(fila.capture());
+        when(repository.findById(id)).thenReturn(Optional.of(fila.getValue()));
+        java.time.Duration margen = java.time.Duration.ofMinutes(15);
+
+        assertThat(service.recienIdentificado(dueno, id, margen)).isTrue();
+
+        fila.getValue().setAuthenticatedAt(java.time.Instant.now().minus(margen));
+        assertThat(service.recienIdentificado(dueno, id, margen)).isFalse();
     }
 }
