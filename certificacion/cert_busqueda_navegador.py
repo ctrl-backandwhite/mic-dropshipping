@@ -131,7 +131,7 @@ def main():
     orden = ["npx", "playwright", "test", spec, "--reporter=list", "--workers=2"]
     if "--solo" in sys.argv:
         orden += ["-g", sys.argv[sys.argv.index("--solo") + 1]]
-    r = subprocess.run(orden, cwd=f"{RAIZ}/front-nx036", env=entorno, timeout=2400)
+    r = subprocess.run(orden, cwd=os.environ.get("CERT_FRONT", f"{RAIZ}/front-nx036"), env=entorno, timeout=2400)
     if "--conserva" not in sys.argv:
         sql(f"DELETE FROM users WHERE email='{correo}'")
         GUARDADO.unlink(missing_ok=True)

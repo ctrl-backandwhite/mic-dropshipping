@@ -6,6 +6,7 @@ recurso que no se consiga crear se anota como tal, y el bloque SEC-IDOR marcará
 en lugar de darlo por bueno — un caso que no se puede ejecutar no es un caso que pasa.
 """
 import json
+import uuid
 
 import harness as h
 
@@ -100,6 +101,24 @@ ped = h.call("POST", "/api/me/orders/checkout", token=U1["token"], body={
     "items": [{"productId": pid, "variantId": vid, "quantity": 1}],
     "paymentMethod": "WALLET"})
 recursos["pedido"] = paso("pedido", ped, lambda j: (j or {}).get("id"))
+
+# La base local solo tiene tarifas de un transportista apagado y el checkout responde SHIPPING_NOT_AVAILABLE.
+# Los casos de acceso no prueban la tarifa: necesitan un pedido que sea de user1. Se siembra en la base LOCAL,
+# y se comprueba que su dueño SÍ lo ve; sin eso, el 404 que recibe user2 no demostraría nada.
+if not recursos["pedido"] and pid:
+    sembrado, destino = str(uuid.uuid4()), str(uuid.uuid4())
+    # La dirección del pedido vive en `address`; la libreta del comprador, en `user_address`.
+    h.sql(f"INSERT INTO address (id, full_name, line1, city, postal_code, country) VALUES ('{destino}',"
+          f" 'Cert Uno', 'Calle Mayor 1', 'Madrid', '28001', 'ES')")
+    h.sql(f"INSERT INTO customer_order (id, order_number, user_id, shipping_address_id, status, subtotal_cents,"
+          f" total_cents, subtotal_usd_cents, total_usd_cents, placed_at) VALUES ('{sembrado}',"
+          f" 'NX-CERT-{sembrado[:8]}', '{U1['id']}', '{destino}', 'PAID', 1000, 1000, 1000, 1000, now())")
+    h.sql(f"INSERT INTO order_item (id, order_id, product_id, title_snapshot, unit_price_cents, cost_cents,"
+          f" quantity, line_total_cents) VALUES (gen_random_uuid(), '{sembrado}', '{pid}', 'certificacion',"
+          f" 1000, 500, 1, 1000)")
+    recursos["pedido"] = paso("pedido sembrado (local)",
+                              h.call("GET", f"/api/me/orders/{sembrado}", token=U1["token"]),
+                              lambda j: (j or {}).get("id"))
 
 print("\nRecursos de user2 (para simetría)…")
 r2 = h.call("POST", "/api/me/addresses", token=U2["token"], body={
