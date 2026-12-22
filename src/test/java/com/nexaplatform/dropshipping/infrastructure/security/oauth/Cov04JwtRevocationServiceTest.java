@@ -50,7 +50,7 @@ class Cov04JwtRevocationServiceTest {
 
         @BeforeEach
         void setUp() {
-            service = new JwtRevocationService(null);
+            service = new JwtRevocationService(null, mock(RevocacionesGuardadas.class));
         }
 
         @Test

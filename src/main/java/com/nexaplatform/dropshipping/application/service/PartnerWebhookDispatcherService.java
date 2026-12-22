@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -39,6 +40,7 @@ public class PartnerWebhookDispatcherService {
     private static final long[] BACKOFF_SECONDS = {60, 300, 1800, 7200, 28800};
 
     private final JdbcTemplate jdbc;
+    private final TokenCryptoService crypto;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NEVER).build();
@@ -108,7 +110,8 @@ public class PartnerWebhookDispatcherService {
         UUID id = (UUID) row.get("id");
         String url = (String) row.get("webhook_url");
         String payload = (String) row.get("payload");
-        String secret = (String) row.get("webhook_secret");
+        // Las filas antiguas van en claro y se leen tal cual; las cifradas, con la clave maestra.
+        String secret = crypto.decrypt((String) row.get("webhook_secret"));
         String eventType = (String) row.get("event_type");
         int attempt = (row.get("attempt_count") == null ? 0 : ((Number) row.get("attempt_count")).intValue()) + 1;
         try {

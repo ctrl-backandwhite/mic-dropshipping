@@ -1,9 +1,10 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.entity;
 
+import com.nexaplatform.dropshipping.infrastructure.security.crypto.MetadatosDeTiendaConverter;
 import jakarta.persistence.*;
+import jakarta.persistence.Convert;
 import lombok.*;
-import org.hibernate.annotations.JdbcTypeCode;
-import org.hibernate.type.SqlTypes;
+import org.hibernate.annotations.ColumnTransformer;
 
 import java.time.Instant;
 import java.util.HashMap;
@@ -45,7 +46,9 @@ public class ShopConnectionEntity extends BaseEntity {
     @Column(name = "last_sync_message", length = 500)
     private String lastSyncMessage;
 
-    @JdbcTypeCode(SqlTypes.JSON)
+    /** JSON en una columna {@code jsonb}; el secreto con el que firma la tienda va cifrado dentro. */
+    @Convert(converter = MetadatosDeTiendaConverter.class)
+    @ColumnTransformer(write = "?::jsonb")
     @Column(columnDefinition = "jsonb")
     @Builder.Default
     private Map<String, Object> metadata = new HashMap<>();

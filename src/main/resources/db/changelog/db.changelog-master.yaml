@@ -437,3 +437,5 @@ databaseChangeLog:
       file: db/changelog/schema-v213-paises-donde-esta-el-producto.sql
   - include:
       file: db/changelog/schema-v214-sesion-web-en-el-servidor.sql
+  - include:
+      file: db/changelog/schema-v215-seguridad-de-accesos.sql

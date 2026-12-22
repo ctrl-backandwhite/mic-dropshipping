@@ -29,6 +29,11 @@ public interface UserRepository extends BaseRepository<User, User, UUID> {
      */
     boolean reservaIntentoDeActivacion(UUID id, int maxPorCodigo, int maxAlDia);
 
+    /** Reserva un intento del código de baja; {@code false} si no quedan. */
+    boolean reservaIntentoDeBorrado(UUID id, int maxPorCodigo, int maxAlDia);
+
+    void reiniciaIntentosDeBorrado(UUID id);
+
     /** All users, newest first, used by the admin listing. */
     @Override
     List<User> findAll();

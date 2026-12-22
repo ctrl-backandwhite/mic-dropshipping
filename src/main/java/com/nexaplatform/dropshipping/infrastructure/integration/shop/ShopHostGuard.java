@@ -1,5 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.shop;
 
+import com.nexaplatform.dropshipping.application.service.PublicHttpUrl;
+
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 
@@ -26,28 +28,8 @@ final class ShopHostGuard {
                 return false;
             }
             for (InetAddress addr : addrs) {
-                if (addr.isAnyLocalAddress() || addr.isLoopbackAddress() || addr.isLinkLocalAddress()
-                        || addr.isSiteLocalAddress() || addr.isMulticastAddress()) {
+                if (PublicHttpUrl.esInterna(addr)) {
                     return false;
-                }
-                byte[] b = addr.getAddress();
-                if (b.length == 4) {
-                    int o0 = b[0] & 0xff;
-                    int o1 = b[1] & 0xff;
-                    // Rangos IPv4 reservados/privados que isSiteLocalAddress no cubre:
-                    // 0.0.0.0/8, 127/8 (loopback), 100.64/10 (CGNAT), 192.0.0/24, 198.18/15 (benchmark).
-                    if (o0 == 0 || o0 == 127) {
-                        return false;
-                    }
-                    if (o0 == 100 && o1 >= 64 && o1 <= 127) {
-                        return false;
-                    }
-                    if (o0 == 192 && o1 == 0) {
-                        return false;
-                    }
-                    if (o0 == 198 && (o1 == 18 || o1 == 19)) {
-                        return false;
-                    }
                 }
             }
             return true;

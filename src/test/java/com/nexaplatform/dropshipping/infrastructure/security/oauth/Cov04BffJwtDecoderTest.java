@@ -26,6 +26,7 @@ import java.util.Date;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 /**
  * Validación del Bearer de usuario que monta {@link BffSecurityConfig}.
@@ -57,7 +58,7 @@ class Cov04BffJwtDecoderTest {
     @BeforeEach
     void setUp() {
         // Sin Redis el servicio de revocación usa su respaldo en memoria: suficiente para fijar la regla.
-        revocation = new JwtRevocationService(null);
+        revocation = new JwtRevocationService(null, mock(RevocacionesGuardadas.class));
         decoder = (NimbusJwtDecoder) ReflectionTestUtils.invokeMethod(new BffSecurityConfig(), "userJwtDecoder",
                 jwkSource, revocation, ISSUER);
     }

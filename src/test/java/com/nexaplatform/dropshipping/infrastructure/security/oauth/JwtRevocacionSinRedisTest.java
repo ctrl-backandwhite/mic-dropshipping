@@ -34,7 +34,7 @@ class JwtRevocacionSinRedisTest {
         when(redis.opsForValue()).thenReturn(ops);
         when(ops.get(anyString())).thenThrow(new RedisConnectionFailureException("Unable to connect to Redis"));
 
-        JwtRevocationService servicio = new JwtRevocationService(redis);
+        JwtRevocationService servicio = new JwtRevocationService(redis, mock(RevocacionesGuardadas.class));
 
         // Sin el arreglo, esta línea lanzaba la excepción y la petición moría con un 500.
         boolean valido = servicio.isStillValid("cliente-1", 1_700_000_000L);
@@ -45,7 +45,7 @@ class JwtRevocacionSinRedisTest {
     @Test
     @DisplayName("sin Redis configurado, usa el registro en memoria de siempre")
     void sin_redis_usa_memoria() {
-        JwtRevocationService servicio = new JwtRevocationService(null);
+        JwtRevocationService servicio = new JwtRevocationService(null, mock(RevocacionesGuardadas.class));
         assertThat(servicio.isStillValid("cliente-1", 1_700_000_000L)).isTrue();
     }
 }

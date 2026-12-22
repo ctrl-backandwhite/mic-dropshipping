@@ -129,7 +129,7 @@ public class SesionWebService {
             }
             User user;
             try {
-                userTokenService.valida(crypto.decrypt(sesion.getRefreshToken()));
+                userTokenService.valida(crypto.decryptCifrado(sesion.getRefreshToken()));
                 user = userUseCase.findById(sesion.getUserId());
             } catch (BadCredentialsException | TokenCryptoService.CryptoException e) {
                 log.info("::> [SESION WEB] No se renueva la de {}: {}", sesion.getUserId(), e.getMessage());
@@ -175,7 +175,7 @@ public class SesionWebService {
     /** Si la clave maestra ya no abre la fila, no hay sesión: se vuelve a entrar, no se devuelve un error. */
     private Optional<String> descifra(WebSessionEntity sesion) {
         try {
-            return Optional.of(crypto.decrypt(sesion.getAccessToken()));
+            return Optional.of(crypto.decryptCifrado(sesion.getAccessToken()));
         } catch (TokenCryptoService.CryptoException e) {
             log.warn("::> [SESION WEB] Ninguna clave abre la sesión de {}", sesion.getUserId());
             return Optional.empty();

@@ -1259,6 +1259,12 @@ Retry-After: 22
 - Los `401` de sesión cerrada o testigo revocado llevan `code` `SESSION_REVOKED` o `TOKEN_REVOKED` y el mensaje
   en el idioma de la petición (`X-Lang` / `Accept-Language`).
 
+Las revocaciones de testigos se guardan además en la base de datos (`jwt_revocation`): que Redis desaloje la clave
+ya no devuelve la validez a un testigo revocado.
+
+**Código de baja de la cuenta**: 5 intentos por código y 10 en 24 horas. Agotados, el código deja de valer aunque sea
+el bueno y la respuesta es la misma que con un código erróneo.
+
 Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
 propias políticas (`review.*`), documentadas en la sección 6 bis.
 
@@ -1275,6 +1281,11 @@ El plan se resuelve en cada emisión de JWT (a través del token customizer):
 ---
 
 ## 8. Cifrado de secretos at-rest (AES-256-GCM)
+
+Desde la v215 (22-dic-2026) también van cifrados el `inboundSecret` de cada tienda (dentro de `metadata`) y los
+secretos de firma de webhooks (`webhook_subscription.secret`, `partner_app.webhook_secret`). Un valor antiguo en
+claro se sigue leyendo y queda cifrado al volver a escribirse. La API no cambia. En la sesión web, en cambio, los
+testigos guardados tienen que venir cifrados: un valor en claro no se acepta.
 
 Se cifran con AES-256-GCM antes de tocar la BD: los `accessToken` de las shops conectadas, el secreto 2FA,
 el email de PayPal guardado, la clave privada de los JWK y, desde la v194 (9-dic-2026), los datos de cobro de
