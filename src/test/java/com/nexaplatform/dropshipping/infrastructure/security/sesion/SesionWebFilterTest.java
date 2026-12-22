@@ -22,7 +22,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 
 /** La cookie de la web se convierte en Bearer dentro del servidor, y nadie de fuera puede aprovecharla. */
@@ -40,7 +39,7 @@ class SesionWebFilterTest {
 
     @BeforeEach
     void prepara() {
-        filtro = new SesionWebFilter(sesiones, "https://nx036.com, https://otro.nx036.com", "https://nx036.com/", 1);
+        filtro = new SesionWebFilter(sesiones, "https://nx036.com, https://otro.nx036.com", "https://nx036.com/");
         res = new MockHttpServletResponse();
         cadena = new MockFilterChain();
         lenient().when(sesiones.accesoDe(ID)).thenReturn(Optional.of("testigo"));
@@ -158,17 +157,22 @@ class SesionWebFilterTest {
         assertThat(res.getHeaders("Set-Cookie")).hasSize(2).allMatch(c -> c.contains("Max-Age=0"));
     }
 
+    /**
+     * Hubo un tope de cookies muertas por IP que, al agotarse, dejaba fuera también a las buenas: en una oficina, un
+     * navegador con la sesión caducada desconectaba a los demás. Lo encontró sec_sesion.py el 22-dic-2026.
+     */
     @Test
-    @DisplayName("probando cookies inventadas, a partir de la 60 ya no se consulta la base")
-    void cupoDeDesconocidas() throws Exception {
-        String inventada = "D".repeat(43);
-        lenient().when(sesiones.accesoDe(inventada)).thenReturn(Optional.empty());
-
-        for (int i = 0; i < 80; i++) {
-            filtro.doFilter(peticion("GET", "/api/me", inventada), res, new MockFilterChain());
+    @DisplayName("cien cookies muertas desde una IP no dejan fuera a quien sí tiene sesión en ella")
+    void lasMuertasNoEchanALasVivas() throws Exception {
+        String muerta = "D".repeat(43);
+        lenient().when(sesiones.accesoDe(muerta)).thenReturn(Optional.empty());
+        for (int i = 0; i < 100; i++) {
+            filtro.doFilter(peticion("GET", "/api/me", muerta), res, new MockFilterChain());
         }
 
-        verify(sesiones, times(60)).accesoDe(inventada);
+        filtro.doFilter(peticion("GET", "/api/me", ID), res, cadena);
+
+        assertThat(autorizacionQueLlega()).isEqualTo("Bearer testigo");
     }
 
     @Test

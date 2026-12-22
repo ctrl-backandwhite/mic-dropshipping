@@ -48,7 +48,6 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -228,13 +227,11 @@ public class AuthUseCaseImpl implements AuthUseCase {
         }
         // Salir cierra ESTE dispositivo. Hasta el 22-dic-2026 revocaba todos los testigos de la persona: salir en el
         // ordenador la echaba también del teléfono. Cerrar otro se hace desde «Sesiones activas».
-        String dispositivo = authentication instanceof JwtAuthenticationToken jwt
-                ? jwt.getToken().getClaimAsString(UserTokenService.DISPOSITIVO)
-                : null;
+        UUID dispositivo = UserTokenService.dispositivoDe(authentication);
         if (dispositivo == null) {
             userTokenService.revokeAll(authentication.getName());
         } else {
-            deviceSessionService.revoke(UUID.fromString(authentication.getName()), UUID.fromString(dispositivo));
+            deviceSessionService.revoke(UUID.fromString(authentication.getName()), dispositivo);
         }
     }
 

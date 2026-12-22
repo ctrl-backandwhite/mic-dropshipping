@@ -10,7 +10,6 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
-import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
@@ -59,11 +58,9 @@ public class DeviceSessionRevocationFilter extends OncePerRequestFilter {
      * miran con los testigos que no lo llevan: los emitidos antes del 22-dic-2026, que caducan a los 14 días.
      */
     private boolean estaRevocado(Authentication auth, HttpServletRequest request) {
-        String dispositivo = auth instanceof JwtAuthenticationToken jwt
-                ? jwt.getToken().getClaimAsString(UserTokenService.DISPOSITIVO)
-                : null;
+        UUID dispositivo = UserTokenService.dispositivoDe(auth);
         return dispositivo == null
                 ? deviceSessionService.isRevoked(request)
-                : deviceSessionService.estaCerrado(UUID.fromString(dispositivo));
+                : deviceSessionService.estaCerrado(dispositivo);
     }
 }

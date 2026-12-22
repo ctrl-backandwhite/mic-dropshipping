@@ -87,11 +87,11 @@ public class DeviceSessionService {
 
     /** Dispositivos conectados (no revocados) del usuario, marcando el actual. */
     @Transactional(readOnly = true)
-    public List<SessionView> list(UUID userId, HttpServletRequest req) {
+    public List<SessionView> list(UUID userId, UUID actual, HttpServletRequest req) {
         String current = readDeviceToken(req);
         return repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId).stream()
                 .map(s -> new SessionView(s.getId(), s.getDevice(), s.getIp(), s.getCreatedAt(), s.getLastSeenAt(),
-                        s.getDeviceToken().equals(current)))
+                        actual == null ? s.getDeviceToken().equals(current) : actual.equals(s.getId())))
                 .toList();
     }
 

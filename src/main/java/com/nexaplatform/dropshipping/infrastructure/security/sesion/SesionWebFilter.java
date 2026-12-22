@@ -1,10 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.security.sesion;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.application.service.SesionWebService;
-import com.nexaplatform.dropshipping.infrastructure.security.ClientIpResolver;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,7 +18,6 @@ import org.springframework.web.filter.OncePerRequestFilter;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
-import java.time.Duration;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.Enumeration;
@@ -29,7 +25,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 /**
@@ -50,8 +45,6 @@ import java.util.stream.Collectors;
 public class SesionWebFilter extends OncePerRequestFilter {
 
     private static final String BEARER = "Bearer ";
-    /** Cookies desconocidas que se le consultan a la base por IP y minuto antes de dejar de consultarlas. */
-    private static final int DESCONOCIDAS_POR_MINUTO = 60;
     /** Aquí todavía no hay sesión que usar, y un testigo de más haría fallar el acceso. */
     private static final Set<String> SIN_SESION = Set.of("/api/auth/login", "/api/auth/refresh", "/api/auth/register",
             "/api/auth/activate", "/api/auth/activate/resend", "/api/auth/google/id-token",
@@ -63,17 +56,11 @@ public class SesionWebFilter extends OncePerRequestFilter {
     private static final Set<String> RETIRA_COOKIES = Set.of("/api/me", "/api/auth/logout");
 
     private final SesionWebService sesiones;
-    /** Fallos por IP en el último minuto. En memoria a propósito: va en cada petición y no merece un viaje a Redis. */
-    private final Cache<String, AtomicInteger> desconocidas = Caffeine.newBuilder()
-            .expireAfterWrite(Duration.ofMinutes(1)).maximumSize(10_000).build();
     private final Set<String> origenesPropios;
-    private final int proxiesDeConfianza;
 
     public SesionWebFilter(SesionWebService sesiones, @Value("${nexadrop.cors.allowed-origins}") String origenes,
-            @Value("${nexadrop.storefront.base-url}") String web,
-            @Value("${nexadrop.security.trusted-proxy-count:1}") int proxiesDeConfianza) {
+            @Value("${nexadrop.storefront.base-url}") String web) {
         this.sesiones = sesiones;
-        this.proxiesDeConfianza = proxiesDeConfianza;
         this.origenesPropios = Arrays.stream((origenes + "," + web).split(",")).map(String::trim)
                 .filter(o -> !o.isEmpty()).map(o -> o.replaceAll("/+$", "")).collect(Collectors.toUnmodifiableSet());
     }
@@ -89,7 +76,7 @@ public class SesionWebFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         String id = CookiesDeSesionWeb.lee(req);
-        Optional<String> acceso = accesoDe(id, req);
+        Optional<String> acceso = SesionWebService.pareceIdentificador(id) ? sesiones.accesoDe(id) : Optional.empty();
         if (acceso.isEmpty()) {
             if (RETIRA_COOKIES.contains(req.getRequestURI())) {
                 CookiesDeSesionWeb.quita(res);
@@ -102,23 +89,6 @@ public class SesionWebFilter extends OncePerRequestFilter {
             return;
         }
         chain.doFilter(new ConTestigo(req, BEARER + acceso.get()), res);
-    }
-
-    /** Con cookies inventadas se podría tener a la base buscando sin parar: pasado el cupo, ni se mira. */
-    private Optional<String> accesoDe(String id, HttpServletRequest req) {
-        if (!SesionWebService.pareceIdentificador(id)) {
-            return Optional.empty();
-        }
-        String ip = ClientIpResolver.resolve(req, proxiesDeConfianza);
-        AtomicInteger fallos = desconocidas.getIfPresent(ip);
-        if (fallos != null && fallos.get() >= DESCONOCIDAS_POR_MINUTO) {
-            return Optional.empty();
-        }
-        Optional<String> acceso = sesiones.accesoDe(id);
-        if (acceso.isEmpty()) {
-            desconocidas.get(ip, k -> new AtomicInteger()).incrementAndGet();
-        }
-        return acceso;
     }
 
     private boolean esLegitima(HttpServletRequest req, String id) {

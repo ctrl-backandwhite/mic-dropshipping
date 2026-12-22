@@ -8,6 +8,7 @@ import com.nexaplatform.dropshipping.api.dto.out.MeDtoOut;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.application.service.PersonalDataExportService;
 import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
+import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -45,7 +46,8 @@ public class MeController implements MeApi {
     @GetMapping("/sessions")
     public ResponseEntity<List<DeviceSessionService.SessionView>> sessions(Authentication authentication,
             HttpServletRequest request) {
-        return ResponseEntity.ok(deviceSessionService.list(UUID.fromString(authentication.getName()), request));
+        return ResponseEntity.ok(deviceSessionService.list(UUID.fromString(authentication.getName()),
+                UserTokenService.dispositivoDe(authentication), request));
     }
 
     /** Revoca (cierra) una sesión/dispositivo del usuario. */

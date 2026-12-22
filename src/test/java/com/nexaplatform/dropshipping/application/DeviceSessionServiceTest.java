@@ -177,13 +177,30 @@ class DeviceSessionServiceTest {
                 .thenReturn(List.of(current, other));
         HttpServletRequest req = requestWith(TOKEN_ACTUAL, "Chrome", "1.1.1.1");
 
-        List<DeviceSessionService.SessionView> views = service.list(userId, req);
+        List<DeviceSessionService.SessionView> views = service.list(userId, null, req);
 
         assertThat(views).hasSize(2);
         assertThat(views.get(0).id()).isEqualTo(currentId);
         assertThat(views.get(0).current()).isTrue();
         assertThat(views.get(1).id()).isEqualTo(otherId);
         assertThat(views.get(1).current()).isFalse();
+    }
+
+    /**
+     * Sin su cookie de dispositivo, la pantalla no señalaba ninguna fila como «este equipo» y quien limpiaba las
+     * demás se cerraba la suya. Lo encontró sec_sesion.py el 22-dic-2026.
+     */
+    @Test
+    void list_elEquipoActualSaleDelTestigoYNoDeLaCookie() {
+        UUID userId = UUID.randomUUID();
+        UserSessionEntity este = session(UUID.randomUUID(), userId, TOKEN_ACTUAL, Instant.now(), null);
+        UserSessionEntity otro = session(UUID.randomUUID(), userId, TOKEN_OTRO, Instant.now(), null);
+        when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(este, otro));
+
+        List<DeviceSessionService.SessionView> views = service.list(userId, este.getId(),
+                requestWith(TOKEN_OTRO, "Chrome", "1.1.1.1"));
+
+        assertThat(views).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
     }
 
     @Test
@@ -193,7 +210,7 @@ class DeviceSessionServiceTest {
         when(repository.findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(userId)).thenReturn(List.of(s));
         HttpServletRequest req = requestWith(null, "Chrome", "1.1.1.1");
 
-        List<DeviceSessionService.SessionView> views = service.list(userId, req);
+        List<DeviceSessionService.SessionView> views = service.list(userId, null, req);
 
         assertThat(views).hasSize(1);
         assertThat(views.get(0).current()).isFalse();
@@ -432,7 +449,7 @@ class DeviceSessionServiceTest {
                 UserSessionEntity.builder().id(UUID.randomUUID()).userId(userId).deviceToken(TOKEN_OTRO)
                         .device("Chrome · Windows").createdAt(Instant.now()).lastSeenAt(Instant.now()).build()));
 
-        List<DeviceSessionService.SessionView> vistas = service.list(userId, req);
+        List<DeviceSessionService.SessionView> vistas = service.list(userId, null, req);
 
         assertThat(vistas).extracting(DeviceSessionService.SessionView::current).containsExactly(true, false);
     }
