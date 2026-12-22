@@ -29,6 +29,14 @@ public class AdminSupplierPurchaseDtoOut {
      * pedido sigue cobrado.
      */
     String orderStatus;
+
+    /** De quién es el pedido: la persona que compró o, si entró por la API de socios, el socio. */
+    UUID buyerId;
+    String buyerName;
+    String buyerEmail;
+    /** Cuántas compras tiene ese comprador en TODA la cola con el filtro actual. Solo en la cola paginada. */
+    Integer buyerPurchases;
+
     String status;
     UUID supplierId;
     String supplierName;

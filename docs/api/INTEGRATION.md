@@ -476,6 +476,17 @@ producto: cubre el cargo de 5 EUR por partida de la UE, que es fijo y en euros. 
 - Carga masiva y bus: `BulkProductDtoIn.dutyUserEur`. **Ausente conserva el valor que había**; el viejo
   `dutyUserCny` se ignora, así que un JSON anterior no borra el subsidio.
 
+### 5.7 bis A Panel de administración: compras por comprador (22-dic-2026, alpha.17)
+
+- `GET /api/admin/purchases?status&search&page&size` (rol admin) va **ordenada por comprador**: primero quien tenga la compra
+  más antigua y, dentro, por fecha. Antes era solo por fecha.
+- `search` (opcional) casa sin distinguir mayúsculas con el nombre, el correo o el número de pedido. Se combina con `status`.
+- Cada compra trae `buyerId`, `buyerName` y `buyerEmail`: la persona que hizo el pedido o, si entró por la API de socios, el
+  socio y el correo de su titular. Van a `null` si el pedido no tiene dueño. También en `/order/{orderId}` y `/at-risk`.
+- `buyerPurchases`: cuántas compras tiene ese comprador en **toda** la cola con el filtro actual. Si es mayor que las que se
+  ven, el resto está en otra página. Solo en la cola paginada; en las demás respuestas, `null`.
+- Agrupar es solo de la vista: cada pedido conserva su guía, su dirección y su declaración.
+
 ### 5.7 ter Panel de administración: compras canceladas y cómo reabrirlas (4-dic-2026)
 
 - `GET /api/admin/purchases?status=CANCELLED` lista las compras canceladas. **Sin `status`, no salen**: el
@@ -1099,6 +1110,10 @@ Sin filtro el listado devuelve los mismos productos de siempre.
 - **Carga masiva y bus.** `BulkProductDtoIn.stockCountries` (misma regla: ausente = no se toca; lista, aunque
   vacía, = así queda) y `ProductBulkExportMapper` lo exporta **siempre**, para que viaje PRE→PRO por el bus.
   Ojo: el bus solo anuncia productos **verificados**; los países se asignan en PRE y llegan a PRO con ellos.
+  Desde la web alpha.16 se editan también en la propia ficha; lo que se edite **en PRO** se pierde cuando el producto
+  vuelva a llegar desde PRE, así que el sitio donde ponerlos es PRE.
+- **La web de PRO no ofrece este filtro** (22-dic-2026, `filtroPorPais: false` en su entorno) hasta que haya productos
+  situados en otros países. La API no cambia.
 - **Datos.** Tabla `product_stock_country(product_id, country_code)` (v213), índice por `country_code`. El índice
   de búsqueda no cambia (`products-v6`); `stockCountries` va en `_source` sin mapear y el filtro lo resuelve la BD.
 

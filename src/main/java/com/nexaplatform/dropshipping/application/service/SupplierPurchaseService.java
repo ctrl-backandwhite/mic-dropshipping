@@ -14,6 +14,8 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierP
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseItemRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.CompradorDelPedido;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.FilaDeLaCola;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
@@ -34,9 +36,11 @@ import java.util.EnumSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -209,21 +213,37 @@ public class SupplierPurchaseService {
      */
     public record PurchaseView(SupplierPurchaseEntity purchase, String orderNumber, String orderTracking,
             int parcelsInOrder, String supplierName, List<OrderItem> lines, List<Integer> quantities,
-            String orderCurrency, String orderStatus) {
+            String orderCurrency, String orderStatus, Buyer buyer) {
+    }
+
+    /**
+     * De quién es la compra. {@code purchasesInQueue} es cuántas tiene en toda la cola —el panel avisa así de
+     * que hay más en otra página—; nulo fuera de la cola paginada.
+     */
+    public record Buyer(UUID id, String name, String email, Integer purchasesInQueue) {
     }
 
     /**
      * El tablero de trabajo, PAGINADO en servidor. Antes devolvía la cola entera: con miles de pedidos
      * el back armaba miles de vistas y el front las pintaba todas. Ahora se pide por páginas y, si se
-     * quiere, filtrando por un estado concreto (lo que eran las columnas del Kanban).
+     * quiere, filtrando por un estado concreto (lo que eran las columnas del Kanban) o por comprador
+     * (nombre, correo o número de pedido). Va ordenado por comprador, para procesar juntos sus pedidos.
      */
     @Transactional(readOnly = true)
-    public Page<PurchaseView> openQueueView(SupplierPurchaseStatus statusFilter, int page, int size) {
+    public Page<PurchaseView> openQueueView(SupplierPurchaseStatus statusFilter, String search, int page, int size) {
         Collection<SupplierPurchaseStatus> statuses = statusFilter != null ? EnumSet.of(statusFilter) : BOARD;
         int safeSize = size < 1 ? 25 : Math.min(size, 200);
         Pageable pageable = PageRequest.of(Math.max(page, 0), safeSize);
-        Page<SupplierPurchaseEntity> found = purchaseRepository.findByStatusInOrderByCreatedAtAsc(statuses, pageable);
-        return new PageImpl<>(toViews(found.getContent()), pageable, found.getTotalElements());
+        Page<FilaDeLaCola> found = purchaseRepository.colaPorComprador(statuses.stream().map(Enum::name).toList(),
+                search == null ? "" : search.trim(), pageable);
+        Map<UUID, Integer> buyerPurchases = new LinkedHashMap<>();
+        found.forEach(f -> buyerPurchases.put(f.getId(), f.getComprasDelComprador()));
+        // findAllById no respeta el orden pedido: se vuelve a poner el de la cola.
+        Map<UUID, SupplierPurchaseEntity> byId = purchaseRepository.findAllById(buyerPurchases.keySet()).stream()
+                .collect(Collectors.toMap(SupplierPurchaseEntity::getId, Function.identity()));
+        List<SupplierPurchaseEntity> ordered = buyerPurchases.keySet().stream().map(byId::get).filter(Objects::nonNull)
+                .toList();
+        return new PageImpl<>(toViews(ordered, buyerPurchases), pageable, found.getTotalElements());
     }
 
     @Transactional(readOnly = true)
@@ -252,7 +272,12 @@ public class SupplierPurchaseService {
     }
 
     private List<PurchaseView> toViews(List<SupplierPurchaseEntity> purchases) {
+        return toViews(purchases, Map.of());
+    }
+
+    private List<PurchaseView> toViews(List<SupplierPurchaseEntity> purchases, Map<UUID, Integer> buyerPurchases) {
         List<PurchaseView> out = new ArrayList<>();
+        Map<UUID, CompradorDelPedido> buyers = buyersOf(purchases);
         for (SupplierPurchaseEntity p : purchases) {
             Order order = orderRepository.findById(p.getOrderId()).orElse(null);
             Map<UUID, OrderItem> byId = new LinkedHashMap<>();
@@ -275,9 +300,25 @@ public class SupplierPurchaseService {
             out.add(new PurchaseView(p, order != null ? order.getOrderNumber() : null,
                     order != null ? String.join(", ", guias.de(order)) : null, parcels, supplierName, lines, quantities,
                     order != null ? order.getCurrency() : null,
-                    order != null && order.getStatus() != null ? order.getStatus().name() : null));
+                    order != null && order.getStatus() != null ? order.getStatus().name() : null,
+                    toBuyer(buyers.get(p.getOrderId()), buyerPurchases.get(p.getId()))));
         }
         return out;
+    }
+
+    private Map<UUID, CompradorDelPedido> buyersOf(List<SupplierPurchaseEntity> purchases) {
+        Set<UUID> orderIds = purchases.stream().map(SupplierPurchaseEntity::getOrderId).collect(Collectors.toSet());
+        if (orderIds.isEmpty()) {
+            return Map.of();
+        }
+        return purchaseRepository.compradoresDe(orderIds).stream()
+                .collect(Collectors.toMap(CompradorDelPedido::getPedidoId, Function.identity()));
+    }
+
+    private static Buyer toBuyer(CompradorDelPedido buyer, Integer purchasesInQueue) {
+        return buyer == null
+                ? null
+                : new Buyer(buyer.getCompradorId(), buyer.getNombre(), buyer.getCorreo(), purchasesInQueue);
     }
 
     @Transactional(readOnly = true)

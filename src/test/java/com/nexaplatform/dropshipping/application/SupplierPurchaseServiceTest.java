@@ -16,6 +16,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierP
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseItemRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.FilaDeLaCola;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -403,14 +404,14 @@ class SupplierPurchaseServiceTest {
     /** El tablero enseña también lo ya re-empaquetado; la cola de exportación, no. */
     @Test
     void elTableroSigueMostrandoLoReempaquetado() {
-        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
 
-        service.openQueueView(null, 0, 25);
+        service.openQueueView(null, null, 0, 25);
 
-        ArgumentCaptor<Collection<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(purchaseRepository).findByStatusInOrderByCreatedAtAsc(captor.capture(), any(Pageable.class));
-        assertThat(captor.getValue()).contains(SupplierPurchaseStatus.PACKED);
+        ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(purchaseRepository).colaPorComprador(captor.capture(), eq(""), any(Pageable.class));
+        assertThat(captor.getValue()).contains("PACKED");
     }
 
     /**
@@ -420,10 +421,10 @@ class SupplierPurchaseServiceTest {
     @Test
     void elTableroSePaginaEnServidor() {
         Pageable pageable = PageRequest.of(2, 25);
-        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), pageable, 1337));
 
-        Page<PurchaseView> page = service.openQueueView(null, 2, 25);
+        Page<PurchaseView> page = service.openQueueView(null, null, 2, 25);
 
         assertThat(page.getTotalElements()).isEqualTo(1337);
         assertThat(page.getNumber()).isEqualTo(2);
@@ -439,28 +440,44 @@ class SupplierPurchaseServiceTest {
         SupplierPurchaseEntity compra = SupplierPurchaseEntity.builder().id(UUID.randomUUID()).orderId(ORDER_ID)
                 .status(SupplierPurchaseStatus.IN_TRANSIT).build();
         Order pedido = Order.builder().id(ORDER_ID).orderNumber("NX-1").trackingNumber("YT1").build();
-        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
-                .thenReturn(new PageImpl<>(List.of(compra), PageRequest.of(0, 25), 1));
+        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
+                .thenReturn(new PageImpl<>(List.of(fila(compra.getId(), 3)), PageRequest.of(0, 25), 1));
+        when(purchaseRepository.findAllById(any())).thenReturn(List.of(compra));
+        when(purchaseRepository.compradoresDe(Set.of(ORDER_ID))).thenReturn(List.of());
         when(orderRepository.findById(ORDER_ID)).thenReturn(Optional.of(pedido));
         when(guias.de(pedido)).thenReturn(List.of("YT1", "YT2"));
 
-        Page<PurchaseView> page = service.openQueueView(null, 0, 25);
+        Page<PurchaseView> page = service.openQueueView(null, null, 0, 25);
 
         assertThat(page.getContent()).singleElement()
                 .satisfies(v -> assertThat(v.orderTracking()).isEqualTo("YT1, YT2"));
     }
 
+    private static FilaDeLaCola fila(UUID id, int compras) {
+        return new FilaDeLaCola() {
+            @Override
+            public UUID getId() {
+                return id;
+            }
+
+            @Override
+            public int getComprasDelComprador() {
+                return compras;
+            }
+        };
+    }
+
     /** Filtrar por un estado (lo que eran las columnas del Kanban) restringe la consulta a ese estado. */
     @Test
     void filtrarPorEstadoRestringeLaConsultaAEseEstado() {
-        when(purchaseRepository.findByStatusInOrderByCreatedAtAsc(anyCollection(), any(Pageable.class)))
+        when(purchaseRepository.colaPorComprador(anyCollection(), any(), any(Pageable.class)))
                 .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 25), 0));
 
-        service.openQueueView(SupplierPurchaseStatus.AT_WAREHOUSE, 0, 25);
+        service.openQueueView(SupplierPurchaseStatus.AT_WAREHOUSE, " ana@x.es ", 0, 25);
 
-        ArgumentCaptor<Collection<SupplierPurchaseStatus>> captor = ArgumentCaptor.forClass(Collection.class);
-        verify(purchaseRepository).findByStatusInOrderByCreatedAtAsc(captor.capture(), any(Pageable.class));
-        assertThat(captor.getValue()).containsExactly(SupplierPurchaseStatus.AT_WAREHOUSE);
+        ArgumentCaptor<Collection<String>> captor = ArgumentCaptor.forClass(Collection.class);
+        verify(purchaseRepository).colaPorComprador(captor.capture(), eq("ana@x.es"), any(Pageable.class));
+        assertThat(captor.getValue()).containsExactly("AT_WAREHOUSE");
     }
 
     @Test

@@ -30,11 +30,13 @@ import java.util.UUID;
 @Tag(name = "Admin Supplier Purchases")
 public interface AdminSupplierPurchaseApi {
 
-    @Operation(summary = "Cola de compras (tablero), paginada y filtrable por estado")
+    @Operation(summary = "Cola de compras (tablero), paginada, ordenada por comprador y filtrable por estado y por "
+            + "comprador (search: nombre, correo o número de pedido)")
     @ApiResponse(responseCode = "200", description = "Página de la cola devuelta")
     @GetMapping
     ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(@RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "25") int size);
+            @RequestParam(required = false) String search, @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "25") int size);
 
     @Operation(summary = "Compras de un pedido concreto")
     @ApiResponse(responseCode = "200", description = "Compras devueltas")

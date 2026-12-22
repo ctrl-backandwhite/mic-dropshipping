@@ -4,6 +4,12 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.17] — 2026-12-22
+
+- **La cola de compras dice de quién es cada pedido** (`buyerId`, `buyerName`, `buyerEmail`, `buyerPurchases`) y va ordenada
+  por comprador, así que los pedidos de una persona salen seguidos y no repartidos entre páginas. Un pedido de socio lleva
+  el nombre del socio. `search` filtra por nombre, correo o número de pedido.
+
 ## [0.1.0-alpha.16] — 2026-12-22
 
 - **Un cuerpo incompleto responde 400, no 500**, en la cotización de envío, importar por dirección, reservas de mentor,

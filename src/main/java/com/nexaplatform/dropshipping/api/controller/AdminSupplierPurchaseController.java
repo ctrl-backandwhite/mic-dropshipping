@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.application.service.PackOrderExportService;
 import com.nexaplatform.dropshipping.application.service.PackOrderExportService.PackOrderPlan;
 import com.nexaplatform.dropshipping.application.service.PurchaseEconomics;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService;
+import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.Buyer;
 import com.nexaplatform.dropshipping.application.service.SupplierPurchaseService.PurchaseView;
 import com.nexaplatform.dropshipping.application.service.YunfulfillmentPackOrderService;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
@@ -74,8 +75,9 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
     private String customerCode;
 
     @Override
-    public ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(String status, int page, int size) {
-        Page<PurchaseView> result = purchaseService.openQueueView(parseStatus(status), page, size);
+    public ResponseEntity<PageResponse<AdminSupplierPurchaseDtoOut>> queue(String status, String search, int page,
+            int size) {
+        Page<PurchaseView> result = purchaseService.openQueueView(parseStatus(status), search, page, size);
         Map<UUID, PackOrderRegistrationEntity> registrations = registrationsOf(result.getContent());
         return ResponseEntity.ok(PageResponse.map(result, v -> toDto(v, registrations)));
     }
@@ -340,8 +342,12 @@ public class AdminSupplierPurchaseController implements AdminSupplierPurchaseApi
         PurchaseEconomics economics = PurchaseEconomics.of(view.lines(), view.quantities(), p.getCostCnyCents(),
                 p.getShippingCnyCents());
         String currency = view.orderCurrency();
+        Buyer buyer = view.buyer();
         return AdminSupplierPurchaseDtoOut.builder().id(p.getId()).orderId(p.getOrderId())
-                .orderNumber(view.orderNumber()).orderStatus(view.orderStatus()).status(p.getStatus().name())
+                .orderNumber(view.orderNumber()).orderStatus(view.orderStatus())
+                .buyerId(buyer == null ? null : buyer.id()).buyerName(buyer == null ? null : buyer.name())
+                .buyerEmail(buyer == null ? null : buyer.email())
+                .buyerPurchases(buyer == null ? null : buyer.purchasesInQueue()).status(p.getStatus().name())
                 .supplierId(p.getSupplierId()).supplierName(supplierName).warehouseCode(p.getWarehouseCode())
                 .warehouseAddress(warehouse.fullAddress(customerCode)).purchaseRef(p.getPurchaseRef())
                 .costCny(fromCents(p.getCostCnyCents())).shippingCny(fromCents(p.getShippingCnyCents()))

@@ -70,6 +70,7 @@ class AdminSupplierPurchaseControllerTest {
 
     private static final UUID PURCHASE_ID = UUID.randomUUID();
     private static final UUID ORDER_ID = UUID.randomUUID();
+    private static final UUID COMPRADOR = UUID.randomUUID();
 
     private SupplierPurchaseEntity compra;
 
@@ -146,7 +147,7 @@ class AdminSupplierPurchaseControllerTest {
         when(orderUseCase.cancelOrderFromPurchase(PURCHASE_ID, "de prueba")).thenReturn(pedido);
         when(purchaseService.viewsForOrder(ORDER_ID))
                 .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(cancelada, "NX-1", null, 1, "Proveedor",
-                        List.of(), List.of(), "USD", "CANCELLED")));
+                        List.of(), List.of(), "USD", "CANCELLED", null)));
 
         ResponseEntity<AdminSupplierPurchaseDtoOut> respuesta = controller.cancel(PURCHASE_ID, "de prueba");
 
@@ -168,9 +169,16 @@ class AdminSupplierPurchaseControllerTest {
                 .build();
         when(purchaseService.viewsForOrder(ORDER_ID))
                 .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
-                        List.of(linea), List.of(1), "USD", "PAID")));
+                        List.of(linea), List.of(1), "USD", "PAID",
+                        new SupplierPurchaseService.Buyer(COMPRADOR, "Ana Ruiz", "ana@test.es", 3))));
 
         List<AdminSupplierPurchaseDtoOut> compras = controller.forOrder(ORDER_ID).getBody();
+        assertThat(compras).first().satisfies(c -> {
+            assertThat(c.getBuyerId()).isEqualTo(COMPRADOR);
+            assertThat(c.getBuyerName()).isEqualTo("Ana Ruiz");
+            assertThat(c.getBuyerEmail()).isEqualTo("ana@test.es");
+            assertThat(c.getBuyerPurchases()).isEqualTo(3);
+        });
 
         assertThat(compras).hasSize(1);
         AdminSupplierPurchaseDtoOut.Line dto = compras.get(0).getItems().get(0);
@@ -191,7 +199,7 @@ class AdminSupplierPurchaseControllerTest {
                 .costCents(100).unitPriceCents(300).quantity(2).build();
         when(purchaseService.viewsForOrder(ORDER_ID))
                 .thenReturn(List.of(new SupplierPurchaseService.PurchaseView(compra, "NX-1", null, 1, "Proveedor",
-                        List.of(reloj), List.of(2), "USD", "PAID")));
+                        List.of(reloj), List.of(2), "USD", "PAID", null)));
         when(currencyRateService.formatDisplay(any(java.math.BigDecimal.class), org.mockito.ArgumentMatchers.eq("CNY")))
                 .thenAnswer(inv -> "¥" + ((java.math.BigDecimal) inv.getArgument(0)).toPlainString());
 
