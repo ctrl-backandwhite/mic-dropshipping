@@ -1,11 +1,9 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.github.benmanes.caffeine.cache.Cache;
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.BucketFactory;
 import com.nexaplatform.dropshipping.infrastructure.security.ratelimit.CubosEnMemoria;
-import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import io.github.bucket4j.ConsumptionProbe;
 import jakarta.servlet.FilterChain;
@@ -119,11 +117,14 @@ public class RateLimitFilter extends OncePerRequestFilter {
     @Value("${nexadrop.ratelimit.build-capacity:1200}")
     private long buildCapacity = 1200;
 
+    /** Techo de webhooks entrantes por IP, holgado: una plataforma manda los de muchas tiendas desde pocas. */
+    private static final int WEBHOOKS_POR_IP = 600;
+
     private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Cubos en memoria de ESTA réplica: con tope y caducidad, para que nadie los haga crecer sin fin. */
-    private final Cache<String, Bucket> buckets = CubosEnMemoria.nuevos();
+    private final CubosEnMemoria buckets = new CubosEnMemoria();
     private final Supplier<JwtDecoder> decodificador;
     private final GeolocalizacionDelCdn cdn;
 
@@ -175,6 +176,11 @@ public class RateLimitFilter extends OncePerRequestFilter {
             chain.doFilter(req, res);
             return;
         }
+        // El identificador de tienda lo escribe quien llama: primero el cupo de su IP, y solo si pasa se le abre (o
+        // se le cuenta) el cubo de la tienda. Así inventar identificadores no da cupo ni claves sin fin.
+        if (rule.scope == Scope.PATH_SEG_3 && !pasaElCupoDeWebhooksPorIp(req, res)) {
+            return;
+        }
         String key = clave(rule, principal(req, path, rule, testigo));
         ConsumptionProbe probe = consumir(key, rule);
         long resetSeconds = Math.max(0, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
@@ -186,13 +192,28 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (probe.isConsumed()) {
             chain.doFilter(req, res);
         } else {
-            long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
-            res.setStatus(429);
-            res.setHeader("Retry-After", String.valueOf(retryAfter));
-            res.setContentType("application/json");
-            res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\""
-                    + rule.name + "\",\"retryAfterSeconds\":" + retryAfter + "}");
+            rechaza(res, rule, probe);
         }
+    }
+
+    private boolean pasaElCupoDeWebhooksPorIp(HttpServletRequest req, HttpServletResponse res) throws IOException {
+        RateRule regla = new RateRule("inbound.shop.ip", Scope.IP, WEBHOOKS_POR_IP, Duration.ofMinutes(1));
+        ConsumptionProbe probe = consumir(clave(regla, "ip:" + clientIp(req)), regla);
+        if (probe.isConsumed()) {
+            return true;
+        }
+        res.setHeader("X-RateLimit-Policy", regla.name);
+        rechaza(res, regla, probe);
+        return false;
+    }
+
+    private static void rechaza(HttpServletResponse res, RateRule rule, ConsumptionProbe probe) throws IOException {
+        long retryAfter = Math.max(1, TimeUnit.NANOSECONDS.toSeconds(probe.getNanosToWaitForRefill()));
+        res.setStatus(429);
+        res.setHeader("Retry-After", String.valueOf(retryAfter));
+        res.setContentType("application/json");
+        res.getWriter().write("{\"code\":\"RATE_LIMITED\",\"message\":\"Too many requests\",\"policy\":\"" + rule.name
+                + "\",\"retryAfterSeconds\":" + retryAfter + "}");
     }
 
     /**
@@ -258,9 +279,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * —el mismo que corre PRO sin RATELIMIT_REDIS— en lugar de abrir del todo.
      */
     private Bucket cuboLocal(String key, RateRule rule) {
-        return buckets.get(key, k -> Bucket.builder().addLimit(
-                Bandwidth.builder().capacity(rule.capacity).refillIntervally(rule.capacity, rule.period).build())
-                .build());
+        return buckets.cubo(key, rule.capacity, rule.period);
     }
 
     /**
@@ -335,7 +354,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Webhooks entrantes y API pública (SPA y desarrolladores): cubos por IP. */
     private RateRule publicRule(String path) {
         // Inbound webhooks signed with HMAC — per shop connection (path segment).
-        if (path.startsWith("/api/v1/integrations/shops"))
+        if (path.startsWith("/api/v1/integrations/shops/") || path.equals("/api/v1/integrations/shops"))
             return new RateRule("inbound.shop", Scope.PATH_SEG_3, 240, Duration.ofMinutes(1));
 
         // Asistente conversacional: cada mensaje se paga por tokens al proveedor del modelo, así que el
@@ -467,6 +486,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 planTiered("partner.orders.write", "/api/v1/partner/orders/**", PER_CLIENT_ID_JWT_SUB),
                 planTiered("partner.shop.sync", "/api/v1/partner/shop/**", PER_CLIENT_ID_JWT_SUB),
                 policy("inbound.shop", "/api/v1/integrations/shops/{id}/**", "per shopConnection id", 240, "1m"),
+                policy("inbound.shop.ip", "/api/v1/integrations/shops/**", PER_IP, WEBHOOKS_POR_IP, "1m"),
                 policy("storefront", "/api/v1/rate-limits, /api/v1/invoices", PER_IP, 60, "1m"),
                 policy("storefront.web", "/api/catalog/**, /api/search, ... (navegación pública)", PER_IP, 100, "1m"),
                 policy("review.ip.pre", "POST /api/catalog/products/{id}/reviews (antes del cuerpo)", PER_IP, 30, "1h"),
@@ -513,7 +533,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
      * al siguiente y aparecían 429 donde el caso medía 401/403.
      */
     public void reset() {
-        buckets.invalidateAll();
+        buckets.vacia();
         if (bucketFactory != null) {
             bucketFactory.clear();
         }

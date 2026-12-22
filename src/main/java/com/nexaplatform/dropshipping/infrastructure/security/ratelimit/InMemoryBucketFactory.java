@@ -1,7 +1,5 @@
 package com.nexaplatform.dropshipping.infrastructure.security.ratelimit;
 
-import com.github.benmanes.caffeine.cache.Cache;
-import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -22,17 +20,16 @@ import java.time.Duration;
 @ConditionalOnProperty(prefix = "nexadrop.ratelimit", name = "redis-enabled", havingValue = "false", matchIfMissing = true)
 public class InMemoryBucketFactory implements BucketFactory {
 
-    private final Cache<String, Bucket> buckets = CubosEnMemoria.nuevos();
+    private final CubosEnMemoria buckets = new CubosEnMemoria();
 
     @Override
     public Bucket resolve(String key, long capacity, Duration period) {
-        return buckets.get(key, k -> Bucket.builder()
-                .addLimit(Bandwidth.builder().capacity(capacity).refillIntervally(capacity, period).build()).build());
+        return buckets.cubo(key, capacity, period);
     }
 
     /** Aquí es donde vive de verdad la cuota consumida, así que aquí es donde hay que vaciarla. */
     @Override
     public void clear() {
-        buckets.invalidateAll();
+        buckets.vacia();
     }
 }

@@ -1254,6 +1254,8 @@ Retry-After: 22
   se cree la cabecera, como en local, y queda un aviso en el registro.
 - Límites, revocación y canal de precio miran la ruta **decodificada**. Una ruta que no se puede decodificar
   responde `400` `INVALID_PATH`.
+- Webhooks entrantes (`/api/v1/integrations/shops/{id}/**`): además del cupo por tienda (240/min) hay uno por IP,
+  `inbound.shop.ip`, de 600/min, que se comprueba antes. En memoria cada política tiene su propio almacén.
 - Los `401` de sesión cerrada o testigo revocado llevan `code` `SESSION_REVOKED` o `TOKEN_REVOKED` y el mensaje
   en el idioma de la petición (`X-Lang` / `Accept-Language`).
 

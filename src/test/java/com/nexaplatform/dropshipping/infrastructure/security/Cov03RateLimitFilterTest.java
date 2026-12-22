@@ -253,10 +253,10 @@ class Cov03RateLimitFilterTest {
         List<Map<String, Object>> politicas = filter.policies();
 
         assertThat(politicas).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
-                "partner.orders.write", "partner.shop.sync", "inbound.shop", "storefront", "storefront.web",
-                "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register", "auth.activate",
-                "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre", "review.ip",
-                "review.user.hour", "review.user.day");
+                "partner.orders.write", "partner.shop.sync", "inbound.shop", "inbound.shop.ip", "storefront",
+                "storefront.web", "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register",
+                "auth.activate", "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre",
+                "review.ip", "review.user.hour", "review.user.day");
     }
 
     @Test
