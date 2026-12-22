@@ -1,5 +1,9 @@
 package com.nexaplatform.dropshipping.domain.enums;
 
+import org.springframework.web.util.HtmlUtils;
+
+import java.nio.charset.StandardCharsets;
+
 /**
  * Textos de los emails de autenticación (confirmar cuenta, restablecer contraseña, invitación) en los 8
  * idiomas soportados. Se envían en el idioma del usuario. El cuerpo lleva el marcador {@code {name}}.
@@ -219,9 +223,18 @@ public enum AuthEmailLabel {
         return translations.of(lang);
     }
 
-    /** Texto con el nombre sustituido en {@code {name}} (vacío → se limpia el saludo sobrante). */
+    /**
+     * Texto con el nombre sustituido en {@code {name}} (vacío → se limpia el saludo sobrante).
+     *
+     * <p>El nombre lo escribe quien se registra y los cuerpos se pintan como HTML ({@code th:utext}): se escapa
+     * AQUÍ, el único punto por el que entra. La excepción es el saludo del código de borrado, que la plantilla
+     * pinta como texto y ya escapa sola.
+     */
     public String of(String lang, String name) {
         String n = name != null ? name.trim() : "";
+        if (this != DELETE_GREETING) {
+            n = HtmlUtils.htmlEscape(n, StandardCharsets.UTF_8.name());
+        }
         return of(lang).replace("{name}", n).replace("  ", " ").replace(" ,", ",");
     }
 }

@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.api.dto.in;
 
+import com.nexaplatform.dropshipping.api.validation.SinMarcado;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.AssertTrue;
 import jakarta.validation.constraints.Email;
@@ -34,22 +35,27 @@ public class RegisterDtoIn {
 
     @Size(max = 120)
     @Schema(description = "Display name (nombre completo; se compone de firstName + apellidos si no se envía)")
+    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
     private String displayName;
 
     @Size(max = 80)
     @Schema(description = "First name / nombre de pila")
+    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
     private String firstName;
 
     @Size(max = 80)
     @Schema(description = "First surname / primer apellido")
+    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
     private String lastName1;
 
     @Size(max = 80)
     @Schema(description = "Second surname / segundo apellido (optional)")
+    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
     private String lastName2;
 
     @Size(max = 180)
     @Schema(description = "Company name")
+    @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO)
     private String companyName;
 
     @Size(max = 60)
