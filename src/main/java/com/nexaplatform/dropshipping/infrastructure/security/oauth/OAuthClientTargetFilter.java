@@ -5,6 +5,7 @@ import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.http.HttpHeaders;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
@@ -51,7 +52,7 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws ServletException, IOException {
         if (request.getRequestURI().contains(AUTHORIZATION_PATH)) {
-            OAuthClientTarget target = OAuthClientTarget.from(request.getParameter(CLIENT_PARAMETER));
+            OAuthClientTarget target = destino(request);
             request.getSession(true).setAttribute(CLIENT_TARGET_ATTRIBUTE, target);
             // La web nueva se identifica (`client=web`) y recibe la sesión en una cookie. La que aún no lo hace la
             // recibe en la dirección, como antes: las dos conviven mientras se despliega.
@@ -66,6 +67,19 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
             log.debug("::> [OAUTH2] Inicio de login social desde el cliente {}", target.code());
         }
         chain.doFilter(request, response);
+    }
+
+    /**
+     * El destino que pide el cliente, salvo que un Android pida volver a la app: la de Android entra con el selector
+     * nativo, y {@code nx036://} lo puede registrar cualquier otra app del teléfono, que recibiría los testigos. El
+     * flujo web de la app queda para iOS y Expo Go.
+     */
+    private static OAuthClientTarget destino(HttpServletRequest request) {
+        OAuthClientTarget pedido = OAuthClientTarget.from(request.getParameter(CLIENT_PARAMETER));
+        String agente = request.getHeader(HttpHeaders.USER_AGENT);
+        return pedido == OAuthClientTarget.MOBILE && agente != null && agente.contains("Android")
+                ? OAuthClientTarget.WEB
+                : pedido;
     }
 
     /**

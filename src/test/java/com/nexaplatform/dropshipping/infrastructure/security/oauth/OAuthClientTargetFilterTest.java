@@ -83,4 +83,27 @@ class OAuthClientTargetFilterTest {
 
         assertThat(cadena.getRequest()).isSameAs(request);
     }
+
+    @Test
+    void desdeUnAndroidNoSeDevuelvenTestigosAlEsquemaDeLaApp() throws ServletException, IOException {
+        // La app de Android usa el selector nativo; cualquier otra app del teléfono puede registrar nx036:// y
+        // quedarse con los testigos de un flujo que ella misma abrió en el navegador.
+        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        request.addHeader("User-Agent",
+                "Mozilla/5.0 (Linux; Android 16; Pixel 9) AppleWebKit/537.36 Chrome/140 Mobile");
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(OAuthClientTargetFilter.resolve(request)).isEqualTo(OAuthClientTarget.WEB);
+    }
+
+    @Test
+    void desdeUnIphoneElAccesoWebDeLaAppSigueValiendo() throws ServletException, IOException {
+        MockHttpServletRequest request = peticion("/oauth2/authorization/google", "mobile");
+        request.addHeader("User-Agent", "Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) Safari/604.1");
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(OAuthClientTargetFilter.resolve(request)).isEqualTo(OAuthClientTarget.MOBILE);
+    }
 }

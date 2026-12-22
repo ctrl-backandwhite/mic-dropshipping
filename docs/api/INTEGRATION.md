@@ -1172,6 +1172,10 @@ Errores (`422`, con `code` y `message` en el idioma de la petición): `REAUTH_RE
 `POST /api/me/password`, cuenta para el mismo bloqueo del acceso (5 fallos, 15 minutos). Las cuentas creadas
 con Google no tienen contraseña: confirman volviendo a iniciar sesión.
 
+Desde el 22-dic-2026, el acceso web de la app (`/oauth2/authorization/google?client=mobile`) solo vuelve a
+`nx036://` si no viene de un Android: allí se usa el selector nativo y el esquema lo puede registrar cualquier app. Desde
+un Android el flujo termina en la web. Sigue valiendo para iOS y Expo Go (fuera de Android).
+
 ## 6 quinquies. Sesión de la web en el servidor (22-dic-2026)
 
 **Los testigos no llegan al navegador.** Se guardan cifrados en `web_session` y el servidor los recupera en cada
