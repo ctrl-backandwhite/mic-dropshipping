@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.StockCountryView;
 import com.nexaplatform.dropshipping.api.dto.PageResponse;
+import com.nexaplatform.dropshipping.api.dto.StorefrontViews.AttributeKeyView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
 import com.nexaplatform.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
@@ -36,6 +37,7 @@ import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.*;
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_ATTRIBUTE_KEYS;
 
 /**
  * Cache distribuido en Redis. Se activa SOLO cuando {@code nexadrop.cache.distributed=true}
@@ -150,6 +152,7 @@ public class RedisCacheConfig {
                         config(Duration.ofSeconds(60), generico(PageResponse.class, ProductSummaryView.class))),
                 Map.entry(CACHE_STOCK_COUNTRIES, config(Duration.ofSeconds(60), lista(StockCountryView.class))),
                 Map.entry(CACHE_HOME_SECTIONS, config(Duration.ofSeconds(60), simple(HomeSectionsResponse.class))),
+                Map.entry(CACHE_ATTRIBUTE_KEYS, config(Duration.ofMinutes(15), lista(AttributeKeyView.class))),
                 Map.entry(CACHE_CATEGORY_TREE, config(Duration.ofMinutes(15), lista(CategoryView.class))),
                 Map.entry(CACHE_CATEGORIES_FLAT, config(Duration.ofMinutes(15), lista(CategoryView.class))),
                 Map.entry(CACHE_EU_RESPONSIBLE,

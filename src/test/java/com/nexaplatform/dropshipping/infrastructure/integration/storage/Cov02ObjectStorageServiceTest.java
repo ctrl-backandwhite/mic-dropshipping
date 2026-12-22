@@ -250,4 +250,13 @@ class Cov02ObjectStorageServiceTest {
 
         assertThat(service.listKeys()).containsExactly("bien.jpg");
     }
+
+    @Test
+    void soloEsDeNuestroAlmacenLoQueCuelgaDeSuDireccionPublica() {
+        assertThat(service.esDeNuestroAlmacen(PUBLIC_URL + "/media/ab/c.webp")).isTrue();
+        assertThat(service.esDeNuestroAlmacen("https://cbu01.alicdn.com/img/c.jpg")).isFalse();
+        assertThat(service.esDeNuestroAlmacen(PUBLIC_URL + ".ejemplo.com/c.webp")).isFalse();
+        assertThat(service.esDeNuestroAlmacen("javascript:alert(1)")).isFalse();
+        assertThat(service.esDeNuestroAlmacen(null)).isFalse();
+    }
 }

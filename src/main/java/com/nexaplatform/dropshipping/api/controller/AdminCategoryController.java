@@ -5,6 +5,7 @@ import com.nexaplatform.dropshipping.api.dto.PageResponse;
 import com.nexaplatform.dropshipping.api.dto.in.AdminCategoryUpsertDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminCategoryDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminCategoryMapper;
+import com.nexaplatform.dropshipping.application.service.TopeDePagina;
 import com.nexaplatform.dropshipping.application.usecase.CategoryUseCase;
 import com.nexaplatform.dropshipping.domain.model.Category;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.CategoryIndexer;
@@ -46,7 +47,7 @@ public class AdminCategoryController implements AdminCategoryApi {
     public ResponseEntity<PageResponse<AdminCategoryDtoOut>> listPaged(String q, Boolean hasProducts, int page,
             int size) {
         // Ordered by position then slug — covered by the (position) / (parent_id, position) indexes (v57).
-        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, size),
+        PageRequest pageable = PageRequest.of(Math.max(0, page), TopeDePagina.acota(size),
                 Sort.by(Sort.Order.asc("position"), Sort.Order.asc("slug")));
         Page<Category> result = useCase.findAllPaged(q, hasProducts, pageable);
         return ResponseEntity.ok(PageResponse.map(result, mapper::toDtoOut));

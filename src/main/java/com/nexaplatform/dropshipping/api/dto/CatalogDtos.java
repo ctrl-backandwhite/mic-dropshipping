@@ -299,6 +299,15 @@ public final class CatalogDtos {
                     extraDutyFormatted, dutyGroupId, dutyCovered, shippingCovered, List.of());
         }
 
+        /** Sin nada del proveedor: la foto que aún no está en nuestro almacén no se publica. */
+        public ProductSummaryView sinOrigen() {
+            return new ProductSummaryView(id, slug, title, ImagenDelProveedor.soloSiEsNuestra(mainImage), null, null,
+                    rating, reviewCount, monthlySales, trendScore, status, null, displayPrice, displayCurrency,
+                    displaySymbol, displayFormatted, inventoryCount, availableUnits, verified, originalFormatted,
+                    discountPercent, promotionName, extraDutyCents, extraDutyFormatted, dutyGroupId, dutyCovered,
+                    shippingCovered, stockCountries);
+        }
+
         /** Se garantiza «nunca nulo»: quien consume el JSON no tiene que distinguir ausente de vacío. */
         public ProductSummaryView {
             stockCountries = stockCountries == null ? List.of() : List.copyOf(stockCountries);

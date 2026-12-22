@@ -26,6 +26,7 @@ import com.nexaplatform.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
 import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.api.exception.SesionRequeridaException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.service.CatalogDutyBadgeService;
@@ -37,10 +38,10 @@ import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.OrderAmounts;
 import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.ProductDetailQueryService;
+import com.nexaplatform.dropshipping.application.service.VitrinaDelInvitado;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductHistoryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -150,6 +151,9 @@ class Cov03StorefrontCatalogControllerTest {
     /** Sin cabecera de la app la regla no oculta nada: el mock responde «no oculto». */
     @Mock
     CategoriasOcultasEnLaApp ocultasEnLaApp;
+
+    @org.mockito.Spy
+    VitrinaDelInvitado vitrina = new VitrinaDelInvitado("");
 
     @InjectMocks
     StorefrontCatalogController controller;
@@ -525,7 +529,7 @@ class Cov03StorefrontCatalogControllerTest {
     }
 
     @Test
-    void lasZonasDeEnvioMuestranElProveedorYSuPais() {
+    void lasZonasDeEnvioDanElPaisSinDecirQuienEsElProveedor() {
         SupplierEntity s = proveedor();
         ShippingZoneEntity z = ShippingZoneEntity.builder().id(UUID.randomUUID()).supplier(s).countryCode("ES")
                 .region("EU").active(true).build();
@@ -534,7 +538,7 @@ class Cov03StorefrontCatalogControllerTest {
         List<ShippingZoneView> zonas = controller.shippingZones(s.getId());
 
         assertThat(zonas).hasSize(1);
-        assertThat(zonas.get(0).supplierName()).isEqualTo("Shenzhen Co.");
+        assertThat(zonas.get(0).toString()).doesNotContain("Shenzhen", s.getId().toString());
         assertThat(zonas.get(0).countryCode()).isEqualTo("ES");
     }
 
@@ -734,35 +738,22 @@ class Cov03StorefrontCatalogControllerTest {
 
     @Test
     void lasClavesDeAtributoSalenOrdenadasPorUsoDeMayorAMenor() {
-        // El buscador pinta las facetas en este orden: invertirlo esconde los filtros que de verdad se usan.
-        ProductAttributeEntity color1 = ProductAttributeEntity.builder().attrKey("color").attrValue("rojo").build();
-        ProductAttributeEntity color2 = ProductAttributeEntity.builder().attrKey("color").attrValue("azul").build();
-        ProductAttributeEntity talla = ProductAttributeEntity.builder().attrKey("talla").attrValue("M").build();
-        when(attributeRepository.findAll()).thenReturn(List.of(talla, color1, color2));
+        // El recuento y el orden los hace la base: aquí no se traen filas a memoria.
+        when(attributeRepository.countByKey()).thenReturn(List.of(new AttributeKeyView("color", 2)));
 
-        List<AttributeKeyView> claves = controller.attributeKeys();
-
-        assertThat(claves).extracting(AttributeKeyView::key).containsExactly("color", "talla");
-        assertThat(claves.get(0).usage()).isEqualTo(2L);
+        assertThat(controller.attributeKeys()).containsExactly(new AttributeKeyView("color", 2));
+        verify(attributeRepository, never()).findAll();
     }
 
     @Test
-    void unaEtiquetaSoloDevuelveProductosActivosYHastaElLimitePedido() {
-        // Un producto retirado seguiría etiquetado en base de datos; enseñarlo lleva a una ficha rota.
+    void laEtiquetaSePaginaEnLaBaseConTopeParaElInvitado() {
         ProductEntity activo = producto();
-        ProductEntity otroActivo = producto();
-        ProductEntity retirado = producto();
-        retirado.setStatus(ProductStatus.ARCHIVED);
-        when(tagRepository.findProductIdsByTag("oferta"))
-                .thenReturn(List.of(activo.getId(), retirado.getId(), otroActivo.getId()));
-        when(productRepository.findAllById(any())).thenReturn(List.of(activo, retirado, otroActivo));
-        when(productMapper.toSummary(any(), anyString()))
-                .thenAnswer(inv -> resumen(((ProductEntity) inv.getArgument(0)).getId()));
+        when(productRepository.findVisibleByTag(ProductStatus.ACTIVE, "oferta", PageRequest.of(0, 24)))
+                .thenReturn(List.of(activo));
+        ProductSummaryView vista = resumen(activo.getId());
+        when(productMapper.toSummary(any(), anyString())).thenReturn(vista);
 
-        List<ProductSummaryView> vistos = controller.productsByTag("oferta", "es", 1);
-
-        assertThat(vistos).hasSize(1);
-        assertThat(vistos.get(0).id()).isEqualTo(activo.getId());
+        assertThat(controller.productsByTag("oferta", "es", 5000)).hasSize(1);
     }
 
     /* ==================== emparejado de variantes ==================== */
@@ -855,6 +846,9 @@ class Cov03StorefrontCatalogControllerTest {
         when(productMapper.toSummary(any(), anyString()))
                 .thenAnswer(inv -> resumen(((ProductEntity) inv.getArgument(0)).getId()));
 
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken("yo", "x", List.of()));
+
         assertThat(controller.searchByImage(new ImageSearchRequest(null, "https://x/y.jpg", pedidos), "es"))
                 .hasSize(24);
     }
@@ -881,12 +875,30 @@ class Cov03StorefrontCatalogControllerTest {
         Page<ProductSummaryView> page = new PageImpl<>(List.of());
         when(catalogUseCase.listBestsellers(isNull(), any(), eq("es"))).thenReturn(page);
 
+        SecurityContextHolder.getContext()
+                .setAuthentication(new UsernamePasswordAuthenticationToken("yo", "x", List.of()));
+
         controller.bestsellers(null, 2, 5000, "es");
 
         ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
         verify(catalogUseCase).listBestsellers(isNull(), captor.capture(), eq("es"));
         assertThat(captor.getValue().getPageSize()).isEqualTo(100);
         assertThat(captor.getValue().getPageNumber()).isEqualTo(2);
+    }
+
+    @Test
+    void unInvitadoNoPasaDeLaPrimeraPagina() {
+        assertThatThrownBy(() -> controller.bestsellers(null, 1, 24, "es"))
+                .isInstanceOf(SesionRequeridaException.class);
+        assertThatThrownBy(() -> controller.newest(1, 24, "es")).isInstanceOf(SesionRequeridaException.class);
+        verifyNoInteractions(catalogUseCase, storefrontRead);
+    }
+
+    @Test
+    void lasNovedadesDelInvitadoSeRecortanAUnaRejilla() {
+        controller.newest(0, 5000, "es");
+
+        verify(storefrontRead).productList(0, 24, "es", null, null, null, null, null, "newest");
     }
 
     @Test

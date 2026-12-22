@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 
+import com.nexaplatform.dropshipping.api.dto.StorefrontViews.AttributeKeyView;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
@@ -9,6 +10,11 @@ import java.util.UUID;
 
 public interface ProductAttributeRepository extends JpaRepository<ProductAttributeEntity, UUID> {
     List<ProductAttributeEntity> findByProduct_Id(UUID productId);
+
+    /** Cuántas veces se usa cada clave, contado en la base: antes se cargaban todas las filas en memoria. */
+    @Query("SELECT new com.nexaplatform.dropshipping.api.dto.StorefrontViews$AttributeKeyView(a.attrKey, COUNT(a)) "
+            + "FROM ProductAttributeEntity a GROUP BY a.attrKey ORDER BY COUNT(a) DESC, a.attrKey")
+    List<AttributeKeyView> countByKey();
 
     // DROP-672: las facetas/filtrado operan SOLO sobre atributos neutrales (locale IS NULL); las
     // variantes localizadas son únicamente para mostrar y no fragmentan el índice de facetas.

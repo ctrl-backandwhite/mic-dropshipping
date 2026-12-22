@@ -26,4 +26,5 @@ public class PodBlankProduct {
     private String title;
     private String mainImage;
     private BigDecimal price;
+    private String currency;
 }

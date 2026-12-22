@@ -42,6 +42,8 @@ public class CacheConfig {
      */
     public static final String CACHE_STOCK_COUNTRIES = "stock-countries";
     public static final String CACHE_CATEGORY_TREE = "category-tree";
+    /** Claves de atributo con su recuento: recorre toda la tabla de atributos y la puede pedir cualquiera. */
+    public static final String CACHE_ATTRIBUTE_KEYS = "attribute-keys";
     public static final String CACHE_CATEGORIES_FLAT = "categories-flat";
     public static final String CACHE_SUPPLIERS_FLAT = "suppliers";
     public static final String CACHE_PRICING_AMOUNT = "pricing"; // PricedAmount por productId+ccy
@@ -109,7 +111,7 @@ public class CacheConfig {
                 CACHE_PRODUCT_LIST, CACHE_STOCK_COUNTRIES, CACHE_CATEGORY_TREE, CACHE_CATEGORIES_FLAT,
                 CACHE_SUPPLIERS_FLAT, CACHE_PRICING_AMOUNT, CACHE_CURRENCY_RATES, CACHE_PRODUCT_SPECS,
                 CACHE_PRODUCT_ATTRS, CACHE_SEARCH, CACHE_HOME_SECTIONS, CACHE_EU_RESPONSIBLE, CACHE_EU_WARNINGS,
-                CACHE_CUSTOMS_RULE);
+                CACHE_CUSTOMS_RULE, CACHE_ATTRIBUTE_KEYS);
         mgr.setCaffeine(Caffeine.newBuilder().maximumSize(50_000).expireAfterWrite(5, TimeUnit.MINUTES).recordStats()); // expone métricas a Micrometer
         mgr.setAllowNullValues(false);
         return mgr;

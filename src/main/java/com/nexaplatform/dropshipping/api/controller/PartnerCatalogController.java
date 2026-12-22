@@ -8,9 +8,11 @@ import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nexaplatform.dropshipping.api.dto.StorefrontViews.VariantView;
+import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nexaplatform.dropshipping.api.mapper.ProductListFilters;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
+import com.nexaplatform.dropshipping.infrastructure.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -30,6 +32,10 @@ import java.util.UUID;
  * {@link CatalogUseCase} (priced product reads) and {@link CatalogStorefrontReadService}
  * (storefront view projections), so this controller no longer reaches into the
  * {@code StorefrontCatalogController} bean.
+ *
+ * <p>Una clave de socio la consigue cualquiera por autoservicio, así que ninguna respuesta lleva datos del
+ * proveedor (origen, enlace, identificador, fábrica, textos en chino, fotos en su servidor) salvo que quien
+ * pregunte sea un administrador.
  */
 @RestController
 @RequestMapping("/api/v1/partner/catalog")
@@ -46,32 +52,35 @@ public class PartnerCatalogController implements PartnerCatalogApi {
             UUID supplierId, BigDecimal minPrice, BigDecimal maxPrice, String shipFrom, Boolean shippingSubsidy,
             Boolean selfPickup, Boolean hasVideo, Integer minRating, Integer inventoryMin, String certification,
             String sort) {
-        return storefrontRead.productListFull(page, size, lang,
+        // El filtro por proveedor es de administración: con él se reconstruía el catálogo de cada fábrica.
+        UUID proveedor = SecurityUtils.isAdmin() ? supplierId : null;
+        return sinProveedor(storefrontRead.productListFull(page, size, lang,
                 // promotionId = null: el canal de integración no filtra por promoción (tampoco recibe sus
                 // descuentos). verified = null: la verificación manual es cosa del admin del escaparate.
-                new ProductListFilters(q, categoryId, supplierId, minPrice, maxPrice, shipFrom, shippingSubsidy,
+                new ProductListFilters(q, categoryId, proveedor, minPrice, maxPrice, shipFrom, shippingSubsidy,
                         selfPickup, hasVideo, minRating, inventoryMin, certification, null, null, null),
-                sort);
+                sort));
     }
 
     @Override
     public PageResponse<ProductSummaryView> bestsellers(UUID categoryId, int page, int size, String lang) {
         Pageable pageable = PageRequest.of(page, Math.min(size, 100));
-        return PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang));
+        return sinProveedor(PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang)));
     }
 
     @Override
     public ProductDetailView detail(String slug, String lang) {
-        return catalogUseCase.getProductBySlug(slug, lang);
+        return sinProveedor(catalogUseCase.getProductBySlug(slug, lang));
     }
 
     @Override
     public ProductDetailView detailById(UUID id, String lang) {
-        return catalogUseCase.getProductById(id, lang);
+        return sinProveedor(catalogUseCase.getProductById(id, lang));
     }
 
     @Override
     public ProductDetailView detailByExternal(String source, String externalId, String lang) {
+        exigeAdmin();
         return catalogUseCase.getProductByExternal(source, externalId, lang);
     }
 
@@ -105,40 +114,68 @@ public class PartnerCatalogController implements PartnerCatalogApi {
     @Override
     public PageResponse<ProductSummaryView> productsByCategory(String idOrSlug, int page, int size, String lang,
             String sort) {
-        return storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort);
+        return sinProveedor(storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort));
     }
 
     /* ============================ Variants ============================ */
 
     @Override
     public List<VariantView> productVariants(UUID productId) {
-        return storefrontRead.variantsForProduct(productId);
+        return storefrontRead.variantsForProduct(productId).stream().map(PartnerCatalogController::sinProveedor)
+                .toList();
     }
 
     @Override
     public VariantView variantDetail(UUID id) {
-        return storefrontRead.variantById(id);
+        return sinProveedor(storefrontRead.variantById(id));
     }
 
     @Override
     public VariantView variantBySku(UUID productId, String sku) {
-        return storefrontRead.variantBySku(productId, sku);
+        return sinProveedor(storefrontRead.variantBySku(productId, sku));
     }
 
     /* ============================ Suppliers ============================ */
 
     @Override
     public List<SupplierView> suppliers() {
-        return storefrontRead.suppliers();
+        return SecurityUtils.isAdmin() ? storefrontRead.suppliers() : List.of();
     }
 
     @Override
     public SupplierView supplierDetail(UUID id) {
+        exigeAdmin();
         return storefrontRead.supplierDetail(id);
     }
 
     @Override
     public PageResponse<ProductSummaryView> productsBySupplier(UUID id, int page, int size, String lang, String sort) {
+        exigeAdmin();
         return storefrontRead.productsBySupplier(id, page, size, lang, sort);
+    }
+
+    /* ============================ Lo que no sale ============================ */
+
+    /** No existe para quien no administra: un 403 confirmaría que está. */
+    private static void exigeAdmin() {
+        if (!SecurityUtils.isAdmin()) {
+            throw new NotFoundException("Supplier");
+        }
+    }
+
+    private static ProductDetailView sinProveedor(ProductDetailView ficha) {
+        return ficha == null || SecurityUtils.isAdmin() ? ficha : ficha.sinDatosInternos();
+    }
+
+    private static VariantView sinProveedor(VariantView variante) {
+        return variante == null || SecurityUtils.isAdmin() ? variante : variante.sinOrigen();
+    }
+
+    private static PageResponse<ProductSummaryView> sinProveedor(PageResponse<ProductSummaryView> pagina) {
+        if (SecurityUtils.isAdmin()) {
+            return pagina;
+        }
+        return new PageResponse<>(pagina.items().stream().map(ProductSummaryView::sinOrigen).toList(), pagina.page(),
+                pagina.size(), pagina.totalElements(), pagina.totalPages());
     }
 }

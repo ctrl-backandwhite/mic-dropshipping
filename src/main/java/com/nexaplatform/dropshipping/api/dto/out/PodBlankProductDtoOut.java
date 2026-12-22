@@ -19,5 +19,7 @@ public class PodBlankProductDtoOut {
     String slug;
     String title;
     String mainImage;
+    /** Precio de VENTA en {@link #currency}: el coste no sale de la plataforma. */
     BigDecimal price;
+    String currency;
 }

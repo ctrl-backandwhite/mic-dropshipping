@@ -172,6 +172,11 @@ public class ObjectStorageService {
     }
 
     /** URL pública sin barras finales, para poder concatenar la clave sin duplicar el separador. */
+    /** ¿La dirección apunta a un objeto de NUESTRO almacén? Con la barra: «cdn.nx036.com.otro» no vale. */
+    public boolean esDeNuestroAlmacen(String url) {
+        return url != null && publicUrl != null && !publicUrl.isBlank() && url.startsWith(baseUrl() + "/");
+    }
+
     private String baseUrl() {
         int end = publicUrl.length();
         while (end > 0 && publicUrl.charAt(end - 1) == '/') {

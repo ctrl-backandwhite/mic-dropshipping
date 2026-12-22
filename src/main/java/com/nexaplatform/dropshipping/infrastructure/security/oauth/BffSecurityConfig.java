@@ -192,7 +192,6 @@ public class BffSecurityConfig {
                                 .requestMatchers(HttpMethod.POST, "/api/catalog/cart-suggestions").authenticated()
                                 .requestMatchers(HttpMethod.POST, "/api/catalog/cart-quote").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/catalog/products/*/variants/match").permitAll()
-                                .requestMatchers(HttpMethod.POST, "/api/catalog/products/import-url").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/catalog/products/search-by-image").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/shipping/calculator").permitAll()
                                 .requestMatchers(HttpMethod.POST, "/api/shipping/carbon-footprint").permitAll()
@@ -211,7 +210,9 @@ public class BffSecurityConfig {
                                 .requestMatchers(HttpMethod.POST, "/api/admin/orders", "/api/admin/orders/demo",
                                         "/api/admin/orders/import", "/api/admin/orders/*/cancel",
                                         "/api/admin/orders/*/refund", "/api/admin/orders/bulk-cancel",
-                                        "/api/admin/orders/bulk-refund")
+                                        "/api/admin/orders/bulk-refund",
+                                        // Manda la factura de cualquier cliente al correo que se escriba.
+                                        "/api/admin/orders/*/invoice/send-test")
                                 .hasRole(ADMIN)
                                 // Todo lo demás del admin (pricing/márgenes, dashboard/estadísticas, catálogo, usuarios,
                                 // monedas, impuestos, partners, billing, afiliados…) es EXCLUSIVO de ADMIN.

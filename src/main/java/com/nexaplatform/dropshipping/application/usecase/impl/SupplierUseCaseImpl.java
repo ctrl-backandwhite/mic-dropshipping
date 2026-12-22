@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.TopeDePagina;
 import com.nexaplatform.dropshipping.application.usecase.SupplierUseCase;
 import com.nexaplatform.dropshipping.domain.model.Supplier;
 import com.nexaplatform.dropshipping.domain.repository.SupplierRepository;
@@ -60,7 +61,8 @@ public class SupplierUseCaseImpl implements SupplierUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    public SupplierPage pageAdmin(String q, String country, Boolean verified, int page, int size) {
+    public SupplierPage pageAdmin(String q, String country, Boolean verified, int page, int pedidas) {
+        int size = TopeDePagina.acota(pedidas);
         // Primario: OpenSearch (índice `suppliers`, orden createdAt desc, productCount embebido).
         Optional<SupplierSearchService.IndexedPage> idx = supplierSearchService.pageFromIndex(q, country, verified,
                 page, size);

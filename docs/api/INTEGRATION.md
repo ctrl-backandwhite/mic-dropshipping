@@ -96,14 +96,13 @@ Endpoints bajo `/api/v1/partner/catalog/**` (scope `catalog.read`):
 
 | Verbo | Path | Qué hace |
 |---|---|---|
-| GET | `/products` | Listado con filtros: `q`, `categoryId`, `supplierId`, `minPrice`, `maxPrice`, `shipFrom`, `shippingSubsidy`, `selfPickup`, `hasVideo`, `minRating`, `inventoryMin`, `certification`, `sort` |
+| GET | `/products` | Listado con filtros: `q`, `categoryId`, `minPrice`, `maxPrice`, `shipFrom`, `shippingSubsidy`, `selfPickup`, `hasVideo`, `minRating`, `inventoryMin`, `certification`, `sort` |
 
 `shippingSubsidy=true` devuelve solo los productos con **bolsa de subvención del porte**
 (`shipping_user_cny > 0`), que es lo que abarata el envío al comprador. Sustituyó el 12-oct-2026 a
 `freeShipping`, que filtraba por una marca del producto que está a falso en todo el catálogo.
 | GET | `/products/{slug}` | Detalle (incluye variants, priceTiers, imágenes, video) |
 | GET | `/products/by-id/{uuid}` | Detalle por UUID |
-| GET | `/products/by-external/{source}/{externalId}` | Detalle por SKU externo (e.g. 1688) |
 | GET | `/products/{productId}/variants` | Variantes de un producto (sku, price, stock, options) |
 | GET | `/variants/{id}` | Detalle de una variante |
 | GET | `/products/{productId}/variants/by-sku/{sku}` | Resolver variante por SKU del partner |
@@ -114,9 +113,13 @@ Endpoints bajo `/api/v1/partner/catalog/**` (scope `catalog.read`):
 | GET | `/categories/{idOrSlug}/children` | Hijos un nivel |
 | GET | `/categories/{idOrSlug}/breadcrumb` | Ruta breadcrumb |
 | GET | `/categories/{idOrSlug}/products` | Productos en la categoría |
-| GET | `/suppliers` | Listado de proveedores |
-| GET | `/suppliers/{id}` | Detalle |
-| GET | `/suppliers/{id}/products` | Productos del proveedor |
+
+**Sin datos del proveedor (22-dic-2026).** Una clave de socio se obtiene por autoservicio, así que ninguna respuesta
+lleva origen, enlace, identificador externo, proveedor, marca de fábrica, textos en chino ni fotos alojadas fuera de
+nuestro almacén (esas salen como `null` o no salen). `source`, `externalId`, `sourceUrl`, `supplier` y `brand` son
+siempre `null`. Se retiran para los socios: el filtro `supplierId` (se ignora), `GET /suppliers` (devuelve `[]`),
+`GET /suppliers/{id}`, `/suppliers/{id}/products` y `/products/by-external/{source}/{externalId}` (404). Un
+administrador las conserva.
 
 ### Stock en cada respuesta
 
@@ -206,6 +209,26 @@ identifica con `X-Client: mobile`, igual que en las categorías ocultas; sin cab
 - **Cachés:** el precio cacheado y la ficha incluyen app/web en la clave. Crear, editar, pausar o borrar una promoción vacía
   también `home-sections` y avisa a las demás réplicas.
 
+### Lo que se puede ver sin sesión (22-dic-2026)
+
+| Ruta | Sin sesión | Con sesión |
+|---|---|---|
+| `/api/catalog/bestsellers`, `/products/trending` | solo `page=0`, `size` máx. 100 | `size` máx. 100 |
+| `/api/catalog/products/newest`, `/categories/{idOrSlug}/products` | solo `page=0`, `size` máx. 24 | `size` máx. 100 |
+| `GET /api/catalog/tags/{tag}/products` | `limit` máx. 24 (ordenados por ventas) | `limit` máx. 100 |
+| `POST /api/catalog/products/search-by-image` | máx. 12 resultados, sacados de la primera página | máx. 24 |
+| `GET /api/catalog/products/suggest` | `limit` máx. 20 | igual |
+| `POST /api/catalog/products/import-url` | **401** | igual que antes |
+
+Un invitado que pide `page` mayor que 0 recibe **401** con código `LOGIN_REQUIRED_TO_SEE_MORE` y el mensaje en su
+idioma. Un `size` mayor que el tope no es un error: se recorta. El prerender de la web pagina con la cabecera
+`X-Prerender-Token` (el testigo del limitador).
+
+Las respuestas públicas ya no nombran al proveedor: `POST /api/catalog/shipping/quote` y
+`GET /api/catalog/shipping/rates` pierden `supplierId`, y `GET /api/catalog/shipping/zones` pierde `supplierId` y
+`supplierName`. `GET /api/pod/blank-products` devuelve en `price` el precio de **venta** (antes el coste) y añade
+`currency`; `mainImage` es `null` si la foto no está en nuestro almacén.
+
 ---
 
 ## 5. Conectar tu shop + sync inverso (HMAC)
@@ -221,6 +244,20 @@ POST /api/me/shops
 POST /api/me/shops/{shopId}/inbound-secret/rotate
 → { "inboundSecret": "<43 chars>", "inboundUrl": "/api/v1/integrations/shops/{shopId}/orders" }
 ```
+
+### Qué se publica en tu tienda (22-dic-2026)
+
+`sync` y la publicación de un producto mandan a Shopify o WooCommerce el **precio de venta** de NX036 (canal de
+integración y país de tu cuenta), en **la divisa que declara tu tienda** (se le pregunta antes de publicar), con
+título y descripción en el idioma de tu cuenta (inglés si falta). No viaja ningún dato del proveedor. Solo se publican
+productos activos de categorías activas. Si no se puede, el resultado lleva el motivo:
+`SHOP_PRODUCT_NOT_AVAILABLE`, `SHOP_PRODUCT_NOT_TRANSLATED` o `SHOP_PRICE_UNAVAILABLE` (divisa no soportada o sin
+precio). La respuesta de tu tienda no se copia en el error y se leen como mucho 64 KB de una confirmación.
+
+### Webhooks salientes de socio
+
+Cada evento de pedido (`order.*`) llega **solo al socio que creó el pedido**; los pedidos del escaparate no se avisan a
+ningún socio. `test.ping` sigue llegando a todos los que tienen URL.
 
 ### Recibir pedidos desde tu tienda → crea orden NexaDrop
 
@@ -895,7 +932,7 @@ curl -X POST "$API/api/catalog/products/$PID/reviews" -H "Authorization: Bearer 
 **Atómico:** si una foto se rechaza no se crea la reseña ni se guarda ninguna foto. El tipo se decide por los
 *magic bytes*, nunca por el nombre ni por el `Content-Type`. Las fotos **siempre se recodifican a WebP**, y eso
 elimina los metadatos EXIF (las coordenadas GPS del móvil); la orientación EXIF se aplica antes, de modo que la
-foto no sale tumbada. Se rechaza lo que supere 40 megapíxeles. El nombre del autor y el país los pone el
+foto no sale tumbada. Se rechaza lo que supere 26 megapíxeles; con el servidor ocupado decodificando otras fotos puede responder `503`. El nombre del autor y el país los pone el
 servidor desde el perfil, no el cuerpo.
 
 **Una reseña por usuario y producto:** si el usuario ya tiene una reseña de comprador de ese producto
@@ -1212,6 +1249,14 @@ que envía el formulario.
 
 Normas de redacción (las vigila `TextosOchoIdiomasTest`): portugués de Portugal y de usted («a sua encomenda»);
 alemán, neerlandés, italiano y español de tú; francés de «vous»; chino de «您» y con signos de ancho completo.
+
+### Topes y permisos (22-dic-2026)
+
+- Listados de administración de pedidos, monederos, categorías y proveedores: `size` se recorta a 200.
+- `POST /api/admin/orders/{id}/invoice/send-test?email=` es **solo ADMIN** (OPERATOR: 403).
+- `PUT /api/admin/catalog/variant-values/{id}/image`: la imagen tiene que ser una URL de nuestro almacén de medios o vacía;
+  otra responde 422 `VARIANT_IMAGE_NOT_OURS`.
+- Registro, perfil y direcciones: los nombres no admiten `<` ni `>` (400 `NAME_MARKUP_NOT_ALLOWED`).
 
 ## 7. Rate limits por plan
 

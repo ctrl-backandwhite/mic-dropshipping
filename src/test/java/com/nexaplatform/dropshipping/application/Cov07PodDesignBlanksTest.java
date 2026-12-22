@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.PricingService;
+import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.usecase.impl.PodDesignUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.model.PodBlankProduct;
 import com.nexaplatform.dropshipping.domain.model.PodDesign;
@@ -10,6 +12,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
@@ -25,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -42,9 +46,19 @@ class Cov07PodDesignBlanksTest {
     PodDesignRepository podDesignRepository;
     @Mock
     ProductRepository productRepository;
+    @Mock
+    PricingService pricingService;
 
     @InjectMocks
     PodDesignUseCaseImpl useCase;
+
+    @BeforeEach
+    void precioDeVenta() {
+        PricedAmount venta = mock(PricedAmount.class);
+        when(venta.displayAmount()).thenReturn(new BigDecimal("24.90"));
+        when(venta.displayCurrency()).thenReturn("EUR");
+        when(pricingService.priceFor(any(ProductEntity.class))).thenReturn(venta);
+    }
 
     /* ==================== productos base ==================== */
 
@@ -63,7 +77,9 @@ class Cov07PodDesignBlanksTest {
         assertThat(blanks).hasSize(1);
         assertThat(blanks.get(0).getId()).isEqualTo(valido.getId());
         assertThat(blanks.get(0).getSlug()).isEqualTo(valido.getSlug());
-        assertThat(blanks.get(0).getPrice()).isEqualByComparingTo("9.99");
+        // El precio de VENTA, nunca el coste del proveedor (9,99 CNY en la ficha).
+        assertThat(blanks.get(0).getPrice()).isEqualByComparingTo("24.90");
+        assertThat(blanks.get(0).getCurrency()).isEqualTo("EUR");
     }
 
     @Test
@@ -116,7 +132,7 @@ class Cov07PodDesignBlanksTest {
     }
 
     @Test
-    void laImagenDeLaTarjetaPrefiereElEspejoYSiNoLaOrigen() {
+    void laImagenDeLaTarjetaEsSoloLaDeNuestroAlmacen() {
         ProductEntity conCdn = product(true, "fashion-apparel");
         conCdn.getImages().add(image("http://origen/1.jpg", "http://cdn/1.jpg"));
         ProductEntity soloOrigen = product(true, "fashion-apparel");
@@ -128,7 +144,7 @@ class Cov07PodDesignBlanksTest {
 
         assertThat(blanks.get(0).getMainImage()).isEqualTo("http://cdn/1.jpg");
         // Un cdnUrl en blanco cuenta como "no espejada": si no, la tarjeta pintaría una imagen rota.
-        assertThat(blanks.get(1).getMainImage()).isEqualTo("http://origen/2.jpg");
+        assertThat(blanks.get(1).getMainImage()).isNull();
         assertThat(blanks.get(2).getMainImage()).isNull();
     }
 

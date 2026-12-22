@@ -30,6 +30,7 @@ import com.nexaplatform.dropshipping.api.dto.out.Category1688MappingDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CategoryAttributeSchemaDtoOut;
 import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
+import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontMapper;
@@ -1895,6 +1896,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         // DROP-674: imagen real por color. Una cadena vacía la elimina (volverá a usar
         // la principal).
         String url = imageUrl != null ? imageUrl.trim() : null;
+        if (url != null && !url.isEmpty() && !objectStorage.esDeNuestroAlmacen(url)) {
+            throw new BusinessException(ErrorCode.VARIANT_IMAGE_NOT_OURS.name(),
+                    ErrorCode.VARIANT_IMAGE_NOT_OURS.of("es"));
+        }
         v.setImageSourceUrl(url != null && !url.isEmpty() ? url : null);
         v.setImageCdnUrl(url != null && !url.isEmpty() ? url : null);
         variantValueRepository.save(v);

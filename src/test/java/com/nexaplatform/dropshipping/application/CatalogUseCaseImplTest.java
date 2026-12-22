@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestSupplierRequest;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariant;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantOption;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestVariantValue;
+import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.api.mapper.CatalogStorefrontMapper;
 import com.nexaplatform.dropshipping.api.mapper.ProductBulkExportMapper;
 import com.nexaplatform.dropshipping.application.service.CustomsProfileService;
@@ -51,6 +52,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.contains;
 import static org.mockito.Mockito.mock;
@@ -674,4 +676,16 @@ class CatalogUseCaseImplTest {
                 List.of(), options, null, null);
     }
 
+    @Test
+    void laFotoDeUnValorDeVarianteTieneQueEstarEnNuestroAlmacen() {
+        UUID id = UUID.randomUUID();
+        when(variantValueRepository.findById(id)).thenReturn(Optional.of(new VariantValueEntity()));
+        when(objectStorage.esDeNuestroAlmacen("https://ajeno.example/x.jpg")).thenReturn(false);
+
+        assertThatThrownBy(() -> useCase.setVariantValueImage(id, "https://ajeno.example/x.jpg"))
+                .isInstanceOfSatisfying(BusinessException.class,
+                        e -> assertThat(e.getCode()).isEqualTo("VARIANT_IMAGE_NOT_OURS"));
+
+        verify(variantValueRepository, never()).save(any());
+    }
 }

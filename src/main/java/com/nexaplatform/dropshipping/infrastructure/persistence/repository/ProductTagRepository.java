@@ -12,7 +12,4 @@ public interface ProductTagRepository extends JpaRepository<ProductTagEntity, UU
 
     @Query("SELECT DISTINCT t.tag FROM ProductTagEntity t ORDER BY t.tag")
     List<String> findDistinctTags();
-
-    @Query("SELECT t.product.id FROM ProductTagEntity t WHERE LOWER(t.tag) = LOWER(:tag)")
-    List<UUID> findProductIdsByTag(String tag);
 }
