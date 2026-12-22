@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.persistence.repository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import org.springframework.data.jpa.repository.JpaRepository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,8 +13,8 @@ public interface SupplierRepository extends JpaRepository<SupplierEntity, UUID> 
     Optional<SupplierEntity> findFirstByNameIgnoreCase(String name);
 
     /**
-     * El proveedor cuyo nombre CHINO es ese, para poder cambiar la marca que llega de 1688 —que es
-     * el nombre de la fábrica, en chino— por el latino que ya tenemos guardado.
+     * Los proveedores cuyo nombre CHINO es ese: para cambiar la marca que llega de 1688 —que es el nombre de
+     * la fábrica— por el latino ya guardado, y para no duplicar un proveedor que ya se romanizó.
      */
-    Optional<SupplierEntity> findFirstByNameZh(String nameZh);
+    List<SupplierEntity> findByNameZh(String nameZh);
 }

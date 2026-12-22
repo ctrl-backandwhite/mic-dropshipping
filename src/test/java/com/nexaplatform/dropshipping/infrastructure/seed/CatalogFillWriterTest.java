@@ -183,4 +183,48 @@ class CatalogFillWriterTest {
 
         assertThat(titulo(p, "es")).isEqualTo("Sandalias de tacón 露趾");
     }
+
+    /* ============ la ficha china no guarda la basura de 1688 ============ */
+
+    private static final String WIDGET = "{\"styleType\":\"offer-type-1\",\"items\":\"1044957431501\"}";
+
+    private static ProductTranslationEntity fila(ProductEntity p, String lang) {
+        return p.getTranslations().stream().filter(t -> lang.equals(t.getLanguage())).findFirst().orElseThrow();
+    }
+
+    @Test
+    void write_usaElTituloChinoCuandoLaDescripcionChinaEsElWidgetDe1688() {
+        ProductEntity p = stubProduct("954159512484", "-954159512484");
+
+        writer.write(req("954159512484", TITULO_CHINO), "Vaqueros", "Jeans", "Calças", TITULO_CHINO, "desc es",
+                "desc en", "desc pt", WIDGET, null);
+
+        assertThat(fila(p, "zh").getDescription()).isEqualTo(TITULO_CHINO);
+        assertThat(fila(p, "zh").getShortDescription()).isEqualTo(TITULO_CHINO);
+        assertThat(fila(p, "es").getDescription()).isEqualTo("desc es");
+    }
+
+    @Test
+    void write_noPisaUnaDescripcionChinaBuenaConBasura() {
+        ProductEntity p = stubProduct("954159512484", "-954159512484");
+        p.getTranslations().add(ProductTranslationEntity.builder().product(p).language("zh").title(TITULO_CHINO)
+                .description("浅色修身弹力，适合春季穿着。").build());
+
+        writer.write(req("954159512484", TITULO_CHINO), "Vaqueros", "Jeans", "Calças", TITULO_CHINO, "desc es",
+                "desc en", "desc pt", "null null null", null);
+
+        assertThat(fila(p, "zh").getDescription()).isEqualTo("浅色修身弹力，适合春季穿着。");
+    }
+
+    /** Sin título en chino no hay reserva: nada es mejor que el JSON de un widget. */
+    @Test
+    void write_sinTituloChinoNoGuardaLaBasura() {
+        ProductEntity p = stubProduct("954159512484", "-954159512484");
+
+        writer.write(req("954159512484", "Vaqueros"), "Vaqueros", "Jeans", "Calças", "Vaqueros", "desc es", "desc en",
+                "desc pt", WIDGET, null);
+
+        assertThat(fila(p, "zh").getDescription()).isNull();
+        assertThat(fila(p, "zh").getShortDescription()).isNull();
+    }
 }

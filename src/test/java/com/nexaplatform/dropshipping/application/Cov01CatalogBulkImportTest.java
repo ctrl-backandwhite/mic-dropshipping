@@ -715,6 +715,83 @@ class Cov01CatalogBulkImportTest {
         assertThat(capturedIngest().supplierId()).isNotEqualTo(SUPPLIER_ID);
     }
 
+    /** La carga masiva y el bus crean el proveedor aquí, sin pasar por upsertSupplier. */
+    @Test
+    void unProveedorEnChinoSeCreaRomanizadoConElOriginalAparte() {
+        BulkProductDtoIn r = validRow();
+        r.setSupplierName("义乌市丽羽鞋业商行");
+
+        useCase.createProductManual(r);
+
+        ArgumentCaptor<SupplierEntity> captor = ArgumentCaptor.forClass(SupplierEntity.class);
+        verify(supplierRepository).save(captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo("Yiwu Liyu Footwear Trading");
+        assertThat(captor.getValue().getNameZh()).isEqualTo("义乌市丽羽鞋业商行");
+        assertThat(captor.getValue().getExternalId()).isEqualTo("NAME-yiwu-liyu-footwear-trading");
+    }
+
+    @Test
+    void unProveedorEnChinoConIdentificadorDe1688TambienSeRomaniza() {
+        BulkProductDtoIn r = validRow();
+        r.setSupplierExternalId("b2b-1");
+        r.setSupplierName("义乌市丽羽鞋业商行");
+        when(supplierRepository.findBySourceAndExternalId("1688", "b2b-1")).thenReturn(Optional.empty());
+
+        useCase.createProductManual(r);
+
+        ArgumentCaptor<SupplierEntity> captor = ArgumentCaptor.forClass(SupplierEntity.class);
+        verify(supplierRepository).save(captor.capture());
+        assertThat(captor.getValue().getName()).isEqualTo("Yiwu Liyu Footwear Trading");
+        assertThat(captor.getValue().getNameZh()).isEqualTo("义乌市丽羽鞋业商行");
+    }
+
+    /** Ya romanizado en una carga anterior: se reconoce por el nombre chino y no se duplica. */
+    @Test
+    void unProveedorYaRomanizadoSeReconocePorSuNombreChino() {
+        BulkProductDtoIn r = validRow();
+        r.setSupplierName("义乌市丽羽鞋业商行");
+        SupplierEntity existing = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").nameZh("义乌市丽羽鞋业商行")
+                .build();
+        existing.setId(SUPPLIER_ID);
+        when(supplierRepository.findByNameZh("义乌市丽羽鞋业商行")).thenReturn(List.of(existing));
+
+        useCase.createProductManual(r);
+
+        assertThat(capturedIngest().supplierId()).isEqualTo(SUPPLIER_ID);
+        verify(supplierRepository, never()).save(any(SupplierEntity.class));
+    }
+
+    @Test
+    void unProveedorDadoDeAltaSoloEnLatinoSeReutiliza() {
+        BulkProductDtoIn r = validRow();
+        r.setSupplierName("义乌市丽羽鞋业商行");
+        SupplierEntity existing = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").build();
+        existing.setId(SUPPLIER_ID);
+        when(supplierRepository.findFirstByNameIgnoreCase("Yiwu Liyu Footwear Trading"))
+                .thenReturn(Optional.of(existing));
+
+        useCase.createProductManual(r);
+
+        assertThat(capturedIngest().supplierId()).isEqualTo(SUPPLIER_ID);
+    }
+
+    /** Dos fábricas homófonas romanizan igual: la segunda no puede chocar con la clave de la primera. */
+    @Test
+    void dosFabricasHomofonasNoCompartenIdentificador() {
+        BulkProductDtoIn r = validRow();
+        r.setSupplierName("义乌市丽羽鞋业商行");
+        SupplierEntity otra = SupplierEntity.builder().name("Yiwu Liyu Footwear Trading").nameZh("义乌市丽雨鞋业商行").build();
+        when(supplierRepository.findFirstByNameIgnoreCase("Yiwu Liyu Footwear Trading")).thenReturn(Optional.of(otra));
+        when(supplierRepository.findBySourceAndExternalId("1688", "NAME-yiwu-liyu-footwear-trading"))
+                .thenReturn(Optional.of(otra));
+
+        useCase.createProductManual(r);
+
+        ArgumentCaptor<SupplierEntity> captor = ArgumentCaptor.forClass(SupplierEntity.class);
+        verify(supplierRepository).save(captor.capture());
+        assertThat(captor.getValue().getExternalId()).startsWith("NAME-yiwu-liyu-footwear-trading-");
+    }
+
     @Test
     void elFabricanteSirveDeProveedorCuandoNoSeDeclaraElNombreDelProveedor() {
         BulkProductDtoIn r = validRow();

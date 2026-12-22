@@ -58,6 +58,14 @@ De ahí salen dos trampas que no son evidentes:
 - El título chino de origen (`title_zh`) **no es una traducción**: es el título del proveedor y
   sirve de reserva. En la mayoría de las referencias activas lleva español.
 
+- **La ingesta no guarda chino en lo que ve el comprador** (22-dic-2026). Marca y proveedor: el latino ya guardado
+  gana; si no lo hay, `RomanizadorChino.empresa` (el chino queda en `supplier.name_zh`). Hay DOS caminos que crean
+  proveedor: `upsertSupplier` y `proveedorPorNombre` (carga masiva y bus). `ship_from`: `RomanizadorChino.lugar`.
+  Ficha `zh`: solo entra lo que pasa `TextoDeFichaChina.esUtil`; de reserva, el título chino. La meta no viaja por el
+  bus: `ProductSeoMetadata` rehace la china que no valga.
+- **`RomanizadorChino` es el port de `scripts/romaniza_empresas_zh.py`**: una tabla que se cambie en uno se cambia en
+  el otro. Las lecturas con dos pronunciaciones están en su enum `Lectura`.
+
 ## Convenciones que sorprenden
 
 - **El stock NO se agota.** Es dropshipping: `StockService` es no-op y no hay comprobación de

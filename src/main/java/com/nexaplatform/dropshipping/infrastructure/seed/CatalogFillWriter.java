@@ -1,8 +1,10 @@
 package com.nexaplatform.dropshipping.infrastructure.seed;
 
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.IngestProductRequest;
+import com.nexaplatform.dropshipping.application.service.BulkProductFields;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
 import com.nexaplatform.dropshipping.application.service.SlugDeProducto;
+import com.nexaplatform.dropshipping.application.service.TextoDeFichaChina;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
 import com.nexaplatform.dropshipping.infrastructure.integration.bus.CatalogoBusService;
@@ -10,6 +12,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEn
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -166,10 +169,16 @@ public class CatalogFillWriter {
         if (!filaDelChino && escritoEnChino(title)) {
             return;
         }
-        String texto = !filaDelChino && escritoEnChino(desc) ? null : desc;
-        String shortDesc = texto != null && texto.length() > 2000 ? texto.substring(0, 2000) : texto;
         ProductTranslationEntity existing = p.getTranslations().stream()
                 .filter(t -> lang.equalsIgnoreCase(t.getLanguage())).findFirst().orElse(null);
+        String texto;
+        if (filaDelChino) {
+            // En la ficha china no entra la basura del raspado (widgets de 1688, «null null null», español).
+            texto = TextoDeFichaChina.elegir(desc, existing != null ? existing.getDescription() : null, title);
+        } else {
+            texto = escritoEnChino(desc) ? null : desc;
+        }
+        String shortDesc = StringUtils.truncate(texto, BulkProductFields.MAX_SHORT_DESCRIPTION);
         if (existing != null) {
             existing.setTitle(title);
             existing.setShortDescription(shortDesc);

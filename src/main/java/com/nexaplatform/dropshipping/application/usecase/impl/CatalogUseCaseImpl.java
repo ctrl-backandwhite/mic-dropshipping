@@ -45,6 +45,7 @@ import com.nexaplatform.dropshipping.application.service.FirmaDeVariante;
 import com.nexaplatform.dropshipping.application.service.OrigenDeFicha;
 import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.service.ProductSeoMetadata;
+import com.nexaplatform.dropshipping.application.service.RomanizadorChino;
 import com.nexaplatform.dropshipping.application.service.SlugDeProducto;
 import com.nexaplatform.dropshipping.application.service.SupplierSourceUrl;
 import com.nexaplatform.dropshipping.application.service.TallaCanonica;
@@ -102,6 +103,7 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.annotation.CacheEvict;
@@ -177,6 +179,10 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     private static final String GALLERY = "GALLERY";
     /** Fotos de la DESCRIPCIÓN: van aparte de la galería y el escaparate las pinta en su propia sección. */
     private static final String DETAIL = "DETAIL";
+
+    /** Lo que admiten las columnas de la marca y del nombre del proveedor. */
+    private static final int MAX_BRAND = 200;
+    private static final int MAX_SUPPLIER_NAME = 300;
 
     private static final Slugify SLUG = Slugify.builder().lowerCase(true).build();
 
@@ -282,18 +288,24 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     /* ============ Suppliers ============ */
 
     /**
-     * El nombre de fábrica que se le enseña a quien compra: el latino del proveedor si lo hay.
+     * El nombre de fábrica que se le enseña a quien compra: el latino del proveedor si lo hay, y si no lo
+     * hay, el romanizado. Nunca el chino.
      *
      * <p>Se busca por el TEXTO CHINO, no por el proveedor del producto: hay fichas cuya marca es de
      * una fábrica distinta de la que consta como proveedor —12 medidas en preproducción—, y cruzar
      * por el identificador les ponía el nombre equivocado.
      */
     private String marcaLegible(String marca) {
-        if (marca == null || marca.isBlank() || !TIENE_CHINO.matcher(marca).find()) {
+        if (!tieneChino(marca)) {
             return marca;
         }
-        return supplierRepository.findFirstByNameZh(marca.trim()).map(SupplierEntity::getName)
-                .filter(n -> n != null && !n.isBlank() && !TIENE_CHINO.matcher(n).find()).orElse(marca);
+        return supplierRepository.findByNameZh(marca.trim()).stream().map(SupplierEntity::getName)
+                .filter(n -> Texts.has(n) && !tieneChino(n)).findFirst()
+                .orElseGet(() -> StringUtils.truncate(RomanizadorChino.empresa(marca), MAX_BRAND));
+    }
+
+    private static boolean tieneChino(String texto) {
+        return texto != null && TIENE_CHINO.matcher(texto).find();
     }
 
     @Override
@@ -303,14 +315,13 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                 .orElseGet(() -> SupplierEntity.builder().source(req.source()).externalId(req.externalId()).build());
         // El proveedor llega de 1688 con el nombre en chino. Si ya teníamos uno LATINO guardado no
         // se pisa: la carga vuelve a pasar por aquí cada vez que se reimporta, y sin esto cada
-        // pasada deshacía la romanización y devolvía el chino a la insignia de fabricante. El
-        // original no se pierde: si `name_zh` venía vacío, se queda con él.
+        // pasada deshacía la romanización y devolvía el chino a la insignia de fabricante. Sin nada
+        // latino se romaniza aquí mismo. El original no se pierde: se queda en `name_zh`.
         String entrante = req.name();
-        boolean entranteEnChino = entrante != null && TIENE_CHINO.matcher(entrante).find();
-        boolean guardadoEsLatino = entity.getName() != null && !entity.getName().isBlank()
-                && !TIENE_CHINO.matcher(entity.getName()).find();
+        boolean entranteEnChino = tieneChino(entrante);
+        boolean guardadoEsLatino = Texts.has(entity.getName()) && !tieneChino(entity.getName());
         if (!(entranteEnChino && guardadoEsLatino)) {
-            entity.setName(entrante);
+            entity.setName(StringUtils.truncate(RomanizadorChino.empresa(entrante), MAX_SUPPLIER_NAME));
         }
         entity.setNameZh(req.nameZh() != null && !req.nameZh().isBlank()
                 ? req.nameZh()
@@ -1392,7 +1403,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      */
     private void applyQuickEditScalars(ProductEntity p, AdminProductQuickEditDtoIn req) {
         if (req.getBrand() != null) {
-            p.setBrand(req.getBrand());
+            p.setBrand(marcaLegible(req.getBrand()));
         }
         // Países donde está el producto: null = no se toca; lista (aunque vacía) = así queda. Solo sirve para
         // mostrar y filtrar. Se valida (400 si no es ISO) ANTES de tocar la colección, y se sustituye en el sitio
@@ -3230,27 +3241,51 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
                     ? supplierName.trim()
                     : ("Proveedor " + ext);
             String extId = ext.length() > 100 ? ext.substring(0, 100) : ext;
-            return supplierRepository.save(SupplierEntity.builder().source("1688").externalId(extId).name(name)
-                    .country("CN").verified(false).trustPass(false).build()).getId();
+            return creaProveedor(extId, name);
         }
         // Si se da el nombre del proveedor/fábrica, buscar o CREAR uno con ese nombre —
         // no reutilizar
         // el primer proveedor por defecto (causaba que una camiseta apuntara a la
         // fábrica de zapatos).
         if (supplierName != null && !supplierName.isBlank()) {
-            String name = supplierName.trim();
-            return supplierRepository.findFirstByNameIgnoreCase(name).map(SupplierEntity::getId).orElseGet(() -> {
-                String ext = "NAME-" + SLUG.slugify(name);
-                if (ext.length() > 100) {
-                    ext = ext.substring(0, 100);
-                }
-                return supplierRepository.save(SupplierEntity.builder().source("1688").externalId(ext).name(name)
-                        .country("CN").verified(false).trustPass(false).build()).getId();
-            });
+            return proveedorPorNombre(supplierName.trim());
         }
         if (suppliers.isEmpty())
             throw new BusinessException("No hay proveedores; crea uno antes de importar productos");
         return suppliers.get(0).getId();
+    }
+
+    /**
+     * El proveedor de ese nombre, creándolo si no existe. El nombre puede llegar en chino y estar guardado ya
+     * romanizado: se reconoce por `name_zh`, o por el latino si se dio de alta solo en latino.
+     */
+    private UUID proveedorPorNombre(String name) {
+        Optional<SupplierEntity> conEseNombre = supplierRepository.findFirstByNameIgnoreCase(name);
+        if (conEseNombre.isEmpty() && tieneChino(name)) {
+            String latino = RomanizadorChino.empresa(name);
+            conEseNombre = supplierRepository.findByNameZh(name).stream().findFirst().or(
+                    () -> supplierRepository.findFirstByNameIgnoreCase(latino).filter(s -> !Texts.has(s.getNameZh())));
+        }
+        return conEseNombre.map(SupplierEntity::getId)
+                .orElseGet(() -> creaProveedor(idDeProveedorPorNombre(name), name));
+    }
+
+    /** «NAME-» y el nombre; dos fábricas homófonas romanizan igual y no pueden compartirlo. */
+    private String idDeProveedorPorNombre(String name) {
+        String ext = StringUtils.truncate("NAME-" + SLUG.slugify(RomanizadorChino.empresa(name)), 100);
+        if (tieneChino(name) && supplierRepository.findBySourceAndExternalId("1688", ext).isPresent()) {
+            return StringUtils.truncate(ext, 91) + "-" + Integer.toHexString(name.hashCode());
+        }
+        return ext;
+    }
+
+    /** Alta mínima de un proveedor que llega con una ficha: en latino, con el nombre chino aparte. */
+    private UUID creaProveedor(String externalId, String name) {
+        return supplierRepository
+                .save(SupplierEntity.builder().source("1688").externalId(externalId)
+                        .name(StringUtils.truncate(RomanizadorChino.empresa(name), MAX_SUPPLIER_NAME))
+                        .nameZh(tieneChino(name) ? name : null).country("CN").verified(false).trustPass(false).build())
+                .getId();
     }
 
     /**

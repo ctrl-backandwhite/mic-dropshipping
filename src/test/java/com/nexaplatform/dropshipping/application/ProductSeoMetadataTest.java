@@ -196,4 +196,18 @@ class ProductSeoMetadataTest {
         assertThat(tr.getMetaTitle()).isNull();
         assertThat(tr.getMetaDescription()).isNull();
     }
+
+    /** La meta china con el widget de 1688 o sin un solo ideograma se rehace desde el título. */
+    @Test
+    void laMetaChinaQueEsBasuraSeRehaceDesdeElTitulo() {
+        ProductEntity p = ProductEntity.builder().build();
+        ProductTranslationEntity zh = ProductTranslationEntity.builder().language("zh").title("浅色修身九分裤")
+                .shortDescription("null null null").metaTitle("null").metaDescription("null null null").build();
+        p.getTranslations().add(zh);
+
+        ProductSeoMetadata.generate(p);
+
+        assertThat(zh.getMetaTitle()).isEqualTo("浅色修身九分裤");
+        assertThat(zh.getMetaDescription()).isEqualTo("浅色修身九分裤");
+    }
 }

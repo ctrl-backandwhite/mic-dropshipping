@@ -516,6 +516,15 @@ class Cov02CatalogAdminReadTest {
     }
 
     @Test
+    void laEdicionRapidaConLaMarcaEnChinoLaGuardaRomanizada() {
+        when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
+
+        useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().brand("义乌市丽羽鞋业商行").build(), "es");
+
+        assertThat(producto.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
+    }
+
+    @Test
     void laEdicionRapidaAsignaLosPaisesNormalizadosYSinRepetidos() {
         when(productJpaRepository.findById(producto.getId())).thenReturn(Optional.of(producto));
 

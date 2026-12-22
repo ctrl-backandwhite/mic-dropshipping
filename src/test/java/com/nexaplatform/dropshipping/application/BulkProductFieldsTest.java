@@ -636,4 +636,38 @@ class BulkProductFieldsTest {
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> BulkProductFields.applyCommercialFields(existing(), r))
                 .isInstanceOf(com.nexaplatform.dropshipping.api.exception.ArgumentException.class);
     }
+
+    /** El mapa de idiomas se escribe DESPUÉS del escritor: sin la misma regla, la basura volvía a entrar. */
+    @Test
+    void elMapaDeIdiomasTampocoMeteBasuraEnLaFichaChina() {
+        ProductEntity p = ProductEntity.builder().build();
+        BulkProductDtoIn.BulkTranslation zh = new BulkProductDtoIn.BulkTranslation();
+        zh.setTitle("浅色修身弹力九分裤");
+        zh.setShortDescription("null null null");
+        zh.setDescription("{&quot;styleType&quot;:&quot;offer-type-1&quot;}");
+        BulkProductDtoIn r = new BulkProductDtoIn();
+        r.setTranslations(Map.of("zh", zh));
+
+        BulkProductFields.applyExtraTranslations(p, r);
+
+        ProductTranslationEntity fila = p.getTranslations().iterator().next();
+        assertThat(fila.getShortDescription()).isEqualTo("浅色修身弹力九分裤");
+        assertThat(fila.getDescription()).isEqualTo("浅色修身弹力九分裤");
+    }
+
+    @Test
+    void unaDescripcionChinaBuenaDelMapaSiEntra() {
+        ProductEntity p = ProductEntity.builder().build();
+        BulkProductDtoIn.BulkTranslation zh = new BulkProductDtoIn.BulkTranslation();
+        zh.setTitle("九分裤");
+        zh.setDescription("适合春季穿着的弹力长裤。");
+        BulkProductDtoIn r = new BulkProductDtoIn();
+        r.setTranslations(Map.of("zh", zh));
+
+        BulkProductFields.applyExtraTranslations(p, r);
+
+        ProductTranslationEntity fila = p.getTranslations().iterator().next();
+        assertThat(fila.getDescription()).isEqualTo("适合春季穿着的弹力长裤。");
+        assertThat(fila.getShortDescription()).isEqualTo("适合春季穿着的弹力长裤。");
+    }
 }

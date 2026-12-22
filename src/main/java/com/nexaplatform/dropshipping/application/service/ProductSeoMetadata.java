@@ -81,9 +81,12 @@ public final class ProductSeoMetadata {
         }
     }
 
-    /** Falta, o lleva ideogramas en un idioma que no es el chino (texto colado del origen). */
+    /**
+     * Falta, lleva ideogramas en un idioma que no es el chino (texto colado del origen), o en chino es basura
+     * del raspado.
+     */
     private static boolean needsRegenerating(String current, boolean zh) {
-        return !has(current) || (!zh && hasCjk(current));
+        return !has(current) || (zh ? !TextoDeFichaChina.esUtil(current) : hasCjk(current));
     }
 
     /**
@@ -96,7 +99,10 @@ public final class ProductSeoMetadata {
 
     /** Descripción corta, o la larga, o el propio título; recortada donde Google recorta. */
     private static String metaDescriptionOf(ProductTranslationEntity tr, String title, boolean zh) {
-        String base = Texts.firstNonBlankOr(title, tr.getShortDescription(), tr.getDescription());
+        String base = zh
+                ? Texts.firstNonBlankOr(title,
+                        TextoDeFichaChina.elegir(tr.getShortDescription(), tr.getDescription(), title))
+                : Texts.firstNonBlankOr(title, tr.getShortDescription(), tr.getDescription());
         String metaDescription = sanitize(base, zh);
         if (metaDescription.length() > DESCRIPTION_MAX) {
             metaDescription = metaDescription.substring(0, DESCRIPTION_MAX - 3).trim() + "…";

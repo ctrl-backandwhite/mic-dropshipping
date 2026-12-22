@@ -32,15 +32,25 @@ class ProcedenciaNoVuelveAlChinoTest {
         assertThat(p.getShipFrom()).isEqualTo("Taizhou, Zhejiang");
     }
 
-    /** Sin nada previo se guarda lo que haya, aunque sea chino: lo recoge el barrido después. */
+    /** Sin nada previo ya no entra en chino: se romaniza en la propia ingesta (741 fichas en PRE). */
     @Test
-    @DisplayName("sin nada guardado sí entra, y el barrido lo recoge luego")
-    void sinNadaGuardadoEntra() {
+    @DisplayName("sin nada guardado entra romanizado")
+    void sinNadaGuardadoEntraRomanizado() {
         ProductEntity p = ProductEntity.builder().build();
 
         BulkProductFields.applyCommercialFields(p, conProcedencia("浙江省台州市"));
 
-        assertThat(p.getShipFrom()).isEqualTo("浙江省台州市");
+        assertThat(p.getShipFrom()).isEqualTo("Taizhou, Zhejiang");
+    }
+
+    @Test
+    @DisplayName("un lugar romanizado más largo que la columna se recorta en vez de tumbar la fila")
+    void seRecortaALaColumna() {
+        ProductEntity p = ProductEntity.builder().build();
+
+        BulkProductFields.applyCommercialFields(p, conProcedencia("浙江省" + "龙".repeat(80)));
+
+        assertThat(p.getShipFrom()).hasSize(120);
     }
 
     /** Y una corrección legítima en latino tiene que poder entrar: esto no congela el campo. */

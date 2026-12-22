@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductVa
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
+import org.apache.commons.lang3.StringUtils;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
@@ -30,6 +31,9 @@ public final class BulkProductFields {
 
     /** Lo que admite la columna de descripción corta. */
     public static final int MAX_SHORT_DESCRIPTION = 2000;
+
+    /** Lo que admite la columna de procedencia del envío. */
+    private static final int MAX_SHIP_FROM = 120;
 
     /** Para pasar un importe a porcentaje. */
     private static final BigDecimal CIEN = new BigDecimal("100");
@@ -150,10 +154,8 @@ public final class BulkProductFields {
      * «浙江省台州市» y con `updated_at` de hace minutos: **cada reimportación la reescribía**. Un
      * barrido no le gana a un proceso que escribe encima.
      *
-     * <p>Mismo criterio que el nombre del proveedor, que ya se protegía así: el latino GANA. No se
-     * traduce aquí —el diccionario de topónimos vive en el barrido, con sus provincias y ciudades—,
-     * solo se evita perder lo que ya estaba traducido. Lo que entra en chino sin nada previo se
-     * guarda y lo recoge la siguiente pasada del barrido.
+     * <p>Mismo criterio que el nombre del proveedor: el latino GANA. Lo que entra en chino sin nada latino
+     * previo se romaniza al guardarlo ({@link RomanizadorChino#lugar}).
      */
     private static boolean pisariaElLatinoConChino(String guardado, String queLlega) {
         return guardado != null && !guardado.isBlank() && !TIENE_CHINO.matcher(guardado).find()
@@ -165,7 +167,7 @@ public final class BulkProductFields {
             p.setCertifications(r.getCertifications());
         }
         if (has(r.getShipFrom()) && !pisariaElLatinoConChino(p.getShipFrom(), r.getShipFrom())) {
-            p.setShipFrom(r.getShipFrom());
+            p.setShipFrom(StringUtils.truncate(RomanizadorChino.lugar(r.getShipFrom()), MAX_SHIP_FROM));
         }
         if (r.getLeadTimeDays() != null) {
             p.setLeadTimeDays(r.getLeadTimeDays());
@@ -553,12 +555,17 @@ public final class BulkProductFields {
                 p.getTranslations().add(existing);
             }
             existing.setTitle(tr.getTitle().trim());
-            String shortDesc = Texts.firstNonBlankOr(tr.getTitle(), tr.getShortDescription(), tr.getDescription())
-                    .trim();
-            existing.setShortDescription(shortDesc.length() > MAX_SHORT_DESCRIPTION
-                    ? shortDesc.substring(0, MAX_SHORT_DESCRIPTION)
-                    : shortDesc);
-            existing.setDescription(tr.getDescription() != null ? tr.getDescription().trim() : shortDesc);
+            boolean chino = "zh".equals(language);
+            String shortDesc = chino
+                    ? TextoDeFichaChina.elegir(
+                            Texts.firstNonBlankOr(null, tr.getShortDescription(), tr.getDescription()),
+                            existing.getShortDescription(), tr.getTitle())
+                    : Texts.firstNonBlankOr(tr.getTitle(), tr.getShortDescription(), tr.getDescription());
+            shortDesc = StringUtils.trim(shortDesc);
+            existing.setShortDescription(StringUtils.truncate(shortDesc, MAX_SHORT_DESCRIPTION));
+            String desc = tr.getDescription() != null ? tr.getDescription().trim() : shortDesc;
+            existing.setDescription(
+                    chino ? TextoDeFichaChina.elegir(tr.getDescription(), existing.getDescription(), shortDesc) : desc);
         }
     }
 }

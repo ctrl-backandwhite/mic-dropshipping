@@ -565,8 +565,10 @@ class CatalogUseCaseImplTest {
      */
     @Test
     void laMarcaEnChinoSeCambiaPorElNombreLatinoDelProveedor() {
-        when(supplierRepository.findFirstByNameZh("石狮市橙亚成服装厂")).thenReturn(Optional
-                .of(SupplierEntity.builder().name("Shishi Chengyacheng Garment Factory").nameZh("石狮市橙亚成服装厂").build()));
+        // El primero con ese nombre chino puede seguir sin romanizar: manda el que ya tiene el latino.
+        when(supplierRepository.findByNameZh("石狮市橙亚成服装厂")).thenReturn(List.of(
+                SupplierEntity.builder().name("石狮市橙亚成服装厂").nameZh("石狮市橙亚成服装厂").build(),
+                SupplierEntity.builder().name("Shishi Chengyacheng Garment Factory").nameZh("石狮市橙亚成服装厂").build()));
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-1")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
@@ -576,19 +578,30 @@ class CatalogUseCaseImplTest {
     }
 
     /**
-     * EL control: si ningún proveedor tiene ese nombre chino, la marca se queda como vino. Un
-     * nombre de fábrica traducido a ojo es un error que nadie detecta; en chino, al menos se ve.
-     * Lo recoge después el barrido de mantenimiento, que sí sabe romanizar.
+     * Sin proveedor latino la marca se romaniza al entrar. Antes se dejaba en chino para el barrido, y en
+     * PRE quedaban 19 fábricas a la vista en la insignia de la ficha (22-dic-2026).
      */
     @Test
-    void siNingunProveedorLaResuelveLaMarcaSeQuedaComoVino() {
-        when(supplierRepository.findFirstByNameZh("未知工厂")).thenReturn(Optional.empty());
+    void siNingunProveedorLaResuelveLaMarcaSeRomaniza() {
+        when(supplierRepository.findByNameZh("商丘市睢阳区时隅服装厂")).thenReturn(List.of());
         when(productJpaRepository.findBySourceAndExternalId("1688", "OF-2")).thenReturn(Optional.empty());
         when(productJpaRepository.save(any(ProductEntity.class))).thenAnswer(inv -> inv.getArgument(0));
 
-        ProductEntity saved = useCase.upsertProduct(peticion("OF-2", "未知工厂", null));
+        ProductEntity saved = useCase.upsertProduct(peticion("OF-2", "商丘市睢阳区时隅服装厂", null));
 
-        assertThat(saved.getBrand()).isEqualTo("未知工厂");
+        assertThat(saved.getBrand()).isEqualTo("Shangqiu Suiyang Shiyu Garment Factory");
+    }
+
+    @Test
+    void unProveedorNuevoEnChinoSeGuardaRomanizadoConElOriginalAparte() {
+        when(supplierRepository.findBySourceAndExternalId("1688", "S7")).thenReturn(Optional.empty());
+        when(supplierRepository.save(any(SupplierEntity.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        SupplierEntity s = useCase.upsertSupplier(new IngestSupplierRequest("1688", "S7", "义乌市丽羽鞋业商行", null, "CN",
+                "Yiwu", null, null, false, false, null));
+
+        assertThat(s.getName()).isEqualTo("Yiwu Liyu Footwear Trading");
+        assertThat(s.getNameZh()).isEqualTo("义乌市丽羽鞋业商行");
     }
 
     /** Una marca que ya venía en latín no se consulta siquiera: no hay nada que resolver. */
@@ -600,7 +613,7 @@ class CatalogUseCaseImplTest {
         ProductEntity saved = useCase.upsertProduct(peticion("OF-3", "Yiwu Liyu Footwear Trading", null));
 
         assertThat(saved.getBrand()).isEqualTo("Yiwu Liyu Footwear Trading");
-        verify(supplierRepository, never()).findFirstByNameZh(any());
+        verify(supplierRepository, never()).findByNameZh(any());
     }
 
     /**
