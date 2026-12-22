@@ -2,6 +2,8 @@ package com.nexaplatform.dropshipping.infrastructure.security.sesion;
 
 import com.nexaplatform.dropshipping.api.exception.ErrorCode;
 import com.nexaplatform.dropshipping.application.service.SesionWebService;
+import com.nexaplatform.dropshipping.infrastructure.security.IdiomaDeLaPeticion;
+import com.nexaplatform.dropshipping.infrastructure.security.RutaDeLaPeticion;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -67,7 +69,7 @@ public class SesionWebFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest req) {
-        String ruta = req.getRequestURI();
+        String ruta = RutaDeLaPeticion.de(req);
         return !ruta.startsWith("/api/") || ruta.startsWith("/api/v1/") || SIN_SESION.contains(ruta)
                 || req.getHeader(HttpHeaders.AUTHORIZATION) != null || CookiesDeSesionWeb.lee(req) == null;
     }
@@ -78,7 +80,7 @@ public class SesionWebFilter extends OncePerRequestFilter {
         String id = CookiesDeSesionWeb.lee(req);
         Optional<String> acceso = SesionWebService.pareceIdentificador(id) ? sesiones.accesoDe(id) : Optional.empty();
         if (acceso.isEmpty()) {
-            if (RETIRA_COOKIES.contains(req.getRequestURI())) {
+            if (RETIRA_COOKIES.contains(RutaDeLaPeticion.de(req))) {
                 CookiesDeSesionWeb.quita(res);
             }
             chain.doFilter(req, res);
@@ -100,12 +102,12 @@ public class SesionWebFilter extends OncePerRequestFilter {
 
     private static void rechaza(HttpServletRequest req, HttpServletResponse res) throws IOException {
         String code = ErrorCode.CSRF_REJECTED.name();
-        String idioma = req.getHeader("X-Lang") != null ? req.getHeader("X-Lang") : req.getHeader("Accept-Language");
         res.setStatus(HttpServletResponse.SC_FORBIDDEN);
         res.setCharacterEncoding(StandardCharsets.UTF_8.name());
         res.setContentType(MediaType.APPLICATION_JSON_VALUE);
         // Los mensajes de ErrorCode son constantes nuestras y ninguno lleva comillas dobles.
-        res.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"" + ErrorCode.localize(code, idioma) + "\"}");
+        res.getWriter().write("{\"code\":\"" + code + "\",\"message\":\""
+                + ErrorCode.localize(code, IdiomaDeLaPeticion.de(req)) + "\"}");
     }
 
     /** La misma petición, con la cabecera que el navegador no conoce. */

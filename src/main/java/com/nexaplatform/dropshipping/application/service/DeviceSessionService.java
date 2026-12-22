@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserSessi
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.ClientIpResolver;
+import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -40,6 +41,7 @@ public class DeviceSessionService {
 
     private final UserSessionRepository repository;
     private final WebSessionRepository webSessionRepository;
+    private final GeolocalizacionDelCdn cdn;
     @Value("${nexadrop.security.trusted-proxy-count:1}")
     private int trustedProxyCount;
 
@@ -78,7 +80,7 @@ public class DeviceSessionService {
         }
         row.setDevice(parseDevice(req.getHeader("User-Agent")));
         row.setUserAgent(trim(req.getHeader("User-Agent")));
-        row.setIp(ClientIpResolver.resolve(req, trustedProxyCount));
+        row.setIp(ClientIpResolver.resolve(req, trustedProxyCount, cdn));
         row.setLastSeenAt(Instant.now());
         UUID id = repository.save(row).getId();
         writeCookie(res, token);

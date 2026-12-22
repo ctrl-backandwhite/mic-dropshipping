@@ -49,6 +49,7 @@ public class ReviewRateLimiter {
     static final long IP_POR_HORA = 10;
 
     private final BucketFactory bucketFactory;
+    private final GeolocalizacionDelCdn cdn;
     private final Map<String, Bucket> locales = new ConcurrentHashMap<>();
 
     @Value("${nexadrop.ratelimit.enabled:true}")
@@ -58,7 +59,8 @@ public class ReviewRateLimiter {
     private int trustedProxyCount;
 
     @Autowired
-    public ReviewRateLimiter(BucketFactory bucketFactory) {
+    public ReviewRateLimiter(BucketFactory bucketFactory, GeolocalizacionDelCdn cdn) {
+        this.cdn = cdn;
         this.bucketFactory = bucketFactory;
     }
 
@@ -74,8 +76,8 @@ public class ReviewRateLimiter {
             return;
         }
         List<Regla> reglas = new ArrayList<>();
-        reglas.add(new Regla("review.ip", "review.ip:" + ClientIpResolver.resolve(req, trustedProxyCount), IP_POR_HORA,
-                Duration.ofHours(1)));
+        reglas.add(new Regla("review.ip", "review.ip:" + ClientIpResolver.resolve(req, trustedProxyCount, cdn),
+                IP_POR_HORA, Duration.ofHours(1)));
         if (userId != null) {
             reglas.add(
                     new Regla("review.user.hour", "review.user.hour:" + userId, USUARIO_POR_HORA, Duration.ofHours(1)));

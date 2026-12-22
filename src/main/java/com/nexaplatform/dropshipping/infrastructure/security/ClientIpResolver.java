@@ -11,15 +11,17 @@ public final class ClientIpResolver {
     private ClientIpResolver() {
     }
 
-    public static String resolve(HttpServletRequest req, int trustedProxyCount) {
-        // Detrás de Cloudflare (producción: api.nx036.com), CF-Connecting-IP es la IP REAL del cliente y
-        // Cloudflare SOBRESCRIBE cualquier valor que mande el cliente → no es falsificable por tráfico que
-        // pasa por CF. Es la fuente autoritativa cuando existe, y evita el bypass del rate-limit por
-        // X-Forwarded-For rotado. (Requiere además bloquear el acceso DIRECTO al origen para que
-        // nadie salte Cloudflare; ver nota de despliegue.)
+    public static String resolve(HttpServletRequest req, int trustedProxyCount, GeolocalizacionDelCdn cdn) {
+        // CF-Connecting-IP es la IP real del cliente SOLO si la petición ha pasado por Cloudflare: al origen se
+        // puede llamar directamente, y entonces la escribe quien llama. La prueba es el secreto del CDN. Sin
+        // secreto configurado (local, o un entorno sin CDN) se sigue creyendo, como hasta ahora.
         String cf = req.getHeader("CF-Connecting-IP");
         if (cf != null && !cf.isBlank()) {
-            return cf.trim();
+            if (cdn.vieneDelCdn(req)) {
+                cdn.avisaSiNoHaySecreto();
+                return cf.trim();
+            }
+            cdn.avisaDePeticionSinPrueba();
         }
         String xff = req.getHeader("X-Forwarded-For");
         if (xff == null || xff.isBlank()) {

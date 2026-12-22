@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.application;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
+import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -13,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
@@ -56,6 +58,9 @@ class DeviceSessionServiceTest {
     UserSessionRepository repository;
     @Mock
     com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
+
+    @Spy
+    GeolocalizacionDelCdn cdn;
 
     @InjectMocks
     DeviceSessionService service;

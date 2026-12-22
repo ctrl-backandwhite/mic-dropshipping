@@ -1,5 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 
+import com.nexaplatform.dropshipping.infrastructure.security.RutaDeLaPeticion;
 import com.nimbusds.jwt.JWTClaimsSet;
 import com.nimbusds.jwt.JWTParser;
 import jakarta.servlet.FilterChain;
@@ -30,7 +31,7 @@ public class JwtRevocationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
-        String path = req.getRequestURI();
+        String path = RutaDeLaPeticion.de(req);
         if (!path.startsWith("/api/v1/partner/")) {
             chain.doFilter(req, res);
             return;

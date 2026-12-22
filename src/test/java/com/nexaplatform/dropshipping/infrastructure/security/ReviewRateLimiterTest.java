@@ -44,7 +44,7 @@ class ReviewRateLimiterTest {
                     k -> Bucket.builder().addLimit(
                             Bandwidth.builder().capacity(capacidad).refillIntervally(capacidad, periodo).build())
                             .build());
-        });
+        }, new GeolocalizacionDelCdn());
         ReflectionTestUtils.setField(limiter, "trustedProxyCount", 1);
         SecurityContextHolder.clearContext();
     }

@@ -938,7 +938,7 @@ comprueban los tres cubos y solo si los tres admiten se consume en los tres: una
 
 Además hay un **freno previo y barato en el filtro** de límites (`review.ip.pre`, solo por IP, 30 POST por hora), porque el
 interceptor corre cuando Spring ya leyó el multipart (hasta 10 MB). Compara la ruta decodificada y normalizada
-(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable cuenta) y responde el mismo
+(`/%72eviews`, `//`, `;x`, `/./` y barra final cuentan igual; una ruta indecodificable recibe `400` antes) y responde el mismo
 429 `REVIEW_RATE_LIMITED` con `Retry-After`. Es deliberadamente más holgado que las reglas del interceptor, que
 son las que mandan.
 
@@ -1243,6 +1243,19 @@ En `429`:
 Retry-After: 22
 {"code":"RATE_LIMITED","message":"Too many requests","policy":"partner.catalog.read","retryAfterSeconds":22}
 ```
+
+### A quién se le cuenta (22-dic-2026)
+
+- El `sub` y el `plan` de un Bearer **solo valen si la firma del testigo es nuestra y no ha caducado**. Un token
+  inventado o ilegible cuenta por IP y con el cupo `sandbox`. Lo mismo en `chat.ask` y `cart.suggestions`: por
+  cuenta con sesión, por IP sin ella.
+- La IP del cliente es `CF-Connecting-IP` **solo si la petición demuestra haber pasado por el CDN** (cabecera
+  `X-Nexadrop-Edge` con `CDN_SHARED_SECRET`); si no, la que añade el proxy de confianza. Sin secreto configurado
+  se cree la cabecera, como en local, y queda un aviso en el registro.
+- Límites, revocación y canal de precio miran la ruta **decodificada**. Una ruta que no se puede decodificar
+  responde `400` `INVALID_PATH`.
+- Los `401` de sesión cerrada o testigo revocado llevan `code` `SESSION_REVOKED` o `TOKEN_REVOKED` y el mensaje
+  en el idioma de la petición (`X-Lang` / `Accept-Language`).
 
 Auto-discovery de políticas (público, sin auth): `GET /api/v1/rate-limits`. La publicación de reseñas tiene sus
 propias políticas (`review.*`), documentadas en la sección 6 bis.

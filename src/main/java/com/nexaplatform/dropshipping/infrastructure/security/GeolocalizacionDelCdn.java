@@ -1,11 +1,14 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Duration;
+import java.util.concurrent.atomic.AtomicLong;
 
 /**
  * El país por IP que pone el CDN, y CUÁNDO puede creerse.
@@ -26,6 +29,7 @@ import java.security.MessageDigest;
  * <p>Sin secreto configurado se mantiene el comportamiento de siempre: en local y en cualquier despliegue
  * sin CDN delante no hay nada que demostrar, y exigirlo dejaría la geolocalización muerta en desarrollo.
  */
+@Slf4j
 @Component
 public class GeolocalizacionDelCdn {
 
@@ -35,6 +39,11 @@ public class GeolocalizacionDelCdn {
     /** Cabeceras de país por IP que inyectan los CDN/proxys. Las pone la infraestructura, no el cliente. */
     private static final String[] GEO_HEADERS = {"CF-IPCountry", "X-Vercel-IP-Country", "X-Geo-Country",
             "X-Country-Code"};
+
+    private static final long INTERVALO_DE_AVISO = Duration.ofMinutes(10).toMillis();
+
+    private final AtomicLong ultimoAvisoSinPrueba = new AtomicLong();
+    private final AtomicLong ultimoAvisoSinSecreto = new AtomicLong();
 
     @Value("${nexadrop.security.cdn-shared-secret:}")
     private String secreto;
@@ -73,5 +82,34 @@ public class GeolocalizacionDelCdn {
         }
         return MessageDigest.isEqual(presentado.getBytes(StandardCharsets.UTF_8),
                 secreto.getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Llega {@code CF-Connecting-IP} sin la prueba del CDN: o alguien llama al origen por detrás, o la regla de
+     * Cloudflare no está poniendo el secreto, y entonces los límites por IP se cuentan sobre la IP del proxy y
+     * muchos compradores pueden compartir cupo. Las dos cosas hay que verlas en el registro.
+     */
+    void avisaDePeticionSinPrueba() {
+        if (toca(ultimoAvisoSinPrueba)) {
+            log.warn(
+                    "::> [CDN] CF-Connecting-IP sin la cabecera {} válida: se cuenta por la IP del proxy de "
+                            + "confianza. Si le pasa a todo el tráfico, la regla del CDN no está poniendo el secreto.",
+                    HEADER_CDN);
+        }
+    }
+
+    /** Sin secreto se cree la cabecera: vale en local, pero en un entorno publicado los límites se esquivan. */
+    void avisaSiNoHaySecreto() {
+        if ((secreto == null || secreto.isBlank()) && toca(ultimoAvisoSinSecreto)) {
+            log.warn("::> [CDN] nexadrop.security.cdn-shared-secret vacío: CF-Connecting-IP se cree sin prueba. "
+                    + "En PRE y PRO tiene que estar definido (CDN_SHARED_SECRET).");
+        }
+    }
+
+    /** Un aviso cada diez minutos: la condición la provoca quien llama y no puede inundar el registro. */
+    private static boolean toca(AtomicLong ultimo) {
+        long ahora = System.currentTimeMillis();
+        long antes = ultimo.get();
+        return ahora - antes >= INTERVALO_DE_AVISO && ultimo.compareAndSet(antes, ahora);
     }
 }

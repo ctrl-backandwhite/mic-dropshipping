@@ -30,7 +30,7 @@ class Cov03RateLimitFilterTest {
 
     @BeforeEach
     void preparaFiltro() {
-        filter = new RateLimitFilter();
+        filter = new RateLimitFilter(null, () -> TestigosDePrueba.FIRMADOS, new GeolocalizacionDelCdn());
         chain = mock(FilterChain.class);
     }
 
@@ -69,7 +69,7 @@ class Cov03RateLimitFilterTest {
         BucketFactory redisRoto = (key, capacity, period) -> {
             throw new IllegalStateException("Redis no responde");
         };
-        RateLimitFilter conRedisRoto = new RateLimitFilter(redisRoto);
+        RateLimitFilter conRedisRoto = new RateLimitFilter(redisRoto, () -> null, new GeolocalizacionDelCdn());
         FilterChain c = mock(FilterChain.class);
 
         int ultimoEstado = 0;

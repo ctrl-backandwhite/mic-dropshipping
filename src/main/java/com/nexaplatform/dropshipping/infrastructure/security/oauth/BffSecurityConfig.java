@@ -48,14 +48,8 @@ public class BffSecurityConfig {
         OAuth2TokenValidator<Jwt> accessOnly = jwt -> "access".equals(jwt.getClaimAsString("typ"))
                 ? OAuth2TokenValidatorResult.success()
                 : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Access token required", null));
-        OAuth2TokenValidator<Jwt> notRevoked = jwt -> {
-            long iat = jwt.getIssuedAt() != null ? jwt.getIssuedAt().getEpochSecond() : 0L;
-            return revocation.isStillValid(jwt.getSubject(), iat)
-                    ? OAuth2TokenValidatorResult.success()
-                    : OAuth2TokenValidatorResult.failure(new OAuth2Error("invalid_token", "Token revoked", null));
-        };
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(JwtValidators.createDefaultWithIssuer(issuer),
-                accessOnly, notRevoked));
+                accessOnly, new RevocacionDelSujeto(revocation)));
         return decoder;
     }
 

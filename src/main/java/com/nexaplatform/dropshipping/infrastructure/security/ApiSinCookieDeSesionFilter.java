@@ -67,8 +67,8 @@ public class ApiSinCookieDeSesionFilter extends OncePerRequestFilter {
 
     /** Fuera de la API, y en el acceso, la cookie viaja tal cual. */
     private boolean necesitaSesion(HttpServletRequest request) {
-        String uri = request.getRequestURI();
-        return uri == null || !uri.startsWith(API) || uri.equals(LOGIN);
+        String uri = RutaDeLaPeticion.de(request);
+        return !uri.startsWith(API) || uri.equals(LOGIN);
     }
 
     /** Petición idéntica a la original salvo por la cookie de sesión, que no existe para quien la lea. */
