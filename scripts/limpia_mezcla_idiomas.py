@@ -138,16 +138,20 @@ def _ejesDelEnum():
     el barrido. Medido el 11-oct-2026: 22 fichas con «Medidas» y 20 con «Tamaño», para el mismo
     término chino. Leyéndolo de un solo sitio no pueden volver a separarse.
     """
-    java = (RAIZ / 'backend' / 'src' / 'main' / 'java' / 'com' / 'nexaplatform' / 'dropshipping'
-            / 'domain' / 'enums' / 'EjeDeVariante.java').read_text(encoding='utf-8')
-    mapa = {}
-    for linea in java.splitlines():
-        m = re.match(r'\s+[A-Z_]+\("([^"]+)"((?:,\s*"[^"]+")+)\)[,;]', linea)
-        if m:
-            for zh in re.findall(r'"([^"]+)"', m.group(2)):
-                mapa[zh] = m.group(1)
-    if not mapa:
-        raise SystemExit("no se pudo leer EjeDeVariante.java: el barrido no funciona a ciegas")
+    java = (Path(__file__).resolve().parents[1] / 'src' / 'main' / 'java' / 'com' / 'nexaplatform'
+            / 'dropshipping' / 'domain' / 'enums' / 'EjeDeVariante.java').read_text(encoding='utf-8')
+    mapa, leidas = {}, 0
+    # Sobre el texto entero y no línea a línea: el formateador junta varias constantes por línea, y
+    # leyendo solo la primera de cada una quedaban 6 de 23 términos y 838 claves en chino (22-dic-2026).
+    for m in re.finditer(r'\b[A-Z_]+\(\s*"([^"]+)"((?:\s*,\s*"[^"]+")+)\s*\)', java):
+        leidas += 1
+        for zh in re.findall(r'"([^"]+)"', m.group(2)):
+            mapa[zh] = m.group(1)
+    # La lista de constantes acaba en el primer «;» que no esté en un comentario.
+    lista = re.sub(r'//[^\n]*', '', java.split('enum EjeDeVariante {', 1)[1]).split(';', 1)[0]
+    constantes = len(re.findall(r'\b[A-Z_]+\(', lista))
+    if not mapa or leidas < constantes:
+        raise SystemExit(f"EjeDeVariante.java: leídas {leidas} de {constantes} constantes; el barrido no trabaja a medias")
     return mapa
 
 
