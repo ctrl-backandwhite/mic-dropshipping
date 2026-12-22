@@ -102,7 +102,8 @@ class SavedCartServiceTest {
     void elMergeSubeCadaLineaValidaEIgnoraLosNulos() {
         when(repo.findByUserIdAndProductIdAndVariantId(any(), any(), any())).thenReturn(Optional.empty());
 
-        service.merge(userId, Arrays.asList(dto(productId, null, 1), null, dto(UUID.randomUUID(), variantId, 2)));
+        service.merge(userId,
+                Arrays.asList(dto(productId, null, 1), null, dto(null, null, 1), dto(UUID.randomUUID(), variantId, 2)));
 
         verify(repo, times(2)).save(any());
     }

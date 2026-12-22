@@ -14,38 +14,45 @@ import os
 import re
 import sys
 
-RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "backend", "src", "main", "java")
+RAIZ = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "src", "main", "java")
 SALIDA = os.path.join(os.path.dirname(os.path.abspath(__file__)), "zap", "urls-api.txt")
 
-CLASE = re.compile(r'@RequestMapping\("([^"]+)"\)')
-METODO = re.compile(r'@(Get|Post|Put|Patch|Delete)Mapping\((?:value\s*=\s*)?"([^"]*)"\)')
-SOLO = re.compile(r'@(Get|Post|Put|Patch|Delete)Mapping\s*$')
+CLASE = re.compile(r'@RequestMapping\((?:value\s*=\s*)?"([^"]+)"')
+METODO = re.compile(r'@(Get|Post|Put|Patch|Delete)Mapping\b(?:\((?:(?:value|path)\s*=\s*)?"([^"]*)")?')
+
+
+def metodos_y_rutas():
+    """Pares (método, ruta) de toda la API.
+
+    El prefijo suele estar en el controlador y los métodos en la interfaz `*Api` que implementa. Mirando cada
+    fichero por separado se perdían dos de cada tres rutas, y con ellas el checkout, la cartera y el acceso.
+    """
+    clases = {}
+    for base, _, ficheros in os.walk(RAIZ):
+        for f in ficheros:
+            if f.endswith(".java"):
+                with open(os.path.join(base, f), encoding="utf-8", errors="replace") as fuente:
+                    clases[f[:-5]] = fuente.read()
+    encontradas = set()
+    for nombre, texto in clases.items():
+        metodos = METODO.findall(texto)
+        if not metodos:
+            continue
+        propio = CLASE.search(texto)
+        prefijos = [propio.group(1)] if propio else [
+            m.group(1) for otro in clases.values()
+            if re.search(r"implements[^{]*\b" + nombre + r"\b", otro) and (m := CLASE.search(otro))]
+        for prefijo in prefijos or [""]:
+            for metodo, sufijo in metodos:
+                ruta = sufijo if sufijo.startswith("/api") else (prefijo.rstrip("/") + "/" + sufijo.lstrip("/"))
+                if ruta.startswith("/api"):
+                    encontradas.add((metodo.upper(), ruta.rstrip("/")))
+    return encontradas
 
 
 def rutas():
-    encontradas = set()
-    for base, _, ficheros in os.walk(RAIZ):
-        for f in ficheros:
-            if not f.endswith(".java"):
-                continue
-            ruta = os.path.join(base, f)
-            texto = open(ruta, encoding="utf-8", errors="replace").read()
-            if "@RequestMapping" not in texto and "Mapping(" not in texto:
-                continue
-            m = CLASE.search(texto)
-            prefijo = m.group(1) if m else ""
-            if not prefijo.startswith("/api"):
-                continue
-            encontradas.add(prefijo)
-            for _, sufijo in METODO.findall(texto):
-                if sufijo.startswith("/api"):
-                    encontradas.add(sufijo)
-                elif sufijo:
-                    encontradas.add(prefijo.rstrip("/") + "/" + sufijo.lstrip("/"))
-            for linea in texto.splitlines():
-                if SOLO.search(linea.strip()):
-                    encontradas.add(prefijo)
-    return encontradas
+    """Las que ZAP visita: solo lecturas."""
+    return {ruta for metodo, ruta in metodos_y_rutas() if metodo == "GET"}
 
 
 def concretar(rutas_crudas):
@@ -79,6 +86,9 @@ def concretar(rutas_crudas):
 if __name__ == "__main__":
     base = sys.argv[1] if len(sys.argv) > 1 else "http://localhost:18082"
     finales = concretar(rutas())
+    if not finales:
+        # Con la ruta mal puesta salían 0 y ZAP pasaba en verde sin haber tocado la API.
+        sys.exit(f"ninguna ruta encontrada en {RAIZ}")
     os.makedirs(os.path.dirname(SALIDA), exist_ok=True)
     with open(SALIDA, "w") as f:
         for r in finales:

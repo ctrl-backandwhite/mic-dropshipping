@@ -4,6 +4,15 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.16] — 2026-12-22
+
+- **Un cuerpo incompleto responde 400, no 500**, en la cotización de envío, importar por dirección, reservas de mentor,
+  acciones por lote de usuarios y proveedores, y la equivalencia de categorías. Anunciar una promoción que no existe es
+  un 404, y pedir como JSON una página de baja, un 406.
+- **Se comprueban reglas que estaban escritas y nadie aplicaba**: textos legales sin título o con una versión que no es una
+  fecha, e impuestos de país o región fuera de 0-100 %.
+- Una línea sin producto ya no hace perder el resto de la cesta al entrar.
+
 ## [0.1.0-alpha.15] — 2026-12-22
 
 - **El anuncio de una campaña y los avisos de afiliado, de soporte y del plan se leen en el idioma de la pantalla**: guardan sus ocho textos al

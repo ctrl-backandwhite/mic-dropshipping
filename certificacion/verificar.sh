@@ -143,12 +143,13 @@ zap() {
   token=$(python3 -c "import json;print(json.load(open('actores.json'))['u1']['token'])" 2>/dev/null)
   [ -z "$token" ] && { rojo "  sin token de usuario: el escaneo no cubriría nada"; return 1; }
 
-  python3 generar_urls_api.py "$API" >/dev/null 2>&1
+  python3 generar_urls_api.py "$API" >/dev/null || { rojo "  sin rutas: el escaneo no cubriría nada"; return 1; }
+  cp semillas_zap.py zap/semillas_zap.py
   local n; n=$(grep -c "" zap/urls-api.txt 2>/dev/null || echo 0)
   gris "  $n URLs de la API como semilla, con sesión de usuario"
 
   docker run --rm --network host -v "$AQUI/zap":/zap/wrk:rw zaproxy/zap-stable \
-    zap-baseline.py -t "$API" -r zap-api.html -J zap-api.json -I -m 5 \
+    zap-baseline.py -t "$API" -r zap-api.html -J zap-api.json -I -m 5 --hook=/zap/wrk/semillas_zap.py \
     -z "-config replacer.full_list(0).description=auth \
         -config replacer.full_list(0).enabled=true \
         -config replacer.full_list(0).matchtype=REQ_HEADER \

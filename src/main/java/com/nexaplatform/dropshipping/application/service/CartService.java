@@ -155,7 +155,7 @@ public class CartService {
     public List<CartItemDto> merge(UUID userId, List<CartItemDto> items) {
         if (items != null) {
             for (CartItemDto dto : items) {
-                if (dto != null) {
+                if (dto != null && dto.productId() != null) {
                     save(userId, dto, true);
                 }
             }

@@ -7,6 +7,7 @@ import com.nexaplatform.dropshipping.api.dto.out.EnrollmentDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.MentorDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -60,7 +61,7 @@ public interface AcademyApi {
 
     @Operation(summary = "Book a session with a mentor")
     @PostMapping("/me/mentors/bookings")
-    BookingDtoOut book(Authentication auth, @RequestBody BookingDtoIn req);
+    BookingDtoOut book(Authentication auth, @Valid @RequestBody BookingDtoIn req);
 
     @Operation(summary = "List the current user's mentor bookings")
     @GetMapping("/me/mentors/bookings")

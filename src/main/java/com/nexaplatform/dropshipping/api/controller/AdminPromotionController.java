@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api.controller;
 import com.nexaplatform.dropshipping.api.AdminPromotionApi;
 import com.nexaplatform.dropshipping.api.dto.in.AdminPromotionDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.AdminPromotionDtoOut;
+import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.application.service.PromotionAdminService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
@@ -49,7 +50,7 @@ public class AdminPromotionController implements AdminPromotionApi {
     @Override
     public ResponseEntity<Map<String, Object>> announce(UUID id) {
         PromotionEntity p = promotionAdminService.list().stream().filter(x -> x.getId().equals(id)).findFirst()
-                .orElseThrow();
+                .orElseThrow(() -> new NotFoundException("Promotion"));
         Map<String, Object> out = new HashMap<>();
         out.put("notified", promotionAdminService.announce(p));
         return ResponseEntity.ok(out);

@@ -9,6 +9,9 @@ import com.nexaplatform.dropshipping.api.dto.out.AdminUserPageDtoOut;
 import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -111,7 +114,7 @@ public class AdminUsersListController implements AdminUsersListApi {
 
     /** Bulk change the role of the selected users. */
     @PutMapping("/bulk-role")
-    public ResponseEntity<Map<String, Object>> bulkRole(@RequestBody BulkRoleRequest req) {
+    public ResponseEntity<Map<String, Object>> bulkRole(@Valid @RequestBody BulkRoleRequest req) {
         return bulkApply(req.ids(), id -> useCase.changeRole(id, req.role()));
     }
 
@@ -121,7 +124,7 @@ public class AdminUsersListController implements AdminUsersListApi {
         return bulkApply(ids, useCase::deleteUser);
     }
 
-    public record BulkRoleRequest(List<UUID> ids, String role) {
+    public record BulkRoleRequest(@NotNull List<UUID> ids, @NotBlank String role) {
     }
 
     /** Runs an action over each id, isolating failures so one bad id never aborts the batch. */

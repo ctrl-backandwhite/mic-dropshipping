@@ -4,6 +4,9 @@ import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CountryRegionEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -39,7 +42,8 @@ public class AdminCountryRegionController {
         }
     }
 
-    public record UpsertRegionDtoIn(@NotBlank String name, Integer rateBps, boolean active, Integer position) {
+    public record UpsertRegionDtoIn(@NotBlank String name, @Min(0) @Max(10_000) Integer rateBps, boolean active,
+            Integer position) {
     }
 
     @Operation(summary = "List regions of a country (admin, includes inactive)")
@@ -51,7 +55,7 @@ public class AdminCountryRegionController {
     @Operation(summary = "Create/update a region of a country")
     @PutMapping("/{country}/{code}")
     public ResponseEntity<RegionDtoOut> upsert(@PathVariable String country, @PathVariable String code,
-            @RequestBody UpsertRegionDtoIn req) {
+            @Valid @RequestBody UpsertRegionDtoIn req) {
         return ResponseEntity.ok(RegionDtoOut.from(countryTaxService.regionUpsert(country, code, req.name(),
                 req.rateBps(), req.active(), req.position())));
     }

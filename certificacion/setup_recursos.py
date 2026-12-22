@@ -95,6 +95,15 @@ if (saldo.json or {}).get("balanceUsdCents", 0) < 10000:
     saldo = h.call("GET", "/api/me/wallet", token=U1["token"])
     print(f"  · saldo acreditado (local)  {(saldo.json or {}).get('balanceFormatted')}")
 
+# Los destinos de 4PX están apagados en las migraciones (solo DDP) y en local es el único con tarifa guardada:
+# se enciende España en la base LOCAL para que el checkout cree pedidos de verdad. El backend local necesita
+# además FOURPX_APP_KEY/SECRET con cualquier valor (ver README): sin credenciales no mira ni la tabla.
+h.sql("INSERT INTO carrier_shipping_zone (id, country_code, country_name, zone, base_cents, per_kg_cents,"
+      " eta_min_days, eta_max_days, enabled, created_at, carrier) SELECT gen_random_uuid(), country_code,"
+      " country_name, zone, base_cents, per_kg_cents, eta_min_days, eta_max_days, true, now(), 'FOURPX'"
+      " FROM carrier_shipping_zone WHERE country_code = 'ES' AND carrier = 'YUNEXPRESS'"
+      " ON CONFLICT (carrier, country_code) DO UPDATE SET enabled = true")
+
 # Pedido de user1 (el recurso más valioso para los IDOR).
 ped = h.call("POST", "/api/me/orders/checkout", token=U1["token"], body={
     "shippingAddressId": U1.get("addressId"),

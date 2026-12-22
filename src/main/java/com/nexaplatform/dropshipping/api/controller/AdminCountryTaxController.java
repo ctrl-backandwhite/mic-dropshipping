@@ -4,6 +4,9 @@ import com.nexaplatform.dropshipping.application.service.CountryTaxService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.CountryTaxRateEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -37,7 +40,7 @@ public class AdminCountryTaxController {
         }
     }
 
-    public record UpsertTaxDtoIn(@NotBlank String label, int rateBps, boolean active) {
+    public record UpsertTaxDtoIn(@NotBlank String label, @Min(0) @Max(10_000) int rateBps, boolean active) {
     }
 
     @Operation(summary = "List configured country tax rates")
@@ -48,7 +51,8 @@ public class AdminCountryTaxController {
 
     @Operation(summary = "Create/update the tax rate for a country")
     @PutMapping("/{country}")
-    public ResponseEntity<CountryTaxDtoOut> upsert(@PathVariable String country, @RequestBody UpsertTaxDtoIn req) {
+    public ResponseEntity<CountryTaxDtoOut> upsert(@PathVariable String country,
+            @Valid @RequestBody UpsertTaxDtoIn req) {
         return ResponseEntity
                 .ok(CountryTaxDtoOut.from(countryTaxService.upsert(country, req.label(), req.rateBps(), req.active())));
     }

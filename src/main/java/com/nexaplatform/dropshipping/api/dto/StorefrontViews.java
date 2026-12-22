@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.api.dto;
 import com.nexaplatform.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nexaplatform.dropshipping.application.service.ImagenDelProveedor;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 
 import java.math.BigDecimal;
 import java.time.LocalDate;
@@ -67,7 +68,7 @@ public final class StorefrontViews {
             BigDecimal cost, String currency) {
     }
 
-    public record ShippingQuoteRequest(UUID productId, UUID variantId, int quantity, String country) {
+    public record ShippingQuoteRequest(@NotNull UUID productId, UUID variantId, int quantity, String country) {
     }
 
     public record AttributeKeyView(String key, long usage) {

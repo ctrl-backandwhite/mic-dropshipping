@@ -9,6 +9,8 @@ import com.nexaplatform.dropshipping.api.exception.ErrorMessages;
 import com.nexaplatform.dropshipping.api.mapper.AdminSupplierMapper;
 import com.nexaplatform.dropshipping.application.usecase.SupplierUseCase;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.SupplierIndexer;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotNull;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -86,7 +88,7 @@ public class AdminSupplierController implements AdminSupplierApi {
 
     /** Bulk verify/unverify the selected suppliers (sets the flag to a specific value). */
     @PutMapping("/bulk-verify")
-    public ResponseEntity<Map<String, Object>> bulkVerify(@RequestBody BulkVerifyRequest req) {
+    public ResponseEntity<Map<String, Object>> bulkVerify(@Valid @RequestBody BulkVerifyRequest req) {
         return bulkApply(req.ids(), id -> useCase.setVerified(id, req.verified()));
     }
 
@@ -96,7 +98,7 @@ public class AdminSupplierController implements AdminSupplierApi {
         return bulkApply(ids, useCase::delete);
     }
 
-    public record BulkVerifyRequest(List<UUID> ids, boolean verified) {
+    public record BulkVerifyRequest(@NotNull List<UUID> ids, boolean verified) {
     }
 
     /** Runs an action over each id, isolating failures so one bad id never aborts the batch. */

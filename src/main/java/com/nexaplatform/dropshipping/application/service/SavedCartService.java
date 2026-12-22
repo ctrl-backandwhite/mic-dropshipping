@@ -49,7 +49,7 @@ public class SavedCartService {
     public List<SavedCartItemDto> merge(UUID userId, List<SavedCartItemDto> items) {
         if (items != null) {
             for (SavedCartItemDto dto : items) {
-                if (dto != null) {
+                if (dto != null && dto.productId() != null) {
                     save(userId, dto);
                 }
             }

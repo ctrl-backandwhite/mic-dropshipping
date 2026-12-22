@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpMediaTypeNotAcceptableException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -178,6 +179,12 @@ public class GlobalExceptionHandler {
             org.springframework.web.HttpMediaTypeNotSupportedException ex) {
         return new ResponseEntity<>(body("VE006", "Content-Type no soportado", List.of(ex.getMessage())),
                 HttpStatus.UNSUPPORTED_MEDIA_TYPE);
+    }
+
+    // Se pide un formato que la ruta no da (JSON en una página de baja). Sin cuerpo: tampoco se podría escribir en él.
+    @ExceptionHandler(HttpMediaTypeNotAcceptableException.class)
+    public ResponseEntity<Void> handleNotAcceptable(HttpMediaTypeNotAcceptableException ex) {
+        return ResponseEntity.status(HttpStatus.NOT_ACCEPTABLE).build();
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)

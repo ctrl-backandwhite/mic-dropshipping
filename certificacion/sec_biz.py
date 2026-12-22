@@ -34,7 +34,7 @@ def checkout(actor, direccion, cantidad=1, extra=None, idem=None):
 
 
 # ── SEC-BIZ-01 · Doble gasto: dos pagos simultáneos con saldo para uno solo ──
-h.sql(f"UPDATE wallet SET balance_usd_cents = 2000 WHERE user_id = '{U1['id']}'")
+h.sql(f"UPDATE wallet SET balance_usd_cents = 3000 WHERE user_id = '{U1['id']}'")
 antes = saldo_de(U1)
 
 with concurrent.futures.ThreadPoolExecutor(max_workers=6) as pool:
@@ -46,6 +46,10 @@ despues = saldo_de(U1)
 r.case("SEC-BIZ-01", "seis pagos concurrentes no dejan el saldo en negativo",
        despues is not None and despues >= 0,
        f"saldo antes={antes} después={despues} pedidos creados={len(creados)}")
+
+# Sin un solo pedido creado los dos casos pasan sin haber probado nada: así estuvo hasta el 22-dic-2026.
+r.case("SEC-BIZ-01a", "con saldo para un pedido, alguno de los seis pagos prospera",
+       len(creados) >= 1, f"estados={sorted(x.status for x in respuestas)}")
 
 gastado = (antes or 0) - (despues or 0)
 esperado = sum(int(float((x.json or {}).get("total", 0)) * 100) for x in creados)

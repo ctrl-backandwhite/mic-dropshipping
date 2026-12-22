@@ -78,7 +78,8 @@ for ruta in ["/api/admin/orders/demo", "/api/me/wallet/confirm-mock"]:
            s in (401, 403, 400, 404), f"status={s}")
 
 # Actuator: solo health. El resto revela configuración, beans, variables de entorno…
-for expuesto, ruta in [(True, "/actuator/health"), (False, "/actuator/env"), (False, "/actuator/beans"),
+# Se mira `liveness`: `/actuator/health` da 503 en local, donde no hay servidor de correo.
+for expuesto, ruta in [(True, "/actuator/health/liveness"), (False, "/actuator/env"), (False, "/actuator/beans"),
                        (False, "/actuator/configprops"), (False, "/actuator/mappings")]:
     # SIN seguir la redirección: un 302 hacia /login ES un acceso denegado, pero si el cliente la sigue
     # acaba en la página de login con 200 y el caso parece un endpoint abierto de par en par.

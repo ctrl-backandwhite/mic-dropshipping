@@ -4,6 +4,7 @@ import com.nexaplatform.dropshipping.application.service.LegalDocumentService;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.LegalDocumentEntity;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -71,7 +72,7 @@ public class AdminLegalController {
     @Operation(summary = "Guardar el contenido de un documento (no publica ni avisa)")
     @PutMapping("/{docType}/{lang}")
     public ResponseEntity<Map<String, Object>> save(@PathVariable String docType, @PathVariable String lang,
-            @RequestBody GuardarRequest req, Authentication auth) {
+            @Valid @RequestBody GuardarRequest req, Authentication auth) {
         if (!service.tipoValido(docType)) {
             return ResponseEntity.notFound().build();
         }
@@ -81,7 +82,7 @@ public class AdminLegalController {
 
     @Operation(summary = "Publicar TODOS los documentos con una versión nueva y avisar a los usuarios")
     @PostMapping("/publish")
-    public ResponseEntity<Map<String, Object>> publish(@RequestBody PublicarRequest req, Authentication auth) {
+    public ResponseEntity<Map<String, Object>> publish(@Valid @RequestBody PublicarRequest req, Authentication auth) {
         String quien = auth != null ? auth.getName() : "admin";
         int avisados = service.publicar(req.version(), quien);
         // Se devuelve a cuántos se avisó, no cuántos documentos se publicaron: lo segundo es siempre el

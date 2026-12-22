@@ -29,6 +29,7 @@ import com.nexaplatform.dropshipping.api.dto.out.CatalogImageDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CatalogPriceTierDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -246,7 +247,7 @@ public interface StorefrontCatalogApi {
 
     @Operation(summary = "Quote shipping options for a product to a country")
     @PostMapping("/shipping/quote")
-    List<ShippingQuoteItem> shippingQuote(@RequestBody ShippingQuoteRequest req);
+    List<ShippingQuoteItem> shippingQuote(@Valid @RequestBody ShippingQuoteRequest req);
 
     /* =========================== HOME SECTIONS (DROP-20) =========================== */
 
@@ -268,7 +269,8 @@ public interface StorefrontCatalogApi {
 
     @Operation(summary = "Resolve a 1688/taobao/aliexpress/ebay URL against the catalog")
     @PostMapping("/products/import-url")
-    ImportUrlResponse importByUrl(@RequestBody ImportUrlRequest req, @RequestParam(defaultValue = "es") String lang);
+    ImportUrlResponse importByUrl(@Valid @RequestBody ImportUrlRequest req,
+            @RequestParam(defaultValue = "es") String lang);
 
     /* =========================== IMAGE SEARCH MOCK (DROP-16) =========================== */
 

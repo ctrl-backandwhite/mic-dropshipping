@@ -29,6 +29,7 @@ import com.nexaplatform.dropshipping.api.dto.in.ReorderProductImagesDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.BulkResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.Category1688MappingDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.CategoryAttributeSchemaDtoOut;
+import com.nexaplatform.dropshipping.api.exception.ArgumentException;
 import com.nexaplatform.dropshipping.api.exception.BusinessException;
 import com.nexaplatform.dropshipping.application.service.PaisesDelProducto;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
@@ -530,6 +531,9 @@ public class AdminCatalogController implements AdminCatalogApi {
 
     @PostMapping("/category-1688-mappings")
     public ResponseEntity<UUID> upsertCategory1688Mapping(@RequestBody Map<String, String> body) {
+        if (body.get("categoryId") == null) {
+            throw new ArgumentException("AE001", "Falta categoryId", List.of("categoryId"));
+        }
         UUID categoryId = UUID.fromString(body.get("categoryId"));
         UUID id = catalogUseCase.upsertCategory1688Mapping(body.get("external1688Id"), body.get("external1688Name"),
                 categoryId);
