@@ -23,6 +23,7 @@ El script se niega a arrancar si `API` no apunta a localhost.
 | `setup_recursos.py` | Recursos **reales** de user1 (pedido, dirección, wallet, clave de API, sourcing, afiliado) |
 | `runner.py` | Registro de casos: PASA / FALLA / SIN EJECUTAR, e informes en `resultados/` |
 | `sec_*.py` | Los bloques del plan |
+| `sec_sesion.py` | La sesión de la web: fijación, CSRF, cookie robada tras salir, renovación simultánea y que ningún testigo llegue al navegador. También sirve contra PRE: `CERT_EMAIL=… CERT_PASS=… python3 sec_sesion.py https://pre.nx036.com` |
 | `generar_urls_api.py` | Extrae las rutas de la API del código para dárselas a ZAP |
 | `PLAN_PENTEST_CERT.md` | El plan: casos, actores y resultados esperados |
 

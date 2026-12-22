@@ -24,9 +24,8 @@ def crear_usuario(etiqueta, ts):
     if r.status not in (200, 201):
         print(f"  ! registro de {etiqueta} devolvió {r.status}: {r.body[:160]}")
         return None
-    a = h.activate(email)
-    if a is None or a.status not in (200, 204):
-        print(f"  ! activación de {etiqueta}: {a.status if a else 'sin token'}")
+    if not h.activate(email):
+        print(f"  ! activación de {etiqueta}: la cuenta no está en la base")
     tok = h.token_of(email, PASS)
     if not tok:
         print(f"  ! login de {etiqueta} falló")
@@ -47,21 +46,17 @@ def main():
             sys.exit(f"No se pudo preparar {etiqueta}")
         actores[etiqueta] = a
 
-    print("Preparando operador…")
-    op = crear_usuario("op", ts)
-    if op:
-        # El rol lo asigna la plataforma, no el registro público.
-        h.sql(f"UPDATE users SET role='OPERATOR' WHERE email='{op['email']}'")
-        op["token"] = h.token_of(op["email"], PASS)
-        op["role"] = "OPERATOR"
-        actores["operator"] = op
-
-    print("Comprobando admin…")
-    admin_tok = h.token_of("admin@nx036.local", "Admin123!")
-    if not admin_tok:
-        sys.exit("No hay admin local disponible (admin@nx036.local)")
-    actores["admin"] = {"email": "admin@nx036.local", "token": admin_tok,
-                        "id": h.sql("SELECT id FROM users WHERE email='admin@nx036.local'")}
+    # El rol lo asigna la plataforma, no el registro público. El administrador también se crea aquí: antes se
+    # usaba `admin@nx036.local` con su clave escrita en este fichero, y al cambiarla el pentest no arrancaba.
+    for nombre, etiqueta, rol in (("operator", "op", "OPERATOR"), ("admin", "adm", "ADMIN")):
+        print(f"Preparando {nombre}…")
+        a = crear_usuario(etiqueta, ts)
+        if not a:
+            sys.exit(f"No se pudo preparar {nombre}")
+        h.sql(f"UPDATE users SET role='{rol}' WHERE email='{a['email']}'")
+        a["token"] = h.token_of(a["email"], PASS)
+        a["role"] = rol
+        actores[nombre] = a
 
     print("Creando recursos propios de user1…")
     u1 = actores["u1"]

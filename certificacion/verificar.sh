@@ -14,9 +14,11 @@
 set -uo pipefail
 
 AQUI="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-BACK="$AQUI/../backend"
+# La batería vive DENTRO del repositorio del backend. Apuntaba a `../backend`, que no existe desde aquí, y
+# SpotBugs y Dependency-Check salían sin analizar nada.
+BACK="$(cd "$AQUI/.." && pwd)"
 API="${API:-http://localhost:18082}"
-FRONT="${FRONT:-http://localhost:3003}"
+FRONT="${FRONT:-http://localhost:3004}"
 RES="$AQUI/resultados"
 mkdir -p "$RES" "$AQUI/zap"
 
@@ -30,13 +32,17 @@ case "$API" in
   *) rojo "API=$API no es local. Esta verificación no se lanza contra entornos reales."; exit 1 ;;
 esac
 
+# Se pregunta por el CAPTCHA, que hace falta para dar de alta a los actores. `/actuator/health` da 503 en local
+# porque no hay servidor de correo, y la batería no llegaba a empezar.
 esperar_backend() {
   for _ in $(seq 1 40); do
-    [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$API/actuator/health")" = "200" ] && return 0
+    [ "$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$API/api/captcha/challenge")" = "200" ] && return 0
     sleep 3
   done
   rojo "El backend no responde en $API"; return 1
 }
+
+actor() { python3 -c "import json,sys;print(json.load(open('$AQUI/actores.json'))[sys.argv[1]][sys.argv[2]])" "$1" "$2"; }
 
 # ── Pentest: los bloques SEC-* ──────────────────────────────────────────────
 pentest() {
@@ -57,6 +63,10 @@ pentest() {
     [ -f "$AQUI/$bloque.py" ] || continue
     python3 "$AQUI/$bloque.py" || fallos=$((fallos+1))
   done
+  # La sesión de la web va la última: cierra todas las sesiones de la cuenta que usa, y con ellas su
+  # testigo. Pasa por la pasarela y no por la API, porque las cookies las recibe el dominio de la tienda.
+  CERT_EMAIL="$(actor u2 email)" CERT_PASS="$(actor u2 password)" \
+    python3 "$AQUI/sec_sesion.py" "$FRONT" || fallos=$((fallos+1))
   return $fallos
 }
 
