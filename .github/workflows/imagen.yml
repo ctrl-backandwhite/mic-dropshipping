@@ -17,14 +17,21 @@ concurrency:
   group: imagen-backend-${{ github.ref_name }}
   cancel-in-progress: true
 
+# Las acciones van fijadas por SHA (la versión, en el comentario): una etiqueta se puede mover.
+permissions:
+  contents: read
+
 jobs:
-  publicar:
+  # Las pruebas van en su propio trabajo: ejecutan código y dependencias de terceros y aquí no hay ninguna llave.
+  pruebas:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
 
       - name: Preparar JDK 25
-        uses: actions/setup-java@v5
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
         with:
           # 25, el mismo que usan las imágenes: el pom ya compila con release 25.
           java-version: '25'
@@ -36,17 +43,26 @@ jobs:
         # integración van aparte porque necesitan Docker y tardan mucho más.
         run: mvn -B -Dsurefire.failIfNoSpecifiedTests=false test
 
+  # Las llaves de Harbor y del repositorio de despliegue solo existen en este trabajo.
+  publicar:
+    needs: pruebas
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+
       - name: Entrar en el registro
-        uses: docker/login-action@v3
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9 # v3.7.0
         with:
           registry: registry.nx036.com
           username: ${{ secrets.HARBOR_USUARIO }}
           password: ${{ secrets.HARBOR_SECRETO }}
 
-      - uses: docker/setup-buildx-action@v3
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
 
       - name: Construir y publicar
-        uses: docker/build-push-action@v6
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
         with:
           context: .
           push: true
@@ -71,7 +87,10 @@ jobs:
             echo "::error::El secreto DESPLIEGUE_SSH no es una llave privada válida. Cópiala entera, desde -----BEGIN hasta -----END incluido."
             exit 1
           fi
-          ssh-keyscan github.com >> ~/.ssh/known_hosts 2>/dev/null
+          # La huella de github.com va escrita (api.github.com/meta), no se pide a la red: ssh-keyscan se fiaba de
+          # quien contestara en ese momento.
+          printf '%s\n' 'github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl' \
+            >> ~/.ssh/known_hosts
           git clone git@github.com:ctrl-backandwhite/nexadrop-deploy.git /tmp/despliegue
           cd /tmp/despliegue
           # El entorno lo decide la rama, no está escrito a fuego:

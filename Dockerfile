@@ -1,5 +1,6 @@
-# syntax=docker/dockerfile:1.7
-FROM maven:3.9-eclipse-temurin-25 AS build
+# syntax=docker/dockerfile:1.7@sha256:a57df69d0ea827fb7266491f2813635de6f17269be881f696fbfdf2d83dda33e
+# Las imágenes base van por digest (la etiqueta, al lado): para actualizarlas hay que cambiar el digest.
+FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35cc496284f178fbbe2d67d00976 AS build
 WORKDIR /app
 COPY pom.xml .
 # Las dependencias, en su propia capa: así se reutiliza entre construcciones
@@ -40,7 +41,7 @@ ARG TEMURIN_URL=https://github.com/adoptium/temurin25-binaries/releases/download
 ARG TEMURIN_SHA256=2edef9e4f81ec5ee426d023336d4cfbd7b4644e99884e7a73a6a867b70b17acf
 ADD --checksum=sha256:${TEMURIN_SHA256} ${TEMURIN_URL} /jre.tgz
 
-FROM eclipse-temurin:25-jre AS runtime
+FROM eclipse-temurin:25-jre@sha256:daac5882d913911e9e6a8636545b89fa774963a97a2f18f57825d288246ff15a AS runtime
 
 # Java4Shell (CVE-2026-114938, 17-nov-2026): escritura fuera de límites en el decodificador Base64
 # del JDK, con ejecución de código en hosts x86-64 con AVX-512 VBMI. Afecta a Java 25 anterior a la
