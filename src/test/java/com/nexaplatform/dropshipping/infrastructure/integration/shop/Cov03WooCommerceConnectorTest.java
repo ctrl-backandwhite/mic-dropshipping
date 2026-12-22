@@ -3,7 +3,6 @@ package com.nexaplatform.dropshipping.infrastructure.integration.shop;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnector.PushResult;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -58,14 +57,8 @@ class Cov03WooCommerceConnectorTest {
         return ShopConnection.builder().id(UUID.randomUUID()).platform("woocommerce").shopHandle(handle).build();
     }
 
-    private static ProductEntity producto() {
-        ProductEntity p = new ProductEntity();
-        p.setId(UUID.randomUUID());
-        p.setSlug("chaqueta-roja");
-        p.setTitleZh("红夹克");
-        p.setBasePrice(new BigDecimal("19.90"));
-        p.setDescriptionZh("描述");
-        return p;
+    private static ShopProductData producto() {
+        return new ShopProductData("Chaqueta roja", "descripción", "corta", new BigDecimal("19.90"));
     }
 
     @SuppressWarnings("unchecked")
@@ -164,32 +157,24 @@ class Cov03WooCommerceConnectorTest {
     }
 
     @Test
-    void unRechazoDeLaTiendaLlegaAlPanelConSuCodigoYSuMotivo() throws Exception {
-        responde(401, "{\"code\":\"woocommerce_rest_cannot_create\"}");
+    void unRechazoDeLaTiendaLlegaAlPanelConSuCodigoPeroSinElCuerpo() throws Exception {
+        // El destino lo elige el usuario: devolverle el cuerpo era leer lo que contestara cualquier servidor.
+        responde(401, "{\"code\":\"secreto-interno\"}");
 
         PushResult res = connector.push(tienda("https://mitienda.com"), "ck:cs", producto());
 
         assertThat(res.ok()).isFalse();
-        assertThat(res.error()).contains("401").contains("woocommerce_rest_cannot_create");
+        assertThat(res.error()).contains("401").doesNotContain("secreto-interno");
     }
 
     @Test
-    void unaRespuestaDeErrorEnormeSeRecortaParaNoInundarElRegistro() throws Exception {
-        responde(500, "x".repeat(5000));
-
-        PushResult res = connector.push(tienda("https://mitienda.com"), "ck:cs", producto());
-
-        assertThat(res.error()).hasSizeLessThan(360); // 300 caracteres de cuerpo + prefijo
-    }
-
-    @Test
-    void unFalloDeRedSeCuentaComoErrorDeConexionYNoComoExcepcionSinControl() throws Exception {
+    void unFalloDeRedSeCuentaComoErrorDeConexionSinDetallesInternos() throws Exception {
         doThrow(new IOException("connection refused")).when(httpClient).send(any(HttpRequest.class), any());
 
         PushResult res = connector.push(tienda("https://mitienda.com"), "ck:cs", producto());
 
         assertThat(res.ok()).isFalse();
-        assertThat(res.error()).contains("No se pudo conectar con WooCommerce").contains("connection refused");
+        assertThat(res.error()).isEqualTo("No se pudo conectar con WooCommerce.");
     }
 
     @Test
@@ -203,20 +188,22 @@ class Cov03WooCommerceConnectorTest {
         assertThat(Thread.currentThread().isInterrupted()).isTrue();
     }
 
-    /* ==================== contenido publicado ==================== */
+    /* ==================== divisa de la tienda ==================== */
 
     @Test
-    void unProductoSinTituloChinoSePublicaConSuNombreDeUrl() throws Exception {
-        // Publicar un producto sin nombre lo deja invisible en la tienda del comerciante.
-        responde(201, "{\"id\":1}");
-        ProductEntity p = producto();
-        p.setTitleZh(null);
-        p.setBasePrice(null);
+    void laDivisaSeLePreguntaALaTienda() throws Exception {
+        responde(200, "{\"code\":\"MXN\"}");
 
-        connector.push(tienda("https://mitienda.com"), "ck:cs", p);
+        assertThat(connector.shopCurrency(tienda("https://mitienda.com"), "ck:cs").code()).isEqualTo("MXN");
+    }
 
-        ArgumentCaptor<HttpRequest> req = ArgumentCaptor.forClass(HttpRequest.class);
-        verify(httpClient).send(req.capture(), any());
-        assertThat(req.getValue().bodyPublisher()).isPresent();
+    @Test
+    void sinPoderLeerLaDivisaSeDevuelveElMotivoSinElCuerpoRemoto() throws Exception {
+        responde(403, "secreto-interno");
+
+        ShopConnector.CurrencyResult res = connector.shopCurrency(tienda("https://mitienda.com"), "ck:cs");
+
+        assertThat(res.code()).isNull();
+        assertThat(res.error()).contains("403").doesNotContain("secreto-interno");
     }
 }

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.FichaParaTiendaExterna;
 import com.nexaplatform.dropshipping.application.usecase.impl.ShopConnectionUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
 import com.nexaplatform.dropshipping.domain.model.ShopInboundSecret;
@@ -9,16 +10,21 @@ import com.nexaplatform.dropshipping.domain.repository.ShopConnectionRepository;
 import com.nexaplatform.dropshipping.domain.repository.ShopProductListingRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnector;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnectorRegistry;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopProductData;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -42,7 +48,11 @@ class ShopConnectionUseCaseImplTest {
     @Mock
     ShopConnectorRegistry connectorRegistry;
     @Mock
-    ProductRepository productRepository;
+    FichaParaTiendaExterna fichaParaTienda;
+    @Mock
+    UserRepository userRepository;
+    @Spy
+    TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
     @Mock
     com.nexaplatform.dropshipping.application.service.PlanLimitService planLimitService;
     @InjectMocks
@@ -131,7 +141,10 @@ class ShopConnectionUseCaseImplTest {
         // DROP-701: el push al conector debe tener éxito para que el listing quede LISTED.
         ShopConnector connector = mock(ShopConnector.class);
         when(connectorRegistry.connectorFor(any())).thenReturn(Optional.of(connector));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(new ProductEntity()));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(new UserEntity()));
+        when(fichaParaTienda.preparar(any(), any(), any(), any())).thenReturn(
+                new FichaParaTiendaExterna.Ficha(new ShopProductData("Camisa", "", "", BigDecimal.TEN), null));
+        when(connector.shopCurrency(any(), any())).thenReturn(ShopConnector.CurrencyResult.of("EUR"));
         when(connector.push(any(), any(), any())).thenReturn(new ShopConnector.PushResult(true, "remote-123", null));
 
         ShopProductListing listing = useCase.listProduct(userId, id, productId);

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.FichaParaTiendaExterna;
 import com.nexaplatform.dropshipping.application.service.PlanLimitService;
 import com.nexaplatform.dropshipping.application.usecase.ShopConnectionUseCase;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
@@ -11,13 +12,14 @@ import com.nexaplatform.dropshipping.domain.repository.ShopConnectionRepository;
 import com.nexaplatform.dropshipping.domain.repository.ShopProductListingRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnector;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnectorRegistry;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 import java.security.SecureRandom;
 import java.time.Instant;
@@ -51,7 +53,9 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
     private final ShopProductListingRepository listingRepository;
     private final TokenCryptoService tokenCrypto;
     private final ShopConnectorRegistry connectorRegistry;
-    private final ProductRepository productRepository;
+    private final FichaParaTiendaExterna fichaParaTienda;
+    private final UserRepository userRepository;
+    private final TransactionTemplate transactions;
     private final PlanLimitService planLimitService;
 
     @Override
@@ -79,90 +83,111 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
         return saved;
     }
 
+    /**
+     * Sin {@code @Transactional} a propósito: la tienda del cliente es un servidor ajeno y puede tardar. Se
+     * lee en una transacción, se llama fuera y se guarda en otra.
+     */
     @Override
-    @Transactional
     public ShopConnection sync(UUID userId, UUID id) {
-        ShopConnection s = require(userId, id);
-        s.setLastSyncAt(Instant.now());
-
-        List<ShopProductListing> listings = listingRepository.findByShopConnectionId(id);
+        ShopConnection s = transactions.execute(tx -> require(userId, id));
+        List<ShopProductListing> listings = transactions.execute(tx -> listingRepository.findByShopConnectionId(id));
         Optional<ShopConnector> connector = connectorRegistry.connectorFor(s.getPlatform());
 
         // DROP-693: real, observable sync. Previously a Shopify store could sit at 0 published products
         // with no reason and no log. Now we record WHY: no connector, no products, or the API error.
+        String status = CONNECTED;
+        String error = null;
+        String message;
         if (connector.isEmpty()) {
-            s.setStatus(ERROR);
-            s.setLastSyncError(null);
-            s.setLastSyncMessage("La integración con '" + s.getPlatform()
-                    + "' aún no está disponible (Próximamente). No se publicó ningún producto.");
+            status = ERROR;
+            message = "La integración con '" + s.getPlatform()
+                    + "' aún no está disponible (Próximamente). No se publicó ningún producto.";
         } else if (listings.isEmpty()) {
-            s.setStatus(CONNECTED);
-            s.setLastSyncError(null);
-            s.setLastSyncMessage("0 productos para sincronizar — añade productos a la tienda antes de sincronizar.");
+            message = "0 productos para sincronizar — añade productos a la tienda antes de sincronizar.";
         } else {
-            SyncOutcome outcome = pushAll(s, listings, connector.get());
+            SyncOutcome outcome = pushAll(userId, s, listings, connector.get());
             // Solo se marca ERROR si NINGUNO salió: con publicaciones correctas la tienda sigue conectada
             // y el detalle de los fallos va en el mensaje.
-            s.setStatus(outcome.failed() > 0 && outcome.ok() == 0 ? ERROR : CONNECTED);
-            s.setLastSyncError(outcome.firstError());
-            s.setLastSyncMessage(outcome.ok() + " publicados, " + outcome.failed() + " con error.");
+            status = outcome.failed() > 0 && outcome.ok() == 0 ? ERROR : CONNECTED;
+            error = outcome.firstError();
+            message = outcome.ok() + " publicados, " + outcome.failed() + " con error.";
             log.info("Shop {} sync: {} ok, {} failed", id, outcome.ok(), outcome.failed());
         }
+        return saveSync(userId, id, status, error, message);
+    }
 
-        ShopConnection saved = shopRepository.update(s);
-        saved.setListings(listingRepository.countByShopConnectionId(saved.getId()));
-        return saved;
+    /** Se relee la tienda: entre tanto ha podido cambiar (el secreto de entrada, por ejemplo). */
+    private ShopConnection saveSync(UUID userId, UUID id, String status, String error, String message) {
+        return transactions.execute(tx -> {
+            ShopConnection current = require(userId, id);
+            current.setLastSyncAt(Instant.now());
+            current.setStatus(status);
+            current.setLastSyncError(error);
+            current.setLastSyncMessage(message);
+            ShopConnection saved = shopRepository.update(current);
+            saved.setListings(listingRepository.countByShopConnectionId(saved.getId()));
+            return saved;
+        });
     }
 
     /** Resultado agregado de una sincronización: publicados, fallidos y el PRIMER error (el que se enseña). */
     private record SyncOutcome(int ok, int failed, String firstError) {
     }
 
-    /** Resultado de publicar un listing: si salió y, si no, el motivo tal cual lo dio el conector. */
-    private record PushOutcome(boolean ok, String error) {
-    }
-
     /** Publica todos los listings de la tienda, dejando en cada uno su estado y su error. */
-    private SyncOutcome pushAll(ShopConnection s, List<ShopProductListing> listings, ShopConnector connector) {
-        String token = decryptToken(s);
+    private SyncOutcome pushAll(UUID userId, ShopConnection s, List<ShopProductListing> listings,
+            ShopConnector connector) {
+        List<ShopConnector.PushResult> results = publish(userId, s, connector,
+                listings.stream().map(ShopProductListing::getProductId).toList());
         int ok = 0;
-        int failed = 0;
         String firstError = null;
-        for (ShopProductListing listing : listings) {
-            PushOutcome outcome = push(s, listing, connector, token);
-            if (outcome.ok()) {
+        for (int i = 0; i < listings.size(); i++) {
+            ShopProductListing listing = listings.get(i);
+            ShopConnector.PushResult r = results.get(i);
+            annotate(listing, r);
+            transactions.execute(tx -> listingRepository.save(listing));
+            if (r.ok()) {
                 ok++;
-            } else {
-                failed++;
-                if (firstError == null) {
-                    firstError = outcome.error();
-                }
+            } else if (firstError == null) {
+                firstError = r.error();
             }
-            listing.setLastPushedAt(Instant.now());
-            listingRepository.save(listing);
         }
-        return new SyncOutcome(ok, failed, firstError);
+        return new SyncOutcome(ok, listings.size() - ok, firstError);
     }
 
-    /** Publica UN listing en la tienda remota y anota en él el resultado. */
-    private PushOutcome push(ShopConnection s, ShopProductListing listing, ShopConnector connector, String token) {
-        ProductEntity product = productRepository.findById(listing.getProductId()).orElse(null);
-        if (product == null) {
-            String msg = "Producto no encontrado: " + listing.getProductId();
-            listing.setStatus(ERROR);
-            listing.setErrorMessage(msg);
-            return new PushOutcome(false, msg);
+    /**
+     * Publica los productos en la tienda remota y devuelve un resultado por cada uno, en el mismo orden. Las
+     * fichas se preparan dentro de una transacción y las llamadas se hacen fuera.
+     */
+    private List<ShopConnector.PushResult> publish(UUID userId, ShopConnection s, ShopConnector connector,
+            List<UUID> productIds) {
+        String token = decryptToken(s);
+        ShopConnector.CurrencyResult currency = connector.shopCurrency(s, token);
+        if (currency.code() == null) {
+            return productIds.stream().map(p -> ShopConnector.PushResult.fail(currency.error())).toList();
         }
-        ShopConnector.PushResult r = connector.push(s, token, product);
+        List<FichaParaTiendaExterna.Ficha> fichas = transactions.execute(tx -> {
+            UserEntity user = userRepository.findById(userId).orElseThrow(() -> new NotFoundException("User"));
+            return productIds.stream()
+                    .map(p -> fichaParaTienda.preparar(p, user.getLanguage(), user.getCountry(), currency.code()))
+                    .toList();
+        });
+        return fichas.stream().map(
+                f -> f.datos() == null ? ShopConnector.PushResult.fail(f.error()) : connector.push(s, token, f.datos()))
+                .toList();
+    }
+
+    /** Anota en el listing lo que ha pasado al publicarlo. */
+    private static void annotate(ShopProductListing listing, ShopConnector.PushResult r) {
+        listing.setLastPushedAt(Instant.now());
         if (r.ok()) {
             listing.setStatus("LISTED");
             listing.setRemoteProductId(r.remoteProductId());
             listing.setErrorMessage(null);
-            return new PushOutcome(true, null);
+        } else {
+            listing.setStatus(ERROR);
+            listing.setErrorMessage(r.error());
         }
-        listing.setStatus(ERROR);
-        listing.setErrorMessage(r.error());
-        return new PushOutcome(false, r.error());
     }
 
     @Override
@@ -193,35 +218,20 @@ public class ShopConnectionUseCaseImpl implements ShopConnectionUseCase {
     }
 
     @Override
-    @Transactional
     public ShopProductListing listProduct(UUID userId, UUID id, UUID productId) {
-        ShopConnection s = require(userId, id);
-        ShopProductListing listing = listingRepository.findByShopConnectionIdAndProductId(id, productId)
+        ShopConnection s = transactions.execute(tx -> require(userId, id));
+        ShopProductListing listing = transactions
+                .execute(tx -> listingRepository.findByShopConnectionIdAndProductId(id, productId))
                 .orElseGet(() -> ShopProductListing.builder().shopConnectionId(id).productId(productId).build());
-        listing.setLastPushedAt(Instant.now());
 
         Optional<ShopConnector> connector = connectorRegistry.connectorFor(s.getPlatform());
-        ProductEntity product = productRepository.findById(productId).orElse(null);
-        if (connector.isEmpty()) {
-            // DROP-701: honest failure instead of a fake "remote-xxxx" id.
-            listing.setStatus(ERROR);
-            listing.setErrorMessage(
-                    "La integración con '" + s.getPlatform() + "' aún no está disponible (Próximamente).");
-        } else if (product == null) {
-            listing.setStatus(ERROR);
-            listing.setErrorMessage("Producto no encontrado: " + productId);
-        } else {
-            ShopConnector.PushResult r = connector.get().push(s, decryptToken(s), product);
-            if (r.ok()) {
-                listing.setStatus("LISTED");
-                listing.setRemoteProductId(r.remoteProductId());
-                listing.setErrorMessage(null);
-            } else {
-                listing.setStatus(ERROR);
-                listing.setErrorMessage(r.error());
-            }
-        }
-        return listingRepository.save(listing);
+        // DROP-701: honest failure instead of a fake "remote-xxxx" id.
+        ShopConnector.PushResult result = connector.isEmpty()
+                ? ShopConnector.PushResult
+                        .fail("La integración con '" + s.getPlatform() + "' aún no está disponible (Próximamente).")
+                : publish(userId, s, connector.get(), List.of(productId)).getFirst();
+        annotate(listing, result);
+        return transactions.execute(tx -> listingRepository.save(listing));
     }
 
     @Override
