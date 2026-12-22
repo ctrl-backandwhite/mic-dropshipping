@@ -54,6 +54,10 @@ class RomanizadorChinoTest {
             山西省长治市|Changzhi, Shanxi
             河南省漯河市|Luohe, Henan
             安徽省六安市|Luan, Anhui
+            浙江 金华|Jinhua, Zhejiang
+            浙江金华|Jinhua, Zhejiang
+            广东 广州市|Guangzhou, Guangdong
+            浙江省 义乌市|Yiwu, Zhejiang
             """)
     @DisplayName("un lugar sale como ciudad, provincia")
     void romanizaLugares(String chino, String esperado) {

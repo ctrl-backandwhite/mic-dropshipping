@@ -50,6 +50,7 @@ public final class RomanizadorChino {
     private static final List<Provincia> PROVINCIAS_DE_LARGA_A_CORTA = Arrays.stream(Provincia.values())
             .sorted(Comparator.comparingInt((Provincia p) -> p.chino.length()).reversed()).toList();
 
+    private static final Pattern ESPACIOS_ENTRE_CHINO = Pattern.compile("(?<=\\p{IsHan})\\s+(?=\\p{IsHan})");
     private static final Pattern CUALQUIER_DIVISION = Pattern
             .compile(Arrays.stream(DivisionDeLugar.values()).map(d -> d.chino).collect(Collectors.joining("|")));
 
@@ -119,12 +120,14 @@ public final class RomanizadorChino {
         if (!tieneChino(texto)) {
             return texto;
         }
-        String resto = texto.strip();
+        // 1688 lo escribe de las dos maneras: «浙江省金华市» y «浙江 金华».
+        String resto = ESPACIOS_ENTRE_CHINO.matcher(texto.strip()).replaceAll("");
         String provincia = "";
         for (Provincia p : PROVINCIAS_DE_LARGA_A_CORTA) {
-            if (resto.startsWith(p.chino)) {
+            String corta = p.chino.endsWith("省") ? p.chino.substring(0, p.chino.length() - 1) : p.chino;
+            if (resto.startsWith(corta)) {
                 provincia = p.latino;
-                resto = resto.substring(p.chino.length());
+                resto = resto.substring(resto.startsWith(p.chino) ? p.chino.length() : corta.length());
                 break;
             }
         }

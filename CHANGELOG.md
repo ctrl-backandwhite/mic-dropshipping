@@ -20,6 +20,7 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 - `nx_device` se emite con `Secure`, y la IP de las sesiones ya no se puede falsear con `X-Forwarded-For`.
 - **Dependencias**: Spring Boot 4.1.4, Jackson 3.3.1 y 2.23.1, Kafka 4.4.0, zstd-jni 1.6.0-3. Snyk queda a cero en
   alta y crítica (validación de certificados en Netty, memoria en zstd, denegación de servicio en Jackson).
+- **«Envía desde» con espacio** («浙江 金华», como lo escribe 1688) salía «Zhejiang jinhua»; ahora «Jinhua, Zhejiang».
 - La app, los scripts y los socios no cambian. La web anterior sigue funcionando hasta que se despliegue la nueva.
 
 ## [0.1.0-alpha.12] — 2026-12-22
