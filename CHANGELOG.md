@@ -4,6 +4,17 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.12] — 2026-12-22
+
+- **La ingesta ya no guarda chino en lo que ve el comprador** (alta por API, carga masiva y bus de catálogo).
+  Fábrica y proveedor se guardan romanizados (`RomanizadorChino`: topónimo + nombre en pinyin + forma jurídica en
+  inglés; el original queda en `name_zh`), también el proveedor que crea la propia carga; «envía desde» sale como
+  «Jinhua, Zhejiang»; la ficha china no admite el widget de 1688, `null null null` ni texto sin ideogramas (se usa el
+  título chino) y una meta china sucia se recompone al reimportar. Eje nuevo «Formato del producto» (`产品规格`).
+- **Barrido (`scripts/`).** `limpia_mezcla_idiomas.py` leía 6 de los 23 términos de ejes, y
+  `romaniza_empresas_zh.py` no alcanzaba nunca tres formas jurídicas. Corregidos los dos.
+- Dependencia nueva: `com.ibm.icu:icu4j` 79.1. El contrato de la API no cambia.
+
 ## [0.1.0-alpha.11] — 2026-12-21
 
 - **El aviso de novedades y el de «Sigue donde lo dejaste» llevan sus productos.** El correo enseñaba las categorías con
