@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
@@ -38,12 +39,18 @@ public class PartnerWebhookDispatcherService {
     private static final int MAX_ATTEMPTS = 5;
     private static final long[] BACKOFF_SECONDS = {60, 300, 1800, 7200, 28800};
 
+    private static final String CON_WEBHOOK = "active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
+
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper = new ObjectMapper().registerModule(new JavaTimeModule());
     private final HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5))
             .followRedirects(HttpClient.Redirect.NEVER).build();
 
-    /** Enqueue one PENDING delivery per active partner app that has a webhook URL. */
+    /**
+     * Enqueue a PENDING delivery for the partner app that OWNS the order. Cada evento de pedido lleva su
+     * {@code partnerAppId} en los datos; sin él (pedido del escaparate) no se avisa a ningún socio. Hasta aquí
+     * cada socio con webhook recibía los pedidos de todos.
+     */
     public void publish(String eventType, String eventId, Map<String, Object> data) {
         Map<String, Object> envelope = new HashMap<>();
         envelope.put("id", eventId);
@@ -57,8 +64,9 @@ public class PartnerWebhookDispatcherService {
             log.warn("Failed to serialize partner webhook payload for {}: {}", eventType, e.getMessage());
             return;
         }
-        List<Map<String, Object>> apps = jdbc.queryForList(
-                "SELECT id FROM partner_app WHERE active = true AND webhook_url IS NOT NULL AND webhook_url <> ''");
+        List<Map<String, Object>> apps = eventType.startsWith("test.")
+                ? jdbc.queryForList("SELECT id FROM partner_app WHERE " + CON_WEBHOOK)
+                : duenoDelPedido(data.get("partnerAppId"));
         for (Map<String, Object> app : apps) {
             jdbc.update("INSERT INTO partner_webhook_delivery"
                     + " (id, partner_app_id, event_type, payload, status, attempt_count, next_attempt_at, created_at)"
@@ -70,6 +78,12 @@ public class PartnerWebhookDispatcherService {
         }
     }
 
+    private List<Map<String, Object>> duenoDelPedido(Object partnerAppId) {
+        return partnerAppId == null
+                ? List.of()
+                : jdbc.queryForList("SELECT id FROM partner_app WHERE id = ? AND " + CON_WEBHOOK, partnerAppId);
+    }
+
     /** Admin action: fire a synthetic {@code test.ping} to every active partner app. Returns the count. */
     public int dispatchTestToAll() {
         int before = countActiveTargets();
@@ -79,9 +93,7 @@ public class PartnerWebhookDispatcherService {
     }
 
     private int countActiveTargets() {
-        Integer n = jdbc.queryForObject(
-                "SELECT count(*) FROM partner_app WHERE active = true AND webhook_url IS NOT NULL AND webhook_url <> ''",
-                Integer.class);
+        Integer n = jdbc.queryForObject("SELECT count(*) FROM partner_app WHERE " + CON_WEBHOOK, Integer.class);
         return n != null ? n : 0;
     }
 
@@ -122,7 +134,8 @@ public class PartnerWebhookDispatcherService {
                     .header("Content-Type", "application/json").header("X-NX036-Signature", signature)
                     .header("X-NX036-Event", eventType).header("X-NX036-Attempt", String.valueOf(attempt))
                     .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8)).build();
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = httpClient.send(req,
+                    CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, Duration.ofSeconds(10)));
             boolean ok = res.statusCode() >= 200 && res.statusCode() < 300;
             finish(id, attempt, ok ? "SUCCESS" : retryStatus(attempt), res.statusCode(), truncate(res.body(), 1000),
                     ok ? null : nextRetry(attempt));

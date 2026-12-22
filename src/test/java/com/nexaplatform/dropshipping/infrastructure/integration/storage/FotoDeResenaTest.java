@@ -11,6 +11,9 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -167,5 +170,41 @@ class FotoDeResenaTest {
     void sinFotos() {
         assertThat(servicio.guardar(List.of())).isEmpty();
         verify(storage, never()).isReady();
+    }
+
+    @Test
+    @DisplayName("el tope por defecto admite una foto de 24 MP y rechaza una de 30 MP")
+    void topeDePixelesPorDefecto() {
+        FotoDeResena deSerie = new FotoDeResena(storage, compresor);
+        when(compresor.dimensiones(any())).thenReturn(new int[]{6000, 5000});
+        assertThatThrownBy(() -> deSerie.guardar(List.of(jpegFalso(1000)))).isInstanceOf(ReviewImageException.class);
+        verify(compresor, never()).recodificar(any());
+    }
+
+    @Test
+    @DisplayName("no se decodifican más de dos fotos a la vez")
+    void decodificacionesAcotadas() throws InterruptedException {
+        AtomicInteger dentro = new AtomicInteger();
+        AtomicInteger pico = new AtomicInteger();
+        CountDownLatch suelta = new CountDownLatch(1);
+        when(compresor.dimensiones(any())).thenReturn(new int[]{100, 100});
+        when(compresor.recodificar(any())).thenAnswer(llamada -> {
+            pico.accumulateAndGet(dentro.incrementAndGet(), Math::max);
+            suelta.await(5, TimeUnit.SECONDS);
+            dentro.decrementAndGet();
+            return new CompresorDeImagen.Comprimida(new byte[]{1}, "webp", "image/webp", 100, 100);
+        });
+        when(storage.upload(anyString(), any(), anyString())).thenReturn("https://medios/x.webp");
+        List<Thread> hilos = new ArrayList<>();
+        for (int i = 0; i < 4; i++) {
+            hilos.add(Thread.ofVirtual().start(() -> servicio.guardar(List.of(jpegFalso(1000)))));
+        }
+        Thread.sleep(500);
+        assertThat(pico.get()).isEqualTo(2);
+        suelta.countDown();
+        for (Thread hilo : hilos) {
+            hilo.join(10_000);
+        }
+        assertThat(pico.get()).isEqualTo(2);
     }
 }

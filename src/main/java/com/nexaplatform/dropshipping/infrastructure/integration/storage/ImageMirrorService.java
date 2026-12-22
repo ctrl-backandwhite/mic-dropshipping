@@ -3,6 +3,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.storage;
 import com.nexaplatform.dropshipping.application.service.PublicHttpUrl;
 import com.nexaplatform.dropshipping.application.service.Texts;
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.ProductIndexer;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ImagenOrigenEspejadaEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
@@ -110,6 +111,14 @@ public class ImageMirrorService {
      */
     @Value("${nexadrop.storage.compresion-batch:10}")
     private int compresionBatch;
+
+    private static final Duration PLAZO_DE_DESCARGA = Duration.ofSeconds(45);
+    /** 40 MP, unos 160 MB abiertos: ninguna foto de producto pasa de ahí. */
+    private static final long MAXIMO_DE_PIXELES = 40_000_000L;
+
+    /** Tope de la descarga, aplicado mientras llega: un origen ajeno no decide cuánta memoria usamos. */
+    @Value("${nexadrop.storage.image-mirror-max-bytes:20971520}")
+    private long maxBytes = 20L * 1024 * 1024;
 
     // Redirects NO automáticos: se siguen a mano validando cada salto (anti-SSRF). Un origen no puede
     // redirigir a una IP interna/metadata sin pasar de nuevo por assertPublicHttpUrl.
@@ -1014,6 +1023,12 @@ public class ImageMirrorService {
         }
         String type = sniffRasterImage(data); // jpg/png/webp/gif o lanza (descarta SVG/HTML/otros)
 
+        // Abrir una foto cuesta ancho x alto x 4 bytes: las medidas se leen de la cabecera ANTES de decodificar.
+        int[] medidas = compresor.dimensiones(data);
+        if (medidas != null && (long) medidas[0] * medidas[1] > MAXIMO_DE_PIXELES) {
+            throw new IllegalStateException("imagen de " + medidas[0] + "x" + medidas[1] + ", por encima del tope");
+        }
+
         // El sniff va ANTES de comprimir, y es importante que siga así: lo que se decodifica aquí ya se
         // ha comprobado que es una imagen ráster de verdad. Comprimir primero significaría abrir con el
         // decodificador algo que todavía no se sabe qué es.
@@ -1039,8 +1054,8 @@ public class ImageMirrorService {
             assertPublicHttpUrl(uri);
             HttpResponse<byte[]> res = http.send(
                     HttpRequest.newBuilder(uri).header("User-Agent", "Mozilla/5.0 (compatible; NX036ImageMirror/1.0)")
-                            .timeout(Duration.ofSeconds(45)).GET().build(),
-                    HttpResponse.BodyHandlers.ofByteArray());
+                            .timeout(PLAZO_DE_DESCARGA).GET().build(),
+                    CuerpoAcotado.bytesCompletos(maxBytes, PLAZO_DE_DESCARGA));
             if (res.statusCode() / 100 == 3) {
                 String loc = res.headers().firstValue("location").orElse(null);
                 if (loc == null) {
