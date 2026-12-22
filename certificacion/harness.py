@@ -162,11 +162,13 @@ def register(email, password, extra=None):
 
 
 def activate(email):
-    """Activa la cuenta con el token que se le generó (lo que el usuario recibiría por correo)."""
-    code = sql(f"SELECT activation_code FROM users WHERE email='{email}'")
-    if not code:
-        return None
-    return call("POST", "/api/auth/activate", body={"code": code})
+    """Da por activada una cuenta que ha creado este arnés.
+
+    En la base solo queda el HASH del código de 6 cifras (v206), así que no se puede leer y mandar como haría
+    el comprador. El camino del código, con sus intentos y su caducidad, lo prueban las `*IT` del alta.
+    """
+    return sql("UPDATE users SET active=true, activation_code=NULL, activation_code_expires_at=NULL "
+               f"WHERE email='{email}'") == "UPDATE 1"
 
 
 def login(email, password, otp=None):

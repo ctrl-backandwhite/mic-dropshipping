@@ -106,8 +106,7 @@ r = h.register(correo, CLAVE)
 acta.mide("A", "un usuario nuevo puede registrarse", r.status in (200, 201), "status=%d" % r.status)
 
 r = h.activate(correo)
-acta.mide("A", "la cuenta se activa con el código del correo", r is not None and r.status in (200, 204),
-          "status=%s" % (r.status if r else "sin código"))
+acta.mide("A", "la cuenta queda activada", r, "" if r else "la cuenta no está en la base")
 
 token = h.token_of(correo, CLAVE)
 acta.mide("A", "el usuario activado puede entrar", bool(token), "" if token else "no se obtuvo token")
