@@ -9,7 +9,8 @@
 import re, sys
 from pypinyin import lazy_pinyin
 
-# Formas jurídicas y giros, de más larga a más corta.
+# Formas jurídicas y giros. Se buscan de más largo a más corto (ver romaniza): escritos en otro orden,
+# «日用品有限公司» no se alcanzaba nunca porque «用品有限公司» casaba antes.
 GIROS = [
     ('服饰有限公司','Apparel Co., Ltd.'), ('服装有限公司','Garment Co., Ltd.'),
     ('鞋业有限公司','Footwear Co., Ltd.'), ('电子商务有限公司','E-Commerce Co., Ltd.'),
@@ -78,7 +79,7 @@ def romaniza(nombre):
     s = s.strip(' ()（）')
 
     giro = ''
-    for zh, en in GIROS:
+    for zh, en in sorted(GIROS, key=lambda g: len(g[0]), reverse=True):
         if s.endswith(zh):
             giro = en
             s = s[:-len(zh)]
