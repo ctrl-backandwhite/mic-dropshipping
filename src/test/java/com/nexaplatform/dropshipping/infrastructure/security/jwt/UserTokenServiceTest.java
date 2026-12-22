@@ -41,6 +41,7 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.STRICT_STUBS)
 class UserTokenServiceTest {
 
+    private static final UUID DISPOSITIVO = UUID.randomUUID();
     private static final String ISSUER = "https://auth.test.local";
 
     @Mock
@@ -98,7 +99,7 @@ class UserTokenServiceTest {
         UUID userId = UUID.randomUUID();
 
         UserTokenService.Tokens tokens = service.issue(userId, "user@test.local", "ADMIN",
-                List.of("ROLE_ADMIN", "ROLE_USER"));
+                List.of("ROLE_ADMIN", "ROLE_USER"), DISPOSITIVO);
 
         assertThat(tokens.expiresInSeconds()).isEqualTo(3600L);
 
@@ -124,12 +125,13 @@ class UserTokenServiceTest {
     void validateAndRotate_acceptsValidRefreshAndConsumesJti() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER")).refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+                .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         when(revocationService.consumeRefreshJti(anyString())).thenReturn(true);
 
-        UUID result = service.validateAndRotate(refreshToken);
+        UUID result = service.validateAndRotate(refreshToken).userId();
 
         assertThat(result).isEqualTo(userId);
         // Consume el jti exactamente una vez (rotación de un solo uso).
@@ -143,7 +145,8 @@ class UserTokenServiceTest {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
         // El access token (typ=access) no debe aceptarse en /refresh.
-        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER")).accessToken();
+        String accessToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+                .accessToken();
 
         assertThatThrownBy(() -> service.validateAndRotate(accessToken)).isInstanceOf(BadCredentialsException.class)
                 .hasMessageContaining("Not a refresh token");
@@ -153,7 +156,8 @@ class UserTokenServiceTest {
     void validateAndRotate_rejectsWhenRevoked() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER")).refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+                .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(false);
 
@@ -165,7 +169,8 @@ class UserTokenServiceTest {
     void validateAndRotate_panicRevokesAllWhenJtiReused() {
         when(jwkKeyService.activeKid()).thenReturn(kid);
         UUID userId = UUID.randomUUID();
-        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER")).refreshToken();
+        String refreshToken = service.issue(userId, "u@t.local", "USER", List.of("ROLE_USER"), DISPOSITIVO)
+                .refreshToken();
 
         when(revocationService.isStillValid(anyString(), org.mockito.ArgumentMatchers.anyLong())).thenReturn(true);
         // jti ya consumido → reuso → revoca todo el sujeto y rechaza.

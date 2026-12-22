@@ -2,11 +2,14 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository;
+import com.nexaplatform.dropshipping.infrastructure.security.ClientIpResolver;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseCookie;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,20 +39,33 @@ public class DeviceSessionService {
     private static final Pattern DEVICE_TOKEN = Pattern.compile("[0-9a-f]{32}");
 
     private final UserSessionRepository repository;
+    private final WebSessionRepository webSessionRepository;
+    @Value("${nexadrop.security.trusted-proxy-count:1}")
+    private int trustedProxyCount;
 
     /** Vista de un dispositivo conectado (sin exponer el device_token). */
     public record SessionView(UUID id, String device, String ip, Instant createdAt, Instant lastSeenAt,
             boolean current) {
     }
 
-    /** Registra/actualiza el dispositivo en cada login y emite/renueva la cookie nx_device. */
+    /**
+     * Registra/actualiza el dispositivo en cada login y emite/renueva la cookie nx_device. Devuelve la fila, que es la
+     * que llevan los testigos en {@code sid}.
+     */
     @Transactional
-    public void recordLogin(UUID userId, HttpServletRequest req, HttpServletResponse res) {
+    public UUID recordLogin(UUID userId, HttpServletRequest req, HttpServletResponse res) {
         String token = readDeviceToken(req);
         UserSessionEntity existente = token != null ? repository.findByDeviceToken(token).orElse(null) : null;
         UserSessionEntity row;
-        if (existente != null && userId.equals(existente.getUserId())) {
+        boolean suyo = existente != null && userId.equals(existente.getUserId());
+        if (suyo && existente.getRevokedAt() == null) {
             row = existente;
+        } else if (suyo) {
+            // Mismo aparato, pero cerrado antes. Se estrena fila en vez de reabrir la vieja: los testigos que se
+            // revocaron apuntan a ella, y reabrirla se los devolvería vivos a quien los tuviera.
+            repository.delete(existente);
+            repository.flush();
+            row = UserSessionEntity.builder().userId(userId).deviceToken(token).createdAt(Instant.now()).build();
         } else {
             // Fila nueva. Si el identificador lo trae la CABECERA y no lo está usando ya otra cuenta, se
             // adopta tal cual: un cliente nativo no recibe la cookie de vuelta, así que generar uno del
@@ -62,11 +78,11 @@ public class DeviceSessionService {
         }
         row.setDevice(parseDevice(req.getHeader("User-Agent")));
         row.setUserAgent(trim(req.getHeader("User-Agent")));
-        row.setIp(clientIp(req));
+        row.setIp(ClientIpResolver.resolve(req, trustedProxyCount));
         row.setLastSeenAt(Instant.now());
-        row.setRevokedAt(null);
-        repository.save(row);
+        UUID id = repository.save(row).getId();
         writeCookie(res, token);
+        return id;
     }
 
     /** Dispositivos conectados (no revocados) del usuario, marcando el actual. */
@@ -85,7 +101,14 @@ public class DeviceSessionService {
         repository.findById(sessionId).filter(s -> userId.equals(s.getUserId())).ifPresent(s -> {
             s.setRevokedAt(Instant.now());
             repository.save(s);
+            webSessionRepository.cierraLasDelDispositivo(sessionId, Instant.now());
         });
+    }
+
+    /** ¿Está cerrado el dispositivo para el que se emitió el testigo? Si la fila ya no existe, también. */
+    @Transactional(readOnly = true)
+    public boolean estaCerrado(UUID dispositivo) {
+        return !repository.existsByIdAndRevokedAtIsNull(dispositivo);
     }
 
     /** ¿La cookie de dispositivo de esta petición corresponde a una sesión revocada? (enforcement). */
@@ -130,17 +153,9 @@ public class DeviceSessionService {
     }
 
     private void writeCookie(HttpServletResponse res, String token) {
-        ResponseCookie cookie = ResponseCookie.from(COOKIE, token).httpOnly(true).path("/").sameSite("Lax")
+        ResponseCookie cookie = ResponseCookie.from(COOKIE, token).httpOnly(true).secure(true).path("/").sameSite("Lax")
                 .maxAge(Duration.ofDays(365)).build();
         res.addHeader("Set-Cookie", cookie.toString());
-    }
-
-    private String clientIp(HttpServletRequest req) {
-        String fwd = req.getHeader("X-Forwarded-For");
-        if (fwd != null && !fwd.isBlank()) {
-            return fwd.split(",")[0].trim();
-        }
-        return req.getRemoteAddr();
     }
 
     private String trim(String s) {

@@ -12,5 +12,7 @@ public interface UserSessionRepository extends JpaRepository<UserSessionEntity, 
 
     List<UserSessionEntity> findByUserIdAndRevokedAtIsNullOrderByLastSeenAtDesc(UUID userId);
 
+    boolean existsByIdAndRevokedAtIsNull(UUID id);
+
     Optional<UserSessionEntity> findByDeviceToken(String deviceToken);
 }

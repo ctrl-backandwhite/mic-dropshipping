@@ -52,6 +52,9 @@ class GoogleOAuth2SuccessHandlerTest {
     @Mock
     private com.nexaplatform.dropshipping.application.service.TotpService totpService;
 
+    @Mock
+    private com.nexaplatform.dropshipping.application.service.SesionWebService sesionWebService;
+
     private GoogleOAuth2SuccessHandler handler;
 
     private MockHttpServletRequest request;
@@ -64,7 +67,7 @@ class GoogleOAuth2SuccessHandlerTest {
         // Geolocalización REAL y sin secreto: se comporta como siempre —confía en la cabecera—, que es lo
         // que estos casos dan por hecho. Su propio comportamiento se prueba en GeolocalizacionDelCdnTest.
         handler = new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                new OAuthRedirectResolver(FRONT + "/", MOBILE), new GeolocalizacionDelCdn());
+                sesionWebService, new OAuthRedirectResolver(FRONT + "/", MOBILE), new GeolocalizacionDelCdn());
         request = new MockHttpServletRequest();
         response = new MockHttpServletResponse();
     }
@@ -96,7 +99,7 @@ class GoogleOAuth2SuccessHandlerTest {
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
-        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any()))
+        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
@@ -123,13 +126,13 @@ class GoogleOAuth2SuccessHandlerTest {
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), anyString(), anyString(), isNull()))
                 .thenReturn(new GoogleLoginOutcome(dadoDeBaja, false, "jane@gmail.com"));
         // Con tokens de verdad, el rojo enseña lo que pasa: la cuenta entra y se le emite la sesión.
-        org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any()))
+        org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
         assertThat(response.getRedirectedUrl()).contains("account_disabled");
-        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any());
+        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -139,13 +142,13 @@ class GoogleOAuth2SuccessHandlerTest {
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), anyString(), anyString(), isNull()))
                 .thenReturn(new GoogleLoginOutcome(bloqueado, false, "jane@gmail.com"));
         // Con tokens de verdad, el rojo enseña lo que pasa: la cuenta entra y se le emite la sesión.
-        org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any()))
+        org.mockito.Mockito.lenient().when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
         assertThat(response.getRedirectedUrl()).contains("account_disabled");
-        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any());
+        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -159,7 +162,7 @@ class GoogleOAuth2SuccessHandlerTest {
         assertThat(request.getSession(false)).isNotNull();
         assertThat(request.getSession(false).getAttribute(GoogleOAuth2SuccessHandler.PENDING_GOOGLE_LINK_EMAIL))
                 .isEqualTo("owner@gmail.com");
-        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any());
+        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any(), any());
     }
 
     @Test
@@ -207,7 +210,7 @@ class GoogleOAuth2SuccessHandlerTest {
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
-        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any()))
+        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
         request.getSession(true).setAttribute(OAuthClientTargetFilter.CLIENT_TARGET_ATTRIBUTE,
                 OAuthClientTarget.MOBILE);
@@ -239,11 +242,29 @@ class GoogleOAuth2SuccessHandlerTest {
         User user = user(userId, "jane@gmail.com");
         when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
                 .thenReturn(new GoogleLoginOutcome(user, false, "jane@gmail.com"));
-        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any()))
+        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
 
         handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
 
         assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#token=ACCESS-T&refresh=REFRESH-T");
+    }
+
+    /** Con la web nueva los testigos no pasan por el navegador: ni en la dirección ni en ninguna cabecera legible. */
+    @Test
+    void la_web_que_pide_cookie_vuelve_sin_testigos_en_la_direccion() throws Exception {
+        UUID userId = UUID.randomUUID();
+        when(userUseCase.resolveGoogleLogin(eq("jane@gmail.com"), eq("Jane"), eq("Doe"), isNull()))
+                .thenReturn(new GoogleLoginOutcome(user(userId, "jane@gmail.com"), false, "jane@gmail.com"));
+        when(userTokenService.issue(eq(userId), eq("jane@gmail.com"), eq("USER"), any(), any()))
+                .thenReturn(new UserTokenService.Tokens("ACCESS-T", "REFRESH-T", 3600L));
+        when(sesionWebService.abre(eq(userId), any(), any())).thenReturn("identificador-de-la-sesion");
+        request.getSession(true).setAttribute(OAuthClientTargetFilter.COOKIE_ATTRIBUTE, true);
+        request.getSession().setAttribute(OAuthClientTargetFilter.NONCE_ATTRIBUTE, "n1");
+
+        handler.onAuthenticationSuccess(request, response, authToken(verifiedAttributes("jane@gmail.com")));
+
+        assertThat(response.getRedirectedUrl()).isEqualTo(FRONT + "/auth/callback#sesion=1&nonce=n1");
+        assertThat(response.getHeaders("Set-Cookie")).hasSize(2).noneMatch(c -> c.contains("ACCESS-T"));
     }
 }

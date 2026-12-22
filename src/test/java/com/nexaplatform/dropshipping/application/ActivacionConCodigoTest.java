@@ -65,7 +65,8 @@ class ActivacionConCodigoTest {
         useCase = new UserUseCaseImpl(userRepository, mock(PasswordResetTokenRepository.class),
                 mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository.class),
                 new BCryptPasswordEncoder(4), new PasswordPolicy(), emailQueueService, mock(AuditLogger.class),
-                mock(UserUpdateMapper.class), mock(UserAddressRepository.class), mock(JwtRevocationService.class));
+                mock(UserUpdateMapper.class), mock(UserAddressRepository.class), mock(JwtRevocationService.class),
+                mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository.class));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
             User u = inv.getArgument(0);
             u.setId(UUID.randomUUID());

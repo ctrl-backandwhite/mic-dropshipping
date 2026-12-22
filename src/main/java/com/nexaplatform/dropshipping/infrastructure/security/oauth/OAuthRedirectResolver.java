@@ -44,6 +44,11 @@ public class OAuthRedirectResolver {
         return nonce == null || nonce.isBlank() ? destino : destino + "&nonce=" + nonce;
     }
 
+    /** La vuelta de la web con la sesión ya puesta en su cookie: en la dirección solo va el testigo del flujo. */
+    public String successConCookie(String nonce) {
+        return frontBaseUrl + "/auth/callback#sesion=1" + (nonce == null || nonce.isBlank() ? "" : "&nonce=" + nonce);
+    }
+
     /** Destino de un login rechazado, con el motivo para que el cliente lo explique. */
     public String error(OAuthClientTarget target, String errorCode) {
         return target == OAuthClientTarget.MOBILE

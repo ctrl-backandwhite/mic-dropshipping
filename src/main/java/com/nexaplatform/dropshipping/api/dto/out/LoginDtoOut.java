@@ -7,9 +7,8 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 /**
- * Respuesta del login por token: el par de tokens Bearer + el perfil del usuario.
- * El SPA guarda {@code token}/{@code refreshToken} (localStorage) y manda
- * {@code Authorization: Bearer <token>} en cada petición.
+ * Respuesta del login. La app y los scripts reciben el par de testigos y mandan {@code Authorization: Bearer}. La web
+ * ({@code X-Client: web}) recibe SOLO el perfil: sus testigos se quedan en el servidor y ella lleva una cookie.
  */
 @Data
 @Builder

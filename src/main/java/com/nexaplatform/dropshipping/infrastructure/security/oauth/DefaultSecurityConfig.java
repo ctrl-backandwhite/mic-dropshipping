@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.application.service.SesionWebService;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
@@ -109,9 +110,10 @@ public class DefaultSecurityConfig {
     public GoogleOAuth2SuccessHandler googleOAuth2SuccessHandler(UserUseCase userUseCase,
             UserTokenService userTokenService, DeviceSessionService deviceSessionService,
             com.nexaplatform.dropshipping.application.service.TotpService totpService,
-            OAuthRedirectResolver oauthRedirectResolver, GeolocalizacionDelCdn geolocalizacionDelCdn) {
+            SesionWebService sesionWebService, OAuthRedirectResolver oauthRedirectResolver,
+            GeolocalizacionDelCdn geolocalizacionDelCdn) {
         return new GoogleOAuth2SuccessHandler(userUseCase, userTokenService, deviceSessionService, totpService,
-                oauthRedirectResolver, geolocalizacionDelCdn);
+                sesionWebService, oauthRedirectResolver, geolocalizacionDelCdn);
     }
 
     /** Puerto de gestión, si está separado del de la aplicación. Vacío o 0 = no está separado. */

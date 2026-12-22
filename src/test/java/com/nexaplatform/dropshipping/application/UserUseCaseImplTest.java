@@ -70,6 +70,8 @@ class UserUseCaseImplTest {
 
     UserUseCaseImpl useCase;
     JwtRevocationService jwtRevocationService;
+    @Mock
+    private com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
 
     @BeforeEach
     void setup() {
@@ -77,7 +79,7 @@ class UserUseCaseImplTest {
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
                 emailQueueService, auditLogger, userUpdateMapper,
                 mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
-                jwtRevocationService);
+                jwtRevocationService, webSessionRepository);
     }
 
     @Test

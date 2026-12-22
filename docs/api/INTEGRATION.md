@@ -1,6 +1,6 @@
 # NexaDrop — Guía de integración para partners
 
-> Última actualización: 2026-08-12. Versión API: `1.1.0`. Token TTL: 12 h.
+> Última actualización: 2026-12-22. Versión API: `1.1.0`. Token TTL: 12 h.
 
 NexaDrop expone una API B2B (server-to-server) para que tu plataforma de e‑commerce:
 
@@ -22,7 +22,8 @@ Todo el contrato vive en `/swagger-ui.html` (protegido por sesión admin/operato
 
 | Identidad | Cómo se obtiene | Para qué sirve | TTL |
 |---|---|---|---|
-| **Cookie de sesión** | `POST /api/auth/login` con email + password | UI admin, gestionar shops/API keys/perfil | sesión |
+| **Cookie de sesión** (solo la web) | `POST /api/auth/login` con `X-Client: web` (§6 quinquies) | UI admin, gestionar shops/API keys/perfil | 24 h sin uso, 7 días en total |
+| **JWT de usuario** | `POST /api/auth/login` sin esa cabecera (app y scripts) | Lo mismo, con `Authorization: Bearer` | 1 h, renovable |
 | **JWT bearer** | `POST /oauth2/token` con `client_credentials` | Toda llamada a `/api/v1/partner/**` | **12 h** |
 | **HMAC shop secret** | `POST /api/me/shops/{id}/inbound-secret/rotate` | Firmar webhooks inbound desde tu tienda | hasta rotación |
 
@@ -1155,6 +1156,38 @@ audiencia es `GOOGLE_CLIENT_ID`.
 
 ---
 
+## 6 quinquies. Sesión de la web en el servidor (22-dic-2026)
+
+**Los testigos no llegan al navegador.** Se guardan cifrados en `web_session` y el servidor los recupera en cada
+petición a partir de una cookie. Solo lo usa la web: la app, los scripts y los socios siguen con `Authorization: Bearer`,
+y una petición que lleve esa cabecera ignora las cookies. `/api/v1/**` no las acepta nunca.
+
+```http
+POST /api/auth/login
+X-Client: web
+Content-Type: application/json
+
+{ "email": "…", "password": "…", "otp": "…" }
+```
+
+Responde `200` con `user` y **sin** `token` ni `refreshToken`, y pone dos cookies (`Secure`, `SameSite=Strict`, `Path=/`):
+
+| Cookie | Qué es |
+|---|---|
+| `__Host-nx_sesion` | `HttpOnly`. Identificador al azar de 256 bits; en la base solo está su SHA-256 |
+| `__Host-nx_csrf` | Legible por la web. Se devuelve en la cabecera `X-XSRF-TOKEN` |
+
+- **Lo que cambia algo** (todo menos `GET`, `HEAD` y `OPTIONS`) exige `X-XSRF-TOKEN` y venir de nuestro origen
+  (`Sec-Fetch-Site`, o `Origin` si falta). Si no, `403` con código `CSRF_REJECTED`.
+- **Caducidad**: 24 horas sin uso y 7 días en total. La renovación la hace el servidor; la web no llama a
+  `/api/auth/refresh`.
+- **Sesión muerta**: la petición sigue como anónima. `GET /api/me` responde vacío y retira las cookies.
+- **`POST /api/auth/logout`** cierra solo la sesión con la que se llama, en la web y en la app.
+- **Google y GitHub**: `/oauth2/authorization/{google|github}?client=web&nonce=…` vuelve a
+  `/auth/callback#sesion=1&nonce=…`, con las cookies ya puestas.
+
+---
+
 ## 6 quinquies. En qué idioma sale cada texto (18-dic-2026)
 
 Los 8 idiomas son `es`, `en`, `pt`, `zh`, `fr`, `de`, `it`, `nl`. La regla es una sola: **cada texto sale en el
@@ -1268,15 +1301,11 @@ cifrado quedaría ilegible en el siguiente reinicio.
 ```bash
 # 0) Tu user con plan PRO (suscripción ACTIVE) ya emite tokens "paid"
 # 1) Generar credentials
-COOKIE_JAR=/tmp/cookies.txt
-curl -c $COOKIE_JAR -X POST $HOST/api/auth/login \
+USUARIO=$(curl -s -X POST $HOST/api/auth/login \
   -H 'Content-Type: application/json' \
-  -d '{"email":"partner@mi.com","password":"…"}'
-# Priming CSRF
-curl -b $COOKIE_JAR -X POST $HOST/api/me/shops/__prime_csrf__ -d '{}'
-XSRF=$(grep XSRF-TOKEN $COOKIE_JAR | awk '{print $NF}')
+  -d '{"email":"partner@mi.com","password":"…"}' | jq -r .token)
 # Crear API key
-CRED=$(curl -b $COOKIE_JAR -H "X-XSRF-TOKEN: $XSRF" -X POST $HOST/api/me/api-keys \
+CRED=$(curl -H "Authorization: Bearer $USUARIO" -X POST $HOST/api/me/api-keys \
   -H 'Content-Type: application/json' \
   -d '{"name":"prod","scopes":["catalog.read","orders.write","shop.sync"]}')
 CLIENT_ID=$(echo "$CRED" | jq -r .clientId)

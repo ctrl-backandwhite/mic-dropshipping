@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.api.exception.TwoFactorInvalidException;
 import com.nexaplatform.dropshipping.api.exception.TwoFactorRequiredException;
 import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.application.service.SesionWebService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.application.usecase.impl.AuthUseCaseImpl;
@@ -34,6 +35,8 @@ import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 
 import java.util.List;
 import java.util.UUID;
@@ -74,6 +77,8 @@ class AuthUseCaseImplTest {
     UserTokenService userTokenService;
     @Mock
     TotpService totpService;
+    @Mock
+    SesionWebService sesionWebService;
     @Mock
     com.nexaplatform.dropshipping.application.service.CountryCurrencyService countryCurrencyService;
 
@@ -122,7 +127,7 @@ class AuthUseCaseImplTest {
         when(authenticationManager.authenticate(any())).thenReturn(auth);
         when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
         when(httpRequest.getSession(false)).thenReturn(null);
-        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         useCase.login(req, httpRequest, httpResponse);
@@ -148,7 +153,7 @@ class AuthUseCaseImplTest {
         when(authenticationManager.authenticate(any())).thenReturn(auth);
         when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
         when(httpRequest.getSession(false)).thenReturn(null);
-        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         LoginDtoOut out = useCase.login(req, httpRequest, httpResponse);
@@ -174,7 +179,7 @@ class AuthUseCaseImplTest {
 
         // No se filtra estado: no se carga usuario, ni se emiten tokens, ni se registra dispositivo.
         verify(userUseCase, never()).findById(any());
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
         verify(deviceSessionService, never()).recordLogin(any(), any(), any());
     }
 
@@ -189,7 +194,7 @@ class AuthUseCaseImplTest {
         // Idéntico tipo y mensaje que el caso "usuario inexistente": indistinguible para el cliente.
         assertThatThrownBy(() -> useCase.login(req, httpRequest, httpResponse))
                 .isInstanceOf(BadCredentialsException.class).hasMessage("Bad credentials");
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     /* ============ login: segundo factor (2FA/TOTP) ============ */
@@ -212,7 +217,7 @@ class AuthUseCaseImplTest {
                 .isInstanceOf(TwoFactorRequiredException.class);
 
         // La contraseña era válida pero el reto de 2FA corta el flujo ANTES de emitir tokens o registrar.
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
         verify(deviceSessionService, never()).recordLogin(any(), any(), any());
     }
 
@@ -231,7 +236,7 @@ class AuthUseCaseImplTest {
         when(totpService.isEnabled(id)).thenReturn(true);
         when(totpService.verifyOtp(id, "123456")).thenReturn(true);
         when(httpRequest.getSession(false)).thenReturn(null);
-        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         LoginDtoOut out = useCase.login(req, httpRequest, httpResponse);
@@ -256,7 +261,7 @@ class AuthUseCaseImplTest {
         when(totpService.verifyOtp(id, "ABCDE-12345")).thenReturn(false);
         when(totpService.consumeBackupCode(id, "ABCDE-12345")).thenReturn(true);
         when(httpRequest.getSession(false)).thenReturn(null);
-        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), any(), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         LoginDtoOut out = useCase.login(req, httpRequest, httpResponse);
@@ -282,7 +287,7 @@ class AuthUseCaseImplTest {
 
         assertThatThrownBy(() -> useCase.login(req, httpRequest, httpResponse))
                 .isInstanceOf(TwoFactorInvalidException.class);
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     /* ============ login: enlace de cuenta Google pendiente ============ */
@@ -302,7 +307,7 @@ class AuthUseCaseImplTest {
         when(userUseCase.findById(id)).thenReturn(user(id, "me@example.com"));
         when(httpRequest.getSession(false)).thenReturn(session);
         when(session.getAttribute(GoogleOAuth2SuccessHandler.PENDING_GOOGLE_LINK_EMAIL)).thenReturn("ME@example.com"); // case-insensitive match
-        when(userTokenService.issue(eq(id), any(), any(), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), any(), any(), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         useCase.login(req, httpRequest, httpResponse);
@@ -327,7 +332,7 @@ class AuthUseCaseImplTest {
         when(httpRequest.getSession(false)).thenReturn(session);
         when(session.getAttribute(GoogleOAuth2SuccessHandler.PENDING_GOOGLE_LINK_EMAIL))
                 .thenReturn("someone-else@example.com");
-        when(userTokenService.issue(eq(id), any(), any(), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), any(), any(), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
         useCase.login(req, httpRequest, httpResponse);
@@ -343,12 +348,13 @@ class AuthUseCaseImplTest {
     void refresh_validatesAndRotatesThenIssues() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
-        when(userTokenService.validateAndRotate("the-refresh-jwt")).thenReturn(id);
+        when(userTokenService.validateAndRotate("the-refresh-jwt"))
+                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
         when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
-        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
-        LoginDtoOut out = useCase.refresh(req);
+        LoginDtoOut out = useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class));
 
         assertThat(out.getRefreshToken()).isEqualTo("refresh-jwt");
         verify(userTokenService).validateAndRotate("the-refresh-jwt");
@@ -361,9 +367,10 @@ class AuthUseCaseImplTest {
         when(userTokenService.validateAndRotate("stolen"))
                 .thenThrow(new BadCredentialsException("Refresh token reuse detected"));
 
-        assertThatThrownBy(() -> useCase.refresh(req)).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
+                .isInstanceOf(BadCredentialsException.class);
         verify(userUseCase, never()).findById(any());
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     /**
@@ -381,14 +388,16 @@ class AuthUseCaseImplTest {
     void refresh_cuentaDesactivada_noRenueva() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
-        when(userTokenService.validateAndRotate("the-refresh-jwt")).thenReturn(id);
+        when(userTokenService.validateAndRotate("the-refresh-jwt"))
+                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
         User desactivado = user(id, "user@example.com");
         desactivado.setActive(false);
         when(userUseCase.findById(id)).thenReturn(desactivado);
 
-        assertThatThrownBy(() -> useCase.refresh(req)).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
+                .isInstanceOf(BadCredentialsException.class);
 
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     @Test
@@ -396,14 +405,16 @@ class AuthUseCaseImplTest {
     void refresh_cuentaBloqueada_noRenueva() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
-        when(userTokenService.validateAndRotate("the-refresh-jwt")).thenReturn(id);
+        when(userTokenService.validateAndRotate("the-refresh-jwt"))
+                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
         User bloqueado = user(id, "user@example.com");
         bloqueado.setLockedUntil(java.time.Instant.now().plusSeconds(900));
         when(userUseCase.findById(id)).thenReturn(bloqueado);
 
-        assertThatThrownBy(() -> useCase.refresh(req)).isInstanceOf(BadCredentialsException.class);
+        assertThatThrownBy(() -> useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)))
+                .isInstanceOf(BadCredentialsException.class);
 
-        verify(userTokenService, never()).issue(any(), any(), any(), anySet());
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     /**
@@ -415,14 +426,17 @@ class AuthUseCaseImplTest {
     void refresh_bloqueoVencido_renuevaConNormalidad() {
         UUID id = UUID.randomUUID();
         RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
-        when(userTokenService.validateAndRotate("the-refresh-jwt")).thenReturn(id);
+        when(userTokenService.validateAndRotate("the-refresh-jwt"))
+                .thenReturn(new UserTokenService.Refresco(id, UUID.randomUUID()));
         User yaLibre = user(id, "user@example.com");
         yaLibre.setLockedUntil(java.time.Instant.now().minusSeconds(60));
         when(userUseCase.findById(id)).thenReturn(yaLibre);
-        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet())).thenReturn(tokens());
+        when(userTokenService.issue(eq(id), eq("user@example.com"), eq("USER"), anySet(), any())).thenReturn(tokens());
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
 
-        assertThat(useCase.refresh(req).getRefreshToken()).isEqualTo("refresh-jwt");
+        assertThat(
+                useCase.refresh(req, mock(HttpServletRequest.class), mock(HttpServletResponse.class)).getRefreshToken())
+                .isEqualTo("refresh-jwt");
     }
 
     /* ============ logout ============ */
@@ -435,6 +449,38 @@ class AuthUseCaseImplTest {
         useCase.logout(auth);
 
         verify(userTokenService).revokeAll("sub-123");
+    }
+
+    @Test
+    @DisplayName("logout: con el dispositivo en el testigo se cierra solo ese, no los demás")
+    void logout_cierraSoloEsteDispositivo() {
+        UUID usuario = UUID.randomUUID();
+        UUID dispositivo = UUID.randomUUID();
+        Jwt jwt = Jwt.withTokenValue("t").header("alg", "RS256").subject(usuario.toString())
+                .claim(UserTokenService.DISPOSITIVO, dispositivo.toString()).build();
+
+        useCase.logout(new JwtAuthenticationToken(jwt));
+
+        verify(deviceSessionService).revoke(usuario, dispositivo);
+        // Revocarlo todo era lo que echaba del teléfono a quien salía en el ordenador.
+        verify(userTokenService, never()).revokeAll(any());
+    }
+
+    @Test
+    @DisplayName("refresh: el dispositivo que su dueño cerró no renueva, aunque su testigo sea impecable")
+    void refresh_dispositivoCerrado_noRenueva() {
+        UUID id = UUID.randomUUID();
+        UUID dispositivo = UUID.randomUUID();
+        when(userTokenService.validateAndRotate("the-refresh-jwt"))
+                .thenReturn(new UserTokenService.Refresco(id, dispositivo));
+        when(userUseCase.findById(id)).thenReturn(user(id, "user@example.com"));
+        when(deviceSessionService.estaCerrado(dispositivo)).thenReturn(true);
+        RefreshTokenDtoIn req = new RefreshTokenDtoIn("the-refresh-jwt");
+        HttpServletRequest peticion = mock(HttpServletRequest.class);
+        HttpServletResponse respuesta = mock(HttpServletResponse.class);
+
+        assertThatThrownBy(() -> useCase.refresh(req, peticion, respuesta)).isInstanceOf(BadCredentialsException.class);
+        verify(userTokenService, never()).issue(any(), any(), any(), anySet(), any());
     }
 
     @Test

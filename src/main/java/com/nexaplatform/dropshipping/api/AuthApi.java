@@ -44,11 +44,12 @@ public interface AuthApi {
 
     @Operation(summary = "Exchange a refresh token for a fresh token pair")
     @PostMapping("/refresh")
-    ResponseEntity<LoginDtoOut> refresh(@Valid @RequestBody RefreshTokenDtoIn req);
+    ResponseEntity<LoginDtoOut> refresh(@Valid @RequestBody RefreshTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse);
 
-    @Operation(summary = "Revoke the authenticated user's tokens (logout)")
+    @Operation(summary = "Close the session on this device (logout)")
     @PostMapping("/logout")
-    ResponseEntity<Void> logout(Authentication authentication);
+    ResponseEntity<Void> logout(Authentication authentication, HttpServletResponse httpResponse);
 
     @Operation(summary = "Activate an account with an activation code")
     @PostMapping("/activate")

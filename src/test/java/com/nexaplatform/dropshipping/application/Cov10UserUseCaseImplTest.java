@@ -71,6 +71,8 @@ class Cov10UserUseCaseImplTest {
     PasswordPolicy policy = new PasswordPolicy();
 
     JwtRevocationService jwtRevocationService;
+    @Mock
+    private com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
     UserUseCaseImpl useCase;
 
     @BeforeEach
@@ -79,7 +81,7 @@ class Cov10UserUseCaseImplTest {
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
                 emailQueueService, auditLogger, userUpdateMapper,
                 mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
-                jwtRevocationService);
+                jwtRevocationService, webSessionRepository);
         Field baseUrl = UserUseCaseImpl.class.getDeclaredField("storefrontBaseUrl");
         baseUrl.setAccessible(true);
         baseUrl.set(useCase, "https://tienda.example");

@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.infrastructure.security;
 
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import jakarta.servlet.FilterChain;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +16,10 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -69,6 +74,26 @@ class DeviceSessionRevocationFilterTest {
         assertThat(res.getContentType()).contains("application/json");
         assertThat(res.getContentAsString()).contains("SESSION_REVOKED");
         assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(chain, never()).doFilter(req, res);
+    }
+
+    /**
+     * El agujero que se cerró el 22-dic-2026: un aparato revocado se reconocía por la cookie que él mismo mandaba, así
+     * que bastaba con borrarla para seguir dentro. Ahora el dispositivo va firmado en el testigo.
+     */
+    @Test
+    void un_dispositivo_cerrado_no_pasa_aunque_deje_de_mandar_su_cookie() throws Exception {
+        UUID dispositivo = UUID.randomUUID();
+        SecurityContextHolder.getContext()
+                .setAuthentication(new JwtAuthenticationToken(
+                        Jwt.withTokenValue("t").header("alg", "RS256").subject(UUID.randomUUID().toString())
+                                .claim(UserTokenService.DISPOSITIVO, dispositivo.toString()).build(),
+                        AuthorityUtils.createAuthorityList("ROLE_USER")));
+        when(deviceSessionService.estaCerrado(dispositivo)).thenReturn(true);
+
+        filter.doFilter(req, res, chain);
+
+        assertThat(res.getStatus()).isEqualTo(401);
         verify(chain, never()).doFilter(req, res);
     }
 

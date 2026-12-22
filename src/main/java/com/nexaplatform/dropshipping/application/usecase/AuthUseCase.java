@@ -39,7 +39,7 @@ public interface AuthUseCase {
             HttpServletResponse httpResponse);
 
     /** Exchange a valid refresh token for a fresh token pair. */
-    LoginDtoOut refresh(RefreshTokenDtoIn req);
+    LoginDtoOut refresh(RefreshTokenDtoIn req, HttpServletRequest httpRequest, HttpServletResponse httpResponse);
 
     /** Revoke the authenticated user's tokens (logout). No-op when unauthenticated. */
     void logout(Authentication authentication);

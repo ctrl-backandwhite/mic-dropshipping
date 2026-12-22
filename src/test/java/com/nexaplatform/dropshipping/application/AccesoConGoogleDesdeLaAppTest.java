@@ -87,14 +87,14 @@ class AccesoConGoogleDesdeLaAppTest {
         assertThatThrownBy(() -> useCase.loginWithGoogle(peticion, request, response))
                 .isInstanceOf(AccesoConGoogleRechazadoException.class)
                 .satisfies(e -> assertThat(((AccesoConGoogleRechazadoException) e).getCodigo()).isEqualTo(motivo));
-        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any());
+        verify(userTokenService, never()).issue(any(), anyString(), anyString(), any(), any());
         verify(deviceSessionService, never()).recordLogin(any(), any(), any());
     }
 
     @Test
     void una_identidad_verificada_entra_con_su_par_de_tokens_y_su_sesion_registrada() {
         resuelveA(new GoogleLoginOutcome(user, false, user.getEmail()));
-        when(userTokenService.issue(any(), anyString(), anyString(), any()))
+        when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("access", "refresh", 900L));
 
         LoginDtoOut login = useCase.loginWithGoogle(peticion, request, response);
@@ -111,7 +111,7 @@ class AccesoConGoogleDesdeLaAppTest {
     @Test
     void si_el_aviso_de_acceso_falla_se_entra_igual() {
         resuelveA(new GoogleLoginOutcome(user, false, user.getEmail()));
-        when(userTokenService.issue(any(), anyString(), anyString(), any()))
+        when(userTokenService.issue(any(), anyString(), anyString(), any(), any()))
                 .thenReturn(new UserTokenService.Tokens("access", "refresh", 900L));
         doThrow(new IllegalStateException("smtp caído")).when(userUseCase).notifyLoginDetected("ana@example.com");
 

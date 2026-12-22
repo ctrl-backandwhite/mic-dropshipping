@@ -2,11 +2,13 @@ package com.nexaplatform.dropshipping.infrastructure.security.oauth;
 
 import com.nexaplatform.dropshipping.application.service.AccesoConGoogle;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.application.service.SesionWebService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.model.User;
 import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
+import com.nexaplatform.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.extern.slf4j.Slf4j;
@@ -17,6 +19,7 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 
 import java.io.IOException;
 import java.util.Set;
+import java.util.UUID;
 
 /**
  * Maneja un login social exitoso (Google y GitHub) bajo el modelo de auth por <b>token</b>: en vez de
@@ -40,25 +43,27 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
     private final UserTokenService userTokenService;
     private final DeviceSessionService deviceSessionService;
     private final TotpService totpService;
+    private final SesionWebService sesionWebService;
     private final OAuthRedirectResolver redirects;
     /** Decide si puede creerse la geolocalización del CDN. Ver {@link GeolocalizacionDelCdn}. */
     private final GeolocalizacionDelCdn cdn;
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, String frontBaseUrl,
-            GeolocalizacionDelCdn cdn) {
-        this(userUseCase, userTokenService, deviceSessionService, totpService,
+            DeviceSessionService deviceSessionService, TotpService totpService, SesionWebService sesionWebService,
+            String frontBaseUrl, GeolocalizacionDelCdn cdn) {
+        this(userUseCase, userTokenService, deviceSessionService, totpService, sesionWebService,
                 new OAuthRedirectResolver(frontBaseUrl, ""), cdn);
     }
 
     public GoogleOAuth2SuccessHandler(UserUseCase userUseCase, UserTokenService userTokenService,
-            DeviceSessionService deviceSessionService, TotpService totpService, OAuthRedirectResolver redirects,
-            GeolocalizacionDelCdn cdn) {
+            DeviceSessionService deviceSessionService, TotpService totpService, SesionWebService sesionWebService,
+            OAuthRedirectResolver redirects, GeolocalizacionDelCdn cdn) {
         this.cdn = cdn;
         this.userUseCase = userUseCase;
         this.userTokenService = userTokenService;
         this.deviceSessionService = deviceSessionService;
         this.totpService = totpService;
+        this.sesionWebService = sesionWebService;
         this.redirects = redirects;
     }
 
@@ -129,16 +134,21 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
             }
         }
         User user = decision.user();
-        UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
-                Set.of(user.getRole().authority()));
         log.info("::> [OAUTH2 {}] Login success userId={}", provider, user.getId());
         // Registrar la sesión/dispositivo también en el login social: sin esto, las cuentas que entran por
         // Google/GitHub no aparecían en "Sesiones activas" del perfil (solo lo hacía el login por contraseña).
-        deviceSessionService.recordLogin(user.getId(), request, response);
+        UUID dispositivo = deviceSessionService.recordLogin(user.getId(), request, response);
+        UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
+                Set.of(user.getRole().authority()), dispositivo);
         // El aviso de acceso se emite AQUÍ y no en LoginAuditListener: allí el
         // evento llega antes de que este manejador cree al usuario, así que en un
         // primer acceso con Google no había a quién avisar y el correo se perdía.
         userUseCase.notifyLoginDetected(user.getEmail());
+        if (target == OAuthClientTarget.WEB && OAuthClientTargetFilter.quiereCookie(request)) {
+            CookiesDeSesionWeb.pon(response, sesionWebService.abre(user.getId(), dispositivo, tokens));
+            response.sendRedirect(redirects.successConCookie(OAuthClientTargetFilter.consumeNonce(request)));
+            return;
+        }
         // Tokens en el fragmento (#) — no llega al servidor ni a los logs del proxy.
         // El testigo con el que ESTE navegador arrancó el flujo, de vuelta y consumido.
         response.sendRedirect(redirects.success(target, tokens.accessToken(), tokens.refreshToken(),

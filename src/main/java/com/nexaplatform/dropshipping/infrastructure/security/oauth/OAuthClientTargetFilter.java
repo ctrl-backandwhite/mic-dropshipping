@@ -39,6 +39,9 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
      */
     public static final String NONCE_ATTRIBUTE = "OAUTH_FLOW_NONCE";
 
+    /** Atributo de sesión: la web que arrancó el flujo espera la sesión en una cookie. */
+    static final String COOKIE_ATTRIBUTE = "OAUTH_SESION_EN_COOKIE";
+
     /** Parámetro con el que el cliente aporta su testigo al arrancar el flujo. */
     public static final String NONCE_PARAMETER = "nonce";
 
@@ -50,6 +53,10 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
         if (request.getRequestURI().contains(AUTHORIZATION_PATH)) {
             OAuthClientTarget target = OAuthClientTarget.from(request.getParameter(CLIENT_PARAMETER));
             request.getSession(true).setAttribute(CLIENT_TARGET_ATTRIBUTE, target);
+            // La web nueva se identifica (`client=web`) y recibe la sesión en una cookie. La que aún no lo hace la
+            // recibe en la dirección, como antes: las dos conviven mientras se despliega.
+            request.getSession(true).setAttribute(COOKIE_ATTRIBUTE,
+                    OAuthClientTarget.WEB.code().equals(request.getParameter(CLIENT_PARAMETER)));
             // El testigo se anota SOLO aquí, al arrancar, por el mismo motivo que el cliente de origen:
             // aceptarlo en el callback dejaría que un tercero fijara el de un flujo ya en marcha.
             String nonce = request.getParameter(NONCE_PARAMETER);
@@ -73,6 +80,12 @@ public class OAuthClientTargetFilter extends OncePerRequestFilter {
         Object stored = request.getSession(false).getAttribute(NONCE_ATTRIBUTE);
         request.getSession(false).removeAttribute(NONCE_ATTRIBUTE);
         return stored instanceof String nonce ? nonce : null;
+    }
+
+    /** ¿Quiere la web que arrancó el flujo la sesión en una cookie, sin testigos en la dirección? */
+    public static boolean quiereCookie(HttpServletRequest request) {
+        return request.getSession(false) != null
+                && Boolean.TRUE.equals(request.getSession(false).getAttribute(COOKIE_ATTRIBUTE));
     }
 
     /** Cliente guardado al arrancar el flujo; {@link OAuthClientTarget#WEB} si no hay nada anotado. */

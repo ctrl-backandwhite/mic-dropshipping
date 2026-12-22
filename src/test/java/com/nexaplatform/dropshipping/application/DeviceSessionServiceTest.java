@@ -54,6 +54,8 @@ class DeviceSessionServiceTest {
 
     @Mock
     UserSessionRepository repository;
+    @Mock
+    com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository webSessionRepository;
 
     @InjectMocks
     DeviceSessionService service;
@@ -68,6 +70,7 @@ class DeviceSessionServiceTest {
         lenient().when(req.getHeader("User-Agent")).thenReturn(userAgent);
         // Sin cabecera de dispositivo por defecto: la traen solo las pruebas que la ejercitan.
         lenient().when(req.getHeader(DeviceSessionService.DEVICE_HEADER)).thenReturn(null);
+        lenient().when(req.getHeader("CF-Connecting-IP")).thenReturn(null);
         lenient().when(req.getRemoteAddr()).thenReturn(ip);
         return req;
     }
@@ -104,10 +107,10 @@ class DeviceSessionServiceTest {
     }
 
     @Test
-    void recordLogin_reusesExistingOwnedRowKeepingTokenAndClearingRevoked() {
+    void recordLogin_reutilizaLaFilaDelDispositivoYConservaSuIdentificador() {
         UUID userId = UUID.randomUUID();
         UserSessionEntity existing = session(UUID.randomUUID(), userId, TOKEN_EXISTENTE,
-                Instant.now().minusSeconds(3600), Instant.now());
+                Instant.now().minusSeconds(3600), null);
         HttpServletRequest req = requestWith(TOKEN_EXISTENTE, "Mozilla/5.0 (iPhone) Safari", "2.2.2.2");
         when(req.getHeader("X-Forwarded-For")).thenReturn(null);
         HttpServletResponse res = mock(HttpServletResponse.class);
@@ -149,10 +152,10 @@ class DeviceSessionServiceTest {
     }
 
     @Test
-    void recordLogin_usesFirstXForwardedForIpWhenPresent() {
+    void recordLogin_anotaLaIpQueAnadioElProxyYNoLaQueEscribioElCliente() {
         UUID userId = UUID.randomUUID();
         HttpServletRequest req = requestWith(null, "Firefox", "127.0.0.1");
-        when(req.getHeader("X-Forwarded-For")).thenReturn("203.0.113.7, 10.0.0.1");
+        when(req.getHeader("X-Forwarded-For")).thenReturn("10.0.0.1, 203.0.113.7");
         HttpServletResponse res = mock(HttpServletResponse.class);
         when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -445,5 +448,27 @@ class DeviceSessionServiceTest {
         ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
         verify(repository).save(captor.capture());
         assertThat(captor.getValue().getDevice()).isEqualTo("Dispositivo desconocido");
+    }
+
+    /**
+     * Volver a entrar en un aparato cerrado estrena fila. Si reabriera la vieja, los testigos que se revocaron —que
+     * apuntan a ella— volverían a valer para quien los tuviera.
+     */
+    @Test
+    void recordLogin_trasCerrarElDispositivoEstrenaFilaYNoReabreLaVieja() {
+        UUID userId = UUID.randomUUID();
+        UserSessionEntity cerrada = session(UUID.randomUUID(), userId, TOKEN_EXISTENTE, Instant.now(), Instant.now());
+        HttpServletRequest req = requestWith(TOKEN_EXISTENTE, "Chrome", "1.1.1.1");
+        when(repository.findByDeviceToken(TOKEN_EXISTENTE)).thenReturn(Optional.of(cerrada));
+        when(repository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        service.recordLogin(userId, req, mock(HttpServletResponse.class));
+
+        ArgumentCaptor<UserSessionEntity> captor = ArgumentCaptor.forClass(UserSessionEntity.class);
+        verify(repository).save(captor.capture());
+        verify(repository).delete(cerrada);
+        assertThat(captor.getValue()).isNotSameAs(cerrada);
+        assertThat(captor.getValue().getDeviceToken()).isEqualTo(TOKEN_EXISTENTE);
+        assertThat(captor.getValue().getRevokedAt()).isNull();
     }
 }

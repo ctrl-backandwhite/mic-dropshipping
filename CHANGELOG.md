@@ -4,6 +4,22 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.13] — 2026-12-22
+
+- **La web deja de tener los testigos de acceso: viven en la base de datos** (patrón BFF, RFC 10017 §6.1). Con
+  `X-Client: web`, `POST /api/auth/login` pone dos cookies y no devuelve ningún testigo; `SesionWebFilter` recupera el
+  de acceso en cada petición y lo renueva solo. Tabla `web_session` (v214): del identificador solo se guarda su
+  SHA-256, y los testigos van cifrados. Caduca a las **24 h sin uso y a los 7 días en total**.
+- **Protección contra peticiones de otras webs**: lo que cambia algo con cookie exige venir de nuestro origen y el
+  testigo ligado a la sesión (`403 CSRF_REJECTED`).
+- **Google y GitHub** vuelven a la web sin testigos en la dirección (`client=web`).
+- **Salir cierra solo ese navegador**; antes cerraba también el móvil. Cambiar contraseña o rol, o desactivar la
+  cuenta, cierra todas las sesiones.
+- **Cerrar un dispositivo desde «Sesiones activas» lo cierra de verdad.** El bloqueo miraba una cookie que bastaba con
+  borrar; ahora el dispositivo va firmado dentro del testigo (`sid`).
+- `nx_device` se emite con `Secure`, y la IP de las sesiones ya no se puede falsear con `X-Forwarded-For`.
+- La app, los scripts y los socios no cambian. La web anterior sigue funcionando hasta que se despliegue la nueva.
+
 ## [0.1.0-alpha.12] — 2026-12-22
 
 - **La ingesta ya no guarda chino en lo que ve el comprador** (alta por API, carga masiva y bus de catálogo).

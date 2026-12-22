@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.api.dto.in.ResendActivationDtoIn;
 import com.nexaplatform.dropshipping.api.dto.out.LoginDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.RegisterDtoOut;
 import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
+import com.nexaplatform.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
@@ -51,13 +52,15 @@ public class AuthController implements AuthApi {
     }
 
     @Override
-    public ResponseEntity<LoginDtoOut> refresh(RefreshTokenDtoIn req) {
-        return new ResponseEntity<>(authUseCase.refresh(req), HttpStatus.OK);
+    public ResponseEntity<LoginDtoOut> refresh(RefreshTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        return new ResponseEntity<>(authUseCase.refresh(req, httpRequest, httpResponse), HttpStatus.OK);
     }
 
     @Override
-    public ResponseEntity<Void> logout(Authentication authentication) {
+    public ResponseEntity<Void> logout(Authentication authentication, HttpServletResponse httpResponse) {
         authUseCase.logout(authentication);
+        CookiesDeSesionWeb.quita(httpResponse);
         return new ResponseEntity<>(HttpStatus.NO_CONTENT);
     }
 

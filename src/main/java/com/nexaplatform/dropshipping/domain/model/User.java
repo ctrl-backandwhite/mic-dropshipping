@@ -87,4 +87,12 @@ public class User {
     private Instant updatedAt;
     private String createdBy;
     private String updatedBy;
+
+    /**
+     * ¿Puede esta cuenta tener una sesión abierta? Activa, sin baja y sin un bloqueo VIGENTE: uno vencido no deja a
+     * nadie fuera. Es la misma regla que aplica el acceso por contraseña.
+     */
+    public boolean estaOperativa(Instant ahora) {
+        return active && deletedAt == null && (lockedUntil == null || !lockedUntil.isAfter(ahora));
+    }
 }

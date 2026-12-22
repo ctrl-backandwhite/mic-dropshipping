@@ -100,6 +100,15 @@ public enum ErrorCode {
                                     "Il codice di verifica non è corretto o è scaduto.",
                                     "De verificatiecode is onjuist of verlopen."),
 
+    // ---------- petición con sesión que no sale de nuestra web (CSRF) ----------
+    CSRF_REJECTED("No hemos podido comprobar esta acción. Recarga la página y vuelve a intentarlo.",
+            "We couldn't verify this action. Reload the page and try again.",
+            "Não foi possível verificar esta ação. Recarregue a página e tente novamente.", "无法验证此操作，请刷新页面后重试。",
+            "Nous n'avons pas pu vérifier cette action. Rechargez la page et réessayez.",
+            "Wir konnten diese Aktion nicht prüfen. Lade die Seite neu und versuche es noch einmal.",
+            "Non siamo riusciti a verificare questa azione. Ricarica la pagina e riprova.",
+            "We konden deze actie niet controleren. Laad de pagina opnieuw en probeer het nog eens."),
+
     // ---------- acceso con Google desde la app (selector nativo de Android) ----------
     GOOGLE_TOKEN_INVALID("No se ha podido comprobar tu cuenta de Google. Inténtalo de nuevo.",
             "We couldn't verify your Google account. Please try again.",

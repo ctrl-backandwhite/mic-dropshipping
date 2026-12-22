@@ -27,6 +27,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.mock.web.MockHttpServletRequest;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -80,11 +82,12 @@ class Cov05AuthUseCaseImplTest {
     AuthUseCaseImpl useCase;
 
     private static final UUID USER_ID = UUID.fromString("11111111-2222-3333-4444-555555555555");
+    private static final UUID DISPOSITIVO = UUID.randomUUID();
 
     @BeforeEach
     void setUp() {
         when(mapper.toMeDtoOut(any(User.class), anySet())).thenReturn(MeDtoOut.builder().build());
-        when(userTokenService.issue(any(), any(), any(), anySet()))
+        when(userTokenService.issue(any(), any(), any(), anySet(), any()))
                 .thenReturn(new UserTokenService.Tokens("access", "refresh", 3600L));
     }
 
@@ -328,13 +331,13 @@ class Cov05AuthUseCaseImplTest {
     void alRefrescarLasAutoridadesSalenDelRolPersistido() {
         User admin = user();
         admin.setRole(UserRole.ADMIN);
-        when(userTokenService.validateAndRotate("rt")).thenReturn(USER_ID);
+        when(userTokenService.validateAndRotate("rt")).thenReturn(new UserTokenService.Refresco(USER_ID, DISPOSITIVO));
         when(userUseCase.findById(USER_ID)).thenReturn(admin);
 
-        useCase.refresh(new RefreshTokenDtoIn("rt"));
+        useCase.refresh(new RefreshTokenDtoIn("rt"), new MockHttpServletRequest(), new MockHttpServletResponse());
 
         // Un token robado con autoridades infladas no puede reinyectarlas al refrescar.
-        verify(userTokenService).issue(USER_ID, "ana@example.com", "ADMIN", Set.of("ROLE_ADMIN"));
+        verify(userTokenService).issue(USER_ID, "ana@example.com", "ADMIN", Set.of("ROLE_ADMIN"), DISPOSITIVO);
     }
 
     /* ===================== activación y contraseña olvidada ===================== */
@@ -419,6 +422,7 @@ class Cov05AuthUseCaseImplTest {
     @Test
     @DisplayName("el login emite el par de tokens con el rol del usuario persistido")
     void elLoginEmiteLosTokensConElRolDelUsuario() {
+        when(deviceSessionService.recordLogin(any(), any(), any())).thenReturn(DISPOSITIVO);
         HttpServletRequest request = mock(HttpServletRequest.class);
         HttpServletResponse response = mock(HttpServletResponse.class);
         when(request.getSession(false)).thenReturn(null);
@@ -427,7 +431,7 @@ class Cov05AuthUseCaseImplTest {
 
         useCase.login(LoginDtoIn.builder().email("ana@example.com").password("pw").build(), request, response);
 
-        verify(userTokenService).issue(USER_ID, "ana@example.com", "USER", Set.of("ROLE_USER"));
+        verify(userTokenService).issue(USER_ID, "ana@example.com", "USER", Set.of("ROLE_USER"), DISPOSITIVO);
     }
 
     /**

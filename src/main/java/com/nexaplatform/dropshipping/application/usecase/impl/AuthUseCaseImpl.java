@@ -24,15 +24,18 @@ import com.nexaplatform.dropshipping.api.mapper.UserDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AccesoConGoogle;
 import com.nexaplatform.dropshipping.application.service.CountryCurrencyService;
 import com.nexaplatform.dropshipping.application.service.DeviceSessionService;
+import com.nexaplatform.dropshipping.application.service.SesionWebService;
 import com.nexaplatform.dropshipping.application.service.TotpService;
 import com.nexaplatform.dropshipping.application.usecase.AuthUseCase;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import com.nexaplatform.dropshipping.domain.enums.UnionEuropea;
 import com.nexaplatform.dropshipping.domain.model.User;
+import com.nexaplatform.dropshipping.infrastructure.integration.payment.PaymentClientFilter;
 import com.nexaplatform.dropshipping.infrastructure.security.GeolocalizacionDelCdn;
 import com.nexaplatform.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nexaplatform.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
 import com.nexaplatform.dropshipping.infrastructure.security.oauth.VerificadorIdTokenGoogle;
+import com.nexaplatform.dropshipping.infrastructure.security.sesion.CookiesDeSesionWeb;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
@@ -45,6 +48,7 @@ import org.springframework.security.authentication.UsernamePasswordAuthenticatio
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -72,6 +76,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
     private final DeviceSessionService deviceSessionService;
     private final UserTokenService userTokenService;
     private final TotpService totpService;
+    private final SesionWebService sesionWebService;
     private final CountryCurrencyService countryCurrencyService;
     private final VerificadorIdTokenGoogle verificadorIdTokenGoogle;
     /** Decide si puede creerse la geolocalización del CDN para el país de un alta nueva. */
@@ -153,9 +158,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
         if (req.isLinkSocial()) {
             userUseCase.linkGoogleAccount(id);
         }
-        // Registro de dispositivo: auditoría best-effort (la cookie nx_device no viaja
-        // cross-site, pero la fila sirve para histórico de IP/agente).
-        deviceSessionService.recordLogin(id, httpRequest, httpResponse);
+        UUID dispositivo = deviceSessionService.recordLogin(id, httpRequest, httpResponse);
         // Registro del login con el EMAIL real (el evento AuthenticationSuccessEvent solo trae el UUID
         // del JWT y se dispara por request, por eso allí no se actualiza last_login).
         userUseCase.recordSuccessfulLogin(user.getEmail());
@@ -167,7 +170,8 @@ public class AuthUseCaseImpl implements AuthUseCase {
         } catch (RuntimeException ignored) {
             // notificación best-effort
         }
-        return buildLogin(user, authorities(auth));
+        LoginDtoOut acceso = buildLogin(user, authorities(auth), dispositivo);
+        return esLaWeb(httpRequest) ? guardaEnElServidor(acceso, user, dispositivo, httpResponse) : acceso;
     }
 
     @Override
@@ -188,44 +192,33 @@ public class AuthUseCaseImpl implements AuthUseCase {
             }
         }
         User user = decision.user();
-        deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+        UUID dispositivo = deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
         userUseCase.recordSuccessfulLogin(user.getEmail());
         try {
             userUseCase.notifyLoginDetected(user.getEmail());
         } catch (RuntimeException ignored) {
             // notificación best-effort: nunca bloquea el acceso
         }
-        return buildLogin(user, Set.of(user.getRole().authority()));
+        return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
     }
 
     @Override
-    public LoginDtoOut refresh(RefreshTokenDtoIn req) {
-        UUID id = userTokenService.validateAndRotate(req.getRefreshToken());
-        User user = userUseCase.findById(id);
-        // El token puede ser impecable y la cuenta ya no estarlo: aquí se vuelve a preguntar.
-        exigeCuentaOperativa(user);
-        return buildLogin(user, Set.of(user.getRole().authority()));
-    }
-
-    /**
-     * Una cuenta bloqueada, desactivada o dada de baja no renueva su sesión.
-     *
-     * <p>{@code validateAndRotate} comprueba la firma, el tipo, la revocación y el reuso del
-     * identificador; lo que no mira —ni puede— es si la cuenta sigue viva, y {@code findById} solo falla
-     * si la fila no existe. Sin esta comprobación, expulsar a alguien no lo expulsaba: su token de acceso
-     * seguía sirviendo hasta caducar y, al caducar, canjeaba el de refresco en un endpoint público y
-     * recibía otro par con catorce días más. La cadena se renovaba indefinidamente, de modo que ni el
-     * bloqueo del panel ni la desactivación cerraban nunca la sesión.
-     *
-     * <p>La regla es la MISMA que aplica el acceso por contraseña en
-     * {@code DropshippingUserDetailsService}: bloqueada es {@code lockedUntil} en el futuro —un bloqueo
-     * vencido no deja a nadie fuera— y desactivada es {@code active == false}.
-     */
-    private static void exigeCuentaOperativa(User user) {
-        boolean bloqueada = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
-        if (!user.isActive() || user.getDeletedAt() != null || bloqueada) {
+    public LoginDtoOut refresh(RefreshTokenDtoIn req, HttpServletRequest httpRequest,
+            HttpServletResponse httpResponse) {
+        UserTokenService.Refresco refresco = userTokenService.validateAndRotate(req.getRefreshToken());
+        User user = userUseCase.findById(refresco.userId());
+        // El token puede ser impecable y la cuenta ya no estarlo. Sin preguntarlo aquí, expulsar a alguien no lo
+        // expulsaba: canjeaba el refresco por otro par con catorce días más, indefinidamente.
+        if (!user.estaOperativa(Instant.now())) {
             throw new BadCredentialsException("La cuenta no está operativa");
         }
+        if (refresco.dispositivo() != null && deviceSessionService.estaCerrado(refresco.dispositivo())) {
+            throw new BadCredentialsException("El dispositivo se cerró");
+        }
+        UUID dispositivo = refresco.dispositivo() != null
+                ? refresco.dispositivo()
+                : deviceSessionService.recordLogin(user.getId(), httpRequest, httpResponse);
+        return buildLogin(user, Set.of(user.getRole().authority()), dispositivo);
     }
 
     @Override
@@ -233,7 +226,16 @@ public class AuthUseCaseImpl implements AuthUseCase {
         if (authentication == null || authentication.getName() == null) {
             return;
         }
-        userTokenService.revokeAll(authentication.getName());
+        // Salir cierra ESTE dispositivo. Hasta el 22-dic-2026 revocaba todos los testigos de la persona: salir en el
+        // ordenador la echaba también del teléfono. Cerrar otro se hace desde «Sesiones activas».
+        String dispositivo = authentication instanceof JwtAuthenticationToken jwt
+                ? jwt.getToken().getClaimAsString(UserTokenService.DISPOSITIVO)
+                : null;
+        if (dispositivo == null) {
+            userTokenService.revokeAll(authentication.getName());
+        } else {
+            deviceSessionService.revoke(UUID.fromString(authentication.getName()), UUID.fromString(dispositivo));
+        }
     }
 
     /**
@@ -257,12 +259,24 @@ public class AuthUseCaseImpl implements AuthUseCase {
     }
 
     /** Emite el par de tokens para {@code user} y arma la respuesta de login. */
-    private LoginDtoOut buildLogin(User user, Set<String> authorities) {
+    private LoginDtoOut buildLogin(User user, Set<String> authorities, UUID dispositivo) {
         UserTokenService.Tokens tokens = userTokenService.issue(user.getId(), user.getEmail(), user.getRole().name(),
-                authorities);
+                authorities, dispositivo);
         return LoginDtoOut.builder().token(tokens.accessToken()).refreshToken(tokens.refreshToken()).tokenType("Bearer")
                 .expiresIn(tokens.expiresInSeconds()).user(conDivisa(mapper.toMeDtoOut(user, authorities), user))
                 .build();
+    }
+
+    /** La web se identifica con {@code X-Client: web}; la app, con {@code mobile}, y los scripts no mandan nada. */
+    private static boolean esLaWeb(HttpServletRequest req) {
+        return "web".equalsIgnoreCase(req.getHeader(PaymentClientFilter.HEADER));
+    }
+
+    /** Los testigos se quedan en el servidor: al navegador le llegan las cookies y el perfil, nada más. */
+    private LoginDtoOut guardaEnElServidor(LoginDtoOut acceso, User user, UUID dispositivo, HttpServletResponse res) {
+        CookiesDeSesionWeb.pon(res, sesionWebService.abre(user.getId(), dispositivo,
+                new UserTokenService.Tokens(acceso.getToken(), acceso.getRefreshToken(), acceso.getExpiresIn())));
+        return LoginDtoOut.builder().user(acceso.getUser()).build();
     }
 
     /**

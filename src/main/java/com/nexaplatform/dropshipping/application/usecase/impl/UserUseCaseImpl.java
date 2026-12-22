@@ -19,6 +19,7 @@ import com.nexaplatform.dropshipping.infrastructure.integration.locale.LocaleHol
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -107,6 +108,7 @@ public class UserUseCaseImpl implements UserUseCase {
     private final com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserAddressRepository userAddressJpaRepository;
     /** Para invalidar en caliente los tokens de un usuario cuando cambia su rol (o su acceso). */
     private final com.nexaplatform.dropshipping.infrastructure.security.oauth.JwtRevocationService jwtRevocationService;
+    private final WebSessionRepository webSessionRepository;
 
     /**
      * Base URL pública del storefront para los enlaces de los emails
@@ -471,7 +473,7 @@ public class UserUseCaseImpl implements UserUseCase {
         resetTokenRepository.save(prt);
         // Cambiar la contraseña cierra TODAS las sesiones activas: si la cuenta estaba comprometida, el
         // token del atacante (access hasta 60 min, refresh hasta 14 días) dejaría de servir de inmediato.
-        jwtRevocationService.revokeAllForClient(user.getId().toString());
+        cierraTodasLasSesiones(user.getId());
         auditLogger.log("auth.password_reset.confirm", user.getEmail(), Map.of(USERID, user.getId()));
     }
 
@@ -482,7 +484,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setPasswordHash(passwordEncoder.encode(newPassword));
         userRepository.update(user);
         // Igual que el reset: cambiar la contraseña revoca las sesiones/tokens previos.
-        jwtRevocationService.revokeAllForClient(user.getId().toString());
+        cierraTodasLasSesiones(user.getId());
         auditLogger.log("auth.password_change", user.getEmail(), Map.of(USERID, user.getId()));
     }
 
@@ -551,7 +553,7 @@ public class UserUseCaseImpl implements UserUseCase {
         user.setDeletionCodeExpiresAt(null);
         userRepository.update(user);
         // Ninguna sesión abierta puede sobrevivir a la desactivación.
-        jwtRevocationService.revokeAllForClient(userId.toString());
+        cierraTodasLasSesiones(userId);
         auditLogger.log("auth.account.deactivate", emailOriginal, Map.of(USERID, userId));
     }
 
@@ -688,7 +690,7 @@ public class UserUseCaseImpl implements UserUseCase {
         // El rol viaja como claim en el access token (60 min). Sin revocar, un usuario degradado de ADMIN
         // conservaría los permisos de administrador hasta que su token caducara. Se invalidan TODOS sus
         // tokens (sub = userId): la próxima petición se corta con 401 y el SPA renueva con el rol nuevo.
-        jwtRevocationService.revokeAllForClient(id.toString());
+        cierraTodasLasSesiones(id);
         auditLogger.log("admin.user_role_changed", u.getEmail(), Map.of("role", updated.getRole().name()));
         return updated;
     }
@@ -709,7 +711,7 @@ public class UserUseCaseImpl implements UserUseCase {
             if (Boolean.FALSE.equals(active)) {
                 // Desactivar sin revocar no expulsaba a nadie: el token seguía sirviendo hasta caducar y el
                 // de refresco se canjeaba en un endpoint público por otro par. Reactivar no revoca nada.
-                jwtRevocationService.revokeAllForClient(id.toString());
+                cierraTodasLasSesiones(id);
             }
         }
         return userRepository.update(u);
@@ -723,7 +725,7 @@ public class UserUseCaseImpl implements UserUseCase {
         User guardado = userRepository.update(u);
         // El bloqueo tiene que cerrar la sesión que ya estaba abierta. Sin esto, el operador bloqueaba a un
         // usuario abusivo y este ni se enteraba: seguía operando con su token hasta que caducaba.
-        jwtRevocationService.revokeAllForClient(id.toString());
+        cierraTodasLasSesiones(id);
         return guardado;
     }
 
@@ -885,7 +887,7 @@ public class UserUseCaseImpl implements UserUseCase {
         anonymise(user, passwordEncoder.encode(randomToken(48)));
         userRepository.update(user);
         userAddressJpaRepository.deleteAll(userAddressJpaRepository.findByUser_IdOrderByIsDefaultDescCreatedAtDesc(id));
-        jwtRevocationService.revokeAllForClient(id.toString());
+        cierraTodasLasSesiones(id);
         auditLogger.log("auth.admin.delete", emailOriginal, Map.of(USERID, id));
     }
 
@@ -913,4 +915,9 @@ public class UserUseCaseImpl implements UserUseCase {
         return saved;
     }
 
+    /** Los testigos ya emitidos (la marca vive en Redis) y las sesiones de la web (en la base, que no se vacía). */
+    private void cierraTodasLasSesiones(UUID userId) {
+        jwtRevocationService.revokeAllForClient(userId.toString());
+        webSessionRepository.cierraLasDelUsuario(userId, Instant.now());
+    }
 }

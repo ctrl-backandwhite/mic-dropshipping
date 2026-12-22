@@ -72,7 +72,8 @@ class PasswordResetCodeTest {
     @SuppressWarnings("unchecked")
     void pedirElCodigo() {
         useCase = new UserUseCaseImpl(userRepository, tokens, userJpa, encoder, new PasswordPolicy(), email, audit,
-                mock(UserUpdateMapper.class), mock(UserAddressRepository.class), revocation);
+                mock(UserUpdateMapper.class), mock(UserAddressRepository.class), revocation,
+                mock(com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebSessionRepository.class));
         user = User.builder().id(userId).email(EMAIL).displayName("Ana").language("es").role(UserRole.USER).active(true)
                 .build();
         when(userRepository.findByEmail(EMAIL)).thenReturn(Optional.of(user));
