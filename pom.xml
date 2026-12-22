@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.3</version>
+        <version>4.1.4</version>
         <relativePath/>
     </parent>
 
@@ -98,16 +98,17 @@
              El 23-nov-2026, al subir a Spring Boot 4.1.3 (12 avisos de Snyk, 3 críticos, en Spring
              7.0.10, Security 7.1.2 y spring-kafka 4.1.2), se retiraron por el mismo motivo las de logback
              (1.5.36; el parent trae 1.5.38), log4j2 (2.25.5, igual), hibernate-validator (9.1.5; trae
-             9.1.6) y httpcore5 (5.4.3; trae 5.4.4): fijadas, dejaban esas cuatro POR DETRÁS. -->
+             9.1.6) y httpcore5 (5.4.3; trae 5.4.4): fijadas, dejaban esas cuatro POR DETRÁS.
+             El 22-dic-2026, Spring Boot 4.1.4 trae ya Netty 4.2.22 y PostgreSQL 42.7.15: se retira el pin. -->
         <!-- Jackson 3 (tools.jackson) es el que serializa toda la API en Spring Boot 4: altas de DoS. -->
-        <jackson-bom.version>3.2.4</jackson-bom.version>
+        <jackson-bom.version>3.3.1</jackson-bom.version>
         <!-- Jackson 2 sigue en el árbol por dependencias de terceros. Son properties distintas
              en el parent (jackson-bom = 3.x, jackson-2-bom = 2.x); confundirlas rompe la resolución. -->
-        <jackson-2-bom.version>2.22.4</jackson-2-bom.version>
+        <jackson-2-bom.version>2.23.1</jackson-2-bom.version>
 
-        <!-- Vuelve a fijarse el 10-dic-2026: va POR DELANTE del parent (4.1.3 trae 42.7.14), que tiene 4 avisos
-             críticos —dos de inyección SQL— y 3 altos. Retirar en cuanto el parent traiga esta o posterior. -->
-        <postgresql.version>42.7.15</postgresql.version>
+        <!-- Va POR DELANTE del parent (4.1.4 trae 4.2.2, con 2 altas en la autenticación del cliente, 22-dic-2026).
+             Retirar en cuanto el parent traiga esta o posterior. -->
+        <kafka.version>4.4.0</kafka.version>
 
         <!-- Análisis de seguridad (perfil `security`, al final del fichero). -->
         <spotbugs.plugin.version>4.10.3.0</spotbugs.plugin.version>
@@ -554,7 +555,7 @@
             <dependency>
                 <groupId>com.github.luben</groupId>
                 <artifactId>zstd-jni</artifactId>
-                <version>1.5.7-24</version>
+                <version>1.6.0-3</version>
             </dependency>
             <!-- alta en Guava (consumo de recursos sin límite); entra transitiva por varios clientes. -->
             <dependency>
