@@ -12,6 +12,7 @@ import com.nexaplatform.dropshipping.api.exception.NotFoundException;
 import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.PartnerOrderDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AdminOrderCanalService;
+import com.nexaplatform.dropshipping.application.service.TopeDePagina;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.enums.MotivoCanalNoAdmisible;
 import com.nexaplatform.dropshipping.domain.model.Order;
@@ -200,7 +201,7 @@ class Cov01AdminOrderControllerTest {
     void unaPaginaNegativaOUnTamanoCeroNoRompenLaRespuesta() {
         // PageRequest.of rechaza páginas negativas y tamaños 0 con IllegalArgumentException: sin el
         // acotado, un caso de uso que devolviera size=0 (sin resultados) tumbaría el endpoint con un 500.
-        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(-3), eq(0)))
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(-3), eq(1)))
                 .thenReturn(new OrderUseCase.OrderPage(List.of(), -3, 0, 0L));
         when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
 
@@ -385,5 +386,16 @@ class Cov01AdminOrderControllerTest {
     private static List<String> errorsOf(ResponseEntity<Map<String, Object>> resp) {
         assertThat(resp.getBody()).isNotNull();
         return (List<String>) resp.getBody().get("errors");
+    }
+
+    @Test
+    void unTamanoDesorbitadoSeRecortaAlTope() {
+        when(orderUseCase.pageAdminOrders(any(), any(), any(), eq(0), eq(TopeDePagina.MAXIMO)))
+                .thenReturn(new OrderUseCase.OrderPage(List.of(), 0, TopeDePagina.MAXIMO, 0L));
+        when(adminOrderMapper.toRows(anyList())).thenReturn(List.of());
+
+        controller.list(null, null, null, null, null, null, null, null, 0, 100_000);
+
+        verify(orderUseCase).pageAdminOrders(any(), any(), any(), eq(0), eq(TopeDePagina.MAXIMO));
     }
 }

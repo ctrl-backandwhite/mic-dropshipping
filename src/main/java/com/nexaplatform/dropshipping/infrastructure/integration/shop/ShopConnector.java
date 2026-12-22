@@ -1,7 +1,6 @@
 package com.nexaplatform.dropshipping.infrastructure.integration.shop;
 
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 
 /**
  * DROP-701: port for a real e-commerce platform connector. Each implementation pushes a catalog
@@ -19,14 +18,32 @@ public interface ShopConnector {
     boolean available();
 
     /**
+     * Divisa en la que la tienda conectada interpreta los precios. El precio viaja sin divisa en las dos
+     * plataformas, así que hay que preguntarla antes de calcularlo: mandar dólares a una tienda en pesos es
+     * vender diecisiete veces por debajo.
+     */
+    CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken);
+
+    /**
      * Publishes (or upserts) the given product into the external store.
      *
      * @param shop           the connection (handle + status; ownership already checked)
      * @param decryptedToken the plaintext access token / credentials for the store
-     * @param product        the catalog product to publish
+     * @param product        lo que se publica: textos en el idioma del cliente y precio de venta, sin nada del proveedor
      * @return a {@link PushResult} carrying the remote id on success, or a human-readable error
      */
-    PushResult push(ShopConnection shop, String decryptedToken, ProductEntity product);
+    PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product);
+
+    /** La divisa de la tienda, o por qué no se ha podido saber. */
+    record CurrencyResult(String code, String error) {
+        public static CurrencyResult of(String code) {
+            return new CurrencyResult(code, null);
+        }
+
+        public static CurrencyResult fail(String error) {
+            return new CurrencyResult(null, error);
+        }
+    }
 
     /** Outcome of a push: ok + remoteProductId, or a failure with an error message. */
     record PushResult(boolean ok, String remoteProductId, String error) {

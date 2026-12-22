@@ -12,7 +12,9 @@
                style="width:24px;height:24px;vertical-align:middle;margin-right:9px;" />
           <span th:text="${title}">Título</span>
         </h1>
-        <div th:style="|margin:0;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:utext="${bodyHtml} ?: ${body}">Cuerpo del mensaje.</div>
+        <div th:style="|margin:0;font-size:14px;line-height:1.6;color:${tema['texto_secundario']};|" th:if="${bodyHtml != null}" th:utext="${bodyHtml}">Cuerpo del mensaje.</div>
+        <!-- «body» llega en texto plano (afiliados, avisos de operación): se escapa. -->
+        <div th:if="${bodyHtml == null}" th:style="|margin:0;font-size:14px;line-height:1.6;white-space:pre-line;color:${tema['texto_secundario']};|" th:text="${body}">Cuerpo del mensaje.</div>
       </td></tr>
 
       <!-- bloque de detalle (etiqueta/valor) opcional: resumen del pedido/reembolso -->

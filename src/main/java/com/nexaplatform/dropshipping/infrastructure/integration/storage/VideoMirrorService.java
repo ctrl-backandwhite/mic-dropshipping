@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.infrastructure.integration.storage;
 
 import com.nexaplatform.dropshipping.application.service.PublicHttpUrl;
 import com.nexaplatform.dropshipping.domain.enums.MirrorStatus;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import jakarta.annotation.PreDestroy;
@@ -102,6 +103,7 @@ public class VideoMirrorService {
      * minutos. Este plazo no es para el caso normal: es el tope que garantiza que el hilo del
      * planificador SIEMPRE vuelve.
      */
+    private static final Duration PLAZO_DE_DESCARGA = Duration.ofSeconds(120);
     private static final Duration PLAZO_DEL_LOTE = Duration.ofMinutes(10);
 
     private volatile ExecutorService pool;
@@ -362,9 +364,6 @@ public class VideoMirrorService {
         if (res.statusCode() / 100 != 2 || datos == null || datos.length == 0) {
             throw new IllegalStateException("HTTP " + res.statusCode());
         }
-        if (datos.length > maxBytes) {
-            throw new IllegalStateException("vídeo de " + (datos.length / 1024 / 1024) + " MB, por encima del tope");
-        }
         if (!esMp4(datos)) {
             throw new IllegalStateException("el contenido no es un MP4");
         }
@@ -381,7 +380,8 @@ public class VideoMirrorService {
             URI uri = URI.create(actual);
             PublicHttpUrl.assertPublic(uri);
             HttpResponse<byte[]> res = http.send(HttpRequest.newBuilder(uri).header("User-Agent", NAVEGADOR)
-                    .timeout(Duration.ofSeconds(120)).GET().build(), HttpResponse.BodyHandlers.ofByteArray());
+                    .timeout(PLAZO_DE_DESCARGA).GET().build(),
+                    CuerpoAcotado.bytesCompletos(maxBytes, PLAZO_DE_DESCARGA));
             if (res.statusCode() / 100 == 3) {
                 String destino = res.headers().firstValue("location").orElse(null);
                 if (destino == null) {

@@ -14,6 +14,7 @@ import com.nexaplatform.dropshipping.api.mapper.AdminOrderMapper;
 import com.nexaplatform.dropshipping.api.mapper.PartnerOrderDtoMapper;
 import com.nexaplatform.dropshipping.application.service.AdminOrderCanalService;
 import com.nexaplatform.dropshipping.application.service.OrderChargeService;
+import com.nexaplatform.dropshipping.application.service.TopeDePagina;
 import com.nexaplatform.dropshipping.application.usecase.OrderUseCase;
 import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.OrderIndexer;
@@ -63,9 +64,10 @@ public class AdminOrderController implements AdminOrderApi {
         // Ausente = no filtres; true = solo los pedidos con el canal sin anotar o no admisible; false = solo
         // los que sí lo tienen en regla. Los dos últimos se resuelven en el servidor.
         OrderUseCase.OrderPage p = canalProblema == null
-                ? orderUseCase.pageAdminOrders(status, q, dates, page, size)
+                ? orderUseCase.pageAdminOrders(status, q, dates, page, TopeDePagina.acota(size))
                 : orderUseCase.pageAdminOrders(status, q, dates,
-                        pedido -> canalDelPedido.tieneProblemaDeCanal(pedido) == canalProblema, page, size);
+                        pedido -> canalDelPedido.tieneProblemaDeCanal(pedido) == canalProblema, page,
+                        TopeDePagina.acota(size));
         List<AdminOrderRowDtoOut> items = conSuCanal(p.items(), adminOrderMapper.toRows(p.items()));
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));

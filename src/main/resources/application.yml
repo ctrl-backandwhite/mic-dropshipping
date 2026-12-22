@@ -765,9 +765,9 @@ nexadrop:
     track-min-interval-minutes: ${FOURPX_TRACK_MIN_INTERVAL_MINUTES:30}
 
   # Fotos que el comprador adjunta a su reseña. El tope de píxeles se lee de la cabecera ANTES de decodificar
-  # (abrir una foto cuesta ancho x alto x 4 bytes): 40 MP son ~160 MB, lo que da un móvil a máxima resolución.
+  # (abrir una foto cuesta ancho x alto x 4 bytes): 26 MP son ~100 MB y cubren los 24 MP de un móvil actual.
   reviews:
-    imagen-max-pixeles: ${REVIEWS_IMAGEN_MAX_PIXELES:40000000}
+    imagen-max-pixeles: ${REVIEWS_IMAGEN_MAX_PIXELES:26000000}
 
   # Almacenamiento de objetos (MinIO/S3) para el mirror de imágenes de producto. El backend descarga
   # la imagen de origen (1688/alicdn, sin Referer) y la sube al bucket; el `public-url` es la base con
@@ -833,6 +833,8 @@ nexadrop:
     # 50 MB. El vídeo más grande del catálogo son 26,6 MB, así que deja el doble de margen; lo que pase
     # de aquí no es el vídeo de un producto y no se trae.
     video-mirror-max-bytes: ${STORAGE_VIDEO_MIRROR_MAX_BYTES:52428800}
+    # 20 MB por foto descargada; el tope se aplica mientras llega.
+    image-mirror-max-bytes: ${STORAGE_IMAGE_MIRROR_MAX_BYTES:20971520}
     video-mirror-retry-base-minutes: ${STORAGE_VIDEO_MIRROR_RETRY_BASE_MINUTES:15}
     video-mirror-retry-max-attempts: ${STORAGE_VIDEO_MIRROR_RETRY_MAX_ATTEMPTS:5}
     video-mirror-retry-batch: ${STORAGE_VIDEO_MIRROR_RETRY_BATCH:50}

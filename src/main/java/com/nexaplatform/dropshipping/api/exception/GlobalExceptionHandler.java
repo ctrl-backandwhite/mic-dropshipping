@@ -12,6 +12,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authorization.AuthorizationDeniedException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
@@ -137,7 +138,10 @@ public class GlobalExceptionHandler {
         List<String> details = ex.getBindingResult().getFieldErrors().stream()
                 .map(fe -> fe.getField() + ": " + fe.getDefaultMessage()).toList();
         String msg = details.isEmpty() ? "Datos inválidos" : "Datos inválidos — " + String.join("; ", details);
-        return new ResponseEntity<>(body("VE001", msg, details), HttpStatus.BAD_REQUEST);
+        // Una restricción cuyo mensaje es un código de ErrorCode responde con él, ya traducido.
+        String code = ex.getBindingResult().getFieldErrors().stream().map(FieldError::getDefaultMessage)
+                .filter(m -> ErrorCode.localize(m, LocaleHolder.get()) != null).findFirst().orElse("VE001");
+        return new ResponseEntity<>(body(code, msg, details), HttpStatus.BAD_REQUEST);
     }
 
     @ExceptionHandler(ConstraintViolationException.class)
@@ -238,6 +242,12 @@ public class GlobalExceptionHandler {
         // app enseña el aviso al usuario y nadie más se entera.
         log.info("::> [GOOGLE] Acceso con Google desde la app rechazado: {}", code);
         return new ResponseEntity<>(body(code, code, List.of()), HttpStatus.UNAUTHORIZED);
+    }
+
+    /** Un invitado ha pedido más allá de la primera página del catálogo. */
+    @ExceptionHandler(SesionRequeridaException.class)
+    public ResponseEntity<ApiResponseDtoOut<?>> handleSesionRequerida(SesionRequeridaException ex) {
+        return new ResponseEntity<>(body(ex), HttpStatus.UNAUTHORIZED);
     }
 
     @ExceptionHandler(AuthenticationException.class)

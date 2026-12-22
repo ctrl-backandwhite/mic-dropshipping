@@ -1,6 +1,8 @@
 package com.nexaplatform.dropshipping.application.usecase.impl;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.PricingService;
+import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.usecase.PodDesignUseCase;
 import com.nexaplatform.dropshipping.domain.model.PodAiResult;
 import com.nexaplatform.dropshipping.domain.model.PodBlankProduct;
@@ -35,6 +37,7 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
 
     private final PodDesignRepository podDesignRepository;
     private final ProductRepository productRepository;
+    private final PricingService pricingService;
 
     // DROP-641: a "blank product" must be an imprintable/customizable article (apparel, mugs,
     // totes, phone cases, posters, hoodies...). The seed sets pod_enabled=true across every
@@ -145,9 +148,10 @@ public class PodDesignUseCaseImpl implements PodDesignUseCase {
         String image = null;
         if (p.getImages() != null && !p.getImages().isEmpty()) {
             ProductImageEntity img = p.getImages().get(0);
-            image = img.getCdnUrl() != null && !img.getCdnUrl().isBlank() ? img.getCdnUrl() : img.getSourceUrl();
+            image = img.getCdnUrl() != null && !img.getCdnUrl().isBlank() ? img.getCdnUrl() : null;
         }
+        PricedAmount venta = pricingService.priceFor(p);
         return PodBlankProduct.builder().id(p.getId()).slug(p.getSlug()).title(title).mainImage(image)
-                .price(p.getBasePrice()).build();
+                .price(venta.displayAmount()).currency(venta.displayCurrency()).build();
     }
 }

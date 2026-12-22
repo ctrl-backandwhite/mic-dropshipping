@@ -1,6 +1,7 @@
 package com.nexaplatform.dropshipping.application;
 
 import com.nexaplatform.dropshipping.api.exception.NotFoundException;
+import com.nexaplatform.dropshipping.application.service.FichaParaTiendaExterna;
 import com.nexaplatform.dropshipping.application.service.PlanLimitService;
 import com.nexaplatform.dropshipping.application.usecase.impl.ShopConnectionUseCaseImpl;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
@@ -11,8 +12,9 @@ import com.nexaplatform.dropshipping.domain.repository.ShopConnectionRepository;
 import com.nexaplatform.dropshipping.domain.repository.ShopProductListingRepository;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnector;
 import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopConnectorRegistry;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nexaplatform.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nexaplatform.dropshipping.infrastructure.integration.shop.ShopProductData;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nexaplatform.dropshipping.infrastructure.persistence.repository.UserRepository;
 import com.nexaplatform.dropshipping.infrastructure.security.crypto.TokenCryptoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,10 +22,14 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -36,6 +42,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.isNull;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -61,7 +68,11 @@ class Cov04ShopConnectionSyncTest {
     @Mock
     ShopConnectorRegistry connectorRegistry;
     @Mock
-    ProductRepository productRepository;
+    FichaParaTiendaExterna fichaParaTienda;
+    @Mock
+    UserRepository userRepository;
+    @Spy
+    TransactionTemplate transactions = new TransactionTemplate(mock(PlatformTransactionManager.class));
     @Mock
     PlanLimitService planLimitService;
     @Mock
@@ -84,6 +95,10 @@ class Cov04ShopConnectionSyncTest {
         // update() devuelve la tienda persistida: el use case le pone encima el contador de publicaciones.
         when(shopRepository.update(any(ShopConnection.class))).thenAnswer(inv -> inv.getArgument(0));
         when(listingRepository.save(any(ShopProductListing.class))).thenAnswer(inv -> inv.getArgument(0));
+        when(userRepository.findById(userId)).thenReturn(Optional.of(new UserEntity()));
+        when(fichaParaTienda.preparar(any(), any(), any(), any())).thenReturn(
+                new FichaParaTiendaExterna.Ficha(new ShopProductData("Camisa", "", "", BigDecimal.TEN), null));
+        when(connector.shopCurrency(any(), any())).thenReturn(ShopConnector.CurrencyResult.of("EUR"));
         when(tokenCrypto.isModern("gcm:cifrado")).thenReturn(true);
         when(tokenCrypto.decrypt("gcm:cifrado")).thenReturn("token-en-claro");
     }
@@ -131,7 +146,6 @@ class Cov04ShopConnectionSyncTest {
         ShopProductListing bueno = listing(ok);
         ShopProductListing malo = listing(ko);
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(bueno, malo));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), anyString(), any())).thenReturn(new ShopConnector.PushResult(true, "remote-1", null))
                 .thenReturn(new ShopConnector.PushResult(false, null, "429 rate limited"));
 
@@ -150,7 +164,6 @@ class Cov04ShopConnectionSyncTest {
     void soloSiNoSalioNingunaPublicacionLaTiendaQuedaEnError() {
         conConector();
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(listing(UUID.randomUUID())));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), anyString(), any()))
                 .thenReturn(new ShopConnector.PushResult(false, null, "401 token caducado"));
 
@@ -161,18 +174,33 @@ class Cov04ShopConnectionSyncTest {
     }
 
     @Test
-    void unProductoBorradoDelCatalogoSeReportaConSuIdYNoRompeLaSincronizacion() {
+    void unProductoQueNoSePuedePublicarDejaElMotivoYNoLlegaALaTienda() {
         conConector();
-        UUID fantasma = UUID.randomUUID();
-        ShopProductListing huerfano = listing(fantasma);
-        when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(huerfano));
-        when(productRepository.findById(fantasma)).thenReturn(Optional.empty());
+        ShopProductListing retirado = listing(UUID.randomUUID());
+        when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(retirado));
+        when(fichaParaTienda.preparar(any(), any(), any(), any()))
+                .thenReturn(new FichaParaTiendaExterna.Ficha(null, "no disponible"));
 
         ShopConnection result = useCase.sync(userId, shopId);
 
-        assertThat(huerfano.getStatus()).isEqualTo("ERROR");
-        assertThat(huerfano.getErrorMessage()).contains(fantasma.toString());
-        assertThat(result.getLastSyncError()).contains("Producto no encontrado");
+        assertThat(retirado.getStatus()).isEqualTo("ERROR");
+        assertThat(retirado.getErrorMessage()).isEqualTo("no disponible");
+        assertThat(result.getLastSyncError()).isEqualTo("no disponible");
+        verify(connector, never()).push(any(), any(), any());
+    }
+
+    @Test
+    void sinSaberLaDivisaDeLaTiendaNoSePublicaNingunPrecio() {
+        conConector();
+        ShopProductListing l = listing(UUID.randomUUID());
+        when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(l));
+        when(connector.shopCurrency(any(), any()))
+                .thenReturn(ShopConnector.CurrencyResult.fail("Shopify respondió 401"));
+
+        ShopConnection result = useCase.sync(userId, shopId);
+
+        assertThat(result.getStatus()).isEqualTo("ERROR");
+        assertThat(l.getErrorMessage()).isEqualTo("Shopify respondió 401");
         verify(connector, never()).push(any(), any(), any());
     }
 
@@ -182,7 +210,8 @@ class Cov04ShopConnectionSyncTest {
         conConector();
         ShopProductListing l = listing(UUID.randomUUID());
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(l));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.empty());
+        when(fichaParaTienda.preparar(any(), any(), any(), any()))
+                .thenReturn(new FichaParaTiendaExterna.Ficha(null, "no disponible"));
 
         useCase.sync(userId, shopId);
 
@@ -195,7 +224,6 @@ class Cov04ShopConnectionSyncTest {
         conConector();
         when(listingRepository.findByShopConnectionId(shopId))
                 .thenReturn(List.of(listing(UUID.randomUUID()), listing(UUID.randomUUID())));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), anyString(), any()))
                 .thenReturn(new ShopConnector.PushResult(true, "remote-1", null));
 
@@ -212,7 +240,6 @@ class Cov04ShopConnectionSyncTest {
         when(tokenCrypto.isModern("shpat_legacy")).thenReturn(false);
         conConector();
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(listing(UUID.randomUUID())));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), anyString(), any()))
                 .thenReturn(new ShopConnector.PushResult(true, "remote-1", null));
 
@@ -229,7 +256,6 @@ class Cov04ShopConnectionSyncTest {
         when(tokenCrypto.decrypt("gcm:corrupto")).thenThrow(new IllegalStateException("clave rotada"));
         conConector();
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(listing(UUID.randomUUID())));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), any(), any())).thenReturn(new ShopConnector.PushResult(false, null, "sin token"));
 
         ShopConnection result = useCase.sync(userId, shopId);
@@ -264,16 +290,17 @@ class Cov04ShopConnectionSyncTest {
     }
 
     @Test
-    void publicarUnProductoQueYaNoExisteDejaElMotivoEnElListing() {
+    void publicarUnProductoRetiradoDejaElMotivoEnElListing() {
         conConector();
         UUID productId = UUID.randomUUID();
         when(listingRepository.findByShopConnectionIdAndProductId(shopId, productId)).thenReturn(Optional.empty());
-        when(productRepository.findById(productId)).thenReturn(Optional.empty());
+        when(fichaParaTienda.preparar(any(), any(), any(), any()))
+                .thenReturn(new FichaParaTiendaExterna.Ficha(null, "no disponible"));
 
         ShopProductListing result = useCase.listProduct(userId, shopId, productId);
 
         assertThat(result.getStatus()).isEqualTo("ERROR");
-        assertThat(result.getErrorMessage()).contains(productId.toString());
+        assertThat(result.getErrorMessage()).isEqualTo("no disponible");
         verify(connector, never()).push(any(), any(), any());
     }
 
@@ -286,7 +313,6 @@ class Cov04ShopConnectionSyncTest {
         existente.setRemoteProductId("remote-viejo");
         when(listingRepository.findByShopConnectionIdAndProductId(shopId, productId))
                 .thenReturn(Optional.of(existente));
-        when(productRepository.findById(productId)).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), anyString(), any()))
                 .thenReturn(new ShopConnector.PushResult(false, null, "422 título duplicado"));
 
@@ -383,7 +409,6 @@ class Cov04ShopConnectionSyncTest {
         shop.setAccessTokenEnc(null);
         conConector();
         when(listingRepository.findByShopConnectionId(shopId)).thenReturn(List.of(listing(UUID.randomUUID())));
-        when(productRepository.findById(any(UUID.class))).thenReturn(Optional.of(new ProductEntity()));
         when(connector.push(any(), any(), any()))
                 .thenReturn(new ShopConnector.PushResult(false, null, "sin credenciales"));
 

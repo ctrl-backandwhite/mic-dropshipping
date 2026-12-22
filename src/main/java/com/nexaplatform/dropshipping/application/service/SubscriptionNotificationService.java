@@ -16,7 +16,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.time.format.DateTimeFormatter;
@@ -165,8 +167,7 @@ public class SubscriptionNotificationService {
             // Nombre del plan traducido al idioma del usuario (no el nombre crudo de la BD "Starter").
             String plan = SubscriptionPlanLabel.planName(planCode, lang);
             String tpl = trial ? SubscriptionEmailLabel.BODY_TRIAL.of(lang) : SubscriptionEmailLabel.BODY_PAID.of(lang);
-            String body = tpl.replace("{name}", name).replace("{plan}", plan).replace("{date}", date).replace("  ", " ")
-                    .replace(" ,", ",");
+            String body = cuerpoDeAlta(tpl, name, plan, date);
 
             // Notificación in-app (campana): la contratación queda en el buzón del usuario.
             try {
@@ -180,7 +181,9 @@ public class SubscriptionNotificationService {
             Map<String, Object> vars = new HashMap<>();
             vars.put("title", SubscriptionEmailLabel.TITLE.of(lang));
             vars.put("preheader", SubscriptionEmailLabel.TITLE.of(lang));
-            vars.put("bodyHtml", body);
+            // El correo lo pinta como HTML: el nombre del usuario entra escapado. El buzón se queda en plano.
+            vars.put("bodyHtml",
+                    cuerpoDeAlta(tpl, HtmlUtils.htmlEscape(name, StandardCharsets.UTF_8.name()), plan, date));
             vars.put("ctaUrl", baseUrl + "/profile");
             vars.put("ctaLabel", SubscriptionEmailLabel.CTA.of(lang));
             vars.put("footer", "NX036");
@@ -198,5 +201,10 @@ public class SubscriptionNotificationService {
             log.warn("::> [BILLING] no se pudo encolar el email de plan contratado user={}: {}", userId,
                     e.getMessage());
         }
+    }
+
+    private static String cuerpoDeAlta(String plantilla, String name, String plan, String date) {
+        return plantilla.replace("{name}", name).replace("{plan}", plan).replace("{date}", date).replace("  ", " ")
+                .replace(" ,", ",");
     }
 }

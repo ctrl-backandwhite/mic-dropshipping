@@ -2,7 +2,6 @@ package com.nexaplatform.dropshipping.infrastructure.integration.shop;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -72,8 +71,8 @@ class Cov07ShopifyConnectorTest {
 
     @Test
     void sinTokenDeAccesoNoSeSaleALaRed() throws Exception {
-        ShopConnector.PushResult sinToken = connector.push(shop("mi-tienda.myshopify.com"), null, product());
-        ShopConnector.PushResult tokenVacio = connector.push(shop("mi-tienda.myshopify.com"), "  ", product());
+        ShopConnector.PushResult sinToken = connector.push(shop("mi-tienda.myshopify.com"), null, datos());
+        ShopConnector.PushResult tokenVacio = connector.push(shop("mi-tienda.myshopify.com"), "  ", datos());
 
         assertThat(sinToken.ok()).isFalse();
         assertThat(sinToken.error()).contains("token de acceso");
@@ -83,9 +82,9 @@ class Cov07ShopifyConnectorTest {
 
     @Test
     void unHandleDeTiendaVacioSeRechazaAntesDeLlamar() throws Exception {
-        assertThat(connector.push(shop(null), "tok", product()).ok()).isFalse();
-        assertThat(connector.push(shop("  "), "tok", product()).ok()).isFalse();
-        assertThat(connector.push(shop("https://"), "tok", product()).error()).contains("Handle de tienda inválido");
+        assertThat(connector.push(shop(null), "tok", datos()).ok()).isFalse();
+        assertThat(connector.push(shop("  "), "tok", datos()).ok()).isFalse();
+        assertThat(connector.push(shop("https://"), "tok", datos()).error()).contains("Handle de tienda inválido");
         verify(httpClient, never()).send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class));
     }
 
@@ -96,7 +95,7 @@ class Cov07ShopifyConnectorTest {
     void elHandleSeNormalizaAlHostDeLaTienda(String handle, String host) throws Exception {
         respond(201, "{\"product\":{\"id\":1}}");
 
-        connector.push(shop(handle), "tok", product());
+        connector.push(shop(handle), "tok", datos());
 
         assertThat(sentRequest().uri()).hasToString("https://" + host + "/admin/api/2024-10/products.json");
     }
@@ -107,7 +106,7 @@ class Cov07ShopifyConnectorTest {
     void unaPublicacionCorrectaDevuelveElIdRemotoPrefijado() throws Exception {
         respond(201, "{\"product\":{\"id\":987654321}}");
 
-        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", product());
+        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", datos());
 
         assertThat(result.ok()).isTrue();
         assertThat(result.remoteProductId()).isEqualTo("shopify-987654321");
@@ -118,41 +117,32 @@ class Cov07ShopifyConnectorTest {
     void siShopifyNoDevuelveIdSeGuardaLaMarcaGenerica() throws Exception {
         respond(200, "{\"product\":{}}");
 
-        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", product());
+        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", datos());
 
         assertThat(result.ok()).isTrue();
         assertThat(result.remoteProductId()).isEqualTo("shopify");
     }
 
     @Test
-    void unErrorDeShopifyLlegaAlPanelConSuCodigoYCuerpo() throws Exception {
-        respond(422, "{\"errors\":{\"title\":[\"can't be blank\"]}}");
+    void unErrorDeShopifyLlegaAlPanelConSuCodigoPeroSinElCuerpo() throws Exception {
+        // El destino lo elige el usuario: devolverle el cuerpo era leer lo que contestara cualquier servidor.
+        respond(422, "{\"errors\":\"secreto-interno\"}");
 
-        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", product());
+        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", datos());
 
         assertThat(result.ok()).isFalse();
-        assertThat(result.error()).contains("422").contains("can't be blank");
+        assertThat(result.error()).contains("422").doesNotContain("secreto-interno");
     }
 
     @Test
-    void unCuerpoDeErrorEnormeSeRecortaATrescientosCaracteres() throws Exception {
-        respond(500, "x".repeat(1000));
-
-        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", product());
-
-        // Sin recorte, un HTML de error de 1 MB acabaría entero en la columna del último error.
-        assertThat(result.error()).hasSize("Shopify respondió 500: ".length() + 300);
-    }
-
-    @Test
-    void unFalloDeRedSeReportaComoErrorDeConexion() throws Exception {
+    void unFalloDeRedSeReportaSinDetallesInternos() throws Exception {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new IOException("host inalcanzable"));
 
-        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", product());
+        ShopConnector.PushResult result = connector.push(shop("mi-tienda"), "tok", datos());
 
         assertThat(result.ok()).isFalse();
-        assertThat(result.error()).contains("No se pudo conectar con Shopify").contains("host inalcanzable");
+        assertThat(result.error()).isEqualTo("No se pudo conectar con Shopify.");
     }
 
     @Test
@@ -160,37 +150,42 @@ class Cov07ShopifyConnectorTest {
         when(httpClient.send(any(HttpRequest.class), any(HttpResponse.BodyHandler.class)))
                 .thenThrow(new InterruptedException("parada"));
 
-        assertThat(connector.push(shop("mi-tienda"), "tok", product()).ok()).isFalse();
+        assertThat(connector.push(shop("mi-tienda"), "tok", datos()).ok()).isFalse();
         assertThat(Thread.currentThread().isInterrupted()).isTrue();
     }
 
     /* ==================== payload ==================== */
 
     @Test
-    void elProductoViajaConSuTituloPrecioYTokenEnLaCabecera() throws Exception {
+    void elProductoViajaConSuTituloPrecioDeVentaYSinFabrica() throws Exception {
         respond(201, "{\"product\":{\"id\":1}}");
 
-        connector.push(shop("mi-tienda"), "shpat_secreto", product());
+        connector.push(shop("mi-tienda"), "shpat_secreto", datos());
 
         HttpRequest request = sentRequest();
         assertThat(request.headers().firstValue("X-Shopify-Access-Token")).contains("shpat_secreto");
         assertThat(request.headers().firstValue("Content-Type")).contains("application/json");
-        String body = bodyOf(request);
-        assertThat(body).contains("\"title\":\"衬衫\"").contains("\"price\":\"19.90\"").contains("\"vendor\":\"NX\"")
-                .contains("\"status\":\"active\"");
+        assertThat(bodyOf(request)).contains("\"title\":\"Camisa de lino\"").contains("\"price\":\"19.90\"")
+                .contains("\"status\":\"active\"").doesNotContain("vendor");
+    }
+
+    /* ==================== divisa de la tienda ==================== */
+
+    @Test
+    void laDivisaSeLePreguntaALaTienda() throws Exception {
+        respond(200, "{\"shop\":{\"currency\":\"MXN\"}}");
+
+        assertThat(connector.shopCurrency(shop("mi-tienda"), "tok").code()).isEqualTo("MXN");
     }
 
     @Test
-    void unProductoSinTituloChinoSePublicaConSuSlugYPrecioCero() throws Exception {
-        respond(201, "{\"product\":{\"id\":1}}");
-        ProductEntity bare = ProductEntity.builder().slug("camisa-lino").build();
+    void sinPoderLeerLaDivisaSeDevuelveElMotivoSinElCuerpoRemoto() throws Exception {
+        respond(403, "secreto-interno");
 
-        connector.push(shop("mi-tienda"), "tok", bare);
+        ShopConnector.CurrencyResult res = connector.shopCurrency(shop("mi-tienda"), "tok");
 
-        String body = bodyOf(sentRequest());
-        // Shopify rechaza un producto sin título: el slug es el último recurso para no perder la publicación.
-        assertThat(body).contains("\"title\":\"camisa-lino\"").contains("\"price\":\"0\"").contains("\"vendor\":\"\"")
-                .contains("\"body_html\":\"\"");
+        assertThat(res.code()).isNull();
+        assertThat(res.error()).contains("403").doesNotContain("secreto-interno");
     }
 
     /* ==================== helpers ==================== */
@@ -199,9 +194,8 @@ class Cov07ShopifyConnectorTest {
         return ShopConnection.builder().id(UUID.randomUUID()).platform("shopify").shopHandle(handle).build();
     }
 
-    private static ProductEntity product() {
-        return ProductEntity.builder().slug("camisa-lino").titleZh("衬衫").descriptionZh("descripción").brand("NX")
-                .basePrice(new BigDecimal("19.90")).build();
+    private static ShopProductData datos() {
+        return new ShopProductData("Camisa de lino", "descripción", "corta", new BigDecimal("19.90"));
     }
 
     @SuppressWarnings("unchecked")

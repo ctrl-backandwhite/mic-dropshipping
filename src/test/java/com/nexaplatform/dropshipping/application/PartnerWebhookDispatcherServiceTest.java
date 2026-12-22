@@ -26,8 +26,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 @ExtendWith(MockitoExtension.class)
@@ -51,45 +51,43 @@ class PartnerWebhookDispatcherServiceTest {
     PartnerWebhookDispatcherService service;
 
     private static final String SELECT_APPS = "SELECT id FROM partner_app WHERE active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
+    private static final String SELECT_DUENO = "SELECT id FROM partner_app WHERE id = ? AND active = true AND webhook_url IS NOT NULL AND webhook_url <> ''";
 
     // ----- publish -----
 
     @Test
-    void publish_enqueuesOnePendingRowPerActivePartnerApp() {
-        UUID app1 = UUID.randomUUID();
-        UUID app2 = UUID.randomUUID();
-        when(jdbc.queryForList(SELECT_APPS)).thenReturn(List.of(Map.of("id", app1), Map.of("id", app2)));
+    void unEventoDePedidoSoloLlegaAlSocioDuenoDelPedido() {
+        UUID dueno = UUID.randomUUID();
+        when(jdbc.queryForList(SELECT_DUENO, dueno)).thenReturn(List.of(Map.of("id", dueno)));
 
-        service.publish("order.created", "evt-1", Map.of("orderId", "1"));
+        service.publish("order.created", "evt-1", Map.of("orderId", "1", "partnerAppId", dueno));
 
         ArgumentCaptor<String> sql = ArgumentCaptor.forClass(String.class);
-        verify(jdbc, times(2)).update(sql.capture(), any(), any(), any(), any());
-        assertThat(sql.getValue()).contains("INSERT INTO partner_webhook_delivery");
-        assertThat(sql.getValue()).contains("'PENDING'");
+        verify(jdbc).update(sql.capture(), any(), eq(dueno), any(), any());
+        assertThat(sql.getValue()).contains("INSERT INTO partner_webhook_delivery").contains("'PENDING'");
+        verify(jdbc, never()).queryForList(SELECT_APPS);
     }
 
     @Test
-    void publish_withNoActiveApps_insertsNothing() {
-        when(jdbc.queryForList(SELECT_APPS)).thenReturn(List.of());
-
+    void unPedidoDelEscaparateNoSeAvisaANingunSocio() {
         service.publish("order.created", "evt-1", Map.of("orderId", "1"));
 
-        verify(jdbc, never()).update(anyString(), any(), any(), any(), any());
+        verifyNoInteractions(jdbc);
     }
 
     @Test
     void publish_serializesEnvelopeWithEventMetadataIntoPayload() {
         UUID app1 = UUID.randomUUID();
-        when(jdbc.queryForList(SELECT_APPS)).thenReturn(List.of(Map.of("id", app1)));
+        when(jdbc.queryForList(SELECT_DUENO, app1)).thenReturn(List.of(Map.of("id", app1)));
 
-        service.publish("order.shipped", "evt-9", Map.of("k", "v"));
+        service.publish("order.shipped", "evt-9", Map.of("partnerAppId", app1));
 
         ArgumentCaptor<Object> args = ArgumentCaptor.forClass(Object.class);
         // (id, partner_app_id, event_type, payload)
         verify(jdbc).update(anyString(), any(UUID.class), eq(app1), eq("order.shipped"), args.capture());
         String payload = (String) args.getValue();
         assertThat(payload).contains("\"id\":\"evt-9\"").contains("\"type\":\"order.shipped\"")
-                .contains("\"data\":{\"k\":\"v\"}").contains("\"createdAt\"");
+                .contains("\"partnerAppId\"").contains("\"createdAt\"");
     }
 
     // ----- dispatchTestToAll -----

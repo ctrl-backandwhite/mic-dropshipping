@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.api.dto.out.AdminWalletRowDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminWalletTxResultDtoOut;
 import com.nexaplatform.dropshipping.api.dto.out.AdminWalletTxRowDtoOut;
 import com.nexaplatform.dropshipping.api.mapper.AdminWalletMapper;
+import com.nexaplatform.dropshipping.application.service.TopeDePagina;
 import com.nexaplatform.dropshipping.application.usecase.WalletUseCase;
 import com.nexaplatform.dropshipping.infrastructure.integration.search.WalletIndexer;
 import lombok.RequiredArgsConstructor;
@@ -62,7 +63,7 @@ public class AdminWalletsController implements AdminWalletsApi {
 
     @Override
     public ResponseEntity<PageResponse<AdminWalletTxRowDtoOut>> transactions(UUID walletId, int page, int size) {
-        int capped = Math.min(size, 100);
+        int capped = TopeDePagina.acota(size);
         List<AdminWalletTxRowDtoOut> items = adminWalletMapper
                 .toTxRows(walletUseCase.adminTransactions(walletId, page, capped));
         long total = walletUseCase.countWalletTransactions(walletId);
@@ -73,7 +74,8 @@ public class AdminWalletsController implements AdminWalletsApi {
     @Override
     public ResponseEntity<PageResponse<AdminWalletRowDtoOut>> list(String q, String status, String currency, int page,
             int size) {
-        WalletUseCase.WalletPage p = walletUseCase.pageAdminWallets(q, status, currency, page, size);
+        WalletUseCase.WalletPage p = walletUseCase.pageAdminWallets(q, status, currency, page,
+                TopeDePagina.acota(size));
         List<AdminWalletRowDtoOut> items = adminWalletMapper.toRows(p.items());
         PageRequest pageable = PageRequest.of(Math.max(0, p.page()), Math.max(1, p.size()));
         return ResponseEntity.ok(PageResponse.from(new PageImpl<>(items, pageable, p.total())));

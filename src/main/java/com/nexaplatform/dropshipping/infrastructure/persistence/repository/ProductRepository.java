@@ -97,6 +97,17 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
             """)
     Page<ProductEntity> findVisibleByStatus(@Param("status") ProductStatus status, Pageable pageable);
 
+    /** Productos visibles de una etiqueta, paginados en la base (antes se cargaban todos sus ids). */
+    @Query("""
+            SELECT p FROM ProductEntity p
+            WHERE p.status = :status
+              AND EXISTS (SELECT 1 FROM ProductTagEntity t WHERE t.product = p AND LOWER(t.tag) = LOWER(:tag))
+              AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
+            ORDER BY p.monthlySales DESC NULLS LAST, p.id ASC
+            """)
+    List<ProductEntity> findVisibleByTag(@Param("status") ProductStatus status, @Param("tag") String tag,
+            Pageable pageable);
+
     /**
      * Cuántos productos ve de verdad el cliente: los mismos que lista {@link #findVisibleByStatus}.
      *

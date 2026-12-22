@@ -55,16 +55,16 @@ public final class StorefrontViews {
     public record TagView(String tag) {
     }
 
-    public record ShippingZoneView(UUID supplierId, String supplierName, String countryCode, String region,
-            boolean active) {
+    /** Sin proveedor: estas tres vistas son públicas. */
+    public record ShippingZoneView(String countryCode, String region, boolean active) {
     }
 
-    public record ShippingRateView(UUID id, UUID supplierId, String countryCode, String method, String carrier,
-            int transitDaysMin, int transitDaysMax, BigDecimal baseCost, BigDecimal perKgCost, Integer maxWeightGrams) {
+    public record ShippingRateView(UUID id, String countryCode, String method, String carrier, int transitDaysMin,
+            int transitDaysMax, BigDecimal baseCost, BigDecimal perKgCost, Integer maxWeightGrams) {
     }
 
-    public record ShippingQuoteItem(UUID supplierId, String method, String carrier, int transitDaysMin,
-            int transitDaysMax, BigDecimal cost, String currency) {
+    public record ShippingQuoteItem(String method, String carrier, int transitDaysMin, int transitDaysMax,
+            BigDecimal cost, String currency) {
     }
 
     public record ShippingQuoteRequest(UUID productId, UUID variantId, int quantity, String country) {

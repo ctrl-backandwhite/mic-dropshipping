@@ -4,12 +4,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.application.service.Texts;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -29,6 +29,10 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class WooCommerceConnector implements ShopConnector {
 
+    private static final Duration PLAZO = Duration.ofSeconds(15);
+    private static final String SIN_CREDENCIALES = "Credenciales WooCommerce inválidas: usa 'consumerKey:consumerSecret' como token.";
+    private static final String URL_INVALIDA = "URL de tienda inválida: se esperaba la URL base de WordPress (https://mi-tienda.com).";
+    private static final String SIN_CONEXION = "No se pudo conectar con WooCommerce.";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente. Solo se valida el host INICIAL (ShopHostGuard);
     // un 3xx a un host interno (169.254.169.254, 10.x…) se seguiría sin re-validar y su cuerpo se reflejaría
@@ -47,50 +51,75 @@ public class WooCommerceConnector implements ShopConnector {
     }
 
     @Override
-    public PushResult push(ShopConnection shop, String decryptedToken, ProductEntity product) {
+    public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || !decryptedToken.contains(":")) {
-            return PushResult.fail("Credenciales WooCommerce inválidas: usa 'consumerKey:consumerSecret' como token.");
+            return CurrencyResult.fail(SIN_CREDENCIALES);
         }
         String base = normalizeBase(shop.getShopHandle());
         if (base == null) {
-            return PushResult
-                    .fail("URL de tienda inválida: se esperaba la URL base de WordPress (https://mi-tienda.com).");
+            return CurrencyResult.fail(URL_INVALIDA);
         }
         try {
-            // Map.of no admite nulos: un producto sin título NI slug reventaba con un NPE que el catch
-            // genérico convertía en «No se pudo conectar con WooCommerce: null», despistando sobre la causa.
-            String title = Texts.firstNonBlank(product.getTitleZh(), product.getSlug());
-            if (title == null) {
-                return PushResult.fail("El producto no tiene título ni identificador: complétalo antes de publicarlo.");
+            HttpResponse<String> res = send(
+                    peticion(base, "/wp-json/wc/v3/data/currencies/current", decryptedToken).GET().build());
+            if (res.statusCode() / 100 != 2) {
+                return CurrencyResult.fail("WooCommerce respondió " + res.statusCode());
             }
-            BigDecimal price = product.getBasePrice() != null ? product.getBasePrice() : BigDecimal.ZERO;
-            Map<String, Object> body = Map.of("name", title, "type", "simple", "regular_price", price.toPlainString(),
-                    "description", product.getDescriptionZh() != null ? product.getDescriptionZh() : "",
-                    "short_description",
-                    product.getShortDescriptionZh() != null ? product.getShortDescriptionZh() : "");
+            String code = objectMapper.readTree(res.body()).path("code").asText(null);
+            return code == null ? CurrencyResult.fail(SIN_CONEXION) : CurrencyResult.of(code);
+        } catch (Exception ex) {
+            anotaFallo(shop, ex);
+            return CurrencyResult.fail(SIN_CONEXION);
+        }
+    }
+
+    @Override
+    public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
+        if (decryptedToken == null || !decryptedToken.contains(":")) {
+            return PushResult.fail(SIN_CREDENCIALES);
+        }
+        String base = normalizeBase(shop.getShopHandle());
+        if (base == null) {
+            return PushResult.fail(URL_INVALIDA);
+        }
+        try {
+            Map<String, Object> body = Map.of("name", product.title(), "type", "simple", "regular_price",
+                    product.price().toPlainString(), "description", product.description(), "short_description",
+                    product.shortDescription());
             String json = objectMapper.writeValueAsString(body);
-            String basic = Base64.getEncoder().encodeToString(decryptedToken.getBytes(StandardCharsets.UTF_8));
-            URI uri = URI.create(base + "/wp-json/wc/v3/products");
-            HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
-                    .header("Authorization", "Basic " + basic).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json)).build();
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = send(
+                    peticion(base, "/wp-json/wc/v3/products", decryptedToken).header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString(json)).build());
             if (res.statusCode() / 100 == 2) {
                 JsonNode root = objectMapper.readTree(res.body());
                 String remoteId = root.path("id").asText(null);
                 return PushResult.ok(remoteId != null ? "woo-" + remoteId : "woo");
             }
-            log.warn("WooCommerce push failed ({}): {}", res.statusCode(), truncate(res.body()));
-            return PushResult.fail("WooCommerce respondió " + res.statusCode() + ": " + truncate(res.body()));
+            // El cuerpo NO se devuelve ni se registra: el destino lo elige el usuario.
+            log.warn("WooCommerce push failed for shop {}: {}", shop.getId(), res.statusCode());
+            return PushResult.fail("WooCommerce respondió " + res.statusCode());
         } catch (Exception ex) {
-            // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
-            // interrupción deja al pool sin enterarse de que le han pedido parar.
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            log.warn("WooCommerce push error for shop {}: {}", shop.getId(), ex.getMessage());
-            return PushResult.fail("No se pudo conectar con WooCommerce: " + ex.getMessage());
+            anotaFallo(shop, ex);
+            return PushResult.fail(SIN_CONEXION);
         }
+    }
+
+    private static HttpRequest.Builder peticion(String base, String ruta, String token) {
+        String basic = Base64.getEncoder().encodeToString(token.getBytes(StandardCharsets.UTF_8));
+        return HttpRequest.newBuilder(URI.create(base + ruta)).timeout(PLAZO).header("Authorization", "Basic " + basic);
+    }
+
+    private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {
+        return httpClient.send(req, CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, PLAZO));
+    }
+
+    private void anotaFallo(ShopConnection shop, Exception ex) {
+        // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
+        // interrupción deja al pool sin enterarse de que le han pedido parar.
+        if (ex instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
+        log.warn("WooCommerce error for shop {}: {}", shop.getId(), ex.getMessage());
     }
 
     private String normalizeBase(String handle) {
@@ -117,12 +146,5 @@ public class WooCommerceConnector implements ShopConnector {
             return null;
         }
         return h;
-    }
-
-    private String truncate(String s) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() > 300 ? s.substring(0, 300) : s;
     }
 }

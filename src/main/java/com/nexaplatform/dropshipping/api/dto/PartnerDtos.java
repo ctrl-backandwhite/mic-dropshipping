@@ -1,10 +1,12 @@
 package com.nexaplatform.dropshipping.api.dto;
 
+import com.nexaplatform.dropshipping.api.validation.SinMarcado;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotEmpty;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Positive;
 import jakarta.validation.constraints.Size;
 
@@ -34,9 +36,10 @@ public final class PartnerDtos {
 
     /* ============ Orders ============ */
 
-    public record AddressInput(@NotBlank String fullName, String phone, String email, @NotBlank String line1,
-            String line2, @NotBlank String city, String state, String postalCode, @NotBlank String country,
-            @Size(max = 50) String houseNumber) {
+    public record AddressInput(
+            @NotBlank @Pattern(regexp = SinMarcado.REGEXP, message = SinMarcado.CODIGO) String fullName, String phone,
+            String email, @NotBlank String line1, String line2, @NotBlank String city, String state, String postalCode,
+            @NotBlank String country, @Size(max = 50) String houseNumber) {
 
         /** Sin número de casa (integraciones anteriores). */
         public AddressInput(String fullName, String phone, String email, String line1, String line2, String city,

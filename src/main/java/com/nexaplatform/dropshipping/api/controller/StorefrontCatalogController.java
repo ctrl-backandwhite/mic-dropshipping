@@ -52,6 +52,7 @@ import com.nexaplatform.dropshipping.application.service.PricingService;
 import com.nexaplatform.dropshipping.application.service.PricingService.PricedAmount;
 import com.nexaplatform.dropshipping.application.service.ProductDetailQueryService;
 import com.nexaplatform.dropshipping.application.service.PromotionShowcaseService;
+import com.nexaplatform.dropshipping.application.service.VitrinaDelInvitado;
 import com.nexaplatform.dropshipping.application.service.WelcomeExamplesService;
 import com.nexaplatform.dropshipping.application.usecase.CatalogUseCase;
 import com.nexaplatform.dropshipping.domain.enums.ProductStatus;
@@ -85,6 +86,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_ATTRIBUTE_KEYS;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
 
 /**
@@ -106,6 +108,12 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String NEWEST = "newest";
+    /** Primera página del invitado en novedades, categoría y etiqueta: la rejilla de la web pide 24. */
+    private static final int TOPE_INVITADO = 24;
+    /** El prerender y los más vendidos piden de 100 en 100. */
+    private static final int TOPE_INVITADO_MAS_VENDIDOS = 100;
+    private static final int TOPE_INVITADO_BUSQUEDA_POR_IMAGEN = 12;
+    private static final int TOPE_SUGERENCIAS = 20;
     /** Un código de país de dos letras; lo demás en `stockCountry` no puede casar con nada. */
     private static final java.util.regex.Pattern PAIS_DOS_LETRAS = java.util.regex.Pattern.compile("^[A-Z]{2}$");
 
@@ -132,6 +140,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     private final ProductPriceTierRepository priceTierRepository;
     private final WelcomeExamplesService welcomeExamples;
     private final CountryTaxService countryTaxService;
+    private final VitrinaDelInvitado vitrina;
     private final CheckoutPreviewService checkoutPreview;
     /** La cuenta del pedido: el carrito cotiza con la MISMA aritmética con la que se cobra. */
     private final OrderAmounts orderAmounts;
@@ -178,7 +187,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         if (ocultasEnLaApp.activa()) {
             ocultasEnLaApp.exigeVisible(storefrontRead.resolveCategory(idOrSlug).getId());
         }
-        return storefrontRead.productsByCategory(idOrSlug, page, size, lang, sort);
+        PageRequest pagina = vitrina.pagina(page, size, TOPE_INVITADO);
+        return storefrontRead.productsByCategory(idOrSlug, pagina.getPageNumber(), pagina.getPageSize(), lang, sort);
     }
 
     /**
@@ -407,7 +417,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public PageResponse<ProductSummaryView> bestsellers(UUID categoryId, int page, int size, String lang) {
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100));
+        Pageable pageable = vitrina.pagina(page, size, TOPE_INVITADO_MAS_VENDIDOS);
         return PageResponse.from(catalogUseCase.listBestsellers(categoryId, pageable, lang));
     }
 
@@ -418,7 +428,9 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
 
     @Override
     public PageResponse<ProductSummaryView> newest(int page, int size, String lang) {
-        return storefrontRead.productList(page, size, lang, null, null, null, null, null, NEWEST);
+        PageRequest pagina = vitrina.pagina(page, size, TOPE_INVITADO);
+        return storefrontRead.productList(pagina.getPageNumber(), pagina.getPageSize(), lang, null, null, null, null,
+                null, NEWEST);
     }
 
     @Override
@@ -481,8 +493,9 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         if (needle.isEmpty())
             return List.of();
         return productRepository.findVisibleByStatus(ProductStatus.ACTIVE, PageRequest.of(0, 200)).getContent().stream()
-                .filter(p -> matchesNeedle(p, needle)).limit(limit).map(p -> new SuggestionView("product",
-                        firstNonNull(translatedTitle(p, lang), p.getTitleZh()), p.getSlug()))
+                .filter(p -> matchesNeedle(p, needle)).limit(Math.clamp(limit, 1, TOPE_SUGERENCIAS))
+                .map(p -> new SuggestionView("product", firstNonNull(translatedTitle(p, lang), p.getTitleZh()),
+                        p.getSlug()))
                 .toList();
     }
 
@@ -516,12 +529,10 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     /* =========================== ATTRIBUTES (taxonomy) =========================== */
 
     @Override
+    @Cacheable(CACHE_ATTRIBUTE_KEYS)
     @Transactional(readOnly = true)
     public List<AttributeKeyView> attributeKeys() {
-        Map<String, Long> agg = attributeRepository.findAll().stream()
-                .collect(Collectors.groupingBy(ProductAttributeEntity::getAttrKey, Collectors.counting()));
-        return agg.entrySet().stream().sorted(Map.Entry.<String, Long>comparingByValue().reversed())
-                .map(e -> new AttributeKeyView(e.getKey(), e.getValue())).toList();
+        return attributeRepository.countByKey();
     }
 
     @Override
@@ -541,9 +552,8 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Override
     @Transactional(readOnly = true)
     public List<ProductSummaryView> productsByTag(String tag, String lang, int limit) {
-        List<UUID> ids = tagRepository.findProductIdsByTag(tag);
-        return productRepository.findAllById(ids).stream()
-                .filter(p -> p.getStatus() == ProductStatus.ACTIVE && !ocultasEnLaApp.oculto(p)).limit(limit)
+        PageRequest pagina = vitrina.pagina(0, limit, TOPE_INVITADO);
+        return productRepository.findVisibleByTag(ProductStatus.ACTIVE, tag, pagina).stream()
                 .map(p -> productMapper.toSummary(p, lang)).toList();
     }
 
@@ -553,17 +563,15 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     @Transactional(readOnly = true)
     public List<ShippingZoneView> shippingZones(UUID supplierId) {
         return zoneRepository.findBySupplier_IdAndActiveTrueOrderByCountryCodeAsc(supplierId).stream()
-                .map(z -> new ShippingZoneView(z.getSupplier().getId(), z.getSupplier().getName(), z.getCountryCode(),
-                        z.getRegion(), z.isActive()))
-                .toList();
+                .map(z -> new ShippingZoneView(z.getCountryCode(), z.getRegion(), z.isActive())).toList();
     }
 
     @Override
     @Transactional(readOnly = true)
     public List<ShippingRateView> shippingRates(UUID supplierId, String country) {
         return rateRepository.findBySupplier_IdAndCountryCodeAndActiveTrue(supplierId, country.toUpperCase()).stream()
-                .map(r -> new ShippingRateView(r.getId(), r.getSupplier().getId(), r.getCountryCode(), r.getMethod(),
-                        r.getCarrier(), r.getTransitDaysMin(), r.getTransitDaysMax(),
+                .map(r -> new ShippingRateView(r.getId(), r.getCountryCode(), r.getMethod(), r.getCarrier(),
+                        r.getTransitDaysMin(), r.getTransitDaysMax(),
                         BigDecimal.valueOf(r.getBaseCents()).movePointLeft(2),
                         BigDecimal.valueOf(r.getPerKgCents()).movePointLeft(2), r.getMaxWeightGrams()))
                 .toList();
@@ -587,7 +595,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                     double kg = totalGrams / 1000.0;
                     long costCents = r.getBaseCents() + Math.round(r.getPerKgCents() * kg);
                     BigDecimal cost = BigDecimal.valueOf(costCents).movePointLeft(2);
-                    return new ShippingQuoteItem(s.getId(), r.getMethod(), r.getCarrier(), r.getTransitDaysMin(),
+                    return new ShippingQuoteItem(r.getMethod(), r.getCarrier(), r.getTransitDaysMin(),
                             r.getTransitDaysMax(), cost, "USD");
                 }).sorted(Comparator.comparing(ShippingQuoteItem::cost)).toList();
     }
@@ -940,10 +948,13 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
     public List<ImageSearchResult> searchByImage(ImageSearchRequest req, String lang) {
         // MVP: no real embedding model deployed yet — deterministic score from image hash.
         Random r = new Random(imageSeed(req) | 1);
-        int limit = req.limit() != null ? Math.min(req.limit(), 24) : 12;
 
-        List<ProductEntity> pool = new ArrayList<>(
-                productRepository.findVisibleByStatus(ProductStatus.ACTIVE, PageRequest.of(0, 200)).getContent());
+        // Al invitado se le baraja solo su primera página: cambiando la imagen se recorría el catálogo.
+        boolean invitado = vitrina.esInvitado();
+        int limit = Math.clamp(req.limit() != null ? req.limit() : 12, 1,
+                invitado ? TOPE_INVITADO_BUSQUEDA_POR_IMAGEN : 24);
+        List<ProductEntity> pool = new ArrayList<>(productRepository
+                .findVisibleByStatus(ProductStatus.ACTIVE, PageRequest.of(0, invitado ? limit : 200)).getContent());
         Collections.shuffle(pool, r);
         return pool.stream().limit(limit)
                 .map(p -> new ImageSearchResult(productMapper.toSummary(p, lang), 0.7 + r.nextDouble() * 0.29))

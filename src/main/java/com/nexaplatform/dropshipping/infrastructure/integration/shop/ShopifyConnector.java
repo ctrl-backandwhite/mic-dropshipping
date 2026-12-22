@@ -3,12 +3,12 @@ package com.nexaplatform.dropshipping.infrastructure.integration.shop;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexaplatform.dropshipping.domain.model.ShopConnection;
-import com.nexaplatform.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
 
-import java.math.BigDecimal;
+import java.io.IOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -28,6 +28,10 @@ import java.util.Map;
 public class ShopifyConnector implements ShopConnector {
 
     private static final String API_VERSION = "2024-10";
+    private static final Duration PLAZO = Duration.ofSeconds(15);
+    private static final String SIN_TOKEN = "Falta el token de acceso de Shopify (Admin API access token).";
+    private static final String HANDLE_INVALIDO = "Handle de tienda inválido: se esperaba algo como mi-tienda.myshopify.com";
+    private static final String SIN_CONEXION = "No se pudo conectar con Shopify.";
     private final ObjectMapper objectMapper;
     // Anti-SSRF: NUNCA seguir redirecciones automáticamente (solo se valida el host inicial; un 3xx a un
     // host interno se seguiría sin re-validar). La API de Shopify (*.myshopify.com) no redirige a red interna.
@@ -45,44 +49,75 @@ public class ShopifyConnector implements ShopConnector {
     }
 
     @Override
-    public PushResult push(ShopConnection shop, String decryptedToken, ProductEntity product) {
+    public CurrencyResult shopCurrency(ShopConnection shop, String decryptedToken) {
         if (decryptedToken == null || decryptedToken.isBlank()) {
-            return PushResult.fail("Falta el token de acceso de Shopify (Admin API access token).");
+            return CurrencyResult.fail(SIN_TOKEN);
         }
         String host = normalizeHost(shop.getShopHandle());
         if (host == null) {
-            return PushResult.fail("Handle de tienda inválido: se esperaba algo como mi-tienda.myshopify.com");
+            return CurrencyResult.fail(HANDLE_INVALIDO);
         }
         try {
-            String title = product.getTitleZh() != null ? product.getTitleZh() : product.getSlug();
-            BigDecimal price = product.getBasePrice() != null ? product.getBasePrice() : BigDecimal.ZERO;
+            HttpResponse<String> res = send(peticion(host, "/shop.json", decryptedToken).GET().build());
+            if (res.statusCode() / 100 != 2) {
+                return CurrencyResult.fail("Shopify respondió " + res.statusCode());
+            }
+            String code = objectMapper.readTree(res.body()).path("shop").path("currency").asText(null);
+            return code == null ? CurrencyResult.fail(SIN_CONEXION) : CurrencyResult.of(code);
+        } catch (Exception ex) {
+            anotaFallo(shop, ex);
+            return CurrencyResult.fail(SIN_CONEXION);
+        }
+    }
+
+    @Override
+    public PushResult push(ShopConnection shop, String decryptedToken, ShopProductData product) {
+        if (decryptedToken == null || decryptedToken.isBlank()) {
+            return PushResult.fail(SIN_TOKEN);
+        }
+        String host = normalizeHost(shop.getShopHandle());
+        if (host == null) {
+            return PushResult.fail(HANDLE_INVALIDO);
+        }
+        try {
+            // Sin "vendor": la marca del catálogo es la fábrica.
             Map<String, Object> body = Map.of("product",
-                    Map.of("title", title, "body_html",
-                            product.getDescriptionZh() != null ? product.getDescriptionZh() : "", "vendor",
-                            product.getBrand() != null ? product.getBrand() : "", "status", "active", "variants",
-                            List.of(Map.of("price", price.toPlainString()))));
+                    Map.of("title", product.title(), "body_html", product.description(), "status", "active", "variants",
+                            List.of(Map.of("price", product.price().toPlainString()))));
             String json = objectMapper.writeValueAsString(body);
-            URI uri = URI.create("https://" + host + "/admin/api/" + API_VERSION + "/products.json");
-            HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(15))
-                    .header("X-Shopify-Access-Token", decryptedToken).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(json)).build();
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = send(
+                    peticion(host, "/products.json", decryptedToken).header("Content-Type", "application/json")
+                            .POST(HttpRequest.BodyPublishers.ofString(json)).build());
             if (res.statusCode() / 100 == 2) {
                 JsonNode root = objectMapper.readTree(res.body());
                 String remoteId = root.path("product").path("id").asText(null);
                 return PushResult.ok(remoteId != null ? "shopify-" + remoteId : "shopify");
             }
-            log.warn("Shopify push failed ({}): {}", res.statusCode(), truncate(res.body()));
-            return PushResult.fail("Shopify respondió " + res.statusCode() + ": " + truncate(res.body()));
+            // El cuerpo NO se devuelve ni se registra: el destino lo elige el usuario.
+            log.warn("Shopify push failed for shop {}: {}", shop.getId(), res.statusCode());
+            return PushResult.fail("Shopify respondió " + res.statusCode());
         } catch (Exception ex) {
-            // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
-            // interrupción deja al pool sin enterarse de que le han pedido parar.
-            if (ex instanceof InterruptedException) {
-                Thread.currentThread().interrupt();
-            }
-            log.warn("Shopify push error for shop {}: {}", shop.getId(), ex.getMessage());
-            return PushResult.fail("No se pudo conectar con Shopify: " + ex.getMessage());
+            anotaFallo(shop, ex);
+            return PushResult.fail(SIN_CONEXION);
         }
+    }
+
+    private static HttpRequest.Builder peticion(String host, String ruta, String token) {
+        URI uri = URI.create("https://" + host + "/admin/api/" + API_VERSION + ruta);
+        return HttpRequest.newBuilder(uri).timeout(PLAZO).header("X-Shopify-Access-Token", token);
+    }
+
+    private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {
+        return httpClient.send(req, CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, PLAZO));
+    }
+
+    private void anotaFallo(ShopConnection shop, Exception ex) {
+        // Un fallo de red y una interrupción del hilo llegan por el mismo catch. Tragarse la
+        // interrupción deja al pool sin enterarse de que le han pedido parar.
+        if (ex instanceof InterruptedException) {
+            Thread.currentThread().interrupt();
+        }
+        log.warn("Shopify error for shop {}: {}", shop.getId(), ex.getMessage());
     }
 
     /** Accepts "shop.myshopify.com", "https://shop.myshopify.com" or "shop" → "shop.myshopify.com". */
@@ -102,12 +137,5 @@ public class ShopifyConnector implements ShopConnector {
             return null;
         }
         return host;
-    }
-
-    private String truncate(String s) {
-        if (s == null) {
-            return "";
-        }
-        return s.length() > 300 ? s.substring(0, 300) : s;
     }
 }

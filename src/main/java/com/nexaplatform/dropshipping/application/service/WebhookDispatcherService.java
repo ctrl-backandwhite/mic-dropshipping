@@ -2,6 +2,7 @@ package com.nexaplatform.dropshipping.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.nexaplatform.dropshipping.infrastructure.integration.http.CuerpoAcotado;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.WebhookDeliveryEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.entity.WebhookSubscriptionEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.WebhookDeliveryRepository;
@@ -170,7 +171,8 @@ public class WebhookDispatcherService {
                     .header("X-NX036-Attempt", String.valueOf(d.getAttempt()))
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
 
-            HttpResponse<String> res = httpClient.send(req, HttpResponse.BodyHandlers.ofString());
+            HttpResponse<String> res = httpClient.send(req,
+                    CuerpoAcotado.texto(CuerpoAcotado.CONFIRMACION, Duration.ofSeconds(10)));
             d.setResponseStatus(res.statusCode());
             d.setResponseBody(truncate(res.body(), 2000));
             if (res.statusCode() >= 200 && res.statusCode() < 300) {

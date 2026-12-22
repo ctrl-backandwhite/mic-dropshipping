@@ -58,6 +58,7 @@ public interface PodDesignDtoMapper {
     @Mapping(target = "title", source = "title")
     @Mapping(target = "mainImage", source = "mainImage")
     @Mapping(target = "price", source = "price")
+    @Mapping(target = "currency", source = "currency")
     PodBlankProductDtoOut toBlankDtoOut(PodBlankProduct model);
 
     List<PodBlankProductDtoOut> toBlankDtoOutList(List<PodBlankProduct> models);

@@ -2,7 +2,9 @@ package com.nexaplatform.dropshipping.integration;
 
 import com.nexaplatform.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.Test;
+import org.springframework.http.MediaType;
 
+import java.util.Map;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -263,5 +265,20 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
     void borrarImagen_user_isForbidden() {
         client.delete().uri(String.format(IMAGEN, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken("USER"))).exchange().expectStatus().isEqualTo(403);
+    }
+
+    /** PROHIBIDO: decir si vendemos una oferta de 1688 a quien no tiene cuenta. */
+    @Test
+    void importUrl_anonymous_isUnauthorized() {
+        client.post().uri("/api/catalog/products/import-url").contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("url", "https://detail.1688.com/offer/1.html")).exchange().expectStatus()
+                .isEqualTo(401);
+    }
+
+    /** PROHIBIDO: un OPERATOR no manda la factura de un cliente al correo que quiera. */
+    @Test
+    void sendTestInvoice_operator_isForbidden() {
+        client.post().uri("/api/admin/orders/" + UUID.randomUUID() + "/invoice/send-test?email=otro@example.com")
+                .header("Authorization", bearer(jwt.userToken("OPERATOR"))).exchange().expectStatus().isEqualTo(403);
     }
 }

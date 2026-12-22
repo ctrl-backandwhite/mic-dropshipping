@@ -10,6 +10,8 @@ import org.springframework.stereotype.Service;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Guarda las fotos que un comprador adjunta a su reseña.
@@ -31,16 +33,21 @@ public class FotoDeResena implements ReviewImageStore {
 
     /** 5 MB, el mismo tope de {@code spring.servlet.multipart.max-file-size}. */
     static final int MAX_BYTES = 5 * 1024 * 1024;
+    static final int DECODIFICACIONES_A_LA_VEZ = 2;
+    private static final int ESPERA_DE_TURNO_SEGUNDOS = 20;
 
     private final ObjectStorageService storage;
     private final CompresorDeImagen compresor;
 
     /**
      * Tope de píxeles, leído de la cabecera. Abrir una foto cuesta {@code ancho x alto x 4} bytes de
-     * memoria: 40 MP son unos 160 MB, el techo de un móvil actual a máxima resolución.
+     * memoria: 26 MP son unos 100 MB y cubren los 24 MP con los que dispara un móvil actual.
      */
-    @Value("${nexadrop.reviews.imagen-max-pixeles:40000000}")
-    private long maximoPixeles = 40_000_000L;
+    @Value("${nexadrop.reviews.imagen-max-pixeles:26000000}")
+    private long maximoPixeles = 26_000_000L;
+
+    /** Cuántas fotos se decodifican a la vez en todo el proceso; las demás esperan turno. */
+    private final Semaphore turnos = new Semaphore(DECODIFICACIONES_A_LA_VEZ);
 
     @Override
     public List<StoredReviewImage> guardar(List<byte[]> fotos) {
@@ -92,10 +99,26 @@ public class FotoDeResena implements ReviewImageStore {
             throw ReviewImageException.invalid("La imagen tiene demasiados píxeles: " + medidas[0] + "x" + medidas[1]);
         }
         try {
-            return compresor.recodificar(foto);
+            return conTurno(foto);
         } catch (IllegalStateException e) {
             log.warn("::> [REVIEW-IMG] No se pudo recodificar la foto de reseña: {}", e.getMessage());
             throw ReviewImageException.invalid("No se pudo recodificar la imagen");
+        }
+    }
+
+    private CompresorDeImagen.Comprimida conTurno(byte[] foto) {
+        try {
+            if (!turnos.tryAcquire(ESPERA_DE_TURNO_SEGUNDOS, TimeUnit.SECONDS)) {
+                throw ReviewImageException.unavailable();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw ReviewImageException.unavailable();
+        }
+        try {
+            return compresor.recodificar(foto);
+        } finally {
+            turnos.release();
         }
     }
 }
