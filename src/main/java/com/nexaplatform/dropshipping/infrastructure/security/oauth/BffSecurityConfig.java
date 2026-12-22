@@ -103,7 +103,7 @@ public class BffSecurityConfig {
                 "/api/chat",
                 // Cumplimiento del Reglamento (UE) 2023/988. Tiene que estar AQUÍ además de en las reglas
                 // de autorización de abajo: lo que no entra en este securityMatcher lo atiende la cadena
-                // del servidor de autorización, que responde 302 hacia /login — o sea, la ruta parece
+                // del servidor de autorización, que responde 401 — o sea, la ruta parece
                 // protegida pero en realidad ni siquiera llega a evaluarse como API.
                 "/api/compliance", "/api/compliance/**",
                 // Textos legales: cualquiera debe poder leerlos ANTES de registrarse.

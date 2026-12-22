@@ -332,8 +332,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return new RateRule("auth.reset.req", Scope.IP, 20, Duration.ofHours(1));
         if (path.equals("/api/auth/password-reset/confirm"))
             return new RateRule("auth.reset.conf", Scope.IP, 5, Duration.ofHours(1));
-        if (path.equals("/login"))
-            return new RateRule("auth.login", Scope.IP, 20, Duration.ofMinutes(1));
         if (path.equals("/oauth2/token"))
             return new RateRule("oauth.token", Scope.IP, 30, Duration.ofMinutes(1));
         return null;
@@ -498,7 +496,6 @@ public class RateLimitFilter extends OncePerRequestFilter {
                 policy("chat.ask", "/api/chat", PER_USER_OR_IP, 15, "1m"),
                 policy("cart.suggestions", "/api/catalog/cart-suggestions", PER_USER_OR_IP, 20, "1m"),
                 policy("oauth.token", "/oauth2/token", PER_IP, 30, "1m"),
-                policy("auth.login", "/login", PER_IP, 20, "1m"),
                 policy("auth.login.api", "/api/auth/login", PER_IP, 10, "1m"),
                 policy("auth.refresh", "/api/auth/refresh", PER_IP, 30, "1m"),
                 policy("auth.register", "/api/auth/register", PER_IP, 5, "1h"),

@@ -6,9 +6,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.security.authentication.event.AbstractAuthenticationFailureEvent;
 import org.springframework.security.authentication.event.AuthenticationSuccessEvent;
 import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
-import org.springframework.security.oauth2.core.user.OAuth2User;
 import org.springframework.stereotype.Component;
 
 @Component
@@ -29,42 +27,19 @@ public class LoginAuditListener {
     }
 
     /**
-     * Aviso de seguridad de "inicio de sesión detectado". Se engancha a
-     * {@link InteractiveAuthenticationSuccessEvent}, que se publica UNA sola vez por login
-     * interactivo (formulario email/contraseña u OAuth) — nunca en la autenticación por JWT de
-     * cada request, evitando así un correo por petición.
+     * Acceso social: {@link InteractiveAuthenticationSuccessEvent} se publica una vez por acceso y el correo va en los
+     * atributos del proveedor (el "name" es el identificador de la cuenta remota).
+     *
+     * <p>Desde aquí NO se avisa del inicio de sesión: el evento sale en cuanto el proveedor valida la identidad, antes
+     * de que el manejador de éxito cree la cuenta, y en un primer acceso el aviso se perdía sin rastro. Lo emite
+     * GoogleOAuth2SuccessHandler; el del acceso con contraseña, AuthUseCaseImpl.
      */
     @EventListener
     public void onInteractiveSuccess(InteractiveAuthenticationSuccessEvent event) {
-        // El evento siempre lleva su Authentication (es el "source" del ApplicationEvent, que nunca es
-        // nulo), así que el único caso a distinguir es el login social: ahí el email va en los atributos
-        // del proveedor y el "name" es el identificador de la cuenta remota, no un correo.
-        Authentication auth = event.getAuthentication();
-        String email;
-        if (auth instanceof OAuth2AuthenticationToken oauth && oauth.getPrincipal() instanceof OAuth2User u) {
-            Object attr = u.getAttributes().get("email");
-            email = attr != null ? attr.toString() : null;
-        } else {
-            email = auth.getName();
+        if (event.getAuthentication() instanceof OAuth2AuthenticationToken oauth
+                && oauth.getPrincipal().getAttributes().get("email") instanceof String email && email.contains("@")) {
+            userUseCase.recordSuccessfulLogin(email);
         }
-        if (email == null || !email.contains("@")) {
-            return;
-        }
-        userUseCase.recordSuccessfulLogin(email);
-        if (auth instanceof OAuth2AuthenticationToken) {
-            // En el acceso social NO se avisa desde aquí.
-            //
-            // Spring dispara este evento en cuanto el proveedor valida la identidad,
-            // y eso ocurre ANTES de que el manejador de éxito cree al usuario en la
-            // base. En un primer acceso con Google, buscarlo aquí no lo encuentra y
-            // el aviso se pierde sin dejar rastro: el registro de auditoría sí se
-            // escribe, así que parecía enviado.
-            //
-            // Lo emite el manejador de éxito, que es quien tiene el usuario ya
-            // creado. Ver GoogleOAuth2SuccessHandler.
-            return;
-        }
-        userUseCase.notifyLoginDetected(email);
     }
 
     @EventListener

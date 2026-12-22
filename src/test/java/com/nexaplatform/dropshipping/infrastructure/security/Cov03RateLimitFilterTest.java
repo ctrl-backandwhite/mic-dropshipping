@@ -103,7 +103,6 @@ class Cov03RateLimitFilterTest {
             "/api/auth/register,                 auth.register,   5",
             "/api/auth/password-reset/request,   auth.reset.req,  20",
             "/api/auth/password-reset/confirm,   auth.reset.conf, 5",
-            "/login,                             auth.login,      20",
             "/oauth2/token,                      oauth.token,     30",
             "/api/chat,                          chat.ask,        15",
             "/api/catalog/cart-suggestions,      cart.suggestions, 20",
@@ -254,9 +253,9 @@ class Cov03RateLimitFilterTest {
 
         assertThat(politicas).extracting(p -> p.get("name")).containsExactlyInAnyOrder("partner.catalog.read",
                 "partner.orders.write", "partner.shop.sync", "inbound.shop", "inbound.shop.ip", "storefront",
-                "storefront.web", "oauth.token", "auth.login", "auth.login.api", "auth.refresh", "auth.register",
-                "auth.activate", "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre",
-                "review.ip", "review.user.hour", "review.user.day");
+                "storefront.web", "oauth.token", "auth.login.api", "auth.refresh", "auth.register", "auth.activate",
+                "auth.reset.req", "auth.reset.conf", "chat.ask", "cart.suggestions", "review.ip.pre", "review.ip",
+                "review.user.hour", "review.user.day");
     }
 
     @Test

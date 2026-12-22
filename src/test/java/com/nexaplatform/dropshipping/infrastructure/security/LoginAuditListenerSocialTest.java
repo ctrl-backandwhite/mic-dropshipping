@@ -3,7 +3,6 @@ package com.nexaplatform.dropshipping.infrastructure.security;
 import com.nexaplatform.dropshipping.application.usecase.UserUseCase;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.authentication.event.InteractiveAuthenticationSuccessEvent;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.AuthorityUtils;
@@ -45,17 +44,5 @@ class LoginAuditListenerSocialTest {
         verify(userUseCase).recordSuccessfulLogin("cliente@nx036.com");
         // Lo emite GoogleOAuth2SuccessHandler, cuando el usuario ya existe.
         verify(userUseCase, never()).notifyLoginDetected(anyString());
-    }
-
-    @Test
-    @DisplayName("acceso con contraseña: sí avisa desde aquí, como siempre")
-    void con_contrasena_si_avisa() {
-        Authentication auth = new UsernamePasswordAuthenticationToken("cliente@nx036.com", "n/a",
-                AuthorityUtils.createAuthorityList("ROLE_USER"));
-
-        oyente.onInteractiveSuccess(new InteractiveAuthenticationSuccessEvent(auth, getClass()));
-
-        verify(userUseCase).recordSuccessfulLogin("cliente@nx036.com");
-        verify(userUseCase).notifyLoginDetected("cliente@nx036.com");
     }
 }

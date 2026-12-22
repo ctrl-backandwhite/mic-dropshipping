@@ -10,18 +10,12 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
-import org.springframework.context.support.ResourceBundleMessageSource;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 import org.thymeleaf.templatemode.TemplateMode;
 import org.thymeleaf.templateresolver.ClassLoaderTemplateResolver;
 
-import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 
@@ -89,34 +83,5 @@ class CorreosYPaginasPorIdiomaRenderTest {
             cuerpos.add(acuseRenderizado(idioma));
         }
         assertThat(cuerpos).hasSize(8);
-    }
-
-    @Test
-    void laPaginaDeLoginTieneTodosSusTextosEnLosOchoIdiomas() throws IOException {
-        ResourceBundleMessageSource mensajes = new ResourceBundleMessageSource();
-        mensajes.setBasename("i18n/messages");
-        mensajes.setDefaultEncoding("UTF-8");
-        mensajes.setFallbackToSystemLocale(false);
-        String pagina = Files.readString(Path.of("src/main/resources/templates/login.html"), StandardCharsets.UTF_8);
-        List<String> claves = List.of("login.subtitle", "login.error", "login.logout", "login.email", "login.password",
-                "login.submit", "login.noaccount", "login.register");
-        Set<String> subtitulos = new HashSet<>();
-        for (String clave : claves) {
-            // La página no puede dejar ningún texto sin pasar por el paquete de mensajes.
-            assertThat(pagina).contains("#{" + clave + "}");
-            for (String idioma : IDIOMAS) {
-                String texto = mensajes.getMessage(clave, null, Locale.forLanguageTag(idioma));
-                assertThat(texto).as(clave + " en " + idioma).isNotBlank().doesNotContain("''");
-                if (clave.equals("login.subtitle")) {
-                    subtitulos.add(texto);
-                }
-            }
-        }
-        assertThat(subtitulos).hasSize(8);
-        // Un idioma fuera de los ocho cae en español, nunca en el del servidor.
-        assertThat(mensajes.getMessage("login.submit", null, Locale.forLanguageTag("ja"))).isEqualTo("Iniciar sesión");
-        assertThat(mensajes.getMessage("login.submit", null, Locale.forLanguageTag("pt-BR")))
-                .isEqualTo("Iniciar sessão");
-        assertThat(pagina).doesNotContain("Sign in to your dashboard").doesNotContain("Invalid email or password");
     }
 }

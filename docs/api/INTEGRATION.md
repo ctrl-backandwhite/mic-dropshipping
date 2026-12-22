@@ -1338,7 +1338,9 @@ cifrado quedaría ilegible en el siguiente reinicio.
 ## 9. OpenAPI / Swagger UI
 
 - JSON spec: `GET /v3/api-docs/partner` (también `/storefront`, `/admin`)
-- UI navegable: `https://api.tu-host/swagger-ui.html` (requiere sesión ADMIN u OPERATOR)
+- UI navegable: `/swagger-ui.html` (rol ADMIN u OPERATOR). Desde el 22-dic-2026 **no hay formulario de acceso del
+  servidor** (`/login`): validaba la contraseña sin segundo factor. Lo protegido responde `401` sin redirigir, así que
+  la interfaz no se puede abrir ya desde un navegador; `/actuator/**` se consulta por el puerto de gestión.
 - Grupos visibles: **Partner** (OAuth2), **Storefront** (anon), **Admin** (cookie)
 
 ---
