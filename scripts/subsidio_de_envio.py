@@ -8,6 +8,8 @@
     python3 backend/scripts/subsidio_de_envio.py pre --con-volumen  # incluye los que se cobran por volumen
     python3 backend/scripts/subsidio_de_envio.py pre --partida 42 --solo-peso --solo-vacios
                                      # bolsos sin subsidio, por su peso real aunque se cobren por volumen
+    python3 backend/scripts/subsidio_de_envio.py pre --solo-bajar --productos cambiados.txt
+                                     # tras `pesos_realistas.py`: solo esos productos, y ningún precio sube
 
 No hace falta entrar en la web de YunExpress: los precios salen de `carrier_rate`, que el cron rellena
 cada tres horas preguntándoselos a su API con nuestra cuenta. Son los mismos que da su calculadora.
@@ -86,11 +88,14 @@ select u.id, u.external_id, u.verified, u.antes, u.hs, u.gramos, m.channel_code 
 alter table calculo add column nuevo numeric;
 update calculo set nuevo = calculado
  where ({con_volumen} or not por_volumen) and ({partida} = '' or starts_with(regexp_replace(hs, '[^0-9]', '', 'g'), {partida}))
-   and (not {solo_vacios} or coalesce(antes, 0) = 0);
+   and (not {solo_vacios} or coalesce(antes, 0) = 0)
+   and (not {solo_bajar} or calculado < antes)
+   and ({productos} = '' or external_id = any(string_to_array({productos}, ',')));
 """
 
 RESUMEN = """
-select case when calculado is null then 'SIN CALCULAR' when nuevo is null then 'APARTE, POR VOLUMEN' else linea end linea,
+select case when calculado is null then 'SIN CALCULAR' when nuevo is null and por_volumen then 'APARTE, POR VOLUMEN'
+            when nuevo is null then 'NO SE TOCA' else linea end linea,
        count(*) productos, min(nuevo) minimo, round(avg(nuevo)) medio,
        max(nuevo) maximo from calculo group by 1 order by 2 desc;
 select case when nuevo is null then 'no se toca' when coalesce(antes, 0) = 0 then 'estaba vacío'
@@ -145,6 +150,8 @@ def main():
     a.add_argument('--partida', default='',
                    help='solo los que empiezan por esa partida: 42 = bolsos, 6403 = calzado de piel')
     a.add_argument('--solo-vacios', action='store_true', help='solo los que aún no tienen subsidio')
+    a.add_argument('--solo-bajar', action='store_true', help='descarta los que saldrían más caros que ahora')
+    a.add_argument('--productos', default='', help='fichero con los external_id a los que se limita, uno por línea')
     a.add_argument('--aplicar', action='store_true', help='guarda el resultado; sin esto solo simula')
     a.add_argument('--confirmo-produccion', action='store_true', help='obligatorio para guardar en pro')
     o = a.parse_args()
@@ -157,9 +164,13 @@ def main():
     partida = o.partida.strip()
     if partida and not (2 <= len(partida) <= 6 and partida.isdigit()):
         a.error('--partida son de 2 a 6 cifras, por ejemplo 42 o 6403')
+    productos = Path(o.productos).read_text().split() if o.productos else []
+    if o.productos and not (productos and all(p.isalnum() for p in productos)):
+        a.error('--productos es un fichero con un external_id por línea')
     calculo = CALCULO.format(pais=pais, cm3=VOLUMEN_MINIMO_CM3, con_volumen=str(o.con_volumen).lower(),
                              solo_peso=str(o.solo_peso).lower(), partida=f"'{partida}'",
-                             solo_vacios=str(o.solo_vacios).lower())
+                             solo_vacios=str(o.solo_vacios).lower(), solo_bajar=str(o.solo_bajar).lower(),
+                             productos=f"'{','.join(productos)}'")
     if not o.aplicar:
         print(psql(o.entorno, '\\set ON_ERROR_STOP on\n' + calculo + RESUMEN))
         print('SIMULACIÓN: no se ha cambiado nada. Para guardarlo, añade --aplicar.')

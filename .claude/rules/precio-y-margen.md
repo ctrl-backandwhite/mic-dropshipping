@@ -88,6 +88,20 @@ catálogo y favoritos con el precio viejo hasta 20 minutos; el cobro, que no usa
 - El arancel se calcula **íntegro** y la subvención se descuenta después: **lo declarado no baja
   nunca** con la subvención. Abarata lo que el cliente paga, no lo que se declara.
 
+## El peso sale del proveedor, no de la categoría (23-dic-2026)
+
+La estimación del 28-oct-2026 selló cada producto con la mediana de su categoría (1.344 zapatillas a 900 g), y el peso arrastra
+el precio a través de `shipping_user_cny`. `scripts/pesos_realistas.py` lo corrige con lo que declara 1688 por variante y, si no
+es creíble, con productos semejantes. **Decisión del titular: solo baja, nunca sube** ningún peso ni precio; lo que queda por
+debajo de su peso real sale en `por-debajo-de-su-peso.csv` y no se toca.
+
+- **Cambiar el peso no cambia el precio**: después hay que ejecutar `subsidio_de_envio.py <entorno> --solo-bajar --productos
+  cambiados.txt`, y otra vez con `--partida 42 --solo-peso` para los bolsos.
+- **Las referencias se calculan en PRE y PRO las recibe** (`--referencias`): con 646 productos, PRO comparaba 28 chaquetas
+  acolchadas entre sí y las bajaba de 1.150 a 396 g.
+- 1688 se queda corto en calzado de adulto: unas botas declaradas en 500 g dieron 613 en la báscula. Lo medido manda (`MEDIDOS`).
+- El calzado infantil se reconoce por título y tallas, no por la categoría, que es lo que estaba mal.
+
 ## Qué canal puede llevar el pedido
 
 **No todas las líneas admiten de todo, y la que sobra cuesta dinero.** `FZZXR` —la línea de ropa— es
