@@ -99,7 +99,7 @@ public class RedisCacheConfig {
     }
 
     /**
-     * `search` y `pricing` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}.
+     * `search`, `pricing` y `customs-rule` se quedan dentro de la JVM. El motivo, en {@link #cacheManager}.
      *
      * <p>CADA UNA CON SU PLAZO, y la diferencia importa. `search` vive 60 s porque lo que cachea es
      * una respuesta entera y envejece rápido. `pricing` vive CINCO MINUTOS —el plazo que ya tenía
@@ -116,7 +116,7 @@ public class RedisCacheConfig {
         // cualquier caché que nadie haya declarado, que es exactamente la red de seguridad que este
         // proyecto decidió quitar (ver `setFallbackToNoOpCache(false)` arriba). `registerCustomCache`
         // solo les cambia el plazo; no los declara.
-        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH, CACHE_PRICING_AMOUNT);
+        CaffeineCacheManager mgr = new CaffeineCacheManager(CACHE_SEARCH, CACHE_PRICING_AMOUNT, CACHE_CUSTOMS_RULE);
         mgr.setCaffeine(Caffeine.newBuilder().maximumSize(10_000).expireAfterWrite(60, TimeUnit.SECONDS).recordStats());
         mgr.setAllowNullValues(false);
         mgr.registerCustomCache(CACHE_SEARCH,
@@ -134,6 +134,11 @@ public class RedisCacheConfig {
         // a la caducidad: vacían la caché en el momento.
         mgr.registerCustomCache(CACHE_PRICING_AMOUNT, Caffeine.newBuilder().maximumSize(100_000)
                 .expireAfterWrite(20, TimeUnit.MINUTES).recordStats().build());
+        // La regla de aduana la pregunta el precio de CADA producto: en Redis eran 12.000 viajes de red por barrido
+        // —1.043 millones de lecturas acumuladas en PRE el 23-dic-2026— y de 54 a 68 s por filtro de precio. Son unos
+        // pocos números que cambian casi nunca; quien los edita avisa a todas las réplicas.
+        mgr.registerCustomCache(CACHE_CUSTOMS_RULE,
+                Caffeine.newBuilder().maximumSize(1_000).expireAfterWrite(30, TimeUnit.MINUTES).recordStats().build());
         return mgr;
     }
 
@@ -158,8 +163,6 @@ public class RedisCacheConfig {
                 Map.entry(CACHE_EU_RESPONSIBLE,
                         config(Duration.ofMinutes(15), generico(Optional.class, ResponsiblePersonView.class))),
                 Map.entry(CACHE_EU_WARNINGS, config(Duration.ofMinutes(15), lista(String.class))),
-                // La regla aduanera cambia casi nunca y la pregunta el precio de cada producto.
-                Map.entry(CACHE_CUSTOMS_RULE, config(Duration.ofMinutes(30), simple(Integer.class))),
 
                 // ── Declaradas y NUNCA LLENADAS ─────────────────────────────────────────────────
                 // Ningún `@Cacheable` escribe en estas cinco; solo hay `@CacheEvict` apuntándolas
@@ -173,7 +176,7 @@ public class RedisCacheConfig {
                 // El tipo da igual mientras nadie escriba; si alguien les pone un `@Cacheable`,
                 // `LoCacheadoSabeVolverDeRedisTest` le pedirá que declare el tipo de verdad.
                 Map.entry(CACHE_SUPPLIERS_FLAT, config(Duration.ofMinutes(30), simple(String.class))),
-                // `pricing` NO esta aqui: va en memoria. El motivo, en el javadoc de `cacheManager`.
+                // `pricing` y `customs-rule` NO estan aqui: van en memoria. El motivo, en el javadoc de `cacheManager`.
                 // Y el orden importa — el gestor compuesto pregunta a Redis PRIMERO, asi que dejarla
                 // en los dos sitios la devolveria a la red sin que nada fallara.
                 Map.entry(CACHE_CURRENCY_RATES, config(Duration.ofMinutes(10), simple(String.class))),

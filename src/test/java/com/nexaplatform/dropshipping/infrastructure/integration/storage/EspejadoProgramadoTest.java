@@ -11,6 +11,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 /** Los barridos solo los pelea quien espeja, y la tienda se entera de las imágenes que cambian de dirección. */
@@ -43,6 +44,7 @@ class EspejadoProgramadoTest {
         verifyNoInteractions(invalidacion);
     }
 
+    /** Una foto no cambia un precio: tirarlos todos por cada copia dejaba el catálogo recalculándose sin parar. */
     @Test
     void elFrenoAgrupaLosAvisosYNoPierdeElUltimo() {
         when(espejado.recogeCambios()).thenReturn(true);
@@ -50,12 +52,13 @@ class EspejadoProgramadoTest {
         programado.avisaDeLosCambios(T0);
         programado.avisaDeLosCambios(T0.plusSeconds(5));
         programado.avisaDeLosCambios(T0.plusSeconds(10));
-        verify(invalidacion, times(1)).invalidarEnTodas();
+        verify(invalidacion, times(1)).invalidarFichas();
         // Frenado no se pregunta: el cambio sigue anotado y sale después.
         verify(espejado, times(1)).recogeCambios();
 
         programado.avisaDeLosCambios(T0.plusSeconds(15));
-        verify(invalidacion, times(2)).invalidarEnTodas();
+        verify(invalidacion, times(2)).invalidarFichas();
+        verifyNoMoreInteractions(invalidacion);
     }
 
     @Test

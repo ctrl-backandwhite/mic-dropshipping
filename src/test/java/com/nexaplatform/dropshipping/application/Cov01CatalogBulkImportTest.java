@@ -549,14 +549,14 @@ class Cov01CatalogBulkImportTest {
         // Sin la nota, los costes nuevos del lote no llegaban a la otra réplica hasta 20 min después.
         useCase.bulkCreateProducts(List.of(validRow()));
 
-        verify(invalidacionDePrecios).anotaCambioDePrecio();
+        verify(invalidacionDePrecios).anotaCambioDePrecio(any());
     }
 
     @Test
     void elAltaIndividualAvisaATodasLasReplicasTrasElCommit() {
         useCase.createProductManual(validRow());
 
-        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
+        verify(invalidacionDePrecios).invalidarProductoTrasCommit(any());
     }
 
     @Test

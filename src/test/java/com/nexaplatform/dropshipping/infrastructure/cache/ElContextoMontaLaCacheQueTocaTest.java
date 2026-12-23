@@ -80,6 +80,16 @@ class ElContextoMontaLaCacheQueTocaTest {
         });
     }
 
+    /** La pregunta el precio de cada producto: en Redis, un filtro de precio pagaba 12.000 viajes de red (68 s en PRE). */
+    @Test
+    @DisplayName("la regla de aduana se queda en memoria aunque la distribuida esté encendida")
+    void laReglaDeAduanaSigueEnMemoria() {
+        contexto.withPropertyValues("nexadrop.cache.distributed=true")
+                .run(ctx -> assertThat(
+                        ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_CUSTOMS_RULE).getNativeCache())
+                        .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class));
+    }
+
     @Test
     @DisplayName("el precio vive más que una vuelta del precalentado")
     @SuppressWarnings("unchecked")

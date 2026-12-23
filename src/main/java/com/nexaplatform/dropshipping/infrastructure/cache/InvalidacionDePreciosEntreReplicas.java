@@ -20,10 +20,16 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.stream.Collectors;
 
+import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_CUSTOMS_RULE;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
 import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
@@ -52,6 +58,12 @@ import static com.nexaplatform.dropshipping.infrastructure.cache.CacheConfig.CAC
  * <p>Las REGLAS DE MARGEN viven en otra caché de cada réplica, la de {@link MarginService} (5 minutos). Hasta el
  * 17-dic-2026 el aviso no la tocaba: una regla creada en el panel tardó unos 7 minutos en llegar a la otra
  * réplica de PRE. Ahora quien recibe el aviso la olvida también.
+ *
+ * <p><b>SOLO SE TIRA LO QUE HA CAMBIADO</b> (23-dic-2026). Rehacer los precios de todo el catálogo cuesta minutos, y
+ * hasta hoy se tiraban enteros al editar UN producto o al copiarse UNA foto: con alguien trabajando en el catálogo se
+ * vaciaban cada 15-30 s, el precalentado no servía de nada y un filtro de precio tardaba de 54 a 68 s en PRE. Hay
+ * tres alcances: todo ({@link #invalidarEnTodas()}: márgenes, rebajas, aduana), unos productos
+ * ({@link #invalidarProductoTrasCommit(UUID)}) y solo las fichas, sin tocar precios ({@link #invalidarFichas()}).
  */
 @Slf4j
 @Component
@@ -60,9 +72,17 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
     /** Canal pub/sub de Redis. */
     static final String CANAL = "nexadrop:precio:invalidado";
 
-    /** Las cachés cuyo contenido lleva un precio dentro. */
-    static final List<String> CACHES_CON_PRECIO = List.of(CACHE_PRICING_AMOUNT, CACHE_PRODUCT_DETAIL,
-            CACHE_PRODUCT_SUMMARY, CACHE_PRODUCT_LIST, CACHE_HOME_SECTIONS);
+    /** Fichas, listados y portada: llevan dentro el precio, pero también el texto y las fotos. */
+    static final List<String> CACHES_DE_FICHAS = List.of(CACHE_PRODUCT_DETAIL, CACHE_PRODUCT_SUMMARY,
+            CACHE_PRODUCT_LIST, CACHE_HOME_SECTIONS);
+
+    /** Más productos que estos de una vez y sale mejor tirar todos los precios que recorrer la caché buscándolos. */
+    static final int TOPE_DE_PRODUCTOS_SUELTOS = 200;
+
+    /** El aviso es {@code instancia[|alcance[|ids]]}. Sin alcance es «todo», que es lo que mandan las versiones viejas. */
+    private static final String SEPARADOR = "|";
+    private static final String SOLO_FICHAS = "fichas";
+    private static final String UNOS_PRODUCTOS = "productos";
 
     /** Quién soy, para no reaccionar a mi propio aviso: mi caché ya la vació el {@code @CacheEvict}. */
     private final String instancia = UUID.randomUUID().toString();
@@ -75,8 +95,8 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
     /** Perezoso por lo mismo: el ajuste MOQ de {@link MarginService} publica por aquí. */
     private final ObjectProvider<MarginService> margenes;
 
-    /** Hay un precio cambiado por un lote (bus o carga masiva) que las demás réplicas aún no saben. */
-    private final AtomicBoolean cambioDePrecioPendiente = new AtomicBoolean();
+    /** Productos cambiados por un lote (bus o carga masiva) que las demás réplicas aún no saben. */
+    private final Set<UUID> productosPendientes = ConcurrentHashMap.newKeySet();
 
     private RedisMessageListenerContainer contenedor;
 
@@ -126,21 +146,12 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
      * sin ella, avisa en el acto.
      */
     public void publicarTrasCommit() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    publicar();
-                }
-            });
-        } else {
-            publicar();
-        }
+        trasCommit(this::publicar);
     }
 
     /**
-     * Vacía las fichas y listados de ESTE proceso y avisa a los demás. Para quien cambia algo que va dentro de la
-     * ficha sin ser un precio —la dirección de una imagen— y no tiene un {@code @CacheEvict} que limpie lo suyo.
+     * Tira TODOS los precios, fichas y listados, aquí y en las demás réplicas. Solo para lo que mueve el precio de
+     * medio catálogo; para un producto está {@link #invalidarProductoTrasCommit(UUID)}.
      */
     public void invalidarEnTodas() {
         vaciaLasDeAqui();
@@ -153,43 +164,72 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
      * reglas entre el cambio y el commit, leería las viejas y las daría por buenas cinco minutos más.
      */
     public void invalidarEnTodasTrasCommit() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    invalidarEnTodas();
-                }
-            });
-        } else {
-            invalidarEnTodas();
-        }
+        trasCommit(this::invalidarEnTodas);
     }
 
     /**
-     * Para los LOTES (bus, carga masiva): solo anota que el precio cambió. Un lote trae miles de fichas y avisar a
+     * Para quien edita UN producto: tras el commit tira sus precios y las fichas y listados, aquí y en las demás
+     * réplicas. Los precios de los demás productos no dependen de él y se conservan.
+     */
+    public void invalidarProductoTrasCommit(UUID productId) {
+        trasCommit(() -> invalidarProductos(Set.of(productId)));
+    }
+
+    /**
+     * Para quien cambia algo que va dentro de la ficha SIN ser un precio, como la dirección de una imagen: tira
+     * fichas y listados en todas las réplicas y deja los precios donde están.
+     */
+    public void invalidarFichas() {
+        vacia(CACHES_DE_FICHAS);
+        envia(instancia + SEPARADOR + SOLO_FICHAS);
+    }
+
+    private void invalidarProductos(Set<UUID> ids) {
+        olvidaProductos(ids);
+        envia(instancia + SEPARADOR + UNOS_PRODUCTOS + SEPARADOR
+                + ids.stream().map(UUID::toString).collect(Collectors.joining(",")));
+    }
+
+    /** Con una transacción en curso espera a su commit; sin ella, en el acto. */
+    private static void trasCommit(Runnable accion) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            accion.run();
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                accion.run();
+            }
+        });
+    }
+
+    /**
+     * Para los LOTES (bus, carga masiva): solo anota qué productos cambiaron. Un lote trae miles de fichas y avisar a
      * las réplicas por cada una las dejaría vaciando la caché sin parar; el aviso sale en
      * {@link #vuelcaLosCambiosDePrecio()}, como mucho cada 15 s (mismo patrón que el espejado de imágenes).
      * Con una transacción en curso la nota espera a su commit: si el volcado corriese antes, las réplicas
      * recargarían el precio viejo y lo volverían a cachear.
      */
-    public void anotaCambioDePrecio() {
-        if (TransactionSynchronizationManager.isSynchronizationActive()) {
-            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                @Override
-                public void afterCommit() {
-                    cambioDePrecioPendiente.set(true);
-                }
-            });
-        } else {
-            cambioDePrecioPendiente.set(true);
+    public void anotaCambioDePrecio(Collection<UUID> productos) {
+        List<UUID> cambiados = productos.stream().filter(Objects::nonNull).toList();
+        if (!cambiados.isEmpty()) {
+            trasCommit(() -> productosPendientes.addAll(cambiados));
         }
     }
 
-    /** Si hay algo anotado, lo olvida y vacía las cachés de todas las réplicas UNA vez, sea cual sea el número de notas. */
+    /** Si hay algo anotado, lo olvida y avisa a todas las réplicas UNA vez, sea cual sea el número de notas. */
     @Scheduled(fixedDelay = 15_000)
     public void vuelcaLosCambiosDePrecio() {
-        if (cambioDePrecioPendiente.getAndSet(false)) {
+        Set<UUID> cambiados = Set.copyOf(productosPendientes);
+        if (cambiados.isEmpty()) {
+            return;
+        }
+        productosPendientes.removeAll(cambiados);
+        if (cambiados.size() > TOPE_DE_PRODUCTOS_SUELTOS) {
             invalidarEnTodas();
+        } else {
+            invalidarProductos(cambiados);
         }
     }
 
@@ -202,12 +242,16 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
     }
 
     void publicar() {
+        envia(instancia);
+    }
+
+    private void envia(String aviso) {
         StringRedisTemplate plantilla = redis.getIfAvailable();
         if (plantilla == null) {
             return;
         }
         try {
-            plantilla.convertAndSend(CANAL, instancia);
+            plantilla.convertAndSend(CANAL, aviso);
         } catch (RuntimeException e) {
             log.warn("::> [PRICING] No se pudo avisar a las demás réplicas del cambio de precio: {}", e.toString());
         }
@@ -218,9 +262,19 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         recibir(new String(message.getBody(), StandardCharsets.UTF_8));
     }
 
-    /** Vacía las cachés de precio y las reglas de margen de ESTA réplica y recarga el global. Ignora el aviso propio. */
-    void recibir(String origen) {
-        if (instancia.equals(origen)) {
+    /** Tira en ESTA réplica lo que diga el aviso. El propio se ignora. */
+    void recibir(String aviso) {
+        String[] partes = aviso.split("\\" + SEPARADOR, 3);
+        if (instancia.equals(partes[0])) {
+            return;
+        }
+        String alcance = partes.length > 1 ? partes[1] : "";
+        if (SOLO_FICHAS.equals(alcance)) {
+            vacia(CACHES_DE_FICHAS);
+            return;
+        }
+        if (UNOS_PRODUCTOS.equals(alcance) && partes.length == 3) {
+            olvidaProductos(Arrays.stream(partes[2].split(",")).map(UUID::fromString).collect(Collectors.toSet()));
             return;
         }
         vaciaLasDeAqui();
@@ -228,19 +282,38 @@ public class InvalidacionDePreciosEntreReplicas implements MessageListener {
         if (servicio != null) {
             servicio.olvidarLoLeido();
         }
-        log.info("::> [PRICING] Cambio de precio o de imágenes recibido de otra réplica: cachés vaciadas");
+        log.info("::> [PRICING] Cambio de precio general recibido de otra réplica: cachés vaciadas");
     }
 
     private void vaciaLasDeAqui() {
-        for (String nombre : CACHES_CON_PRECIO) {
+        vacia(List.of(CACHE_PRICING_AMOUNT, CACHE_CUSTOMS_RULE));
+        vacia(CACHES_DE_FICHAS);
+        MarginService margen = margenes.getIfAvailable();
+        if (margen != null) {
+            margen.invalidateCache();
+        }
+    }
+
+    private void vacia(List<String> nombres) {
+        for (String nombre : nombres) {
             Cache cache = cacheManager.getCache(nombre);
             if (cache != null) {
                 cache.clear();
             }
         }
-        MarginService margen = margenes.getIfAvailable();
-        if (margen != null) {
-            margen.invalidateCache();
+    }
+
+    /** Las claves de los precios empiezan por el id del producto: divisa, país, canal y cliente van detrás. */
+    private void olvidaProductos(Set<UUID> ids) {
+        Cache precios = cacheManager.getCache(CACHE_PRICING_AMOUNT);
+        if (precios != null) {
+            if (precios.getNativeCache() instanceof com.github.benmanes.caffeine.cache.Cache<?, ?> enMemoria) {
+                Set<String> suyos = ids.stream().map(UUID::toString).collect(Collectors.toSet());
+                enMemoria.asMap().keySet().removeIf(clave -> suyos.contains(clave.toString().split(":", 2)[0]));
+            } else {
+                precios.clear();
+            }
         }
+        vacia(CACHES_DE_FICHAS);
     }
 }

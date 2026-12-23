@@ -53,6 +53,8 @@ public class EspejadoProgramado {
     /**
      * Si alguna imagen cambió de dirección, la tienda tira las fichas que tenga guardadas.
      *
+     * <p>Los precios no se tocan: una foto no los cambia, y rehacerlos cuesta minutos.
+     *
      * <p>Sin esto, quien abría una ficha recién importada la dejaba congelada en la caché con la dirección del
      * proveedor (403) o con la del original que la compresión acaba de borrar (404).
      */
@@ -68,7 +70,7 @@ public class EspejadoProgramado {
         }
         if (espejado.recogeCambios()) {
             ultimoAviso = ahora;
-            invalidacion.invalidarEnTodas();
+            invalidacion.invalidarFichas();
         }
     }
 }

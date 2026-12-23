@@ -4,6 +4,15 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.18] — 2026-12-23
+
+- **Filtrar por precio ya no tarda un minuto con el catálogo grande** (54-68 s en PRE, con 11.934 productos). Tres causas:
+  - Editar un producto o copiarse una foto tiraba los precios de TODO el catálogo en todas las réplicas, cada 15-30 s con alguien
+    trabajando en él. Ahora un producto solo tira los suyos y una foto, ninguno.
+  - La regla de aduana se pedía a Redis por cada producto; ahora está en memoria, y editarla avisa a todas las réplicas.
+  - El precalentado consultaba las rebajas por cada producto; ahora, una vez por página.
+- Ningún precio cambia.
+
 ## [0.1.0-alpha.17] — 2026-12-22
 
 - **La cola de compras dice de quién es cada pedido** (`buyerId`, `buyerName`, `buyerEmail`, `buyerPurchases`) y va ordenada

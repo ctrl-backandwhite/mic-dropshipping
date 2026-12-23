@@ -25,6 +25,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 /**
@@ -131,5 +133,23 @@ class CampanaYRebajaGanaLaMayorTest {
 
         assertThat(aplicar(a, b).promotionName()).isEqualTo("Menor");
         assertThat(aplicar(b, a).promotionName()).isEqualTo("Menor");
+    }
+
+    /** El precalentado preguntaba por cada producto: 1.041 millones de lecturas de una tabla vacía en PRE. */
+    @Test
+    @DisplayName("una tanda de precios sin petición consulta las rebajas una vez, y la siguiente vuelve a preguntar")
+    void unaTandaConsultaLasRebajasUnaVez() {
+        PromotionEntity global = campana(UUID.randomUUID(), "Global", "10", PromotionScope.ALL, 0);
+        when(promotionRepository.findLive(any())).thenReturn(List.of(global));
+
+        List<Discounted> tanda = PromotionService
+                .enUnaTanda(() -> List.of(servicio.applyAutomatic(producto, PRECIO, SUELO),
+                        servicio.applyAutomatic(producto, PRECIO, SUELO)));
+        assertThat(tanda).allSatisfy(d -> assertThat(d.finalAmount()).isEqualByComparingTo("120.00"));
+        verify(promotionRepository, times(1)).findLive(any());
+
+        PromotionService.enUnaTanda(() -> servicio.applyAutomatic(producto, PRECIO, SUELO));
+        servicio.applyAutomatic(producto, PRECIO, SUELO);
+        verify(promotionRepository, times(3)).findLive(any());
     }
 }

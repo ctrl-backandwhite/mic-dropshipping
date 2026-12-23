@@ -230,13 +230,13 @@ public class PrecalentadorDeCatalogo {
         boolean hayMas = true;
         while (hayMas) {
             final int esta = pagina;
-            Boolean siguiente = paraLeer().execute(estado -> {
+            Boolean siguiente = PromotionService.enUnaTanda(() -> paraLeer().execute(estado -> {
                 Page<ProductEntity> trozo = productRepository.findByStatus(ProductStatus.ACTIVE,
                         PageRequest.of(esta, PAGINA_DE_PRECIOS, Sort.by("id")));
                 // REESCRIBE, no lee: ver repriceFor. Leer no rejuvenece la entrada.
                 trozo.forEach(pricingService::repriceFor);
                 return trozo.hasNext();
-            });
+            }));
             hayMas = Boolean.TRUE.equals(siguiente);
             pagina++;
         }

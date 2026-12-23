@@ -1,24 +1,31 @@
 package com.nexaplatform.dropshipping.infrastructure.cache;
 
+import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nexaplatform.dropshipping.application.service.MarginService;
 import com.nexaplatform.dropshipping.application.service.WarehouseServiceSettingService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.caffeine.CaffeineCache;
 import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.UUID;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -185,5 +192,66 @@ class InvalidacionDePreciosEntreReplicasTest {
 
         verify(ficha).clear();
         verify(redis).convertAndSend(org.mockito.ArgumentMatchers.eq("nexadrop:precio:invalidado"), anyString());
+    }
+
+    /** Precios de dos productos en una caché como la de verdad, y las fichas simuladas. */
+    private CaffeineCache preciosDe(UUID uno, UUID otro) {
+        CaffeineCache precios = new CaffeineCache("pricing", Caffeine.newBuilder().build());
+        precios.put(uno + ":EUR:ES:STOREFRONT:web", "1");
+        precios.put(uno + ":USD:US:STOREFRONT:app", "2");
+        precios.put(otro + ":EUR:ES:STOREFRONT:web", "3");
+        when(cacheManager.getCache("pricing")).thenReturn(precios);
+        return precios;
+    }
+
+    /** Editar UN producto tiraba los precios de los 12.000: el siguiente filtro de precio tardaba un minuto. */
+    @Test
+    @DisplayName("editar un producto tira sus precios en todas las réplicas y conserva los de los demás")
+    void unProductoSoloTiraLoSuyo() {
+        UUID editado = UUID.randomUUID();
+        UUID otro = UUID.randomUUID();
+        CaffeineCache precios = preciosDe(editado, otro);
+        Cache lista = mock(Cache.class);
+        when(cacheManager.getCache("product-list")).thenReturn(lista);
+
+        invalidacion.invalidarProductoTrasCommit(editado);
+
+        assertThat(precios.getNativeCache().asMap()).containsOnlyKeys(otro + ":EUR:ES:STOREFRONT:web");
+        verify(lista).clear();
+        verify(margen, never()).invalidateCache();
+
+        // Y la otra réplica, al recibir ese mismo aviso, hace lo mismo.
+        ArgumentCaptor<String> aviso = ArgumentCaptor.forClass(String.class);
+        verify(redis).convertAndSend(anyString(), aviso.capture());
+        CaffeineCache losDeLaOtra = preciosDe(editado, otro);
+        invalidacion.recibir("otra-replica" + aviso.getValue().substring(aviso.getValue().indexOf('|')));
+        assertThat(losDeLaOtra.getNativeCache().asMap()).containsOnlyKeys(otro + ":EUR:ES:STOREFRONT:web");
+    }
+
+    @Test
+    @DisplayName("una foto nueva tira las fichas y no toca ningún precio, aquí ni en la otra réplica")
+    void unaFotoNoTocaLosPrecios() {
+        CaffeineCache precios = preciosDe(UUID.randomUUID(), UUID.randomUUID());
+        Cache ficha = mock(Cache.class);
+        when(cacheManager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).thenReturn(ficha);
+
+        invalidacion.invalidarFichas();
+        invalidacion.recibir("otra-replica|fichas");
+
+        assertThat(precios.getNativeCache().asMap()).hasSize(3);
+        verify(ficha, times(2)).clear();
+        verify(redis).convertAndSend(anyString(), endsWith("|fichas"));
+    }
+
+    /** Con el precio general se va también la regla de aduana, que vive en la memoria de cada réplica. */
+    @Test
+    @DisplayName("un aviso general tira también la regla de aduana")
+    void elAvisoGeneralTiraLaAduana() {
+        Cache aduana = mock(Cache.class);
+        when(cacheManager.getCache(CacheConfig.CACHE_CUSTOMS_RULE)).thenReturn(aduana);
+
+        invalidacion.recibir("otra-replica");
+
+        verify(aduana).clear();
     }
 }

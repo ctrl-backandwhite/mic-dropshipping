@@ -123,7 +123,7 @@ Cinco reglas que ya costaron dinero cuando no se respetaron:
   UNA réplica. Si Redis falla, el cambio se guarda igual y las otras réplicas caen en la caducidad de su
   caché `pricing` (5 min en memoria; 20 con caché distribuida). Los endpoints de administración responden
   `Cache-Control: no-store`, así que el navegador no congela la ficha del admin.
-  Los cambios por lote (bus, carga masiva) se anotan con `anotaCambioDePrecio()` y se vuelcan como mucho cada
+  Los cambios por lote (bus, carga masiva) se anotan con `anotaCambioDePrecio(ids)` y se vuelcan como mucho cada
   15 s; una rebaja que empieza o acaba sola la detecta `VigilanteDeRebajas` cada minuto en cada réplica
   (17-dic-2026).
 - **Manda el porcentaje MÁS INMEDIATO** (28-sep-2026): si un tramo declara el suyo, ese sustituye a

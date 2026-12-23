@@ -111,10 +111,4 @@ class LoCacheadoSabeVolverDeRedisTest {
         assertThatCode(() -> viaje(CacheConfig.CACHE_EU_WARNINGS, original)).doesNotThrowAnyException();
         assertThat(viaje(CacheConfig.CACHE_EU_WARNINGS, original)).isEqualTo(original);
     }
-
-    @Test
-    @DisplayName("un entero suelto vuelve igual — la tasa por artículo de la aduana")
-    void unEnteroVuelve() {
-        assertThat(viaje(CacheConfig.CACHE_CUSTOMS_RULE, 300)).isEqualTo(300);
-    }
 }

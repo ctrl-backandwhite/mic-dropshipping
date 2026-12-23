@@ -482,7 +482,7 @@ class Cov02CatalogAdminReadTest {
         useCase.deletePriceTier(id, 50);
 
         verify(productIndexer).indexProduct(id);
-        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
+        verify(invalidacionDePrecios).invalidarProductoTrasCommit(id);
     }
 
     @Test
@@ -495,7 +495,7 @@ class Cov02CatalogAdminReadTest {
 
         useCase.updatePriceTierSurcharge(id, 50, new BigDecimal("12"), "es");
 
-        verify(invalidacionDePrecios).invalidarEnTodasTrasCommit();
+        verify(invalidacionDePrecios).invalidarProductoTrasCommit(id);
     }
 
     /* ============ edición rápida ============ */
@@ -619,7 +619,7 @@ class Cov02CatalogAdminReadTest {
 
         useCase.quickEdit(producto.getId(), AdminProductQuickEditDtoIn.builder().moq(3).build(), "es");
 
-        verify(invalidacionDePrecios).publicarTrasCommit();
+        verify(invalidacionDePrecios).invalidarProductoTrasCommit(producto.getId());
     }
 
     @Test

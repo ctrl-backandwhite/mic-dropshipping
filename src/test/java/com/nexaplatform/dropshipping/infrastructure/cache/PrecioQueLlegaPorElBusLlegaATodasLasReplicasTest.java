@@ -4,16 +4,27 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mockito;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.cache.CacheManager;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.stream.Stream;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 
 /**
  * Un precio que entra por el bus o por la carga masiva tiene que verse en TODAS las réplicas en segundos.
@@ -25,12 +36,19 @@ import static org.mockito.Mockito.verify;
  */
 class PrecioQueLlegaPorElBusLlegaATodasLasReplicasTest {
 
+    private static final String CANAL = "nexadrop:precio:invalidado";
+
+    private StringRedisTemplate redis;
     private InvalidacionDePreciosEntreReplicas invalidacion;
 
     @BeforeEach
+    @SuppressWarnings("unchecked")
     void setUp() {
-        invalidacion = Mockito.spy(new InvalidacionDePreciosEntreReplicas(null, null, null, null, null));
-        Mockito.doNothing().when(invalidacion).invalidarEnTodas();
+        redis = mock(StringRedisTemplate.class);
+        ObjectProvider<StringRedisTemplate> plantilla = mock(ObjectProvider.class);
+        when(plantilla.getIfAvailable()).thenReturn(redis);
+        invalidacion = Mockito.spy(new InvalidacionDePreciosEntreReplicas(plantilla, null, mock(CacheManager.class),
+                null, mock(ObjectProvider.class)));
     }
 
     @AfterEach
@@ -41,13 +59,28 @@ class PrecioQueLlegaPorElBusLlegaATodasLasReplicasTest {
     }
 
     @Test
-    @DisplayName("cien fichas anotadas son UN solo aviso a las réplicas")
+    @DisplayName("varias fichas anotadas son UN solo aviso, con los productos que cambiaron")
     void variasNotasUnSoloAviso() {
-        for (int i = 0; i < 100; i++) {
-            invalidacion.anotaCambioDePrecio();
-        }
+        UUID uno = UUID.randomUUID();
+        UUID dos = UUID.randomUUID();
+        invalidacion.anotaCambioDePrecio(List.of(uno));
+        invalidacion.anotaCambioDePrecio(List.of(dos, uno));
 
         invalidacion.vuelcaLosCambiosDePrecio();
+        invalidacion.vuelcaLosCambiosDePrecio();
+
+        ArgumentCaptor<String> aviso = ArgumentCaptor.forClass(String.class);
+        verify(redis, times(1)).convertAndSend(eq(CANAL), aviso.capture());
+        assertThat(aviso.getValue()).contains("|productos|", uno.toString(), dos.toString());
+        verify(invalidacion, never()).invalidarEnTodas();
+    }
+
+    @Test
+    @DisplayName("una carga grande tira todo de una vez en lugar de mandar miles de identificadores")
+    void unaCargaGrandeLoTiraTodo() {
+        invalidacion.anotaCambioDePrecio(Stream.generate(UUID::randomUUID)
+                .limit(InvalidacionDePreciosEntreReplicas.TOPE_DE_PRODUCTOS_SUELTOS + 1L).toList());
+
         invalidacion.vuelcaLosCambiosDePrecio();
 
         verify(invalidacion, times(1)).invalidarEnTodas();
@@ -56,9 +89,10 @@ class PrecioQueLlegaPorElBusLlegaATodasLasReplicasTest {
     @Test
     @DisplayName("sin nada anotado no se vacía ninguna caché")
     void sinNotasNoHaceNada() {
+        invalidacion.anotaCambioDePrecio(List.of());
         invalidacion.vuelcaLosCambiosDePrecio();
 
-        verify(invalidacion, never()).invalidarEnTodas();
+        verifyNoInteractions(redis);
     }
 
     @Test
@@ -66,15 +100,13 @@ class PrecioQueLlegaPorElBusLlegaATodasLasReplicasTest {
     void conTransaccionEsperaAlCommit() {
         TransactionSynchronizationManager.initSynchronization();
 
-        invalidacion.anotaCambioDePrecio();
+        invalidacion.anotaCambioDePrecio(List.of(UUID.randomUUID()));
         invalidacion.vuelcaLosCambiosDePrecio();
-        verify(invalidacion, never()).invalidarEnTodas();
+        verifyNoInteractions(redis);
 
-        List<TransactionSynchronization> sincronizaciones = TransactionSynchronizationManager.getSynchronizations();
-        assertEquals(1, sincronizaciones.size());
-        sincronizaciones.get(0).afterCommit();
+        TransactionSynchronizationManager.getSynchronizations().forEach(TransactionSynchronization::afterCommit);
         invalidacion.vuelcaLosCambiosDePrecio();
 
-        verify(invalidacion, times(1)).invalidarEnTodas();
+        verify(redis, times(1)).convertAndSend(eq(CANAL), anyString());
     }
 }

@@ -73,6 +73,9 @@ public class PromotionService {
      * donde estaba el problema — un listado pinta hasta 5.000 fichas y una ficha hasta 280 variantes,
      * y todas preguntaban lo mismo.
      */
+    /** Lo mismo que la petición, para una tarea de fondo que tarifica en tanda. Nulo fuera de ella. */
+    private static final ThreadLocal<Map<String, Object>> MEMORIA_DE_LA_TAREA = new ThreadLocal<>();
+
     private static final String MEMO_VIVAS = PromotionService.class.getName() + ".vivas";
     private static final String MEMO_DESTINOS = PromotionService.class.getName() + ".destinos";
     private static final String MEMO_ANCESTROS = PromotionService.class.getName() + ".ancestros";
@@ -471,6 +474,21 @@ public class PromotionService {
     }
 
     /**
+     * Ejecuta una tanda de precios preguntando las rebajas UNA vez, como hace una petición.
+     *
+     * <p>El precalentado no tiene petición y las consultaba por cada producto: 1.041 millones de lecturas de una
+     * tabla vacía en PRE. La tanda debe ser corta, porque mientras dura no se entera de una rebaja nueva.
+     */
+    public static <T> T enUnaTanda(Supplier<T> tanda) {
+        MEMORIA_DE_LA_TAREA.set(new HashMap<>());
+        try {
+            return tanda.get();
+        } finally {
+            MEMORIA_DE_LA_TAREA.remove();
+        }
+    }
+
+    /**
      * Guarda algo en la petición en curso y lo reutiliza mientras dure.
      *
      * <p>Se usa el alcance de la PETICIÓN y no una ventana de tiempo a propósito. Con una ventana, una
@@ -481,7 +499,16 @@ public class PromotionService {
     private Object recordar(String clave, Supplier<Object> calcula) {
         RequestAttributes peticion = RequestContextHolder.getRequestAttributes();
         if (peticion == null) {
-            return calcula.get();
+            Map<String, Object> tarea = MEMORIA_DE_LA_TAREA.get();
+            if (tarea == null) {
+                return calcula.get();
+            }
+            Object sabido = tarea.get(clave);
+            if (sabido == null) {
+                sabido = calcula.get();
+                tarea.put(clave, sabido);
+            }
+            return sabido;
         }
         Object guardado = peticion.getAttribute(clave, RequestAttributes.SCOPE_REQUEST);
         if (guardado == null) {

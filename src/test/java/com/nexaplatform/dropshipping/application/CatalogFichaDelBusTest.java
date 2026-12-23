@@ -225,7 +225,7 @@ class CatalogFichaDelBusTest {
 
         useCase.aplicarFichaDelBus(ficha(), EventoBus.VERSION);
 
-        verify(invalidacionDePrecios).anotaCambioDePrecio();
+        verify(invalidacionDePrecios).anotaCambioDePrecio(any());
     }
 
     /**

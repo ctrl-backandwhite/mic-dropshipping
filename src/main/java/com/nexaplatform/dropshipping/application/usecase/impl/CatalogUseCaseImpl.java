@@ -984,8 +984,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void updateStatus(UUID id, String status) {
         // valueOf crudo daba un 500 con un estado desconocido, mientras el listado del
         // mismo panel tolera
@@ -1007,8 +1006,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
     public void updateStatus(UUID id, ProductStatus status) {
         applyStatus(id, status);
     }
@@ -1161,7 +1159,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         if (removed == 0)
             throw new NotFoundException("Price tier not found: product " + productId + ", minQty " + minQty);
         reindexarYAnunciar(productId);
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(productId);
     }
 
     @Override
@@ -1176,7 +1174,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         tramo.setSurchargePct(surchargePct);
         priceTierRepository.save(tramo);
         marcarProductoParaElBus(productId);
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(productId);
         // Se vuelve a leer la lista porque la que hay en memoria es la de ANTES de guardar, y lo que se
         // devuelve es justamente el precio recalculado del tramo que se acaba de tocar.
         return productMapper.toDetail(p, lang, priceTierRepository.findByProductIdOrderByMinQtyAsc(productId));
@@ -1184,8 +1182,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional
-    @Caching(evict = {@CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
+    @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_STOCK_COUNTRIES, allEntries = true)})
@@ -1199,7 +1196,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         productJpaRepository.save(p);
         productIndexer.indexProduct(id);
         anunciarAlBus(p, estabaCertificado);
-        invalidacionDePrecios.publicarTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(id);
         return productMapper.toDetail(p, lang, priceTierRepository.findByProductIdOrderByMinQtyAsc(p.getId()));
     }
 
@@ -1774,8 +1771,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     // value.
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView createVariant(UUID productId, AdminVariantUpsertDtoIn req) {
         ProductEntity product = productJpaRepository.findById(productId)
                 .orElseThrow(() -> new NotFoundException(PRODUCT_NOT_FOUND_2));
@@ -1785,7 +1781,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         v.setExternalId(req.getSku());
         ProductVariantEntity saved = variantRepository.save(v);
         reindexarYAnunciar(productId);
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(productId);
         return productMapper.toVariantView(saved);
     }
 
@@ -1793,15 +1789,14 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView updateVariant(UUID variantId, AdminVariantUpsertDtoIn req) {
         ProductVariantEntity v = variantRepository.findById(variantId)
                 .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
         applyVariant(v, req);
         ProductVariantEntity saved = variantRepository.save(v);
         reindexarYAnunciar(v.getProduct().getId());
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(v.getProduct().getId());
         return productMapper.toVariantView(saved);
     }
 
@@ -1809,8 +1804,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public VariantView updateVariantPrice(UUID variantId, BigDecimal price) {
         if (price == null || price.signum() < 0) {
             throw new BusinessException("El precio de la variante debe ser ≥ 0");
@@ -1820,7 +1814,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         v.setPrice(price);
         ProductVariantEntity saved = variantRepository.save(v);
         reindexarYAnunciar(v.getProduct().getId());
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(v.getProduct().getId());
         return productMapper.toVariantView(saved);
     }
 
@@ -1936,15 +1930,14 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     @Transactional
     @Caching(evict = {@CacheEvict(value = CACHE_PRODUCT_DETAIL, allEntries = true),
             @CacheEvict(value = CACHE_PRODUCT_SUMMARY, allEntries = true),
-            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
-            @CacheEvict(value = CACHE_PRICING_AMOUNT, allEntries = true)})
+            @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true)})
     public void deleteVariant(UUID variantId) {
         ProductVariantEntity v = variantRepository.findById(variantId)
                 .orElseThrow(() -> new NotFoundException(VARIANT_NOT_FOUND));
         UUID productId = v.getProduct().getId();
         variantRepository.delete(v);
         reindexarYAnunciar(productId);
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(productId);
     }
 
     /* ============ Images (product gallery) ============ */
@@ -2243,7 +2236,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         }
         mirrorNewImagesAfterCommit(createdIds);
         // Un lote puede traer costes nuevos: se anota para avisar a las demás réplicas (como mucho cada 15 s).
-        invalidacionDePrecios.anotaCambioDePrecio();
+        invalidacionDePrecios.anotaCambioDePrecio(createdIds);
         return new BulkResultDtoOut(created, failed, errors);
     }
 
@@ -2267,7 +2260,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         productIndexer.indexProduct(id);
         mirrorNewImagesAfterCommit(List.of(id));
         // El bus manda fichas a miles: se anota y las demás réplicas se avisan en lote, no una vez por ficha.
-        invalidacionDePrecios.anotaCambioDePrecio();
+        invalidacionDePrecios.anotaCambioDePrecio(List.of(id));
     }
 
     /**
@@ -2439,7 +2432,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
         UUID id = buildAndWriteProduct(req, supplierRepository.findAll());
         productIndexer.indexProduct(id);
         mirrorNewImagesAfterCommit(List.of(id));
-        invalidacionDePrecios.invalidarEnTodasTrasCommit();
+        invalidacionDePrecios.invalidarProductoTrasCommit(id);
         return id;
     }
 
