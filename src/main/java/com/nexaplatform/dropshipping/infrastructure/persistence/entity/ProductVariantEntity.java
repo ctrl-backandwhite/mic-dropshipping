@@ -11,6 +11,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
@@ -19,6 +20,7 @@ import java.time.Instant;
 import java.util.Map;
 
 @Entity
+@BatchSize(size = 100)
 @Table(name = "product_variant")
 @Getter
 @Setter

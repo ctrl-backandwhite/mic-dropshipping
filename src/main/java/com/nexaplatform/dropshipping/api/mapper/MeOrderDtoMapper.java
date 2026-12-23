@@ -9,6 +9,7 @@ import com.nexaplatform.dropshipping.domain.model.Order;
 import com.nexaplatform.dropshipping.domain.model.OrderItem;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyHolder;
 import com.nexaplatform.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nexaplatform.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nexaplatform.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -48,11 +49,11 @@ public class MeOrderDtoMapper {
      * cobrado en su día en vez de re-convertir los USD canónicos a la tasa actual (que deriva ~% con el
      * tiempo y no coincide con Stripe). {@code null} si no aplica (sin pago, otra moneda, pago con wallet).
      */
-    private BigDecimal settlementTotal(UUID orderId, String ccy) {
-        if (orderId == null || ccy == null) {
+    private BigDecimal settlementTotal(List<PaymentEntity> cobros, String ccy) {
+        if (ccy == null) {
             return null;
         }
-        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+        return cobros.stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED)
                 .filter(p -> p.getSettlementAmount() != null && ccy.equalsIgnoreCase(p.getSettlementCurrency()))
                 .map(p -> p.getSettlementAmount()).findFirst().orElse(null);
@@ -89,7 +90,8 @@ public class MeOrderDtoMapper {
         }
         // Pedido ya pagado: mostramos EXACTAMENTE lo cobrado (settlement), no la re-conversión a la tasa
         // actual. Escalamos el desglose por settlement/total (la conversión es lineal) para que cuadre.
-        BigDecimal settle = settlementTotal(model.getId(), ccy);
+        BigDecimal settle = settlementTotal(model.getId() == null ? List.of()
+                : paymentRepository.findByOrderIdOrderByCreatedAtDesc(model.getId()), ccy);
         if (settle != null && total.signum() > 0) {
             BigDecimal f = settle.divide(total, 10, RoundingMode.HALF_UP);
             subtotal = subtotal.multiply(f).setScale(2, RoundingMode.HALF_UP);
@@ -134,15 +136,17 @@ public class MeOrderDtoMapper {
      * copiada línea por línea, y esa copia es exactamente la que se desvió cuando cambió el redondeo de
      * los importes de línea: la lista seguía multiplicando el unitario ya convertido mientras el cobro
      * había dejado de hacerlo.
+     *
+     * @param cobros los del pedido, el más reciente primero: los trae quien lista, de una vez para toda la página
      */
-    public String formatOrderTotal(Order o) {
+    public String formatOrderTotal(Order o, List<PaymentEntity> cobros) {
         if (o == null) {
             return null;
         }
         String ccy = CurrencyHolder.get();
         BigDecimal total = orderAmounts.totalOf(o, ccy);
         // Pedido pagado: el total de la lista es EXACTAMENTE lo cobrado (settlement), igual que el detalle.
-        BigDecimal settle = settlementTotal(o.getId(), ccy);
+        BigDecimal settle = settlementTotal(cobros, ccy);
         return currencyRateService.formatDisplay(settle != null ? settle : total, ccy);
     }
 

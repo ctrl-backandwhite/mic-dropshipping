@@ -113,7 +113,7 @@ class Cov04MeOrderControllerTest {
         when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido));
         when(adminOrderMapper.toMeRows(List.of(pedido)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).totalFormatted("SIN FORMATO").build()));
-        when(meOrderDtoMapper.formatOrderTotal(pedido)).thenReturn("19,22 €");
+        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of())).thenReturn("19,22 €");
 
         ResponseEntity<List<MeOrderRowDtoOut>> resp = controller.list(auth);
 
@@ -160,10 +160,13 @@ class Cov04MeOrderControllerTest {
         when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(pedido, otro));
         when(adminOrderMapper.toMeRows(List.of(pedido, otro))).thenReturn(
                 List.of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(otroId).build()));
-        when(meOrderDtoMapper.formatOrderTotal(pedido)).thenReturn("10,00 €");
-        when(meOrderDtoMapper.formatOrderTotal(otro)).thenReturn("20,00 €");
-        when(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId))
-                .thenReturn(List.of(pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED)));
+        // Los cobros llegan juntos: si se repartieran mal, un pedido enseñaría lo que se cobró por otro.
+        PaymentEntity cobro = pago(PaymentMethod.CARD, PaymentStatus.SUCCEEDED);
+        cobro.setOrderId(orderId);
+        when(paymentRepository.findByOrderIdInOrderByCreatedAtDesc(List.of(orderId, otroId)))
+                .thenReturn(List.of(cobro));
+        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of(cobro))).thenReturn("10,00 €");
+        when(meOrderDtoMapper.formatOrderTotal(otro, List.of())).thenReturn("20,00 €");
 
         List<MeOrderRowDtoOut> filas = controller.list(auth).getBody();
 
@@ -182,7 +185,7 @@ class Cov04MeOrderControllerTest {
                 .thenReturn(new OrderUseCase.MyOrderPage(List.of(pedido), 1, 50, 51, List.of(2026, 2025)));
         when(adminOrderMapper.toMeRows(List.of(pedido)))
                 .thenReturn(List.of(MeOrderRowDtoOut.builder().id(orderId).build()));
-        when(meOrderDtoMapper.formatOrderTotal(pedido)).thenReturn("19,22 €");
+        when(meOrderDtoMapper.formatOrderTotal(pedido, List.of())).thenReturn("19,22 €");
 
         MeOrderPageDtoOut p = controller
                 .page(auth, 1, 50, "PAID", "9325", null, null, null, null, null, "America/Bogota").getBody();

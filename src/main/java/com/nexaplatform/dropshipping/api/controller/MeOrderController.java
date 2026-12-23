@@ -31,9 +31,11 @@ import java.time.ZoneOffset;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 /**
  * Authenticated user's orders controller. Pure implementation of {@link MeOrderApi}:
@@ -117,11 +119,15 @@ public class MeOrderController implements MeOrderApi {
         // consultas como pedidos en pantalla.
         Set<UUID> conGeneroComprado = supplierPurchaseService
                 .ordersAlreadyBought(orders.stream().map(Order::getId).toList());
+        Map<UUID, List<PaymentEntity>> cobros = paymentRepository
+                .findByOrderIdInOrderByCreatedAtDesc(orders.stream().map(Order::getId).toList()).stream()
+                .collect(Collectors.groupingBy(PaymentEntity::getOrderId));
         List<MeOrderRowDtoOut> out = new ArrayList<>(rows.size());
         for (int i = 0; i < rows.size(); i++) {
             Order order = orders.get(i);
-            out.add(rows.get(i).toBuilder().totalFormatted(meOrderDtoMapper.formatOrderTotal(order))
-                    .paymentMethod(resolvePaymentMethod(order.getId())) // para el botón de cancelar de la lista
+            List<PaymentEntity> suyos = cobros.getOrDefault(order.getId(), List.of());
+            out.add(rows.get(i).toBuilder().totalFormatted(meOrderDtoMapper.formatOrderTotal(order, suyos))
+                    .paymentMethod(resolvePaymentMethod(suyos)) // para el botón de cancelar de la lista
                     .cancellable(order.getStatus() == OrderStatus.PAID && !conGeneroComprado.contains(order.getId()))
                     .build());
         }
@@ -156,8 +162,9 @@ public class MeOrderController implements MeOrderApi {
                 && !supplierPurchaseService.anyBought(orderId);
         OrderStatus status = dto.getStatus() == null ? null : OrderStatus.valueOf(dto.getStatus());
         boolean invoiceAvailable = orderChargeService.invoiceAvailable(orderId, status);
-        return dto.toBuilder().paymentMethod(resolvePaymentMethod(orderId)).cancellable(cancelable)
-                .invoiceAvailable(invoiceAvailable)
+        return dto.toBuilder()
+                .paymentMethod(resolvePaymentMethod(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)))
+                .cancellable(cancelable).invoiceAvailable(invoiceAvailable)
                 .sourcingStage(supplierPurchaseService.sourcingStageOf(orderId).map(SourcingStage::name).orElse(null))
                 .build();
     }
@@ -166,8 +173,8 @@ public class MeOrderController implements MeOrderApi {
      * Método de pago ORIGINAL (CARD/PAYPAL/USDT) del pago cobrado; WALLET si no hubo pago externo. Cuenta
      * también el ya REEMBOLSADO: es el mismo cobro, devuelto, y sigue diciendo con qué se pagó.
      */
-    private String resolvePaymentMethod(UUID orderId) {
-        return paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId).stream()
+    private String resolvePaymentMethod(List<PaymentEntity> cobros) {
+        return cobros.stream()
                 .filter(p -> p.getStatus() == PaymentStatus.SUCCEEDED || p.getStatus() == PaymentStatus.REFUNDED)
                 .map(PaymentEntity::getMethod).filter(Objects::nonNull).map(PaymentMethod::name).findFirst()
                 .orElse("WALLET");

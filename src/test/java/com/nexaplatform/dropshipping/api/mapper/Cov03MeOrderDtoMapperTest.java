@@ -191,17 +191,17 @@ class Cov03MeOrderDtoMapperTest {
         // Ver 27,10 € en la lista y 27,15 € al abrir el pedido es el tipo de desfase que hace pensar que
         // se ha cobrado de más.
         Order o = pedido(500, 210, 0, linea(1000, 2));
-        when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId()))
-                .thenReturn(List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("27.15"), "USD")));
+        List<PaymentEntity> cobros = List.of(pago(PaymentStatus.SUCCEEDED, new BigDecimal("27.15"), "USD"));
+        when(payments.findByOrderIdOrderByCreatedAtDesc(o.getId())).thenReturn(cobros);
 
-        assertThat(mapper.formatOrderTotal(o)).isEqualTo(mapper.toDetailDtoOut(o).getTotalFormatted());
+        assertThat(mapper.formatOrderTotal(o, cobros)).isEqualTo(mapper.toDetailDtoOut(o).getTotalFormatted());
     }
 
     @Test
     void sinPagoLaListaFormateaElTotalCalculado() {
         Order o = pedido(500, 210, 100, linea(1000, 2));
 
-        assertThat(mapper.formatOrderTotal(o)).isEqualTo("26.10 $"); // 20 - 1 + 5 + 2,10
+        assertThat(mapper.formatOrderTotal(o, List.of())).isEqualTo("26.10 $"); // 20 - 1 + 5 + 2,10
     }
 
     @Test
@@ -209,13 +209,13 @@ class Cov03MeOrderDtoMapperTest {
         Order o = pedido(500, 0, 0);
         o.setItems(null);
 
-        assertThat(mapper.formatOrderTotal(o)).isEqualTo("5.00 $");
+        assertThat(mapper.formatOrderTotal(o, List.of())).isEqualTo("5.00 $");
     }
 
     @Test
     void sinPedidoNoHayNadaQueProyectar() {
         assertThat(mapper.toDetailDtoOut(null)).isNull();
-        assertThat(mapper.formatOrderTotal(null)).isNull();
+        assertThat(mapper.formatOrderTotal(null, List.of())).isNull();
     }
 
     /* ==================== miniatura de la línea ==================== */

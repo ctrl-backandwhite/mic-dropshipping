@@ -12,6 +12,8 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   - La regla de aduana se pedía a Redis por cada producto; ahora está en memoria, y editarla avisa a todas las réplicas.
   - El precalentado consultaba las rebajas por cada producto; ahora, una vez por página.
 - Ningún precio cambia.
+- **«Mis pedidos» ya no consulta la base una vez por pedido**: direcciones, líneas, productos y cobros se traen por tandas (con
+  siete pedidos, de 78 consultas a menos de 20).
 - **El aviso de una disputa o una devolución de Stripe dice lo que ha pasado**: pedido, importe en su moneda y si la disputa se
   abre, se gana o se pierde. Decía «la pasarela ha fallado» y daba céntimos. Dos disputas seguidas son dos avisos, y un
   reembolso hecho por la tienda no da falsa alarma.

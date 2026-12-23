@@ -34,6 +34,7 @@ import java.util.Set;
 import java.util.TreeSet;
 
 @Entity
+@BatchSize(size = 100)
 @Table(name = "product", uniqueConstraints = @UniqueConstraint(columnNames = {"source", "external_id"}))
 @Getter
 @Setter
@@ -439,6 +440,7 @@ public class ProductEntity extends BaseEntity {
     private List<ProductTranslationEntity> translations = new ArrayList<>();
 
     @Builder.Default
+    @BatchSize(size = 100)
     @OneToMany(mappedBy = "product", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     @OrderBy("position ASC")
     private List<VariantOptionEntity> variantOptions = new ArrayList<>();

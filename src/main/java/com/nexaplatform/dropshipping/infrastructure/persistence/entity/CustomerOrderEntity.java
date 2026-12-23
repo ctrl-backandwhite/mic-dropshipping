@@ -16,6 +16,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -178,11 +179,13 @@ public class CustomerOrderEntity extends BaseEntity {
     private Instant fulfillmentNextAttemptAt;
 
     @Builder.Default
+    @BatchSize(size = 100)
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<OrderItemEntity> items = new ArrayList<>();
 
     /** Cómo viaja cada clase de bultos de un pedido dividido (v212); vacío si el pedido viaja junto. */
     @Builder.Default
+    @BatchSize(size = 100)
     @OneToMany(mappedBy = "order", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<OrderShippingGroupEntity> shippingGroups = new ArrayList<>();
 }

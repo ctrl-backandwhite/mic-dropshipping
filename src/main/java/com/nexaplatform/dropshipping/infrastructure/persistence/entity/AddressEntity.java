@@ -11,6 +11,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 import org.springframework.data.annotation.CreatedDate;
 import org.springframework.data.jpa.domain.support.AuditingEntityListener;
 
@@ -18,6 +19,7 @@ import java.time.Instant;
 import java.util.UUID;
 
 @Entity
+@BatchSize(size = 100)
 @Table(name = "address")
 @EntityListeners(AuditingEntityListener.class)
 @Getter

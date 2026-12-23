@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -26,6 +27,9 @@ public interface PaymentJpaRepositoryAdapter extends JpaRepository<PaymentEntity
     List<PaymentEntity> findByUser_IdOrderByCreatedAtDesc(UUID userId);
 
     List<PaymentEntity> findByOrderIdOrderByCreatedAtDesc(UUID orderId);
+
+    /** Los cobros de una página de pedidos de una sola vez, el más reciente primero. */
+    List<PaymentEntity> findByOrderIdInOrderByCreatedAtDesc(Collection<UUID> orderIds);
 
     /** Proyección de la moneda de liquidación (sin cargar el usuario lazy) — para la factura. */
     @Query("SELECT p.settlementCurrency FROM PaymentEntity p WHERE p.orderId = :orderId ORDER BY p.createdAt DESC")
