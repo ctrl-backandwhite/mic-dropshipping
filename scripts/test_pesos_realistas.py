@@ -94,6 +94,7 @@ class Pesos(unittest.TestCase):
         with self.assertRaises(ValueError):
             pr.monta(fila, {})
         self.assertEqual(pr.celda('=HYPERLINK("x")'), '\'=HYPERLINK("x")')
+        self.assertEqual(pr.celda('bota;=1+1'), 'bota =1+1')
 
     def test_solo_se_cambia_la_caja_de_adulto_en_calzado_infantil(self):
         self.assertEqual(pr.caja_corregida(producto()), (280, 180, 100))

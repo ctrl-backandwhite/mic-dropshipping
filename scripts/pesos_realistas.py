@@ -324,28 +324,32 @@ commit;
 
 
 def celda(valor):
-    """Un título que empiece por «=» no puede ejecutarse como fórmula al abrir el informe en una hoja de cálculo."""
-    return "'" + valor if isinstance(valor, str) and valor.lstrip()[:1] in ('=', '+', '-', '@') else valor
+    """Un texto del proveedor no puede ejecutarse como fórmula ni abrir otra columna al ver el informe en una hoja de cálculo."""
+    if not isinstance(valor, str):
+        return valor
+    limpio = re.sub(r'[;\t\r\n]', ' ', valor)
+    return "'" + limpio if limpio.lstrip(' "\'')[:1] in ('=', '+', '-', '@') else limpio
+
+
+def escribe_csv(ruta, cabecera, filas):
+    with open(ruta, 'w', newline='', encoding='utf-8') as f:
+        w = csv.writer(f, quoting=csv.QUOTE_ALL)
+        w.writerow(cabecera)
+        w.writerows([celda(v) for v in fila] for fila in filas)
 
 
 def informe(carpeta, cambios, cortos, movidos):
     carpeta.mkdir(parents=True, exist_ok=True)
-    with open(carpeta / 'bajan.csv', 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(['external_id', 'tipo', 'verificado', 'antes_max', 'despues_max', 'variantes', 'fuente', 'titulo'])
-        for p, bajan, todas in cambios:
-            w.writerow([p['ext'], tipo(p), p['verificado'], max(a for _, a, _, _ in todas),
-                        max((n if baja(a, n) else a) for _, a, n, _ in todas), len(bajan), bajan[0][3], celda(p['titulo'])])
-    with open(carpeta / 'por-debajo-de-su-peso.csv', 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(['external_id', 'tipo', 'verificado', 'actual', 'estimado', 'fuente', 'titulo'])
-        for p, a, n, fuente in cortos:
-            w.writerow([p['ext'], tipo(p), p['verificado'], a, n, fuente, celda(p['titulo'])])
-    with open(carpeta / 'a-categoria-infantil.csv', 'w', newline='', encoding='utf-8') as f:
-        w = csv.writer(f)
-        w.writerow(['external_id', 'de', 'a', 'titulo'])
-        for p, destino in movidos:
-            w.writerow([p['ext'], p['categoria'], destino, celda(p['titulo'])])
+    escribe_csv(carpeta / 'bajan.csv',
+                ['external_id', 'tipo', 'verificado', 'antes_max', 'despues_max', 'variantes', 'fuente', 'titulo'],
+                [[p['ext'], tipo(p), p['verificado'], max(a for _, a, _, _ in todas),
+                  max((n if baja(a, n) else a) for _, a, n, _ in todas), len(bajan), bajan[0][3], p['titulo']]
+                 for p, bajan, todas in cambios])
+    escribe_csv(carpeta / 'por-debajo-de-su-peso.csv',
+                ['external_id', 'tipo', 'verificado', 'actual', 'estimado', 'fuente', 'titulo'],
+                [[p['ext'], tipo(p), p['verificado'], a, n, fuente, p['titulo']] for p, a, n, fuente in cortos])
+    escribe_csv(carpeta / 'a-categoria-infantil.csv', ['external_id', 'de', 'a', 'titulo'],
+                [[p['ext'], p['categoria'], destino, p['titulo']] for p, destino in movidos])
     (carpeta / 'cambiados.txt').write_text('\n'.join(p['ext'] for p, _, _ in cambios) + '\n')
 
 
