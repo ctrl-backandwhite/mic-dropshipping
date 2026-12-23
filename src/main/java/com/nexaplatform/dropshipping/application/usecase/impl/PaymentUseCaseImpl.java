@@ -1451,7 +1451,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
             }
 
             if (eventType.startsWith("charge.dispute.") || "charge.refunded".equals(eventType)) {
-                avisaDeDineroQueSeVa(eventType, data);
+                avisaDeDineroQueSeMueve(eventType, data);
                 return "ok";
             }
 
@@ -1485,18 +1485,64 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * entere: el saldo recargado o el pedido siguen como si nada. No se deshace solo —hay plazo para responder
      * a la disputa y puede haber mercancía en camino—, pero quien decide tiene que saberlo.
      */
-    private void avisaDeDineroQueSeVa(String eventType, Map<String, Object> data) {
+    private void avisaDeDineroQueSeMueve(String eventType, Map<String, Object> data) {
         String intentId = String.valueOf(data.get("payment_intent"));
-        Payment p = paymentRepository.findByStripeIntent(intentId).orElse(null);
-        if (p != null && p.getStatus() == PaymentStatus.REFUNDED) {
+        // Con cerrojo: si la devolución la está haciendo la tienda, Stripe avisa antes de que esté guardada. Se espera
+        // a que termine y se mira el pago tal como quedó; si no, cada reembolso nuestro daría una falsa alarma.
+        Payment p = paymentRepository.findByStripeIntent(intentId)
+                .flatMap(encontrado -> paymentRepository.findByIdForUpdate(encontrado.getId())).orElse(null);
+        boolean devuelto = p != null && p.getStatus() == PaymentStatus.REFUNDED;
+        boolean esDevolucion = "charge.refunded".equals(eventType);
+        if (devuelto && esDevolucion) {
             return; // la devolución la hizo la tienda
         }
-        String destino = p == null
-                ? "sin pago local que case"
-                : p.getOrderId() != null ? "pedido " + p.getOrderId() : "recarga de saldo del usuario " + p.getUserId();
-        opsAlertService.paymentFailed("stripe", "conservar un cobro (" + eventType + ")", intentId,
-                "Importe: " + data.get("amount") + " " + data.get("currency") + ". Afecta a: " + destino
-                        + ". Revísalo en Stripe y, si procede, congela el saldo o para el envío.");
+        String estado = String.valueOf(data.get(STATUS));
+        Object centimos = data.get(esDevolucion ? "amount_refunded" : "amount");
+        String importe = importeDeStripe(centimos, String.valueOf(data.get("currency")));
+        String destino = aQuienAfecta(p);
+        opsAlertService.chargeMoved(quePasaConElCobro(eventType, estado) + " · " + destino + " · " + importe,
+                "Importe: " + importe + "\nAfecta a: " + destino + "\nCobro en Stripe: " + intentId
+                        + (devuelto
+                                ? "\n\nOjo: este cobro ya lo devolvió la tienda. Responde a la disputa con esa prueba."
+                                : "")
+                        + "\n\nLa tienda no cambia nada por su cuenta: revísalo en Stripe y, si procede, congela el saldo o "
+                        + "para el envío.",
+                String.join(":", eventType, String.valueOf(data.get("id")), estado, String.valueOf(centimos)));
+    }
+
+    private static String quePasaConElCobro(String eventType, String estado) {
+        return switch (eventType) {
+            case "charge.refunded" -> "devolución hecha desde Stripe";
+            case "charge.dispute.created" -> "disputa abierta, hay plazo para responder";
+            case "charge.dispute.funds_withdrawn" -> "el banco ha retirado el dinero de una disputa";
+            case "charge.dispute.funds_reinstated" -> "el dinero de una disputa ha sido devuelto a la cuenta";
+            case "charge.dispute.closed" -> switch (estado) {
+                case "won" -> "disputa ganada";
+                case "lost" -> "disputa perdida";
+                default -> "disputa cerrada (" + estado + ")";
+            };
+            default -> "una disputa ha cambiado (" + estado + ")";
+        };
+    }
+
+    private String aQuienAfecta(Payment p) {
+        if (p == null) {
+            return "un cobro que no está en la tienda";
+        }
+        if (p.getOrderId() == null) {
+            return "recarga de saldo del usuario " + p.getUserId();
+        }
+        return "pedido " + orderRepository.findById(p.getOrderId()).map(Order::getOrderNumber)
+                .orElseGet(() -> p.getOrderId().toString());
+    }
+
+    /** Stripe da los importes en la unidad mínima de la moneda: 1983 son 19,83 EUR, pero 1983 JPY son 1983. */
+    private String importeDeStripe(Object centimos, String moneda) {
+        String codigo = moneda.toUpperCase(Locale.ROOT);
+        return centimos instanceof Number n
+                ? BigDecimal.valueOf(n.longValue(), currencyRateService.decimalsOf(codigo)).toPlainString() + " "
+                        + codigo
+                : "sin importe";
     }
 
     /**

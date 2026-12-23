@@ -37,7 +37,9 @@ public class OpsAlertService {
     public enum AlertKind {
         FULFILLMENT("Envío", true), PAYMENT("Pago", true),
         /** No es un fallo sino un aviso de que hay algo que moderar: el asunto no dice «Fallo de». */
-        MODERATION("Moderación", false);
+        MODERATION("Moderación", false),
+        /** Un cobro ya hecho que cambia de manos: disputa o devolución. La pasarela funciona. */
+        CHARGE("Cobro", false);
 
         private final String label;
         private final boolean failure;
@@ -177,6 +179,16 @@ public class OpsAlertService {
                 + technicalDetail(error);
         notifyFailure(new Alert(AlertKind.PAYMENT, "la pasarela " + provider + " ha fallado al " + operation, detail,
                 "PAYMENT:" + provider + ":" + operation + ":" + causeKey(error)));
+    }
+
+    /**
+     * Stripe ha movido el dinero de un cobro por su cuenta: una disputa del banco o una devolución de su panel.
+     *
+     * @param key distingue ESTE movimiento de los demás. Aquí no se agrupa por causa: cada disputa es otro dinero
+     *            y tiene su propio plazo de respuesta.
+     */
+    public void chargeMoved(String title, String detail, String key) {
+        notifyFailure(new Alert(AlertKind.CHARGE, title, detail, "CHARGE:" + key));
     }
 
     /**
