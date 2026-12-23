@@ -13,6 +13,7 @@ import lombok.Builder;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
+import org.hibernate.annotations.BatchSize;
 
 import java.time.Instant;
 import java.util.ArrayList;
@@ -52,6 +53,7 @@ public class VariantValueEntity extends BaseEntity {
 
     /** Traducciones por idioma del valor (es/en/pt/zh…). */
     @Builder.Default
+    @BatchSize(size = 100)
     @OneToMany(mappedBy = "variantValue", cascade = CascadeType.ALL, orphanRemoval = true, fetch = FetchType.LAZY)
     private List<VariantValueTranslationEntity> translations = new ArrayList<>();
 }
