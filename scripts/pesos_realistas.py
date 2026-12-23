@@ -30,6 +30,7 @@ import re
 import statistics
 import subprocess
 import tempfile
+import uuid
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -204,14 +205,14 @@ CONSULTA = r"""
 \pset format unaligned
 \pset fieldsep '\t'
 \pset tuples_only on
-select 'P', p.id, p.external_id, coalesce(p.weight_grams, 0), coalesce(p.length_mm, 0), coalesce(p.width_mm, 0),
+select 'P', p.id, translate(p.external_id, E'\t\n\r', '   '), coalesce(p.weight_grams, 0), coalesce(p.length_mm, 0), coalesce(p.width_mm, 0),
        coalesce(p.height_mm, 0), coalesce(p.hs_code, ''), p.verified, coalesce(ct.name, ''), coalesce(pt.name, ''),
        translate(coalesce(p.title_zh, ''), E'\t\n\r', '   '), translate(coalesce(t.title, ''), E'\t\n\r', '   ')
   from product p left join category c on c.id = p.category_id
   left join category_translation ct on ct.category_id = c.id and ct.language = 'es'
   left join category_translation pt on pt.category_id = c.parent_id and pt.language = 'es'
   left join product_translation t on t.product_id = p.id and t.language = 'es';
-select 'V', v.id, p.external_id, v.sku, coalesce(v.weight_grams, 0) from product_variant v
+select 'V', v.id, translate(p.external_id, E'\t\n\r', '   '), translate(v.sku, E'\t\n\r', '   '), coalesce(v.weight_grams, 0) from product_variant v
   join product p on p.id = v.product_id where coalesce(v.package_weight_grams, 0) = 0;
 """
 
@@ -239,19 +240,20 @@ def lee_origen(ruta):
 
 def monta(salida, origen):
     productos, variantes = {}, defaultdict(list)
-    for linea in salida.splitlines():
+    # `split('\n')` y no `splitlines()`, que también corta por separadores que pueden venir dentro de un título.
+    for linea in salida.split('\n'):
         c = linea.split('\t')
         if c[0] == 'P' and len(c) == 13:
             o = origen.get(c[2], {})
             titulo = f'{c[11]} {c[12]}'
             brutos = [g for g in map(gramos, o.get('b', [])) if g]
             productos[c[2]] = {
-                'id': c[1], 'ext': c[2], 'peso': int(c[3]), 'caja': tuple(int(x) for x in c[4:7]), 'hs': c[7],
+                'id': str(uuid.UUID(c[1])), 'ext': c[2], 'peso': int(c[3]), 'caja': tuple(int(x) for x in c[4:7]), 'hs': c[7],
                 'verificado': c[8] == 't', 'categoria': c[9], 'padre': c[10], 'titulo': titulo,
                 'infantil': es_infantil(titulo, o.get('t', [])), 'forma': forma(titulo),
                 'bruto': max(brutos, default=None), 'declarados': {s: g for s, g in o.get('s', [])}}
         elif c[0] == 'V' and len(c) == 5:
-            variantes[c[2]].append((c[1], c[3], int(c[4])))
+            variantes[c[2]].append((str(uuid.UUID(c[1])), c[3], int(c[4])))
     return productos, variantes
 
 
@@ -321,6 +323,11 @@ commit;
 """
 
 
+def celda(valor):
+    """Un título que empiece por «=» no puede ejecutarse como fórmula al abrir el informe en una hoja de cálculo."""
+    return "'" + valor if isinstance(valor, str) and valor.lstrip()[:1] in ('=', '+', '-', '@') else valor
+
+
 def informe(carpeta, cambios, cortos, movidos):
     carpeta.mkdir(parents=True, exist_ok=True)
     with open(carpeta / 'bajan.csv', 'w', newline='', encoding='utf-8') as f:
@@ -328,17 +335,17 @@ def informe(carpeta, cambios, cortos, movidos):
         w.writerow(['external_id', 'tipo', 'verificado', 'antes_max', 'despues_max', 'variantes', 'fuente', 'titulo'])
         for p, bajan, todas in cambios:
             w.writerow([p['ext'], tipo(p), p['verificado'], max(a for _, a, _, _ in todas),
-                        max((n if baja(a, n) else a) for _, a, n, _ in todas), len(bajan), bajan[0][3], p['titulo']])
+                        max((n if baja(a, n) else a) for _, a, n, _ in todas), len(bajan), bajan[0][3], celda(p['titulo'])])
     with open(carpeta / 'por-debajo-de-su-peso.csv', 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(['external_id', 'tipo', 'verificado', 'actual', 'estimado', 'fuente', 'titulo'])
         for p, a, n, fuente in cortos:
-            w.writerow([p['ext'], tipo(p), p['verificado'], a, n, fuente, p['titulo']])
+            w.writerow([p['ext'], tipo(p), p['verificado'], a, n, fuente, celda(p['titulo'])])
     with open(carpeta / 'a-categoria-infantil.csv', 'w', newline='', encoding='utf-8') as f:
         w = csv.writer(f)
         w.writerow(['external_id', 'de', 'a', 'titulo'])
         for p, destino in movidos:
-            w.writerow([p['ext'], p['categoria'], destino, p['titulo']])
+            w.writerow([p['ext'], p['categoria'], destino, celda(p['titulo'])])
     (carpeta / 'cambiados.txt').write_text('\n'.join(p['ext'] for p, _, _ in cambios) + '\n')
 
 

@@ -89,6 +89,12 @@ class Pesos(unittest.TestCase):
         self.assertIsNone(pr.categoria_infantil(producto(padre='Ropa infantil')))
         self.assertIsNone(pr.categoria_infantil(producto(infantil=False)))
 
+    def test_un_dato_del_proveedor_no_puede_colarse_como_identificador(self):
+        fila = "V\t'); drop table product;--\t1\ta\t900"
+        with self.assertRaises(ValueError):
+            pr.monta(fila, {})
+        self.assertEqual(pr.celda('=HYPERLINK("x")'), '\'=HYPERLINK("x")')
+
     def test_solo_se_cambia_la_caja_de_adulto_en_calzado_infantil(self):
         self.assertEqual(pr.caja_corregida(producto()), (280, 180, 100))
         self.assertIsNone(pr.caja_corregida(producto(caja=(230, 150, 65))))
