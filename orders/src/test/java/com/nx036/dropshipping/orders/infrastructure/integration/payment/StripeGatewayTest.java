@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.infrastructure.integration.payment;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.infrastructure.integration.payment.PaymentGateway.ConfirmResult;
@@ -230,7 +231,7 @@ class StripeGatewayTest {
             SessionCreateParams params = captured[0];
             assertThat(params.getPaymentIntentData().getDescription()).isEqualTo("nexadrop-test · order " + ORDER_ID);
             assertThat(params.getLineItems().get(0).getPriceData().getProductData().getName())
-                    .startsWith("NX036 · order ");
+                    .as("lo lee quien paga: va en su idioma").startsWith("NX036 · pedido ");
             assertThat(params.getMetadata()).containsEntry("platform", "nexadrop-test");
             assertThat(params.getPaymentIntentData().getMetadata()).containsEntry("platform", "nexadrop-test");
         }
@@ -252,12 +253,17 @@ class StripeGatewayTest {
                 return session;
             });
 
-            gateway.initiate(p);
+            LocaleHolder.set("en");
+            try {
+                gateway.initiate(p);
+            } finally {
+                LocaleHolder.clear();
+            }
 
             SessionCreateParams params = captured[0];
             assertThat(params.getPaymentIntentData().getDescription()).isEqualTo("nexadrop-test · wallet recharge");
             assertThat(params.getLineItems().get(0).getPriceData().getProductData().getName())
-                    .isEqualTo("NX036 · wallet recharge");
+                    .isEqualTo("NX036 · balance top-up");
             assertThat(params.getMetadata()).containsEntry("platform", "nexadrop-test");
         }
     }

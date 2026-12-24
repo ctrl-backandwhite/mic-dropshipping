@@ -4,6 +4,13 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.29] — 2026-12-24
+
+- **Ya no queda ningún texto suelto que lea una persona.** Los avisos del almacén y del transportista, los fallos de 4PX, el
+  seguimiento, los movimientos del monedero, la página de Stripe y PayPal y las secciones de la portada salen de enums en los
+  8 idiomas. Los avisos a administradores van en el idioma de cada uno y los pasos del envío, en el del comprador.
+- `HardcodedMessageTest` impide además las frases en español fuera de esos enums.
+
 ## [0.1.0-alpha.28] — 2026-12-24
 
 - Pedidos, compra y almacén, socios y extras salen de `app` a su propio módulo: en `app` solo queda el arranque. Los pedidos hablan
