@@ -183,7 +183,7 @@ public class PackOrderExportService {
     }
 
     /** La clave de un pedido de almacén: el pedido de cliente y su grupo de salida. */
-    private record Clave(UUID orderId, int group) {
+    private record GroupKey(UUID orderId, int group) {
     }
 
     private Readiness evaluate(boolean skipBlockedByRegistration) {
@@ -191,9 +191,9 @@ public class PackOrderExportService {
         for (SupplierPurchaseEntity p : supplierPurchaseService.exportQueue()) {
             byOrder.computeIfAbsent(p.getOrderId(), k -> new ArrayList<>()).add(p);
         }
-        Map<Clave, PackOrderRegistrationEntity> registrations = new HashMap<>();
+        Map<GroupKey, PackOrderRegistrationEntity> registrations = new HashMap<>();
         for (PackOrderRegistrationEntity r : registrationRepository.findByOrderIdIn(byOrder.keySet())) {
-            registrations.put(new Clave(r.getOrderId(), r.getDispatchGroup()), r);
+            registrations.put(new GroupKey(r.getOrderId(), r.getDispatchGroup()), r);
         }
         List<ReadyOrder> ready = new ArrayList<>();
         List<PackOrderIssue> issues = new ArrayList<>();
@@ -217,9 +217,9 @@ public class PackOrderExportService {
     }
 
     private ReadyOrder evaluateSingleParcelOrder(Order order, List<SupplierPurchaseEntity> purchases,
-            Map<Clave, PackOrderRegistrationEntity> registrations, boolean skipBlockedByRegistration,
+            Map<GroupKey, PackOrderRegistrationEntity> registrations, boolean skipBlockedByRegistration,
             List<PackOrderIssue> issues) {
-        if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), 1)), skipBlockedByRegistration,
+        if (blockedByRegistration(order, registrations.get(new GroupKey(order.getId(), 1)), skipBlockedByRegistration,
                 issues)) {
             return null;
         }
@@ -240,7 +240,7 @@ public class PackOrderExportService {
      * y, con ella, su numeración.
      */
     private ReadyOrder evaluateSplitOrder(Order order, List<SupplierPurchaseEntity> queue,
-            List<OrderShipmentEntity> shipments, Map<Clave, PackOrderRegistrationEntity> registrations,
+            List<OrderShipmentEntity> shipments, Map<GroupKey, PackOrderRegistrationEntity> registrations,
             boolean skipBlockedByRegistration, List<PackOrderIssue> issues) {
         if (!isYunExpress(order)) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(), isNotYunExpress(order)));
@@ -279,7 +279,7 @@ public class PackOrderExportService {
                 // Nada pendiente en este grupo: ya se registró o se volcó, y no hay nada que decir.
                 continue;
             }
-            if (blockedByRegistration(order, registrations.get(new Clave(order.getId(), g.number())),
+            if (blockedByRegistration(order, registrations.get(new GroupKey(order.getId(), g.number())),
                     skipBlockedByRegistration, issues)) {
                 continue;
             }

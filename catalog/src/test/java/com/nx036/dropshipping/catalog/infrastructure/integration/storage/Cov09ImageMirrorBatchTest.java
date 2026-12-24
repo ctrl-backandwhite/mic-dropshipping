@@ -87,7 +87,7 @@ class Cov09ImageMirrorBatchTest {
      */
     @BeforeEach
     void runTheBatchOnThisSameThread() {
-        service.orquestador = Runnable::run;
+        service.orchestrator = Runnable::run;
     }
 
     /** URL sintácticamente válida pero interna: el guard anti-SSRF la rechaza sin salir a la red. */

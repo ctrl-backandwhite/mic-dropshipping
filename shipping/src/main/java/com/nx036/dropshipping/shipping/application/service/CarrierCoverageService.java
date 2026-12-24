@@ -35,7 +35,7 @@ import java.util.Optional;
 public class CarrierCoverageService {
 
     /** Comodín del país en el resto de tablas de logística; aquí NO vale: la cobertura es país a país. */
-    private static final String PAIS_COMODIN = "*";
+    private static final String WILDCARD_COUNTRY = "*";
 
     private final CarrierShippingZoneRepository repository;
     /**
@@ -134,7 +134,7 @@ public class CarrierCoverageService {
      */
     private String requireCountry(String countryCode) {
         String country = normalize(countryCode);
-        if (PAIS_COMODIN.equals(country)) {
+        if (WILDCARD_COUNTRY.equals(country)) {
             throw new BusinessException(ShippingErrorCode.COVERAGE_WILDCARD_NOT_ALLOWED);
         }
         if (country.length() != 2 || !country.chars().allMatch(Character::isLetter)) {

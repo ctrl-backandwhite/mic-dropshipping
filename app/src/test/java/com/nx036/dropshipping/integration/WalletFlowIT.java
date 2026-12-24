@@ -71,7 +71,7 @@ class WalletFlowIT extends BaseIntegration {
     private static final String PAYMENT_ID_FIELD = "paymentId";
     private static final String BALANCE_AFTER_FIELD = "balanceAfter";
     private static final String DESCRIPTION_FIELD = "description";
-    private static final String CLAVE_IDEM = "idempotencyKey";
+    private static final String IDEM_KEY = "idempotencyKey";
     private static final String CARD_METHOD = "CARD";
     private static final String DISPLAY_CURRENCY = "currencyDisplay";
     private static final String DISPLAY_AMOUNT = "amountDisplay";
@@ -171,7 +171,7 @@ class WalletFlowIT extends BaseIntegration {
         seedBalance(customerId, 7_325L);
 
         request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
-                Map.of(AMOUNT_FIELD, -7_326L, DESCRIPTION_FIELD, "un céntimo de más", CLAVE_IDEM, "borde-1"), null)
+                Map.of(AMOUNT_FIELD, -7_326L, DESCRIPTION_FIELD, "un céntimo de más", IDEM_KEY, "borde-1"), null)
                 .expectStatus().isEqualTo(UNPROCESSABLE);
 
         assertThat(balanceOverHttp(customerToken)).as("el saldo no se mueve tras un rechazo").isEqualTo(7_325L);
@@ -280,7 +280,7 @@ class WalletFlowIT extends BaseIntegration {
         for (int i = 0; i < 2; i++) {
             final String key = "retirada-simultanea-" + i;
             attempts.add(() -> request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
-                    Map.of(AMOUNT_FIELD, -5_000L, DESCRIPTION_FIELD, "retirada total", CLAVE_IDEM, key), null)
+                    Map.of(AMOUNT_FIELD, -5_000L, DESCRIPTION_FIELD, "retirada total", IDEM_KEY, key), null)
                     .expectBody().returnResult().getStatus().value());
         }
 
@@ -451,7 +451,7 @@ class WalletFlowIT extends BaseIntegration {
         seedBalance(customerId, 1_000L);
 
         request(HttpMethod.POST, String.format(ADMIN_ADJUST, customerId), adminToken,
-                Map.of(AMOUNT_FIELD, 0L, DESCRIPTION_FIELD, "nada", CLAVE_IDEM, "aj-cero"), null).expectStatus()
+                Map.of(AMOUNT_FIELD, 0L, DESCRIPTION_FIELD, "nada", IDEM_KEY, "aj-cero"), null).expectStatus()
                 .isEqualTo(UNPROCESSABLE);
 
         assertThat(balanceInDb(customerId)).isEqualTo(1_000L);
@@ -680,12 +680,12 @@ class WalletFlowIT extends BaseIntegration {
 
     private Map<String, Object> adminCredit(UUID userId, long centimos, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_TOPUP, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, key), 200);
+                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
     }
 
     private Map<String, Object> adminAdjustment(UUID userId, long centimos, String reason, String key) {
         return json(HttpMethod.POST, String.format(ADMIN_ADJUST, userId), adminToken,
-                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, CLAVE_IDEM, key), 200);
+                Map.of(AMOUNT_FIELD, centimos, DESCRIPTION_FIELD, reason, IDEM_KEY, key), 200);
     }
 
     /** Inicia una recarga en USD por el importe canónico indicado (en céntimos). */

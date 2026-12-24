@@ -81,7 +81,7 @@ public class LocalizedNotice {
      */
     public static Map<String, Object> withTexts(Function<String, NoticeText> textByLanguage) {
         Map<String, Object> texts = new HashMap<>();
-        for (String language : Languages.SOPORTADOS) {
+        for (String language : Languages.SUPPORTED) {
             NoticeText text = textByLanguage.apply(language);
             texts.put(language, Map.of(TITLE, text.title(), BODY, text.body()));
         }

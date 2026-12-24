@@ -15,7 +15,7 @@ public final class Languages {
     /** El de la plataforma cuando no consta otro. */
     public static final String DEFAULT = "es";
 
-    public static final Set<String> SOPORTADOS = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
+    public static final Set<String> SUPPORTED = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
 
     private Languages() {
     }
@@ -26,6 +26,6 @@ public final class Languages {
             return DEFAULT;
         }
         String base = lang.trim().toLowerCase(Locale.ROOT).split("[-_]")[0];
-        return SOPORTADOS.contains(base) ? base : DEFAULT;
+        return SUPPORTED.contains(base) ? base : DEFAULT;
     }
 }

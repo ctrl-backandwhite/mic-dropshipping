@@ -78,10 +78,10 @@ public class ShipmentChannel {
         ShippingPlan plan = ShippingPlan.de(order.getShippingGroups());
         if (plan != null) {
             // Pedido dividido: cada clase de mercancía se comprueba contra la línea de SU grupo.
-            Verification general = goods(order, plan.canalGeneral(),
+            Verification general = goods(order, plan.generalChannel(),
                     ofBasket.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList(), false);
             return general.admissible()
-                    ? goods(order, plan.canalBateria(), ofBasket.stream().filter(ParcelAggregator::hasBattery).toList(),
+                    ? goods(order, plan.batteryChannel(), ofBasket.stream().filter(ParcelAggregator::hasBattery).toList(),
                             true)
                     : general;
         }

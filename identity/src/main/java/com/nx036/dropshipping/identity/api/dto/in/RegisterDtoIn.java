@@ -35,27 +35,27 @@ public class RegisterDtoIn {
 
     @Size(max = 120)
     @Schema(description = "Display name (nombre completo; se compone de firstName + apellidos si no se envía)")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String displayName;
 
     @Size(max = 80)
     @Schema(description = "First name / nombre de pila")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String firstName;
 
     @Size(max = 80)
     @Schema(description = "First surname / primer apellido")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String lastName1;
 
     @Size(max = 80)
     @Schema(description = "Second surname / segundo apellido (optional)")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String lastName2;
 
     @Size(max = 180)
     @Schema(description = "Company name")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String companyName;
 
     @Size(max = 60)

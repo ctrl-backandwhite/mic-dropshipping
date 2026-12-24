@@ -172,7 +172,7 @@ class AppHiddenCategoriesIT extends BaseIntegration {
 
     @Test
     @DisplayName("la ficha de un producto de categoría oculta (o de una descendiente) da 404 en la app y 200 en la web")
-    void ficha() {
+    void productSheet() {
         for (String slug : List.of(LINGERIE, CHILD)) {
             get(PRODUCTS + "/" + slug, true).expectStatus().isNotFound();
             get(PRODUCTS + "/" + slug, false).expectStatus().isOk();

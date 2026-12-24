@@ -33,7 +33,7 @@ import java.util.Map;
 public class CatalogSearchTool implements ChatTool {
 
     /** Campos que pueden salir del índice hacia el modelo. Todo lo demás se descarta. */
-    private static final List<String> CAMPOS_PUBLICOS = List.of("id", "slug", "rating", "monthlySales", "freeShipping",
+    private static final List<String> PUBLIC_FIELDS = List.of("id", "slug", "rating", "monthlySales", "freeShipping",
             "hasVideo", "mainImage", "categoryName");
 
     private static final int MAX_RESULTS = 6;
@@ -77,7 +77,7 @@ public class CatalogSearchTool implements ChatTool {
     /** Deja pasar solo los campos públicos y el título del idioma de la conversación. */
     private ObjectNode purge(Map<String, Object> source, String language) {
         ObjectNode cleaned = mapper.createObjectNode();
-        for (String campo : CAMPOS_PUBLICOS) {
+        for (String campo : PUBLIC_FIELDS) {
             Object valor = source.get(campo);
             if (valor != null) {
                 cleaned.putPOJO(campo, valor);

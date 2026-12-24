@@ -78,7 +78,7 @@ class CustomsDutyIT extends BaseIntegration {
 
     /** Subpartidas del Sistema Armonizado usadas en los casos (6 dígitos = lo que declara el H7). */
     private static final String TSHIRTS_HS = "610910";
-    private static final String HS_VAQUEROS = "620342";
+    private static final String HS_JEANS = "620342";
     private static final String HS_ANORAKS = "610419";
 
     private static final Pattern MIGRATION_VERSION = Pattern.compile("schema-v(\\d+)");
@@ -164,7 +164,7 @@ class CustomsDutyIT extends BaseIntegration {
     @DisplayName("Dos subpartidas distintas son dos líneas: 10 EUR exactos")
     void twoDifferentSubheadingsAreTwoLines() {
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(line(TSHIRTS_HS, 3, 200, 200), line(HS_VAQUEROS, 2, 500, 400)));
+                .parcelsOf(List.of(line(TSHIRTS_HS, 3, 200, 200), line(HS_JEANS, 2, 500, 400)));
 
         assertThat(parcels.get(0).tariffLines()).isEqualTo(2);
         assertThat(valuation.valuate("ES", 1600, 0, parcels).handlingFeeCents()).isEqualTo(dutyOf(2));
@@ -267,7 +267,7 @@ class CustomsDutyIT extends BaseIntegration {
     @Test
     @DisplayName("Un artículo que por sí solo excede el bulto viaja igual y paga UN derecho (543)")
     void anItemThatDoesNotFitTheChannelTravelsAloneAndPaysOneLine() {
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 1, 900, 2500)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_JEANS, 1, 900, 2500)));
 
         assertThat(parcels).hasSize(1);
         assertThat(parcels.get(0).tariffLines()).isEqualTo(1);
@@ -290,7 +290,7 @@ class CustomsDutyIT extends BaseIntegration {
         // Dos unidades de 1.100 g cada una: no caben juntas (2.200 > 2.000), así que va una por bulto y
         // cada bulto tiene UNA sola clasificación. Total 2 líneas = 10 EUR, no 4 líneas = 20 EUR.
         List<DutyParcel> parcels = customsLines
-                .parcelsOf(List.of(line(TSHIRTS_HS, 1, 500, 1100), line(HS_VAQUEROS, 1, 500, 1100)));
+                .parcelsOf(List.of(line(TSHIRTS_HS, 1, 500, 1100), line(HS_JEANS, 1, 500, 1100)));
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels).allMatch(b -> b.tariffLines() == 1);
@@ -634,7 +634,7 @@ class CustomsDutyIT extends BaseIntegration {
         // franquicia. El reparto por valor del canal (155 USD por bulto) deja dos bultos de 140 y 70, y
         // como el umbral se evalúa BULTO A BULTO, ninguno lo supera → no se bloquea y se cobra un pedido
         // que la línea contratada rechazará en destino.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 3, 7000, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_JEANS, 3, 7000, 400)));
 
         assertThat(parcels).hasSize(2);
         CustomsValuation v = valuation.valuate("ES", 21_000, 0, parcels);
@@ -649,7 +649,7 @@ class CustomsDutyIT extends BaseIntegration {
         // Este caso SÍ corre: fija los hechos medibles del hallazgo para que no se pierdan. El pedido de
         // 210,00 $ se reparte en dos bultos y cada uno queda por debajo de los 16.304 céntimos, que es
         // exactamente lo que impide que el umbral se dispare.
-        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_VAQUEROS, 3, 7000, 400)));
+        List<DutyParcel> parcels = customsLines.parcelsOf(List.of(line(HS_JEANS, 3, 7000, 400)));
 
         assertThat(parcels).hasSize(2);
         assertThat(parcels.stream().mapToInt(DutyParcel::valueCents).sum()).isEqualTo(21_000);

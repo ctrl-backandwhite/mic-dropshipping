@@ -42,7 +42,7 @@ public class TrendScoreService {
      * catálogo que arranca, exigir cientos de unidades dejaría a todo el mundo pegado al cero y volveríamos
      * al problema de partida. Sube cuando el volumen lo pida.
      */
-    private static final int SATURACION = 25;
+    private static final int SATURATION = 25;
 
     private final JdbcTemplate jdbcTemplate;
     private final CatalogReindexRunner reindexRunner;
@@ -56,7 +56,7 @@ public class TrendScoreService {
      * — la puntuación acaba comprobándose igual, contra la base, que es donde se escribe.
      */
     @Value("${nexadrop.trend.reindex-after-recompute:true}")
-    private boolean reindexarDespues;
+    private boolean reindexAfterwards;
 
     /**
      * Recalcula la puntuación de todo el catálogo activo.
@@ -98,7 +98,7 @@ public class TrendScoreService {
                   FROM (SELECT id FROM product WHERE status = 'ACTIVE') AS act
                   LEFT JOIN ventas v ON v.product_id = act.id
                  WHERE p.id = act.id
-                """, DIAS, SATURACION);
+                """, DIAS, SATURATION);
 
         Integer withSales = jdbcTemplate.queryForObject("""
                 SELECT count(DISTINCT i.product_id)
@@ -114,7 +114,7 @@ public class TrendScoreService {
         // resultados. Sin reindexar, la base y el índice divergen desde la primera pasada: medido, un
         // producto con 0,9898 en base seguía valiendo 0,794 para el buscador. Va en segundo plano y
         // respeta el cerrojo del reindexado manual, así que no se solapa ni bloquea el barrido nocturno.
-        if (reindexarDespues && reindexRunner.tryAcquire()) {
+        if (reindexAfterwards && reindexRunner.tryAcquire()) {
             reindexRunner.runAsync();
         } else {
             log.info("::> [TREND] ya hay un reindexado en curso; el índice recogerá la puntuación nueva");

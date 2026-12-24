@@ -35,7 +35,7 @@ import static org.mockito.Mockito.when;
 @MockitoSettings(strictness = Strictness.LENIENT)
 class ReauthenticationTest {
 
-    private static final Duration RECIEN = Duration.ofMinutes(15);
+    private static final Duration RECENTLY = Duration.ofMinutes(15);
 
     @Mock
     UserRepository users;
@@ -83,7 +83,7 @@ class ReauthenticationTest {
     @Test
     @DisplayName("sin contraseña vale haberse identificado hace un momento en este dispositivo")
     void recentSession() {
-        when(devices.justIdentified(userId, device, RECIEN)).thenReturn(true);
+        when(devices.justIdentified(userId, device, RECENTLY)).thenReturn(true);
 
         assertThatCode(() -> reauthentication.requirePasswordOrRecentSession(userId, null, device))
                 .doesNotThrowAnyException();
@@ -99,7 +99,7 @@ class ReauthenticationTest {
     @Test
     @DisplayName("una contraseña mala no se salva por tener la sesión reciente")
     void wrongWithRecentSession() {
-        when(devices.justIdentified(userId, device, RECIEN)).thenReturn(true);
+        when(devices.justIdentified(userId, device, RECENTLY)).thenReturn(true);
 
         reject(() -> reauthentication.requirePasswordOrRecentSession(userId, "mala", device),
                 ErrorCode.INVALID_PASSWORD);

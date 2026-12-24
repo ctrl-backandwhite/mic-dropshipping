@@ -108,7 +108,7 @@ public class ShopifyConnector implements ShopConnector {
     }
 
     private HttpResponse<String> send(HttpRequest req) throws IOException, InterruptedException {
-        return httpClient.send(req, BoundedBody.text(BoundedBody.CONFIRMACION, TIMEOUT));
+        return httpClient.send(req, BoundedBody.text(BoundedBody.ACKNOWLEDGEMENT, TIMEOUT));
     }
 
     private void recordFailure(ShopConnection shop, Exception ex) {

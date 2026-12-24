@@ -56,7 +56,7 @@ public class WebSessionFilter extends OncePerRequestFilter {
      * Donde se retiran las cookies de una sesión muerta. Solo aquí: si lo hiciera cualquier respuesta, una petición
      * lenta que salió antes de entrar borraría al volver la sesión recién abierta.
      */
-    private static final Set<String> RETIRA_COOKIES = Set.of("/api/me", "/api/auth/logout");
+    private static final Set<String> CLEAR_COOKIES = Set.of("/api/me", "/api/auth/logout");
 
     private final WebSessionService sessions;
     private final Set<String> ownOrigins;
@@ -83,7 +83,7 @@ public class WebSessionFilter extends OncePerRequestFilter {
                 ? sessions.accessTokenOf(id)
                 : Optional.empty();
         if (access.isEmpty()) {
-            if (RETIRA_COOKIES.contains(RequestPath.de(req))) {
+            if (CLEAR_COOKIES.contains(RequestPath.de(req))) {
                 WebSessionCookies.remove(res);
             }
             chain.doFilter(req, res);

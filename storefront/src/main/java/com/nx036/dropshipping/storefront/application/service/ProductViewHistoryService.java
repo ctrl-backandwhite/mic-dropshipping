@@ -46,7 +46,7 @@ public class ProductViewHistoryService {
     public static final int MAX_HISTORY = 50;
 
     /** Retención del historial: pasados estos días, la visita se borra. */
-    public static final Duration RETENCION = Duration.ofDays(90);
+    public static final Duration RETENTION = Duration.ofDays(90);
 
     private final ProductViewRepository viewRepository;
     private final ProductRepository productRepository;
@@ -129,11 +129,11 @@ public class ProductViewHistoryService {
      */
     @Transactional
     public int purgeExpired() {
-        Instant limit = Instant.now().minus(RETENCION);
+        Instant limit = Instant.now().minus(RETENTION);
         int deleted = viewRepository.deleteByViewedAtBefore(limit);
         if (deleted > 0) {
             log.info("Historial de visitas: {} filas purgadas por superar los {} días de retención", deleted,
-                    RETENCION.toDays());
+                    RETENTION.toDays());
         }
         return deleted;
     }

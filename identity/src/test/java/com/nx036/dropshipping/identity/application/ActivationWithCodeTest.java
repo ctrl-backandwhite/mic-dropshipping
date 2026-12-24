@@ -49,7 +49,7 @@ import static org.mockito.Mockito.when;
 class ActivationWithCodeTest {
 
     private static final String EMAIL = "ana@example.com";
-    private static final Pattern CODIGO = Pattern.compile(">(\\d{6})</p>");
+    private static final Pattern CODE = Pattern.compile(">(\\d{6})</p>");
 
     private UserRepository userRepository;
     private AccountMailer accountMailer;
@@ -98,7 +98,7 @@ class ActivationWithCodeTest {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(accountMailer, atLeastOnce()).send(anyString(), anyString(), anyString(), vars.capture());
-        Matcher m = CODIGO.matcher((String) vars.getValue().get("bodyHtml"));
+        Matcher m = CODE.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).as("el correo tiene que traer un código de 6 cifras").isTrue();
         return m.group(1);
     }

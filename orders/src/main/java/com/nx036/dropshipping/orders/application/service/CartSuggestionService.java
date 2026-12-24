@@ -86,8 +86,8 @@ public class CartSuggestionService {
      * @param envioFormatted      lo que se paga de envío, ya descontada la bolsa
      * @param gramosSinPagarMas   lo que cabe por el MISMO precio; nulo donde cada gramo cuenta o el envío ya es gratis
      */
-    public record PackageBox(int weightGrams, int parcels, int freeGrams, int capacityGrams, boolean envioGratis,
-            String envioFormatted, Integer gramsWithoutPayingMore) {
+    public record PackageBox(int weightGrams, int parcels, int freeGrams, int capacityGrams, boolean freeShipping,
+            String shippingFormatted, Integer gramsWithoutPayingMore) {
     }
 
     /** Qué pasa con lo que se paga de envío al añadir el producto. */
@@ -100,7 +100,7 @@ public class CartSuggestionService {
     }
 
     /** Una línea del carrito de quien pregunta. */
-    public record Linea(UUID productId, UUID variantId, int quantity) {
+    public record Line(UUID productId, UUID variantId, int quantity) {
     }
 
     /**
@@ -129,7 +129,7 @@ public class CartSuggestionService {
      * posible: por encima de ese valor el pedido deja de pagar la tasa fija por línea y pasa a
      * arancel completo sobre todo lo que lleva. Un euro de más ahí cuesta muchísimo más de un euro.
      */
-    private static final int COLCHON_MINIMIS_CENTS = 500;
+    private static final int DE_MINIMIS_CUSHION_CENTS = 500;
     /**
      * Lo que puede bailar el arancel sin que nadie lo cobre: el pago convierte la subvención producto a producto y el
      * arancel de una vez, y según el cambio del día no casan por un céntimo. Anunciarlo como «+0,01 € de arancel» asusta.
@@ -139,12 +139,12 @@ public class CartSuggestionService {
     /** Tres. Más no caben en un globo ni se leen antes de seguir comprando. */
     private static final int MAX_SUGGESTIONS = 3;
     /** Cada comprobación es un cálculo entero del pago: seis como mucho por petición. */
-    private static final int MAX_COMPROBADOS = 6;
+    private static final int MAX_CHECKED = 6;
     /** De cada fuente se piden más de los que se comprueban: algunos caen por peso, línea o variante. */
     private static final int CANDIDATES = 12;
     private static final int CANDIDATES_BY_WEIGHT = 60;
     /** Un escalón de menos de esto no da para añadir nada y solo sería ruido. */
-    private static final int ESCALON_MINIMO_UTIL = 20;
+    private static final int MIN_USEFUL_STEP = 20;
 
     private final CatalogDutyBadgeService dutyBadges;
     private final CatalogStorefrontReadService storefrontRead;
@@ -206,10 +206,10 @@ public class CartSuggestionService {
 
     /** Un candidato ya comprobado contra el pago. */
     private record Checked(Candidate candidate, ProductSummaryView vista, Measure withIt, int raisesDuty,
-            int subeEnvio) {
+            int raisesShipping) {
     }
 
-    public Suggestions forTarget(List<Linea> cart, String lang) {
+    public Suggestions forTarget(List<Line> cart, String lang) {
         if (cart == null || cart.isEmpty()) {
             return Suggestions.NONE;
         }
@@ -225,7 +225,7 @@ public class CartSuggestionService {
         }
     }
 
-    private Suggestions compute(List<Linea> cart, String lang) {
+    private Suggestions compute(List<Line> cart, String lang) {
         String country = PricingCountryHolder.get();
         Measure base = measure(cart, country);
         if (base == null) {
@@ -236,7 +236,7 @@ public class CartSuggestionService {
         Integer freeFromGlobal = chargePerTariffLine > 0 ? packageBox.freeGrams() : null;
         String extraParcel = chargePerTariffLine > 0 ? formatted(chargePerTariffLine) : null;
 
-        List<UUID> inCart = cart.stream().map(Linea::productId).filter(Objects::nonNull).distinct().toList();
+        List<UUID> inCart = cart.stream().map(Line::productId).filter(Objects::nonNull).distinct().toList();
         List<Checked> chosenOnes = best(candidates(inCart, base, packageBox, lang, chargePerTariffLine > 0), cart, base,
                 country, lang);
         if (chosenOnes.isEmpty()) {
@@ -253,12 +253,12 @@ public class CartSuggestionService {
      * Comprueba los candidatos por orden y se queda con tres. Para en cuanto hay tres que no suman arancel: cada
      * comprobación es un cálculo entero del pago, y seguir solo haría esperar a quien compra.
      */
-    private List<Checked> best(List<Candidate> candidates, List<Linea> cart, Measure base, String country,
+    private List<Checked> best(List<Candidate> candidates, List<Line> cart, Measure base, String country,
             String lang) {
         List<Checked> validOnes = new ArrayList<>();
         int checkedCount = 0;
         for (Candidate c : candidates) {
-            if (checkedCount == MAX_COMPROBADOS
+            if (checkedCount == MAX_CHECKED
                     || validOnes.stream().filter(b -> b.raisesDuty() == 0).count() == MAX_SUGGESTIONS) {
                 break;
             }
@@ -273,7 +273,7 @@ public class CartSuggestionService {
             }
         }
         // Lo que no suma arancel, delante; luego lo que menos encarece el envío; luego lo que mejor llena el hueco.
-        validOnes.sort(Comparator.comparingInt(Checked::raisesDuty).thenComparingInt(Checked::subeEnvio)
+        validOnes.sort(Comparator.comparingInt(Checked::raisesDuty).thenComparingInt(Checked::raisesShipping)
                 .thenComparing(c -> c.candidate().grams(), Comparator.reverseOrder()));
         return validOnes.stream().limit(MAX_SUGGESTIONS).toList();
     }
@@ -282,7 +282,7 @@ public class CartSuggestionService {
      * Pasa el carrito por el cálculo del pago. Nulo si no se puede enviar o el pago lo rechazaría: sin esa cuenta no se
      * promete nada.
      */
-    private Measure measure(List<Linea> cart, String country) {
+    private Measure measure(List<Line> cart, String country) {
         return orNothing(() -> {
             CheckoutPreviewService.Preview preview = checkoutPreview.compute(country, null, cart.stream()
                     .map(l -> new CheckoutPreviewService.Line(l.productId(), l.variantId(), l.quantity())).toList(),
@@ -308,7 +308,7 @@ public class CartSuggestionService {
             int billable = router.billableWeight(line.carrier(), line.code(), country, parcel);
             measuredWeight = Math.addExact(measuredWeight, billable);
             // El reparto cuenta el volumen aunque la línea no lo cobre: el hueco es el del MÁS exigente de los dos.
-            int occupied = Math.max(billable, weightWhenSplitting(parcel, caps.divisorVolumetrico()));
+            int occupied = Math.max(billable, weightWhenSplitting(parcel, caps.volumetricDivisor()));
             int site = Math.max(0, caps.maxWeightGrams() - occupied);
             if (site > freeOnes) {
                 freeOnes = site;
@@ -319,7 +319,7 @@ public class CartSuggestionService {
         boolean gratis = totales.freeShipping();
         return new PackageBox(measuredWeight, measure.parcels().size(), freeOnes, caps.maxWeightGrams(), gratis,
                 formatted(totales.shippingNetCents()),
-                gratis || atSamePrice < ESCALON_MINIMO_UTIL ? null : atSamePrice);
+                gratis || atSamePrice < MIN_USEFUL_STEP ? null : atSamePrice);
     }
 
     /** La línea por la que sale ESE bulto: en un envío dividido, los de batería van por la suya. */
@@ -355,7 +355,7 @@ public class CartSuggestionService {
         }
         if (packageBox.gramsWithoutPayingMore() != null) {
             mete(chosenOnes, thatFit(packageBox.gramsWithoutPayingMore(), withBattery, inCart, hasDutyPerTariffLine),
-                    MAX_COMPROBADOS, base, packageBox.gramsWithoutPayingMore(), withBattery);
+                    MAX_CHECKED, base, packageBox.gramsWithoutPayingMore(), withBattery);
         }
         mete(chosenOnes, thatFit(gap, withBattery, inCart, hasDutyPerTariffLine), CANDIDATES, base, gap, withBattery);
         return List.copyOf(chosenOnes.values());
@@ -426,7 +426,7 @@ public class CartSuggestionService {
         return base.parcels().stream()
                 .map(b -> new ParcelSpec(b.weightGrams(), Math.max(b.lengthMm(), largo), Math.max(b.widthMm(), width),
                         b.heightMm() + alto, b.withBattery()))
-                .anyMatch(b -> weightWhenSplitting(b, caps.divisorVolumetrico()) <= caps.maxWeightGrams());
+                .anyMatch(b -> weightWhenSplitting(b, caps.volumetricDivisor()) <= caps.maxWeightGrams());
     }
 
     /** ¿Lo admite la línea que ya lleva el carrito? En un envío dividido, la de su clase. */
@@ -448,22 +448,22 @@ public class CartSuggestionService {
             return true;
         }
         // En la MONEDA QUE SE MUESTRA, la única en la que el listado trae el precio (`priceUsd` viaja a nulo).
-        BigDecimal available = enDisplay(umbral - COLCHON_MINIMIS_CENTS).subtract(enDisplay(base.netValue()));
+        BigDecimal available = enDisplay(umbral - DE_MINIMIS_CUSHION_CENTS).subtract(enDisplay(base.netValue()));
         return vista.displayPrice() != null && vista.displayPrice().signum() > 0
                 && vista.displayPrice().compareTo(available) <= 0;
     }
 
     /** Vuelve a calcular el pago con el candidato dentro. Nulo si deja peor el pedido o rompe lo prometido. */
-    private Checked check(Candidate c, ProductSummaryView vista, List<Linea> cart, Measure base, String country) {
-        List<Linea> withCandidate = new ArrayList<>(cart);
-        withCandidate.add(new Linea(vista.id(), c.heaviestVariant(), 1));
+    private Checked check(Candidate c, ProductSummaryView vista, List<Line> cart, Measure base, String country) {
+        List<Line> withCandidate = new ArrayList<>(cart);
+        withCandidate.add(new Line(vista.id(), c.heaviestVariant(), 1));
         Measure withIt = measure(withCandidate, country);
         if (withIt == null || withIt.parcels().size() > base.parcels().size()
                 || base.totales().freeShipping() && !withIt.totales().freeShipping()) {
             return null;
         }
         int umbral = customsValuation.deMinimisUsdCentsFor(country);
-        if (umbral > 0 && withIt.netValue() > umbral - COLCHON_MINIMIS_CENTS) {
+        if (umbral > 0 && withIt.netValue() > umbral - DE_MINIMIS_CUSHION_CENTS) {
             return null;
         }
         int raisesDuty = withIt.totales().customsNetCents() - base.totales().customsNetCents();

@@ -44,7 +44,7 @@ public class ProductIndexer {
     private static final Set<String> INDEXED_LANGS = Set.of("es", "en", "pt", "fr", "it", "de", "nl");
 
     /** Ids por viaje al leer qué hay en el índice: ni una petición por producto, ni 12.000 de golpe. */
-    private static final int PAGINA_DE_IDS = 2_000;
+    private static final int ID_PAGE_SIZE = 2_000;
 
     private final OpenSearchClient client;
     private final ProductRepository productRepository;
@@ -250,7 +250,7 @@ public class ProductIndexer {
             while (true) {
                 final List<String> cursor = from;
                 SearchResponse<Map> currentPage = client.search(s -> {
-                    s.index(index).size(PAGINA_DE_IDS).query(q -> q.matchAll(m -> m)).source(src -> src.fetch(false))
+                    s.index(index).size(ID_PAGE_SIZE).query(q -> q.matchAll(m -> m)).source(src -> src.fetch(false))
                             .sort(srt -> srt.field(f -> f.field("id").order(SortOrder.Asc)));
                     if (cursor != null) {
                         s.searchAfter(cursor);
@@ -267,7 +267,7 @@ public class ProductIndexer {
                 from = hits.get(hits.size() - 1).sort();
                 // Sin esto haría una vuelta más para descubrir que no hay nada, y con el índice vacío
                 // de sort() no saldría cursor con el que seguir.
-                if (hits.size() < PAGINA_DE_IDS || from == null || from.isEmpty()) {
+                if (hits.size() < ID_PAGE_SIZE || from == null || from.isEmpty()) {
                     break;
                 }
             }

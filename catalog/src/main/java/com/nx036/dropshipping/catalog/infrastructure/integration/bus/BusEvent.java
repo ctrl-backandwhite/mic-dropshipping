@@ -14,7 +14,7 @@ package com.nx036.dropshipping.catalog.infrastructure.integration.bus;
 public final class BusEvent {
 
     /** Categorías, antes que los productos: un producto sin su categoría llega huérfano. */
-    public static final String CATEGORIA_PUBLICADA = "catalogo.categoria.publicada";
+    public static final String CATEGORY_PUBLISHED = "catalogo.categoria.publicada";
     /** Un producto marcado como verificado en preproducción. */
     public static final String CERTIFIED_PRODUCT = "catalogo.producto.certificado";
     /** Un producto que deja de estar certificado o se retira del catálogo. */

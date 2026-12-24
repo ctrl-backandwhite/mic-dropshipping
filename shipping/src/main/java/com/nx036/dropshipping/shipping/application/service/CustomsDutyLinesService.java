@@ -218,11 +218,11 @@ public class CustomsDutyLinesService {
         long expandedDiscount = totalGross == 0 ? 0 : totalDiscount * expandedGross / totalGross;
         long remainingDiscount = totalDiscount - expandedDiscount;
         units = OrderDeclaredValue.netUnits(units, (int) expandedDiscount);
-        ParcelSplitter.Limits limits = limitsOf(carrier, plan != null ? plan.canalGeneral() : channelCode, countryCode);
+        ParcelSplitter.Limits limits = limitsOf(carrier, plan != null ? plan.generalChannel() : channelCode, countryCode);
         int maxWeight = limits.maxWeightGrams();
         List<ParcelSplitter.Bin> bins = parcelAdjustment.apply(plan == null
                 ? ParcelSplitter.split(units, limits)
-                : SplitByClass.allocate(units, limits, limitsOf(carrier, plan.canalBateria(), countryCode)));
+                : SplitByClass.allocate(units, limits, limitsOf(carrier, plan.batteryChannel(), countryCode)));
 
         List<DutyParcel> parcels = new ArrayList<>(bins.size());
         for (ParcelSplitter.Bin bin : bins) {

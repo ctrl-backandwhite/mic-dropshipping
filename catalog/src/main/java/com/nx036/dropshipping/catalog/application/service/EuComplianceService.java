@@ -129,9 +129,9 @@ public class EuComplianceService {
             @CacheEvict(cacheNames = CacheNames.CACHE_EU_WARNINGS, allEntries = true)})
     @Transactional
     public ResponsiblePersonView updateResponsible(ResponsiblePersonView data, String actor, String lang) {
-        EuResponsiblePersonEntity e = responsibleRepository.findById(EuComplianceLookup.FILA_UNICA)
+        EuResponsiblePersonEntity e = responsibleRepository.findById(EuComplianceLookup.SINGLE_ROW)
                 .orElseGet(EuResponsiblePersonEntity::new);
-        e.setId(EuComplianceLookup.FILA_UNICA);
+        e.setId(EuComplianceLookup.SINGLE_ROW);
         e.setEnabled(data.enabled());
         e.setName(trim(data.name()));
         e.setAddressLine(trim(data.addressLine()));

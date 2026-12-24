@@ -337,9 +337,9 @@ public class AdminCatalogController implements AdminCatalogApi {
     }
 
     @Override
-    public ResponseEntity<ReannouncementView> reanunciarAlBus(ReannounceToBusDtoIn req) {
+    public ResponseEntity<ReannouncementView> reannounceToBus(ReannounceToBusDtoIn req) {
         return ResponseEntity.ok(
-                catalogUseCase.reanunciarAlBus(req.getExternalIds(), req.isCambiadosDesdeElAnuncio(), req.getLimite()));
+                catalogUseCase.reannounceToBus(req.getExternalIds(), req.isCambiadosDesdeElAnuncio(), req.getLimite()));
     }
 
     @Override

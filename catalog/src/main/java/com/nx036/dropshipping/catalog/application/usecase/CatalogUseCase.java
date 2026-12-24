@@ -358,5 +358,5 @@ public interface CatalogUseCase {
      * «cambiados desde su último anuncio», con tope y en lotes. Es la vía para lo que se cambió por SQL
      * directo, que no pasa por el marcado automático.
      */
-    ReannouncementView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limit);
+    ReannouncementView reannounceToBus(List<String> externalIds, boolean changedSinceAnnouncement, Integer limit);
 }

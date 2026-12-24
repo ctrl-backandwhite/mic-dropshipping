@@ -153,7 +153,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private int maxValuePerParcel;
     /** Divisor del peso volumétrico con que se reparte para cotizar: el MISMO que la vista previa del checkout. */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
-    private int divisorVolumetrico = 8000;
+    private int volumetricDivisor = 8000;
     private static final Duration MAX_CRYPTO_WAIT = Duration.ofDays(3);
 
     private final OrderRepository orderRepository;
@@ -558,7 +558,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // enviaría otra — la misma familia de fallo que el descuadre del 18-ago-2026, por otra puerta.
         // Los MISMOS bultos que la vista previa (2 kg como máximo, cada uno con su tarifa).
         ParcelAggregator.Limits caps = new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel,
-                divisorVolumetrico);
+                volumetricDivisor);
         List<ShippingCarrier.ParcelSpec> parcels = parcel.parcels(caps);
         // Un carrito que mezcla mercancía con batería y sin ella ofrece además el envío DIVIDIDO por clase: la
         // misma decisión y el mismo enrutador que la vista previa, o el comprador elegiría una opción que aquí
@@ -655,7 +655,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                 customsLinesOf(order), new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La MISMA opción que la vista previa: si aquí se leyera el régimen del país, el comprador
                 // aceptaría un total sin impuesto y se le cobraría otro con él.
-                chosen == null ? null : CheckoutTotalsService.Envio.de(chosen, discountedOrderValue),
+                chosen == null ? null : CheckoutTotalsService.ShippingCharge.de(chosen, discountedOrderValue),
                 specs -> splitShipping
                         ? router.quoteMixed(shippingCountry, null, ParcelAggregator.ByClass.de(specs),
                                 productsOf(order))

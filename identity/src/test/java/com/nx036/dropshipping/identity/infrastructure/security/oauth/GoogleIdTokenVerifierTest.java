@@ -33,11 +33,11 @@ class GoogleIdTokenVerifierTest {
     private static final String TOKEN = "testigo-del-intento";
 
     /** Generar un par RSA cuesta ~0,7 s: se hace una vez por clase, no por prueba. */
-    private static final KeyPair DE_GOOGLE = par();
+    private static final KeyPair FROM_GOOGLE = par();
     private static final KeyPair FOREIGN = par();
 
     private final GoogleIdTokenVerifier verifier = new GoogleIdTokenVerifier(
-            NimbusJwtDecoder.withPublicKey((RSAPublicKey) DE_GOOGLE.getPublic()).build(), WEB_CLIENT,
+            NimbusJwtDecoder.withPublicKey((RSAPublicKey) FROM_GOOGLE.getPublic()).build(), WEB_CLIENT,
             new ConsumedGoogleIdTokens(null));
 
     private static KeyPair par() {
@@ -71,7 +71,7 @@ class GoogleIdTokenVerifierTest {
     }
 
     private static String sign(JWSHeader header, Consumer<JWTClaimsSet.Builder> changes) {
-        return sign(DE_GOOGLE, header, changes);
+        return sign(FROM_GOOGLE, header, changes);
     }
 
     private static String token(KeyPair key, Consumer<JWTClaimsSet.Builder> changes) {
@@ -79,7 +79,7 @@ class GoogleIdTokenVerifierTest {
     }
 
     private static String token(Consumer<JWTClaimsSet.Builder> changes) {
-        return token(DE_GOOGLE, changes);
+        return token(FROM_GOOGLE, changes);
     }
 
     private void reject(String idToken, String token, ErrorCode reason) {
@@ -210,7 +210,7 @@ class GoogleIdTokenVerifierTest {
 
     @Test
     void without_a_configured_web_client_it_does_not_start() {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) DE_GOOGLE.getPublic()).build();
+        NimbusJwtDecoder decoder = NimbusJwtDecoder.withPublicKey((RSAPublicKey) FROM_GOOGLE.getPublic()).build();
         assertThatThrownBy(() -> new GoogleIdTokenVerifier(decoder, " ", new ConsumedGoogleIdTokens(null)))
                 .isInstanceOf(IllegalArgumentException.class);
     }

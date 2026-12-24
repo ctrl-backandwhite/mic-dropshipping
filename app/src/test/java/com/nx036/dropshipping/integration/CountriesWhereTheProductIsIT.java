@@ -53,7 +53,7 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     private UUID supplier;
     private UUID category;
     private UUID inSpainAndChina;
-    private UUID soloChina;
+    private UUID chinaOnly;
     private UUID noCountry;
 
     @BeforeEach
@@ -83,14 +83,14 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
                 + "VALUES (?, 'ropa', '服装', 0, true, '1688')", category);
 
         inSpainAndChina = product("zapatillas-es-cn", "Zapatillas deportivas", "10.0000", "ACTIVE", true);
-        soloChina = product("bolso-cn", "Bolso de mano", "20.0000", "ACTIVE", true);
+        chinaOnly = product("bolso-cn", "Bolso de mano", "20.0000", "ACTIVE", true);
         noCountry = product("gorra-sin-pais", "Gorra", "30.0000", "ACTIVE", true);
         // Señuelos: no son visibles y por tanto NO cuentan en el desplegable aunque tengan país.
         UUID draft = product("borrador-es", "Borrador", "11.0000", "DRAFT", true);
         UUID unmirrored = product("sin-espejar-es", "Sin espejar", "12.0000", "ACTIVE", false);
         country(inSpainAndChina, "ES");
         country(inSpainAndChina, "CN");
-        country(soloChina, "CN");
+        country(chinaOnly, "CN");
         country(draft, "ES");
         country(unmirrored, "ES");
     }
@@ -135,7 +135,7 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     @Test
     @DisplayName("La consulta por identificadores (camino de OpenSearch) también filtra por país")
     void filterByCountryInQueryByIds() {
-        List<UUID> ids = List.of(inSpainAndChina, soloChina, noCountry);
+        List<UUID> ids = List.of(inSpainAndChina, chinaOnly, noCountry);
 
         List<ProductEntity> spain = productRepository.searchStorefrontByIds(ProductStatus.ACTIVE, ids, null, null, null,
                 null, null, null, null, null, null, "ES");
@@ -167,7 +167,7 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
         UUID hidden = UUID.randomUUID();
         jdbcTemplate.update("INSERT INTO category (id, slug, name_zh, position, active, source, oculta_en_app) "
                 + "VALUES (?, 'oculta', '隐藏', 0, true, '1688', true)", hidden);
-        jdbcTemplate.update("UPDATE product SET category_id = ? WHERE id = ?", hidden, soloChina);
+        jdbcTemplate.update("UPDATE product SET category_id = ? WHERE id = ?", hidden, chinaOnly);
         hiddenInAppOnes.invalidate();
         evictCaches();
 

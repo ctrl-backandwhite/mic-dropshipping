@@ -53,7 +53,7 @@ public class JwtRevocationService {
 
     private final StringRedisTemplate redis;
     private final StoredRevocations storedOnes;
-    private final Cache<String, Long> deLaBase = Caffeine.newBuilder().maximumSize(100_000)
+    private final Cache<String, Long> fromDatabase = Caffeine.newBuilder().maximumSize(100_000)
             .expireAfterWrite(DATABASE_MEMORY).build();
     private final ConcurrentHashMap<String, Long> fallback = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Long> usedJtis = new ConcurrentHashMap<>();
@@ -154,7 +154,7 @@ public class JwtRevocationService {
      */
     private Long readRevocation(String clientId) {
         Long fast = readFromRedis(clientId);
-        long durable = deLaBase.get(clientId, this::readFromDatabase);
+        long durable = fromDatabase.get(clientId, this::readFromDatabase);
         if (durable == NOT_REVOKED) {
             return fast;
         }
@@ -195,7 +195,7 @@ public class JwtRevocationService {
             log.warn("::> [REVOCACION] La revocación de {} no queda guardada en la base ({}): solo en Redis", clientId,
                     e.getClass().getSimpleName());
         }
-        deLaBase.put(clientId, epoch);
+        fromDatabase.put(clientId, epoch);
     }
 
     /**

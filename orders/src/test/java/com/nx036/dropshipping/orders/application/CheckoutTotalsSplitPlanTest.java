@@ -104,7 +104,7 @@ class CheckoutTotalsSplitPlanTest {
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 4_500, 0, combined, 1_590,
                 List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(60, 120, 100, 80, true)),
                 List.of(handbags(1), watches(1)), CheckoutTotalsService.Subsidy.NONE,
-                CheckoutTotalsService.Envio.de(combined, 4_500), parcels -> {
+                CheckoutTotalsService.ShippingCharge.de(combined, 4_500), parcels -> {
                     throw new AssertionError("los bultos cotizados son los del reparto: no hay que recotizar");
                 });
 
@@ -121,7 +121,7 @@ class CheckoutTotalsSplitPlanTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 4_500, 0, common, 990,
                 List.of(new ParcelSpec(410, 280, 200, 190, true)), List.of(handbags(1), watches(1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 4_500),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THZXR", 4_500),
                 parcels -> {
                     throw new AssertionError("no hay que recotizar");
                 });
@@ -139,7 +139,7 @@ class CheckoutTotalsSplitPlanTest {
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 4_500, 0, combined, 1_590,
                 List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(60, 120, 100, 80, true)),
                 List.of(handbags(1), watches(1)), CheckoutTotalsService.Subsidy.NONE,
-                CheckoutTotalsService.Envio.de(combined, 4_500), parcels -> null);
+                CheckoutTotalsService.ShippingCharge.de(combined, 4_500), parcels -> null);
 
         verify(contract).rejectionByValue("YUNEXPRESS", "THPHR", "ES", 3_000);
         verify(contract).rejectionByValue("YUNEXPRESS", "THZXR", "ES", 3_000);
@@ -161,7 +161,7 @@ class CheckoutTotalsSplitPlanTest {
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, combined, 1_590,
                 List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(120, 120, 100, 160, true)),
                 List.of(handbags(1), watches(2)), CheckoutTotalsService.Subsidy.NONE,
-                CheckoutTotalsService.Envio.de(combined, 6_000), parcels -> {
+                CheckoutTotalsService.ShippingCharge.de(combined, 6_000), parcels -> {
                     requotes.incrementAndGet();
                     ShippingOption newOne = ShippingOption.mixedOption(
                             new ShippingOption("THPHR", "Global general", 600, 6, 10, "YUNEXPRESS"),
@@ -180,12 +180,12 @@ class CheckoutTotalsSplitPlanTest {
     void shippingOfARegularOptionHasNoPlan() {
         ShippingOption normal = new ShippingOption("THZXR", "Global battery", 990, 5, 8, "YUNEXPRESS");
 
-        CheckoutTotalsService.Envio shipment = CheckoutTotalsService.Envio.de(normal, 4_500);
+        CheckoutTotalsService.ShippingCharge shipment = CheckoutTotalsService.ShippingCharge.de(normal, 4_500);
 
         assertThat(shipment.plan()).isNull();
         assertThat(shipment.channel()).isEqualTo("THZXR");
-        assertThat(CheckoutTotalsService.Envio.de(combined(), 4_500).plan()).isEqualTo(PLAN);
-        assertThat(CheckoutTotalsService.Envio.de(combined(), 4_500).channel()).isEqualTo("THPHR");
+        assertThat(CheckoutTotalsService.ShippingCharge.de(combined(), 4_500).plan()).isEqualTo(PLAN);
+        assertThat(CheckoutTotalsService.ShippingCharge.de(combined(), 4_500).channel()).isEqualTo("THPHR");
     }
 
     // ── Fallar cerrado si la opción elegida desaparece al recotizar (revisión de seguridad, 19-dic-2026) ──
@@ -210,7 +210,7 @@ class CheckoutTotalsSplitPlanTest {
                 .assertThatThrownBy(() -> service.computeWithCap("ES", null, 6_000, 0, combined, 1_590,
                         List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(120, 120, 100, 160, true)),
                         List.of(handbags(1), watches(2)), CheckoutTotalsService.Subsidy.NONE,
-                        CheckoutTotalsService.Envio.de(combined, 6_000), parcels -> quoteWith(otherCombined)))
+                        CheckoutTotalsService.ShippingCharge.de(combined, 6_000), parcels -> quoteWith(otherCombined)))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
     }
@@ -230,7 +230,7 @@ class CheckoutTotalsSplitPlanTest {
                 .assertThatThrownBy(() -> service.computeWithCap("ES", null, 6_000, 0, combined, 1_590,
                         List.of(new ParcelSpec(350, 280, 200, 110, false), new ParcelSpec(120, 120, 100, 160, true)),
                         List.of(handbags(1), watches(2)), CheckoutTotalsService.Subsidy.NONE,
-                        CheckoutTotalsService.Envio.de(combined, 6_000), parcels -> quoteWith(disguised)))
+                        CheckoutTotalsService.ShippingCharge.de(combined, 6_000), parcels -> quoteWith(disguised)))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class);
     }
 
@@ -243,7 +243,7 @@ class CheckoutTotalsSplitPlanTest {
 
         org.assertj.core.api.Assertions.assertThatThrownBy(() -> service.computeWithCap("ES", null, 6_000, 0, common,
                 990, List.of(new ParcelSpec(700, 280, 200, 220, false)), List.of(handbags(2)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 6_000),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THZXR", 6_000),
                 parcels -> quoteWith(new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS"))))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class);
     }
@@ -256,7 +256,7 @@ class CheckoutTotalsSplitPlanTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, common, 990,
                 List.of(new ParcelSpec(700, 280, 200, 220, false)), List.of(handbags(2)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THZXR", 6_000),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THZXR", 6_000),
                 parcels -> quoteWith(new ShippingOption("THZXR", "Global battery", 1_980, 5, 8, "YUNEXPRESS")));
 
         assertThat(r.option().code()).isEqualTo("THZXR");

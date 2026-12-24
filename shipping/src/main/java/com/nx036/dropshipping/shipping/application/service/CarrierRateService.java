@@ -85,14 +85,14 @@ public class CarrierRateService {
         }
     }
 
-    private record Cache(Map<Destination, Map<String, List<CarrierRateEntity>>> byDestination, Instant leidoEn) {
+    private record Cache(Map<Destination, Map<String, List<CarrierRateEntity>>> byDestination, Instant readAt) {
 
         static Cache clear() {
             return new Cache(Map.of(), Instant.EPOCH);
         }
 
         boolean isExpired() {
-            return Duration.between(leidoEn, Instant.now()).compareTo(CACHE_VALIDITY) > 0;
+            return Duration.between(readAt, Instant.now()).compareTo(CACHE_VALIDITY) > 0;
         }
     }
 
@@ -107,7 +107,7 @@ public class CarrierRateService {
     }
 
     /** Hasta dónde se busca el final de un escalón: los que hay son de 10 y de 100 g. */
-    private static final int ESCALON_MAXIMO = 100;
+    private static final int MAX_STEP = 100;
 
     /**
      * Cuántos gramos más admite el bulto por EXACTAMENTE el mismo precio. Cero donde cada gramo cuenta (España).
@@ -122,7 +122,7 @@ public class CarrierRateService {
             return 0;
         }
         int freeOnes = 0;
-        while (freeOnes < ESCALON_MAXIMO && freightRmb(carrier, channel, country, billableGrams + freeOnes + 1)
+        while (freeOnes < MAX_STEP && freightRmb(carrier, channel, country, billableGrams + freeOnes + 1)
                 .filter(f -> f.compareTo(actual) == 0).isPresent()) {
             freeOnes++;
         }

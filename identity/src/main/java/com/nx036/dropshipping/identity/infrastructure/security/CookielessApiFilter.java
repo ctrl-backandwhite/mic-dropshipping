@@ -52,7 +52,7 @@ import java.util.Objects;
 public class CookielessApiFilter extends OncePerRequestFilter {
 
     /** Cookie que emite Spring Session; es la única que se esconde. */
-    static final String COOKIE_SESION = "SESSION";
+    static final String SESSION_COOKIE = "SESSION";
 
     /** Prefijo de las rutas sin estado. */
     private static final String API = "/api/";
@@ -87,7 +87,7 @@ public class CookielessApiFilter extends OncePerRequestFilter {
             if (originales == null) {
                 return null;
             }
-            Cookie[] cleanedOnes = Arrays.stream(originales).filter(c -> !COOKIE_SESION.equals(c.getName()))
+            Cookie[] cleanedOnes = Arrays.stream(originales).filter(c -> !SESSION_COOKIE.equals(c.getName()))
                     .toArray(Cookie[]::new);
             return cleanedOnes.length == originales.length ? originales : cleanedOnes;
         }
@@ -121,7 +121,7 @@ public class CookielessApiFilter extends OncePerRequestFilter {
                 return null;
             }
             String rest = Arrays.stream(header.split(";")).map(String::trim)
-                    .filter(par -> !par.equals(COOKIE_SESION) && !par.startsWith(COOKIE_SESION + "="))
+                    .filter(par -> !par.equals(SESSION_COOKIE) && !par.startsWith(SESSION_COOKIE + "="))
                     .filter(par -> !par.isEmpty()).reduce((a, b) -> a + "; " + b).orElse(null);
             return Objects.equals(rest, header) ? header : rest;
         }

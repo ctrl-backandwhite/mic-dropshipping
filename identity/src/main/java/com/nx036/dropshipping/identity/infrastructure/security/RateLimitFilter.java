@@ -124,7 +124,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /** Techo de webhooks entrantes por IP, holgado: una plataforma manda los de muchas tiendas desde pocas. */
     private static final int WEBHOOKS_PER_IP = 600;
 
-    private static final Pattern RESENA_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
+    private static final Pattern REVIEW_POST = Pattern.compile("^/api/catalog/products/[^/]+/reviews$");
     private static final ObjectMapper JSON = new ObjectMapper();
 
     /** Cubos en memoria de ESTA réplica: con tope y caducidad, para que nadie los haga crecer sin fin. */
@@ -243,7 +243,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     }
 
     private static boolean isReviewSubmission(HttpServletRequest req, String path) {
-        return "POST".equalsIgnoreCase(req.getMethod()) && RESENA_POST.matcher(path).matches();
+        return "POST".equalsIgnoreCase(req.getMethod()) && REVIEW_POST.matcher(path).matches();
     }
 
     /**

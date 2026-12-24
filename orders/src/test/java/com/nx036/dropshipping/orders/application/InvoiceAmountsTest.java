@@ -166,7 +166,7 @@ class InvoiceAmountsTest {
     }
 
     @SuppressWarnings("unchecked")
-    private static List<Map<String, Object>> lineas(Map<String, Object> m) {
+    private static List<Map<String, Object>> lines(Map<String, Object> m) {
         return (List<Map<String, Object>>) m.get("items");
     }
 
@@ -179,7 +179,7 @@ class InvoiceAmountsTest {
 
         Map<String, Object> m = modelOf(order(0), "EUR");
 
-        BigDecimal sumOfLines = lineas(m).stream().map(l -> new BigDecimal(l.get("lineTotal").toString()))
+        BigDecimal sumOfLines = lines(m).stream().map(l -> new BigDecimal(l.get("lineTotal").toString()))
                 .reduce(BigDecimal.ZERO, BigDecimal::add);
         assertThat(sumOfLines).isEqualByComparingTo(new BigDecimal(m.get("subtotal").toString()));
     }
@@ -190,7 +190,7 @@ class InvoiceAmountsTest {
         // a 37,74. Si el unitario se quedara en 40,00, la línea diría 2 × 40,00 = 75,47.
         settledAt("90.00", "EUR");
 
-        Map<String, Object> line = lineas(modelOf(order(0), "EUR")).get(0);
+        Map<String, Object> line = lines(modelOf(order(0), "EUR")).get(0);
 
         assertThat(line.get("lineTotal")).hasToString("75.47");
         assertThat(line.get("unit")).hasToString("37.74");
@@ -208,7 +208,7 @@ class InvoiceAmountsTest {
 
         Map<String, Object> m = service.model(o, "en", null, "EUR");
 
-        assertThat(lineas(m).get(0)).containsEntry("variant", "Black fleece lined / 38");
+        assertThat(lines(m).get(0)).containsEntry("variant", "Black fleece lined / 38");
     }
 
     @Test
@@ -218,7 +218,7 @@ class InvoiceAmountsTest {
 
         Map<String, Object> m = service.model(o, "en", null, "EUR");
 
-        assertThat(lineas(m).get(0)).containsEntry("variant", "Negro / 38");
+        assertThat(lines(m).get(0)).containsEntry("variant", "Negro / 38");
     }
 
     @Test

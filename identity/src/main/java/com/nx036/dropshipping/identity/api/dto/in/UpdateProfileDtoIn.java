@@ -20,27 +20,27 @@ public class UpdateProfileDtoIn {
 
     @Size(max = 120)
     @Schema(description = "Display name (se recompone desde firstName + apellidos si se envían estos)")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String displayName;
 
     @Size(max = 80)
     @Schema(description = "First name / nombre de pila")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String firstName;
 
     @Size(max = 80)
     @Schema(description = "First surname / primer apellido")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String lastName1;
 
     @Size(max = 80)
     @Schema(description = "Second surname / segundo apellido")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String lastName2;
 
     @Size(max = 180)
     @Schema(description = "Company name")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String companyName;
 
     @Schema(description = "Teléfono en formato internacional (E.164, p. ej. +34600123456)")

@@ -22,11 +22,11 @@ import java.time.Instant;
 @NoArgsConstructor
 public class WarehouseServiceSettingEntity {
 
-    public static final Short ID_UNICO = 1;
+    public static final Short SINGLE_ID = 1;
 
     @Id
     @Column(nullable = false)
-    private Short id = ID_UNICO;
+    private Short id = SINGLE_ID;
 
     @Column(name = "etiquetado_cny", precision = 12, scale = 4, nullable = false)
     private BigDecimal labelingCny = BigDecimal.ZERO;

@@ -628,7 +628,7 @@ class CheckoutTotalsServiceTest {
         countryIsDdpButThisCarrierDoesNotCollect();
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("FOURPX", "QC", 100_00));
 
         assertThat(totales.taxCents()).isZero();
         assertThat(totales.taxRateBps()).isZero();
@@ -641,7 +641,7 @@ class CheckoutTotalsServiceTest {
         countryIsDdpButThisCarrierDoesNotCollect();
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 100_00));
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("FOURPX", "QC", 100_00));
 
         verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(),
                 org.mockito.ArgumentMatchers.eq(TaxMode.DDU), any());
@@ -656,7 +656,7 @@ class CheckoutTotalsServiceTest {
         when(carriers.taxModeOf("YUNEXPRESS", "RS")).thenReturn(Optional.of(TaxMode.DDP));
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 100_00));
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 100_00));
 
         assertThat(totales.taxCents()).isEqualTo(24_00);
         assertThat(totales.taxRateBps()).isEqualTo(2000);
@@ -671,7 +671,7 @@ class CheckoutTotalsServiceTest {
         when(carriers.taxModeOf("NADIE", "ES")).thenReturn(Optional.empty());
 
         CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("NADIE", "X", 100_00));
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("NADIE", "X", 100_00));
 
         assertThat(totales.taxCents()).isEqualTo(25_20);
     }
@@ -688,7 +688,7 @@ class CheckoutTotalsServiceTest {
         when(contract.rejectionByValue("FOURPX", "QC", "RS", 100_00)).thenReturn(Optional.of("50 EUR"));
 
         service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("FOURPX", "QC", 116_00));
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("FOURPX", "QC", 116_00));
 
         verify(customsValuationService).valuate(any(), anyInt(), anyInt(), anyList(), any(),
                 org.mockito.ArgumentMatchers.eq("50 EUR"));

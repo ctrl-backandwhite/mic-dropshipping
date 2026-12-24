@@ -17,7 +17,7 @@ import java.util.List;
  * @param canalGeneral   línea de los bultos sin batería
  * @param canalBateria   línea de los bultos con batería
  */
-public record ShippingPlan(String carrier, String canalGeneral, String canalBateria) {
+public record ShippingPlan(String carrier, String generalChannel, String batteryChannel) {
 
     /** El plan de una opción mixta; {@code null} si la opción es una línea normal (envío junto). */
     public static ShippingPlan de(ShippingOption option) {
@@ -46,6 +46,6 @@ public record ShippingPlan(String carrier, String canalGeneral, String canalBate
 
     /** El canal de una clase de bultos. */
     public String channelOf(ParcelClass itemClass) {
-        return itemClass == ParcelClass.BATERIA ? canalBateria : canalGeneral;
+        return itemClass == ParcelClass.BATERIA ? batteryChannel : generalChannel;
     }
 }

@@ -844,7 +844,7 @@ public class CatalogStorefrontReadService {
      */
     private static Sort tieBreak(Integer seed) {
         if (seed == null) {
-            return DESEMPATE;
+            return TIE_BREAK;
         }
         int shuffle = Math.floorMod(seed, SHUFFLES);
         // El alias `p` es el de TODAS las consultas del escaparate que reciben este Sort; Spring Data no
@@ -866,7 +866,7 @@ public class CatalogStorefrontReadService {
      * <p>El efecto que ve el comprador es que, al bajar por el catálogo, unos productos le salen repetidos
      * y otros no le salen NUNCA — quedan inalcanzables por más que siga bajando.
      */
-    private static final Sort DESEMPATE = Sort.by(Sort.Direction.ASC, "id");
+    private static final Sort TIE_BREAK = Sort.by(Sort.Direction.ASC, "id");
 
     /**
      * Nombre de la categoría en el idioma pedido, con el chino como respaldo.

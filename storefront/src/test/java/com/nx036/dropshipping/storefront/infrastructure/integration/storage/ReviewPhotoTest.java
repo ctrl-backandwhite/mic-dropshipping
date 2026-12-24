@@ -47,7 +47,7 @@ class ReviewPhotoTest {
         storage = mock(ObjectStorageService.class);
         compressor = mock(ImageCompressor.class);
         service = new ReviewPhoto(storage, compressor);
-        ReflectionTestUtils.setField(service, "maximoPixeles", 40_000_000L);
+        ReflectionTestUtils.setField(service, "maxPixels", 40_000_000L);
         when(storage.isReady()).thenReturn(true);
     }
 

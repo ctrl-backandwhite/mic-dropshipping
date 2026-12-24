@@ -46,7 +46,7 @@ public class ShippingQuoteService {
      * elegido, y partir de menos dejaría un bulto sin tarifa. 0 = sin volumétrico.
      */
     @org.springframework.beans.factory.annotation.Value("${nexadrop.envio.divisor-volumetrico-por-bulto:8000}")
-    private int divisorVolumetrico = 8000;
+    private int volumetricDivisor = 8000;
 
     /** Una línea del carrito a cotizar. {@code variantId} puede ser null (producto sin variantes). */
     public record Line(UUID productId, UUID variantId, int quantity, int unitValueCents) {
@@ -80,7 +80,7 @@ public class ShippingQuoteService {
 
     /** Los topes por bulto con que se reparte para cotizar (los mismos que usa el cobro del pedido). */
     public ParcelAggregator.Limits caps() {
-        return new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel, divisorVolumetrico);
+        return new ParcelAggregator.Limits(maxWeightPerParcel, maxValuePerParcel, volumetricDivisor);
     }
 
     /**

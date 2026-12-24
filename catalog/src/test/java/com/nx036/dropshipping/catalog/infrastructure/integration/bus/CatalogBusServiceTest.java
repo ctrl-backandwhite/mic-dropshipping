@@ -98,7 +98,7 @@ class CatalogBusServiceTest {
         // una categoría que en el destino no existe.
         servicio.publishCategory(category());
 
-        PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORIA_PUBLICADA);
+        PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORY_PUBLISHED);
         assertThat(event.codigo()).isEqualTo("moda-mujer-abrigos");
         assertThat(event.padre()).isEqualTo("moda-mujer");
         assertThat(event.activa()).isTrue();
@@ -109,7 +109,7 @@ class CatalogBusServiceTest {
     void categoryCarriesItsLanguages() {
         servicio.publishCategory(category());
 
-        PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORIA_PUBLICADA);
+        PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORY_PUBLISHED);
         assertThat(event.nombre()).containsEntry("es", "Abrigos").containsEntry("en", "Coats").containsEntry("zh",
                 "大衣");
     }
@@ -119,7 +119,7 @@ class CatalogBusServiceTest {
     void categoryGoesToTheBus() {
         servicio.publishCategory(category());
 
-        assertThat(headers(BusEvent.CATEGORIA_PUBLICADA)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
+        assertThat(headers(BusEvent.CATEGORY_PUBLISHED)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
                 OutboxDispatcher.BUS_DESTINATION);
     }
 
@@ -167,7 +167,7 @@ class CatalogBusServiceTest {
         servicio.publishCategoryWithAncestors(sheetPage);
 
         ArgumentCaptor<String> codes = ArgumentCaptor.captor();
-        verify(publicador, times(3)).publish(eq(BusEvent.CATEGORIA_PUBLICADA), anyString(), codes.capture(),
+        verify(publicador, times(3)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), codes.capture(),
                 anyString(), any(), any());
         assertThat(codes.getAllValues()).containsExactly("moda", "moda-calzado", "moda-cal-30");
     }
@@ -181,7 +181,7 @@ class CatalogBusServiceTest {
 
         servicio.publishCategoryWithAncestors(a);
 
-        verify(publicador, times(1)).publish(eq(BusEvent.CATEGORIA_PUBLICADA), anyString(), anyString(), anyString(),
+        verify(publicador, times(1)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), anyString(), anyString(),
                 any(), any());
     }
 

@@ -79,7 +79,7 @@ public class CarrierRateSyncService {
     private static final int HIGH_SUSPICION_STEP = 200;
 
     /** El escalón que se asigna al detectarlo. Es el que publica el transportista en su hoja. */
-    private static final int ESCALON_DETECTADO = 100;
+    private static final int DETECTED_STEP = 100;
 
     /**
      * El otro escalón que existe: diez gramos.
@@ -91,7 +91,7 @@ public class CarrierRateSyncService {
      * pesos para llegar a su decena. Se cobraba de MENOS en todo bulto cuyo peso no fuera múltiplo
      * de diez.
      */
-    private static final int ESCALON_FINO = 10;
+    private static final int FINE_STEP = 10;
 
     /**
      * Los dos puntos de la rejilla con los que se despeja la pendiente cerca del sondeo de los 101 g.
@@ -107,7 +107,7 @@ public class CarrierRateSyncService {
     private static final BigDecimal KEY_PREFIX = new BigDecimal("0.02");
 
     /** Y cuánto tiene que separarse de la otra para que la elección signifique algo. */
-    private static final BigDecimal DESCARTA = new BigDecimal("0.05");
+    private static final BigDecimal DISCARD = new BigDecimal("0.05");
 
     /**
      * TODOS los transportistas, no «el» transportista.
@@ -134,7 +134,7 @@ public class CarrierRateSyncService {
      * retenida durante entrada y salida de red ajena. Con 52 destinos por pasada y una pasada cada tres
      * horas, eso es media hora larga de conexión ocupada para nada.
      */
-    private final TransactionTemplate transaccion;
+    private final TransactionTemplate transaction;
 
     public CarrierRateSyncService(List<ShippingCarrier> carriers, CarrierShippingZoneRepository zoneRepository,
             CarrierRateRepository rateRepository, CarrierRateService rateService,
@@ -143,7 +143,7 @@ public class CarrierRateSyncService {
         this.zoneRepository = zoneRepository;
         this.rateRepository = rateRepository;
         this.rateService = rateService;
-        this.transaccion = new TransactionTemplate(transactionManager);
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     /**
@@ -250,7 +250,7 @@ public class CarrierRateSyncService {
             return 0;
         }
         Map<String, Integer> steps = detectSteps(t, country, byChannel);
-        Integer writtenOnes = transaccion.execute(status -> persist(t.name(), country, byChannel, steps));
+        Integer writtenOnes = transaction.execute(status -> persist(t.name(), country, byChannel, steps));
         return writtenOnes == null ? 0 : writtenOnes;
     }
 
@@ -311,9 +311,9 @@ public class CarrierRateSyncService {
             if (b != null) {
                 BigDecimal alta = points.get(HIGH_SUSPICION_STEP);
                 if (alta != null && b.amountRmb().compareTo(alta) == 0) {
-                    step = ESCALON_DETECTADO;
+                    step = DETECTED_STEP;
                 } else if (stepFinely(b.amountRmb(), points)) {
-                    step = ESCALON_FINO;
+                    step = FINE_STEP;
                 }
             }
             if (step > 0) {
@@ -345,10 +345,10 @@ public class CarrierRateSyncService {
         BigDecimal perGram = alto.subtract(low).divide(BigDecimal.valueOf(HIGH_SUPPORT - LOW_SUPPORT), 8,
                 RoundingMode.HALF_UP);
         BigDecimal ifNotRounded = low.add(perGram.multiply(BigDecimal.ONE));
-        BigDecimal ifRoundsToTen = low.add(perGram.multiply(BigDecimal.valueOf(ESCALON_FINO)));
+        BigDecimal ifRoundsToTen = low.add(perGram.multiply(BigDecimal.valueOf(FINE_STEP)));
         BigDecimal roundedShare = measuredAt101.subtract(ifRoundsToTen).abs();
         BigDecimal unroundedShare = measuredAt101.subtract(ifNotRounded).abs();
-        return roundedShare.compareTo(KEY_PREFIX) <= 0 && unroundedShare.compareTo(DESCARTA) > 0;
+        return roundedShare.compareTo(KEY_PREFIX) <= 0 && unroundedShare.compareTo(DISCARD) > 0;
     }
 
     /** Lo que cotiza cada canal en cada peso de sondeo, más su nombre y su plazo. */

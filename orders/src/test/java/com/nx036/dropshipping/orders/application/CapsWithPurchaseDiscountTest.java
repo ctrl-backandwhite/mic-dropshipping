@@ -69,19 +69,19 @@ class CapsWithPurchaseDiscountTest {
                 60, 0, 0, 0, false, null);
     }
 
-    private CheckoutTotalsService.WithLimit calcula(int quantity, int priceCents, int couponCents, int dutyAllowance) {
+    private CheckoutTotalsService.WithLimit compute(int quantity, int priceCents, int couponCents, int dutyAllowance) {
         int subtotal = quantity * priceCents;
         ShippingOption option = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
         return service.computeWithCap("ES", null, subtotal - couponCents, couponCents, option, 600,
                 List.of(new ParcelSpec(60 * quantity, 0, 0, 0, false)), List.of(clock(quantity, priceCents)),
                 new CheckoutTotalsService.Subsidy(0, dutyAllowance),
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", subtotal), parcels -> null);
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", subtotal), parcels -> null);
     }
 
     @Test
     void tenWatchesOf1550WithAllowanceOfFivePerUnitPay5DutyAndGet45Back() {
         // Bruto 155,00 (> 150) pero neto 110,00: la partida SÍ se cuenta.
-        CheckoutTotalsService.WithLimit r = calcula(10, 1_550, 0, 10 * TARIFF_LINE);
+        CheckoutTotalsService.WithLimit r = compute(10, 1_550, 0, 10 * TARIFF_LINE);
 
         assertThat(r.parcels()).isEqualTo(1);
         assertThat(r.totals().customsHandlingCents()).as("la aduana cobra los 5").isEqualTo(TARIFF_LINE);
@@ -92,7 +92,7 @@ class CapsWithPurchaseDiscountTest {
     @Test
     void aCouponThatBringsTheParcelBelow150CountsTheTariffLine() {
         // 180,00 de lista y un cupón de 40: el comprador paga 140. Sin la bolsa del arancel, para aislar el cupón.
-        CheckoutTotalsService.WithLimit r = calcula(1, 18_000, 4_000, 0);
+        CheckoutTotalsService.WithLimit r = compute(1, 18_000, 4_000, 0);
 
         assertThat(r.totals().customsHandlingCents()).isEqualTo(TARIFF_LINE);
     }
@@ -100,7 +100,7 @@ class CapsWithPurchaseDiscountTest {
     @Test
     void withoutCouponOrAllowanceAParcelOver150DoesNotPayTheFixedDuty() {
         // Control: lo que ya funcionaba. 180,00 netos > 150: por encima de la franquicia no hay importe fijo.
-        CheckoutTotalsService.WithLimit r = calcula(1, 18_000, 0, 0);
+        CheckoutTotalsService.WithLimit r = compute(1, 18_000, 0, 0);
 
         assertThat(r.totals().customsHandlingCents()).isZero();
     }
@@ -111,7 +111,7 @@ class CapsWithPurchaseDiscountTest {
         // descuento real es 45 → neto 152 → la partida ya no cuenta → descuento 50 → neto 147... oscila. Lo cobrado tiene
         // que ser SIEMPRE un estado convergido (los bultos contados con el mismo descuento que se guarda): se rechaza con el
         // error de la franquicia, que le dice al comprador que baje el carrito por debajo del límite.
-        assertThatThrownBy(() -> calcula(1, 19_700, 0, 5_000))
+        assertThatThrownBy(() -> compute(1, 19_700, 0, 5_000))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
                 .hasMessageContaining("límite");
     }
@@ -119,7 +119,7 @@ class CapsWithPurchaseDiscountTest {
     @Test
     void theCarrierContractCapIsCheckedOnTheLargestNetParcelNotGrossSubtotal() {
         // 155,00 brutos, 110,00 netos: el contrato se pregunta con 110,00 (el bulto), no con 155,00 (el pedido).
-        calcula(10, 1_550, 0, 10 * TARIFF_LINE);
+        compute(10, 1_550, 0, 10 * TARIFF_LINE);
 
         verify(contract, org.mockito.Mockito.atLeastOnce()).rejectionByValue(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"),
                 eq(11_000));
@@ -146,7 +146,7 @@ class CapsWithPurchaseDiscountTest {
         CheckoutTotalsService.WithLimit r = withParcels.computeWithCap("ES", null, 3_500, 0, option, 600,
                 List.of(new ParcelSpec(1_500, 0, 0, 0, false), new ParcelSpec(1_500, 0, 0, 0, false)),
                 List.of(heavy(3_000), heavy(500)), CheckoutTotalsService.Subsidy.NONE,
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 3_500), parcels -> null);
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 3_500), parcels -> null);
 
         assertThat(r.parcels()).isEqualTo(2);
         assertThat(r.totals().blocked()).as("el bulto de 5,00 incumple el mínimo del contrato").isTrue();

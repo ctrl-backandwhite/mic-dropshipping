@@ -105,7 +105,7 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000), parcels -> {
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000), parcels -> {
                     requotes.incrementAndGet();
                     return quoteOf(parcels);
                 });
@@ -133,7 +133,7 @@ class CheckoutTotalsWithCapTest {
         org.assertj.core.api.Assertions
                 .assertThatThrownBy(() -> service.computeWithCap("ES", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
                         FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
-                        new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
+                        new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000),
                         parcels -> new ShippingQuote(false, "ES", 0, null, null, 0, 0, "EU", List.of())))
                 .isInstanceOf(com.nx036.dropshipping.common.api.exception.BusinessException.class)
                 .hasFieldOrPropertyWithValue("text", ErrorCode.SHIPPING_NOT_AVAILABLE);
@@ -148,7 +148,7 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 6_000, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 6_000), parcels -> {
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 6_000), parcels -> {
                     requotes.incrementAndGet();
                     return quoteOf(parcels);
                 });
@@ -175,7 +175,7 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_200, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, quoted, lines, new CheckoutTotalsService.Subsidy(0, 2 * DUTY_PER_TARIFF_LINE),
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_200), parcels -> quoteOf(parcels));
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 14_200), parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(1);
         assertThat(r.totals().customsHandlingCents()).isEqualTo(DUTY_PER_TARIFF_LINE);
@@ -201,7 +201,7 @@ class CheckoutTotalsWithCapTest {
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 15_600, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lines,
                 new CheckoutTotalsService.Subsidy(0, 2 * 1_150),
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 15_600), parcels -> {
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 15_600), parcels -> {
                     requotes.incrementAndGet();
                     return quoteOf(parcels);
                 });
@@ -219,7 +219,7 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("US", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lines,
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 28_000),
+                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000),
                 parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(1);
@@ -239,7 +239,7 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("ES", null, 14_000, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, quoted, lines, CheckoutTotalsService.Subsidy.NONE,
-                new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 14_000), parcels -> quoteOf(parcels));
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 14_000), parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(2);
         assertThat(r.totals().shippingBaseCents()).as("dos portes").isEqualTo(2 * FREIGHT_PER_PARCEL);

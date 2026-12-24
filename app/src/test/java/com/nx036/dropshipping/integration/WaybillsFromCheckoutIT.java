@@ -455,14 +455,14 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
      *  El recorrido: compra por HTTP, pedido PAGADO, envío al proveedor y emisión
      * ================================================================================== */
 
-    private record Linea(UUID product, int quantity) {
+    private record Line(UUID product, int quantity) {
     }
 
-    private static Linea item(UUID product, int quantity) {
-        return new Linea(product, quantity);
+    private static Line item(UUID product, int quantity) {
+        return new Line(product, quantity);
     }
 
-    private Order purchase(String country, UUID address, String channel, Linea... lines) {
+    private Order purchase(String country, UUID address, String channel, Line... lines) {
         String items = "[" + java.util.Arrays.stream(lines)
                 .map(l -> "{\"productId\":\"" + l.product() + "\",\"quantity\":" + l.quantity() + "}")
                 .collect(java.util.stream.Collectors.joining(",")) + "]";
@@ -490,7 +490,7 @@ class WaybillsFromCheckoutIT extends BaseIntegration {
         assertThat(f.get("status")).isEqualTo("PAID");
         assertThat(previousOne.get("totalUsdCents").asInt()).as("lo mostrado es lo cobrado")
                 .isEqualTo(((Number) f.get("total_cents")).intValue());
-        int units = java.util.Arrays.stream(lines).mapToInt(Linea::quantity).sum();
+        int units = java.util.Arrays.stream(lines).mapToInt(Line::quantity).sum();
         return new Order(id, (String) f.get("order_number"), units, n(f, "subtotal_cents"), n(f, "discount_cents"),
                 n(f, "shipping_cents"), n(f, "tax_cents"), n(f, "total_cents"), n(f, "customs_duty_cents"),
                 n(f, "porte_cobrado_cents"), n(f, "arancel_cobrado_cents"), n(f, "descuento_compra_cents"));

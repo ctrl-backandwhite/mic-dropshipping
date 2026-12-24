@@ -111,7 +111,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private static final String CARGO_TYPE_OTHER = "5";
 
     /** La mercancía llega a su almacén por mensajería china. En dropshipping desde 1688 es siempre este. */
-    private static final String DELIVER_TYPE_MENSAJERIA_AL_ALMACEN = "2";
+    private static final String DELIVER_TYPE_COURIER_TO_WAREHOUSE = "2";
 
     /** {@code transport_mode} de 联邮通, la familia de líneas del canal cotizado. */
     private static final String TRANSPORT_MODE_LIANYOUTONG = "5";
@@ -233,7 +233,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private final Map<String, Instant> lastNumberQuery = new ConcurrentHashMap<>();
 
     /** Tope del registro de sondeos, para que no crezca sin fin con las guías ya entregadas. */
-    private static final int MAX_GUIAS_RECORDADAS = 10_000;
+    private static final int MAX_REMEMBERED_WAYBILLS = 10_000;
 
     /**
      * Las operaciones del router con su versión. En un enum porque la versión es parte del contrato de
@@ -821,7 +821,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         // Las líneas salen del propio bulto, con su valor neto: antes se tomaban las líneas fusionadas de TODO el pedido
         // y se indexaban con el lineIndex del artículo, que deja de coincidir en cuanto dos artículos comparten línea.
         List<FourPxRequests.DeclareProduct> out = new ArrayList<>();
-        for (OrderDeclaration.Linea l : declaration.parcelLines(order, parcel, valor)) {
+        for (OrderDeclaration.Line l : declaration.parcelLines(order, parcel, valor)) {
             int quantity = l.quantity();
             BigDecimal unitAmount = inCurrencyFrom(BigDecimal.valueOf(l.unitAmount()), l.currency(), currency);
             String tariffLine = digitsOnly(l.tariffLine());
@@ -913,14 +913,14 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             // bloque a medias, porque el alta se aceptaría igual.
             log.warn("4PX: el pedido {} se está dando de alta sin guía interna de la compra; su almacén no sabrá"
                     + " qué paquete entrante es", order.getOrderNumber());
-            return new FourPxRequests.DeliverType(DELIVER_TYPE_MENSAJERIA_AL_ALMACEN, null);
+            return new FourPxRequests.DeliverType(DELIVER_TYPE_COURIER_TO_WAREHOUSE, null);
         }
         if (withWaybill.size() > 1) {
             log.info("4PX: el pedido {} llega al almacén en {} paquetes del proveedor; se anuncia el primero ({})",
                     order.getOrderNumber(), withWaybill.size(), withWaybill.getFirst().getDomesticTracking());
         }
         SupplierPurchaseEntity purchase = withWaybill.getFirst();
-        return new FourPxRequests.DeliverType(DELIVER_TYPE_MENSAJERIA_AL_ALMACEN,
+        return new FourPxRequests.DeliverType(DELIVER_TYPE_COURIER_TO_WAREHOUSE,
                 new FourPxRequests.ExpressTo4px(purchase.getDomesticCarrier(), purchase.getDomesticTracking()));
     }
 
@@ -1146,7 +1146,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 && anterior.isAfter(now.minus(Duration.ofMinutes(trackMinIntervalMinutes)))) {
             return Optional.empty();
         }
-        if (lastNumberQuery.size() >= MAX_GUIAS_RECORDADAS) {
+        if (lastNumberQuery.size() >= MAX_REMEMBERED_WAYBILLS) {
             lastNumberQuery.clear();
         }
         lastNumberQuery.put(refNo, now);
@@ -1185,7 +1185,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         if (anterior != null && anterior.isAfter(limit)) {
             return true;
         }
-        if (lastPoll.size() >= MAX_GUIAS_RECORDADAS) {
+        if (lastPoll.size() >= MAX_REMEMBERED_WAYBILLS) {
             // Las guías entregadas dejan de sondearse y su entrada se queda ahí. Se limpian las que ya
             // están fuera de la ventana: son exactamente las que no frenan nada.
             lastPoll.entrySet().removeIf(e -> e.getValue().isBefore(limit));
@@ -1359,7 +1359,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             OrderDeclaredValue.Parcel valor) {
         String currency = declaredCurrency(order.getShippingCountry());
         List<DeclaredLine> lines = new ArrayList<>();
-        for (OrderDeclaration.Linea l : declaration.parcelLines(order, parcel, valor)) {
+        for (OrderDeclaration.Line l : declaration.parcelLines(order, parcel, valor)) {
             int quantity = l.quantity();
             // Marca y origen SÍ se archivan aquí, al contrario que con YunExpress: a 4PX se le transmiten
             // de verdad, y esta copia es «lo que se transmitió». Material y uso van a nulo por lo mismo:

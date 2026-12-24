@@ -118,11 +118,11 @@ public class DefaultSecurityConfig {
 
     /** Puerto de gestión, si está separado del de la aplicación. Vacío o 0 = no está separado. */
     @Value("${management.server.port:}")
-    private String puertoDeGestion;
+    private String managementPort;
 
     /** Puerto en el que escucha la aplicación, para comprobar que el de gestión NO es el mismo. */
     @Value("${server.port:8080}")
-    private int puertoDeLaAplicacion;
+    private int applicationPort;
 
     /**
      * Todo lo que llega por el PUERTO DE GESTIÓN se permite, porque a ese puerto no llega internet.
@@ -165,12 +165,12 @@ public class DefaultSecurityConfig {
      * vacío, no numérico, cero, negativo, o igual al puerto de la aplicación.
      */
     int managementPortIsolated() {
-        if (puertoDeGestion == null || puertoDeGestion.isBlank()) {
+        if (managementPort == null || managementPort.isBlank()) {
             return 0;
         }
         try {
-            int puerto = Integer.parseInt(puertoDeGestion.trim());
-            return puerto > 0 && puerto != puertoDeLaAplicacion ? puerto : 0;
+            int puerto = Integer.parseInt(managementPort.trim());
+            return puerto > 0 && puerto != applicationPort ? puerto : 0;
         } catch (NumberFormatException e) {
             return 0;
         }

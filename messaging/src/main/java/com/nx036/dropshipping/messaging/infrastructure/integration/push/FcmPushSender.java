@@ -47,13 +47,13 @@ import java.util.function.Supplier;
 public class FcmPushSender {
 
     static final String ENLACE_FCM = "https://fcm.googleapis.com";
-    static final String AMBITO = "https://www.googleapis.com/auth/firebase.messaging";
+    static final String SCOPE = "https://www.googleapis.com/auth/firebase.messaging";
     static final String CANAL = "default";
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final Duration MAX_TIME = Duration.ofSeconds(10);
-    private static final String INVALIDO = "INVALID_ARGUMENT";
-    private static final String NO_REGISTRADO = "UNREGISTERED";
+    private static final String INVALID = "INVALID_ARGUMENT";
+    private static final String NOT_REGISTERED = "UNREGISTERED";
 
     private final WebClient.Builder webClientBuilder;
     private final UserDeviceRepository devices;
@@ -97,7 +97,7 @@ public class FcmPushSender {
         try {
             GoogleCredentials account = GoogleCredentials
                     .fromStream(new ByteArrayInputStream(credentials.getBytes(StandardCharsets.UTF_8)))
-                    .createScoped(List.of(AMBITO));
+                    .createScoped(List.of(SCOPE));
             return () -> {
                 try {
                     account.refreshIfExpired();
@@ -207,15 +207,15 @@ public class FcmPushSender {
             return false;
         }
         for (JsonNode detail : error.path("details")) {
-            if (NO_REGISTRADO.equals(detail.path("errorCode").asText())) {
+            if (NOT_REGISTERED.equals(detail.path("errorCode").asText())) {
                 return true;
             }
         }
         String status = error.path("status").asText();
-        if (NO_REGISTRADO.equals(status)) {
+        if (NOT_REGISTERED.equals(status)) {
             return true;
         }
-        if (!INVALIDO.equals(status)) {
+        if (!INVALID.equals(status)) {
             return false;
         }
         for (JsonNode detail : error.path("details")) {

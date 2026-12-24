@@ -59,7 +59,7 @@ public class WarehouseServiceSettingService {
         if (actual != null && now - actual.nanos() < VALIDITY_NANOS) {
             return actual.amounts();
         }
-        Amounts frescos = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
+        Amounts frescos = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
                 .map(e -> new Amounts(e.getLabelingCny(), e.getRepackagingCny()))
                 .orElseGet(() -> new Amounts(BigDecimal.ZERO, BigDecimal.ZERO));
         readNotice = new CachedRead(frescos, now);
@@ -82,7 +82,7 @@ public class WarehouseServiceSettingService {
             @CacheEvict(value = CACHE_PRODUCT_LIST, allEntries = true),
             @CacheEvict(value = CACHE_HOME_SECTIONS, allEntries = true)})
     public Amounts update(BigDecimal labelingCny, BigDecimal repackagingCny) {
-        WarehouseServiceSettingEntity fila = repository.findById(WarehouseServiceSettingEntity.ID_UNICO)
+        WarehouseServiceSettingEntity fila = repository.findById(WarehouseServiceSettingEntity.SINGLE_ID)
                 .orElseGet(WarehouseServiceSettingEntity::new);
         fila.setLabelingCny(labelingCny);
         fila.setRepackagingCny(repackagingCny);

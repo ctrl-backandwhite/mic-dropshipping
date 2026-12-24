@@ -64,7 +64,7 @@ public class CatalogBusConsumer {
         this.bus = bus;
     }
 
-    @KafkaListener(topics = BusEvent.CATEGORIA_PUBLICADA, containerFactory = "busListenerContainerFactory")
+    @KafkaListener(topics = BusEvent.CATEGORY_PUBLISHED, containerFactory = "busListenerContainerFactory")
     public void receiveCategory(String message) {
         withTrace("categoría", message, () -> applyCategory(message));
     }

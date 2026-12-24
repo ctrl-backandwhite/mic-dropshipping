@@ -623,7 +623,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
      * 1,45 % de más.
      */
     /** Tope de líneas de la cotización: una cesta real nunca se acerca; por encima es abuso. */
-    private static final int MAX_ARTICULOS_COTIZACION = 200;
+    private static final int MAX_QUOTE_ITEMS = 200;
 
     @PostMapping("/cart-quote")
     @Transactional(readOnly = true)
@@ -631,7 +631,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         // Endpoint PÚBLICO y sin tope: cada línea cuesta una tarificación con lecturas a la base, así
         // que una lista enorme en un solo cuerpo es un vector de DoS barato. Se corta antes de empezar.
         // El cuerpo HTTP lo acota nginx; esto acota el TRABAJO, que es lo que de verdad duele.
-        if (items != null && items.size() > MAX_ARTICULOS_COTIZACION) {
+        if (items != null && items.size() > MAX_QUOTE_ITEMS) {
             throw new ArgumentException(StorefrontErrorCode.QUOTE_TOO_MANY_ITEMS);
         }
         String displayCode = pricingService.displayCurrencyCode();

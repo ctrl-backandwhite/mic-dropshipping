@@ -102,7 +102,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("la factura del pago confirmado cuadra al céntimo: líneas, subtotal, envío, IVA y total")
     void theInvoiceBalancesToTheCent() {
-        Order order = pedido(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2),
+        Order order = order(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2),
                 item("Cinturón de piel", "SKU-CIN-9", "Negro", 550, 3));
         order.setShippingCents(499);
         order.setTaxCents(1290);
@@ -132,7 +132,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("un pedido de UNA sola línea sale completo y sin filas de más")
     void orderWithASingleLine() {
-        Order order = pedido(item("Lámpara de mesa", "SKU-LAM-1", "", 2500, 1));
+        Order order = order(item("Lámpara de mesa", "SKU-LAM-1", "", 2500, 1));
         order.setShippingCents(0);
         order.setTaxCents(0);
 
@@ -152,7 +152,7 @@ class EmailOrderContentIT extends EmailITSupport {
         for (int i = 1; i <= 8; i++) {
             lines.add(item("Artículo " + i, "SKU-" + i, "", 100 * i, i));
         }
-        Order order = pedido(lines.toArray(new OrderItem[0]));
+        Order order = order(lines.toArray(new OrderItem[0]));
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -168,7 +168,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("un importe de cero se escribe como cero, no en blanco ni como 'null'")
     void zeroAmount() {
-        Order order = pedido(item("Muestra gratuita", "SKU-FREE", "", 0, 1));
+        Order order = order(item("Muestra gratuita", "SKU-FREE", "", 0, 1));
         order.setShippingCents(0);
         order.setTaxCents(0);
 
@@ -183,7 +183,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @DisplayName("un importe muy grande se escribe con sus separadores de miles y sin perder céntimos")
     void veryLargeAmount() {
         // 1.234.567.890 céntimos = 12.345.678,90 USD (cabe en el int de céntimos del pedido).
-        Order order = pedido(item("Contenedor completo", "SKU-BIG", "", 1_234_567_890, 1));
+        Order order = order(item("Contenedor completo", "SKU-BIG", "", 1_234_567_890, 1));
         order.setShippingCents(0);
         order.setTaxCents(0);
 
@@ -207,7 +207,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("si el pedido ya se cobró, la factura dice EXACTAMENTE lo cobrado y el desglose sigue sumando")
     void theInvoiceSaysExactlyWhatWasCharged() {
-        Order order = pedido(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2));
+        Order order = order(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2));
         order.setShippingCents(499);
         order.setTaxCents(1290);
         recordCharge(order.getId(), "USD", "55.0000");
@@ -232,7 +232,7 @@ class EmailOrderContentIT extends EmailITSupport {
 
         OrderItem line = item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1);
         line.setImageUrlSnapshot(urlEnElBucket);
-        Order order = pedido(line);
+        Order order = order(line);
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -266,7 +266,7 @@ class EmailOrderContentIT extends EmailITSupport {
     void productWithoutImageDoesNotBreakTheEmail() {
         OrderItem line = item("Producto sin foto", "SKU-NOIMG", "", 1000, 1);
         line.setImageUrlSnapshot(null);
-        Order order = pedido(line);
+        Order order = order(line);
 
         orderEmailService.paymentConfirmed(order, CLIENT, "es", "CARD");
         dispatchQueue();
@@ -287,7 +287,7 @@ class EmailOrderContentIT extends EmailITSupport {
         OrderItem line = item("Producto con foto perdida", "SKU-LOST", "", 1000, 1);
         line.setImageUrlSnapshot("http://localhost:9000/test/productos/borrada.png");
 
-        orderEmailService.paymentConfirmed(pedido(line), CLIENT, "es", "CARD");
+        orderEmailService.paymentConfirmed(order(line), CLIENT, "es", "CARD");
         dispatchQueue();
 
         MimeMessage message = onlyEmailFor(CLIENT);
@@ -367,7 +367,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("el reembolso detalla pedido, importe exacto, artículos y destino (tarjeta original)")
     void originalMethodRefundEmail() {
-        Order order = pedido(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2),
+        Order order = order(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 2),
                 item("Cinturón de piel", "SKU-CIN-9", "Negro", 550, 3));
         order.setShippingCents(499);
         order.setTaxCents(1290);
@@ -412,7 +412,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @ValueSource(strings = {"es", "en", "pt", "zh", "fr", "de", "it", "nl"})
     @DisplayName("la factura se emite en el idioma del usuario y sin claves de traducción crudas")
     void theInvoiceComesInTheUserLanguage(String language) {
-        Order order = pedido(item("Vestido de lino", "SKU-LIN-1", "", 1999, 1));
+        Order order = order(item("Vestido de lino", "SKU-LIN-1", "", 1999, 1));
 
         orderEmailService.paymentConfirmed(order, CLIENT, language, "CARD");
         dispatchQueue();
@@ -431,7 +431,7 @@ class EmailOrderContentIT extends EmailITSupport {
     @Test
     @DisplayName("el chino de la factura llega intacto por el cable (asunto y cuerpo)")
     void chineseDoesNotBreakWhenSerializingTheMessage() {
-        Order order = pedido(item("亚麻连衣裙", "SKU-ZH-1", "蓝色 / M", 1999, 1));
+        Order order = order(item("亚麻连衣裙", "SKU-ZH-1", "蓝色 / M", 1999, 1));
         order.setShippingFullName("张伟");
 
         orderEmailService.paymentConfirmed(order, CLIENT, "zh", "CARD");
@@ -537,11 +537,11 @@ class EmailOrderContentIT extends EmailITSupport {
      * ================================================================================== */
 
     private Order orderWithOneLine() {
-        return pedido(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1));
+        return order(item("Vestido de lino", "SKU-LIN-1", "Azul / M", 1999, 1));
     }
 
     /** Pedido pagado, en USD, con las líneas indicadas y los totales coherentes con ellas. */
-    private Order pedido(OrderItem... lines) {
+    private Order order(OrderItem... lines) {
         int subtotal = 0;
         for (OrderItem line : lines) {
             subtotal += line.getLineTotalCents();

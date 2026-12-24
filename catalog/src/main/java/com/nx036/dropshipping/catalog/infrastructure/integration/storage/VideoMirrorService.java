@@ -120,7 +120,7 @@ public class VideoMirrorService {
      * {@code ExecutorService} justo por eso: la interfaz mínima permite pasarle {@code Runnable::run} y
      * comprobar el resultado del lote en la misma prueba, sin esperas ni relojes.
      */
-    volatile Executor orquestador;
+    volatile Executor orchestrator;
 
     /** El que se crea aquí, guardado aparte para poder cerrarlo al apagar. */
     private volatile ExecutorService ownOrchestrator;
@@ -129,14 +129,14 @@ public class VideoMirrorService {
     private final AtomicBoolean batchRunning = new AtomicBoolean(false);
 
     private Executor orchestrator() {
-        Executor actual = orquestador;
+        Executor actual = orchestrator;
         if (actual == null) {
             synchronized (this) {
-                actual = orquestador;
+                actual = orchestrator;
                 if (actual == null) {
                     ExecutorService created = Executors.newSingleThreadExecutor();
                     ownOrchestrator = created;
-                    orquestador = created;
+                    orchestrator = created;
                     actual = created;
                 }
             }

@@ -1047,7 +1047,7 @@ class Cov03StorefrontCatalogControllerTest {
 
     /* ---------- la dirección de las fotos también delata la oferta (10-dic-2026) ---------- */
 
-    private static final String DE_1688 = "https://cbu01.alicdn.com/img/ibank/negro.jpg";
+    private static final String FROM_1688 = "https://cbu01.alicdn.com/img/ibank/negro.jpg";
     private static final String OURS = "https://img.nx036.com/product-images/media/ab/negro.webp";
 
     private static ProductDetailView sheetWithPhotos(UUID id) {
@@ -1057,14 +1057,14 @@ class Cov03StorefrontCatalogControllerTest {
                 f.descriptionZh(), f.brand(), f.moq(), f.basePrice(), f.currency(), f.rating(), f.reviewCount(),
                 f.monthlySales(), f.repurchaseRate(), f.trendScore(), f.status(), f.sourceUrl(), f.ingestedAt(),
                 f.lastSyncedAt(),
-                List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", DE_1688, OURS),
-                        new CatalogDtos.ProductImageView(UUID.randomUUID(), 1, "GALLERY", DE_1688, null)),
+                List.of(new CatalogDtos.ProductImageView(UUID.randomUUID(), 0, "MAIN", FROM_1688, OURS),
+                        new CatalogDtos.ProductImageView(UUID.randomUUID(), 1, "GALLERY", FROM_1688, null)),
                 List.of(new CatalogDtos.VariantOptionView(UUID.randomUUID(), "颜色", "Color", 0,
-                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", OURS, DE_1688,
+                        List.of(new CatalogDtos.VariantValueView(UUID.randomUUID(), "黑", null, "Negro", OURS, FROM_1688,
                                 0, Map.of()),
-                                new CatalogDtos.VariantValueView(UUID.randomUUID(), "白", null, "Blanco", DE_1688,
-                                        DE_1688, 1, Map.of())))),
-                List.of(new CatalogDtos.VariantView(UUID.randomUUID(), "S1", "Negro", BigDecimal.ONE, "1 €", 5, DE_1688,
+                                new CatalogDtos.VariantValueView(UUID.randomUUID(), "白", null, "Blanco", FROM_1688,
+                                        FROM_1688, 1, Map.of())))),
+                List.of(new CatalogDtos.VariantView(UUID.randomUUID(), "S1", "Negro", BigDecimal.ONE, "1 €", 5, FROM_1688,
                         Map.of(), true, null, null, null, null)),
                 f.priceTiers(), f.costUsd(), f.retailUsd(), f.displayPrice(), f.displayCurrency(), f.displaySymbol(),
                 f.displayFormatted(), f.appliedMarginPercent(), f.baseFormatted(), f.margenInternoFormatted(),
@@ -1102,15 +1102,15 @@ class Cov03StorefrontCatalogControllerTest {
         ProductDetailView forAdmin = controller.detailBySlug("vestido", "es", List.of());
 
         assertThat(forAdmin.images()).hasSize(2);
-        assertThat(forAdmin.images().getFirst().sourceUrl()).isEqualTo(DE_1688);
+        assertThat(forAdmin.images().getFirst().sourceUrl()).isEqualTo(FROM_1688);
     }
 
     @Test
     void thePhotoListingDoesNotRevealTheSupplier() {
         UUID id = UUID.randomUUID();
         when(catalogUseCase.listProductImages(id)).thenReturn(List.of(
-                CatalogImageDtoOut.builder().id(id).position(0).role("MAIN").sourceUrl(DE_1688).cdnUrl(OURS).build(),
-                CatalogImageDtoOut.builder().id(id).position(1).role("GALLERY").sourceUrl(DE_1688).build()));
+                CatalogImageDtoOut.builder().id(id).position(0).role("MAIN").sourceUrl(FROM_1688).cdnUrl(OURS).build(),
+                CatalogImageDtoOut.builder().id(id).position(1).role("GALLERY").sourceUrl(FROM_1688).build()));
 
         assertThat(controller.images(id)).hasSize(1).allSatisfy(f -> assertThat(f.getSourceUrl()).isEqualTo(OURS));
 
@@ -1142,7 +1142,7 @@ class Cov03StorefrontCatalogControllerTest {
     void publicVariantsCarryNo1688Id() {
         UUID id = UUID.randomUUID();
         when(storefrontRead.variantsForProduct(id)).thenReturn(List.of(new VariantView(UUID.randomUUID(), "S1",
-                "5834043874266", "Roja", BigDecimal.ONE, 5, DE_1688, Map.of(), true)));
+                "5834043874266", "Roja", BigDecimal.ONE, 5, FROM_1688, Map.of(), true)));
 
         assertThat(controller.variantsForProduct(id)).singleElement().satisfies(v -> {
             assertThat(v.externalId()).isNull();

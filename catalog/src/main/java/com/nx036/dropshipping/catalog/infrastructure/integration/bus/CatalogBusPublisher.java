@@ -107,7 +107,7 @@ public class CatalogBusPublisher {
         // El padre viaja por su CÓDIGO, por el mismo motivo que la categoría del producto: el
         // identificador de esta base no significa nada en la de destino.
         String padre = c.getParent() != null ? c.getParent().getSlug() : null;
-        publisher.publish(BusEvent.CATEGORIA_PUBLICADA, "categoria", c.getSlug(), c.getSlug(),
+        publisher.publish(BusEvent.CATEGORY_PUBLISHED, "categoria", c.getSlug(), c.getSlug(),
                 PublishedCategory.de(c.getSlug(), name, padre, c.isActive()), AL_BUS);
         log.info("Bus <- categoría {}", c.getSlug());
     }

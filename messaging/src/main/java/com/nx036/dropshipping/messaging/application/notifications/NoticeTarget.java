@@ -24,26 +24,26 @@ public record NoticeTarget(Target target, String productSlug) {
         INBOX
     }
 
-    private static final NoticeTarget BUZON = new NoticeTarget(Target.INBOX, null);
+    private static final NoticeTarget MAILBOX = new NoticeTarget(Target.INBOX, null);
 
     /** El destino de un aviso a partir de su payload. */
     public static NoticeTarget de(Map<String, Object> payload) {
         if (payload == null || payload.isEmpty()) {
-            return BUZON;
+            return MAILBOX;
         }
         Object declared = payload.get("target");
         Target target = declared == null ? null : parse(declared.toString());
         if (target == null) {
-            return hasOrder(payload) ? new NoticeTarget(Target.ORDER, null) : BUZON;
+            return hasOrder(payload) ? new NoticeTarget(Target.ORDER, null) : MAILBOX;
         }
         return switch (target) {
             case PRODUCT -> {
                 Object slug = payload.get("productSlug");
                 yield slug == null || slug.toString().isBlank()
-                        ? BUZON
+                        ? MAILBOX
                         : new NoticeTarget(Target.PRODUCT, slug.toString().trim());
             }
-            case ORDER -> hasOrder(payload) ? new NoticeTarget(Target.ORDER, null) : BUZON;
+            case ORDER -> hasOrder(payload) ? new NoticeTarget(Target.ORDER, null) : MAILBOX;
             default -> new NoticeTarget(target, null);
         };
     }

@@ -45,7 +45,7 @@ public class GoogleIdTokenVerifier {
     public static final String GOOGLE_KEYS = "https://www.googleapis.com/oauth2/v3/certs";
 
     /** Google firma con los dos valores según el flujo; los dos son suyos. */
-    private static final Set<String> EMISORES = Set.of("https://accounts.google.com", "accounts.google.com");
+    private static final Set<String> ISSUERS = Set.of("https://accounts.google.com", "accounts.google.com");
 
     /** Lo que Google certifica de la persona. El correo es el que casa con la cuenta. */
     public record GoogleIdentity(String email, String name, String lastName) {
@@ -81,7 +81,7 @@ public class GoogleIdTokenVerifier {
 
     private static OAuth2TokenValidator<Jwt> rules(String clientId) {
         JwtClaimValidator<Object> issuer = new JwtClaimValidator<>(JwtClaimNames.ISS,
-                iss -> iss != null && EMISORES.contains(iss.toString()));
+                iss -> iss != null && ISSUERS.contains(iss.toString()));
         JwtClaimValidator<Object> audience = new JwtClaimValidator<>(JwtClaimNames.AUD,
                 aud -> aud instanceof Collection<?> list ? list.contains(clientId) : clientId.equals(aud));
         return new DelegatingOAuth2TokenValidator<>(new JwtTimestampValidator(), issuer, audience);

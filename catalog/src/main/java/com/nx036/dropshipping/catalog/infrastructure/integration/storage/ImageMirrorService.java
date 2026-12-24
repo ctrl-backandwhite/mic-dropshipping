@@ -112,11 +112,11 @@ public class ImageMirrorService {
      * en la siguiente.
      */
     @Value("${nexadrop.storage.compresion-batch:10}")
-    private int compresionBatch;
+    private int compressionBatch;
 
     private static final Duration DOWNLOAD_TIMEOUT = Duration.ofSeconds(45);
     /** 40 MP, unos 160 MB abiertos: ninguna foto de producto pasa de ahí. */
-    private static final long MAXIMO_DE_PIXELES = 40_000_000L;
+    private static final long MAX_PIXELS = 40_000_000L;
 
     /** Tope de la descarga, aplicado mientras llega: un origen ajeno no decide cuánta memoria usamos. */
     @Value("${nexadrop.storage.image-mirror-max-bytes:20971520}")
@@ -151,7 +151,7 @@ public class ImageMirrorService {
      * {@code ExecutorService} justo por eso: la interfaz mínima permite pasarle {@code Runnable::run} y
      * comprobar el resultado del lote en la misma prueba, sin esperas ni relojes.
      */
-    volatile Executor orquestador;
+    volatile Executor orchestrator;
 
     /** El que se crea aquí, guardado aparte para poder cerrarlo al apagar. */
     private volatile ExecutorService ownOrchestrator;
@@ -164,14 +164,14 @@ public class ImageMirrorService {
     private final AtomicBoolean compressionRunning = new AtomicBoolean(false);
 
     private Executor orchestrator() {
-        Executor actual = orquestador;
+        Executor actual = orchestrator;
         if (actual == null) {
             synchronized (this) {
-                actual = orquestador;
+                actual = orchestrator;
                 if (actual == null) {
                     ExecutorService created = Executors.newSingleThreadExecutor();
                     ownOrchestrator = created;
-                    orquestador = created;
+                    orchestrator = created;
                     actual = created;
                 }
             }
@@ -817,7 +817,7 @@ public class ImageMirrorService {
         }
         orchestrator().execute(() -> {
             try {
-                compressPendingBatch(compresionBatch);
+                compressPendingBatch(compressionBatch);
             } catch (Exception e) {
                 log.warn("Compresión diferida: el lote terminó mal: {}", e.toString());
             } finally {
@@ -1026,7 +1026,7 @@ public class ImageMirrorService {
 
         // Abrir una foto cuesta ancho x alto x 4 bytes: las medidas se leen de la cabecera ANTES de decodificar.
         int[] measures = compressor.dimensiones(data);
-        if (measures != null && (long) measures[0] * measures[1] > MAXIMO_DE_PIXELES) {
+        if (measures != null && (long) measures[0] * measures[1] > MAX_PIXELS) {
             throw new IllegalStateException("imagen de " + measures[0] + "x" + measures[1] + ", por encima del tope");
         }
 

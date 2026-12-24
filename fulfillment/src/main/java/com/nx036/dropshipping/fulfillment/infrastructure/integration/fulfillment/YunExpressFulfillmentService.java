@@ -132,7 +132,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     private static final String CARRIER_LABEL = "YunExpress";
 
     /** Canal de mercancía general que se ofrece en modo simulado cuando no hay uno fijado en configuración. */
-    static final String CANAL_SIMULADO = "THPHR";
+    static final String SIMULATED_CHANNEL = "THPHR";
     /**
      * La divisa en la que tarifa YunExpress, con el código que entiende la tabla de cambios.
      *
@@ -442,7 +442,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // ofrece como UNA opción con un canal de mercancía general. Sin esto no habría ningún canal
             // por el que despachar y no se podría crear ni un pedido de prueba. Nunca llega a pre ni pro:
             // allí la tabla de zonas es solo una reserva y NO es comprable (ver FulfillmentRouter).
-            String channel = defaultChannel().isBlank() ? CANAL_SIMULADO : defaultChannel();
+            String channel = defaultChannel().isBlank() ? SIMULATED_CHANNEL : defaultChannel();
             ShippingOption simulated = new ShippingOption(channel,
                     FulfillmentMessage.SIMULATED_CARRIER.of(LocaleHolder.get()), amount, zn.getEtaMinDays(),
                     zn.getEtaMaxDays());
@@ -947,8 +947,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
                 ? ParcelSplitter.split(declaration.unitsOf(order),
                         splitLimits(limitChannelOf(order), order.getShippingCountry()))
                 : SplitByClass.allocate(declaration.unitsOf(order),
-                        splitLimits(plan.canalGeneral(), order.getShippingCountry()),
-                        splitLimits(plan.canalBateria(), order.getShippingCountry()));
+                        splitLimits(plan.generalChannel(), order.getShippingCountry()),
+                        splitLimits(plan.batteryChannel(), order.getShippingCountry()));
         // El bulto que con el porte y los derechos cobrados llegaría al tope del transportista se parte. Es
         // la MISMA función, con los mismos totales guardados en el pedido, que usó el checkout para cobrar
         // el porte y los 5 EUR del bulto extra: lo cobrado y lo emitido no pueden contar bultos distintos.
@@ -1142,7 +1142,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     private List<YunExpressRequests.DeclarationLine> declarationInfoOfBin(Order order, ParcelSplitter.Bin bin,
             OrderDeclaredValue.Parcel valor) {
         List<YunExpressRequests.DeclarationLine> lines = new ArrayList<>();
-        for (OrderDeclaration.Linea line : declaration.parcelLines(order, bin, valor)) {
+        for (OrderDeclaration.Line line : declaration.parcelLines(order, bin, valor)) {
             ParcelDeclaration parcel = toParcel(line);
             lines.add(toDeclarationLine(parcel, parcel.quantity()));
         }
@@ -1272,14 +1272,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      */
     public List<ParcelDeclaration> declaredParcels(Order order) {
         List<ParcelDeclaration> out = new ArrayList<>();
-        for (OrderDeclaration.Linea line : declaration.linesOf(order)) {
+        for (OrderDeclaration.Line line : declaration.linesOf(order)) {
             out.add(toParcel(line));
         }
         return out;
     }
 
     /** De la línea neutra a la forma de YunExpress; {@code sales_url} es la ficha de la tienda. */
-    private static ParcelDeclaration toParcel(OrderDeclaration.Linea line) {
+    private static ParcelDeclaration toParcel(OrderDeclaration.Line line) {
         return new ParcelDeclaration(line.nameEn(), line.localName(), line.tariffLine(), line.brand(), line.origen(),
                 line.quantity(), line.unitAmount(), line.currency(), line.unitWeightKg(), line.material(), line.uso(),
                 line.salesUrl(), line.sku(), line.mpid(), line.nspid(), line.spid(), line.manufacturer(),
@@ -1295,9 +1295,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * YunExpress a la forma neutra con la que se comprueba.
      */
     public List<String> customsGaps(List<ParcelDeclaration> parcels) {
-        List<OrderDeclaration.Linea> lines = new ArrayList<>();
+        List<OrderDeclaration.Line> lines = new ArrayList<>();
         for (ParcelDeclaration p : parcels) {
-            lines.add(new OrderDeclaration.Linea(p.eName(), p.cName(), p.hsCode(), p.brand(), p.originCountry(),
+            lines.add(new OrderDeclaration.Line(p.eName(), p.cName(), p.hsCode(), p.brand(), p.originCountry(),
                     p.quantity(), p.unitPrice(), p.currencyCode(), p.unitWeightKg(), p.invoicePart(), p.invoiceUsage(),
                     p.sku(), null, p.mpid(), p.nspid(), p.spid(), p.productUrl(), p.manufacturer(), p.spec()));
         }

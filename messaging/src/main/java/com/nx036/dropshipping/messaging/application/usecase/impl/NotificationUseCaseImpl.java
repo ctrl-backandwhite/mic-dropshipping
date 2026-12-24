@@ -253,7 +253,7 @@ public class NotificationUseCaseImpl implements NotificationUseCase {
     @Transactional
     public int broadcast(Function<String, NoticeText> textByLanguage, String eventType) {
         Map<String, NoticeText> byLanguage = new HashMap<>();
-        Languages.SOPORTADOS.forEach(language -> byLanguage.put(language, textByLanguage.apply(language)));
+        Languages.SUPPORTED.forEach(language -> byLanguage.put(language, textByLanguage.apply(language)));
         Map<String, Object> payload = LocalizedNotice.withTexts(byLanguage::get);
         List<User> allOnes = userRepository.findAll();
         for (User u : allOnes) {

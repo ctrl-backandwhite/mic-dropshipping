@@ -47,7 +47,7 @@ public class ReviewPhoto implements ReviewImageStore {
      * memoria: 26 MP son unos 100 MB y cubren los 24 MP con los que dispara un móvil actual.
      */
     @Value("${nexadrop.reviews.imagen-max-pixeles:26000000}")
-    private long maximoPixeles = 26_000_000L;
+    private long maxPixels = 26_000_000L;
 
     /** Cuántas fotos se decodifican a la vez en todo el proceso; las demás esperan turno. */
     private final Semaphore turns = new Semaphore(CONCURRENT_DECODINGS);
@@ -98,7 +98,7 @@ public class ReviewPhoto implements ReviewImageStore {
         if (measures == null || measures[0] <= 0 || measures[1] <= 0) {
             throw ReviewImageException.invalid("No se pudieron leer las dimensiones de la imagen");
         }
-        if ((long) measures[0] * measures[1] > maximoPixeles) {
+        if ((long) measures[0] * measures[1] > maxPixels) {
             throw ReviewImageException
                     .invalid("La imagen tiene demasiados píxeles: " + measures[0] + "x" + measures[1]);
         }

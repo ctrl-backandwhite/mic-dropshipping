@@ -25,7 +25,7 @@ import java.util.function.BooleanSupplier;
 @RequiredArgsConstructor
 public class Reauthentication {
 
-    private static final Duration RECIEN = Duration.ofMinutes(15);
+    private static final Duration RECENTLY = Duration.ofMinutes(15);
 
     private final UserRepository users;
     private final PasswordEncoder passwordEncoder;
@@ -43,7 +43,7 @@ public class Reauthentication {
     public void requirePasswordOrRecentSession(UUID userId, String password, UUID device) {
         if (password != null && !password.isBlank()) {
             requirePassword(userId, password);
-        } else if (device == null || !devices.justIdentified(userId, device, RECIEN)) {
+        } else if (device == null || !devices.justIdentified(userId, device, RECENTLY)) {
             throw error(ErrorCode.REAUTH_REQUIRED);
         }
     }

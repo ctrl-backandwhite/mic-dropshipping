@@ -42,7 +42,7 @@ class SecretsAtRestTest {
 
     @Test
     @DisplayName("sin metadatos, un mapa vacío al leer y nada al escribir")
-    void vacio() {
+    void empty() {
         ShopMetadataConverter converter = new ShopMetadataConverter(ENCRYPTION);
 
         assertThat(converter.convertToDatabaseColumn(null)).isNull();

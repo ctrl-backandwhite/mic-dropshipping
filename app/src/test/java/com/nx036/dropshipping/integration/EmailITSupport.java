@@ -84,7 +84,7 @@ abstract class EmailITSupport extends BaseIntegration {
     }
 
     /** Sesión sin propiedades: solo hace falta para construir/parsear mensajes, nunca para conectar. */
-    private static final Session SESION = Session.getInstance(new Properties());
+    private static final Session SESSION = Session.getInstance(new Properties());
 
     /** Contador para direcciones IP distintas por petición (ver {@link #clientIp()}). */
     private static final AtomicInteger CLIENT = new AtomicInteger();
@@ -107,7 +107,7 @@ abstract class EmailITSupport extends BaseIntegration {
     void prepareMailbox() {
         // Cada llamada crea un mensaje NUEVO: si se devolviera siempre el mismo, dos correos del mismo
         // test escribirían encima del anterior y las aserciones mirarían un mensaje mezclado.
-        when(mailSender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(SESION));
+        when(mailSender.createMimeMessage()).thenAnswer(invocation -> new MimeMessage(SESSION));
     }
 
     /* ==================== disparo del envío ==================== */
@@ -330,7 +330,7 @@ abstract class EmailITSupport extends BaseIntegration {
         try {
             ByteArrayOutputStream cable = new ByteArrayOutputStream();
             original.writeTo(cable);
-            return new MimeMessage(SESION, new ByteArrayInputStream(cable.toByteArray()));
+            return new MimeMessage(SESSION, new ByteArrayInputStream(cable.toByteArray()));
         } catch (Exception e) {
             throw new IllegalStateException("No se pudo serializar el correo capturado", e);
         }

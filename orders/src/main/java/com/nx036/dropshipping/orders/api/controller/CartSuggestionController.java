@@ -29,8 +29,8 @@ public class CartSuggestionController {
     @PostMapping
     @Operation(summary = "Productos que no suman arancel y apenas suman envío al carrito actual")
     public ResponseEntity<CartSuggestionsDtoOut> suggest(@Valid @RequestBody CartSuggestionsDtoIn body) {
-        List<CartSuggestionService.Linea> cart = body.getItems().stream()
-                .map(l -> new CartSuggestionService.Linea(l.getProductId(), l.getVariantId(), l.getQuantity()))
+        List<CartSuggestionService.Line> cart = body.getItems().stream()
+                .map(l -> new CartSuggestionService.Line(l.getProductId(), l.getVariantId(), l.getQuantity()))
                 .toList();
         CartSuggestionService.Suggestions result = suggestions.forTarget(cart, body.getLang());
         return ResponseEntity.ok(CartSuggestionsDtoOut.builder().gramosLibres(result.freeGrams())
@@ -51,7 +51,7 @@ public class CartSuggestionController {
         return p == null
                 ? null
                 : CartParcelDtoOut.builder().weightGrams(p.weightGrams()).parcels(p.parcels()).freeGrams(p.freeGrams())
-                        .capacityGrams(p.capacityGrams()).freeShipping(p.envioGratis())
-                        .shippingFormatted(p.envioFormatted()).sameCostGrams(p.gramsWithoutPayingMore()).build();
+                        .capacityGrams(p.capacityGrams()).freeShipping(p.freeShipping())
+                        .shippingFormatted(p.shippingFormatted()).sameCostGrams(p.gramsWithoutPayingMore()).build();
     }
 }

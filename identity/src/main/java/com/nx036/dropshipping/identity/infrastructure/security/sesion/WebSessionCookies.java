@@ -19,7 +19,7 @@ import javax.crypto.spec.SecretKeySpec;
  * Las dos cookies de la sesión web.
  *
  * <ul>
- *   <li>{@link #SESION}: el identificador. {@code HttpOnly}, así que ningún script la lee.</li>
+ *   <li>{@link #SESSION}: el identificador. {@code HttpOnly}, así que ningún script la lee.</li>
  *   <li>{@link #CSRF}: el testigo contra peticiones de otros sitios. La web SÍ la lee, para devolverla en
  *       {@link #CSRF_HEADER}; de paso le dice que hay sesión. Se deriva del identificador con HMAC, de modo que solo
  *       vale para esa sesión y no revela nada de ella.</li>
@@ -30,7 +30,7 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public final class WebSessionCookies {
 
-    public static final String SESION = "__Host-nx_sesion";
+    public static final String SESSION = "__Host-nx_sesion";
     public static final String CSRF = "__Host-nx_csrf";
     public static final String CSRF_HEADER = "X-XSRF-TOKEN";
 
@@ -38,12 +38,12 @@ public final class WebSessionCookies {
     }
 
     public static void put(HttpServletResponse res, String id) {
-        escribe(res, SESION, id, true, WebSessionService.TOTAL);
+        escribe(res, SESSION, id, true, WebSessionService.TOTAL);
         escribe(res, CSRF, csrfOf(id), false, WebSessionService.TOTAL);
     }
 
     public static void remove(HttpServletResponse res) {
-        escribe(res, SESION, "", true, Duration.ZERO);
+        escribe(res, SESSION, "", true, Duration.ZERO);
         escribe(res, CSRF, "", false, Duration.ZERO);
     }
 
@@ -53,7 +53,7 @@ public final class WebSessionCookies {
             return null;
         }
         for (Cookie c : req.getCookies()) {
-            if (SESION.equals(c.getName())) {
+            if (SESSION.equals(c.getName())) {
                 return c.getValue();
             }
         }

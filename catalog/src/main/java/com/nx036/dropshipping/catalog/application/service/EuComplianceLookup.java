@@ -28,7 +28,7 @@ import java.util.UUID;
 public class EuComplianceLookup {
 
     /** La tabla es de fila única: el operador económico es uno para todo el mercado. */
-    static final short FILA_UNICA = 1;
+    static final short SINGLE_ROW = 1;
 
     private final EuResponsiblePersonRepository responsibleRepository;
     private final CategorySafetyWarningRepository warningRepository;
@@ -51,7 +51,7 @@ public class EuComplianceLookup {
     @Cacheable(cacheNames = CacheNames.CACHE_EU_RESPONSIBLE, key = "#lang", unless = "#result == null")
     @Transactional(readOnly = true)
     public Optional<ResponsiblePersonView> responsible(String lang) {
-        return responsibleRepository.findById(FILA_UNICA).map(e -> toView(e, lang));
+        return responsibleRepository.findById(SINGLE_ROW).map(e -> toView(e, lang));
     }
 
     /** Advertencias de seguridad que alcanzan a una categoría, heredadas de toda su cadena de ancestros. */

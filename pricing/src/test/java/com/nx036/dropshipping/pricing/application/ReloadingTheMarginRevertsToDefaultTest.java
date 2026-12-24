@@ -46,7 +46,7 @@ import static org.mockito.Mockito.when;
  */
 class ReloadingTheMarginRevertsToDefaultTest {
 
-    private static final short FILA_UNICA = 1;
+    private static final short SINGLE_ROW = 1;
 
     private final PriceRuleRepository rules = mock(PriceRuleRepository.class);
     private final MoqMarginSettingRepository moq = mock(MoqMarginSettingRepository.class);
@@ -60,7 +60,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
 
     private MoqMarginSettingEntity setting(boolean active, String percentage) {
         MoqMarginSettingEntity e = new MoqMarginSettingEntity();
-        e.setId(FILA_UNICA);
+        e.setId(SINGLE_ROW);
         e.setEnabled(active);
         e.setFactorPercent(new BigDecimal(percentage));
         return e;
@@ -69,7 +69,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
     @Test
     @DisplayName("sin fila en la base, el ajuste MOQ es el de por defecto: activo al 50%")
     void withoutRowTheDefaultValueIsUsed() {
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.empty());
+        when(moq.findById(SINGLE_ROW)).thenReturn(Optional.empty());
         MarginService service = service();
 
         service.warm();
@@ -81,7 +81,7 @@ class ReloadingTheMarginRevertsToDefaultTest {
     @Test
     @DisplayName("con fila, manda la fila")
     void withARowTheRowWins() {
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(setting(false, "100")));
+        when(moq.findById(SINGLE_ROW)).thenReturn(Optional.of(setting(false, "100")));
         MarginService service = service();
 
         service.warm();
@@ -95,12 +95,12 @@ class ReloadingTheMarginRevertsToDefaultTest {
     void ifTheRowDisappearsItRevertsToTheDefaultValue() {
         // ESTE es el caso que rompía la batería: primero hay fila y se cachea; después el TRUNCATE se la
         // lleva; al recargar, con `ifPresent` a secas los valores viejos se quedaban pegados.
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.of(setting(false, "100")));
+        when(moq.findById(SINGLE_ROW)).thenReturn(Optional.of(setting(false, "100")));
         MarginService service = service();
         service.warm();
         assertThat(service.getMoqMargin().factorPercent()).isEqualByComparingTo("100");
 
-        when(moq.findById(FILA_UNICA)).thenReturn(Optional.empty());
+        when(moq.findById(SINGLE_ROW)).thenReturn(Optional.empty());
         service.invalidateCache();
 
         assertThat(service.getMoqMargin().enabled()).as("tiene que volver al valor por defecto").isTrue();

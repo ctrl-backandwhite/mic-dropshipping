@@ -279,7 +279,7 @@ class ShippingQuoteServiceTest {
         UUID watchId = UUID.randomUUID();
         when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
         when(productRepository.findById(watchId)).thenReturn(Optional.of(clock()));
-        org.springframework.test.util.ReflectionTestUtils.setField(service, "divisorVolumetrico", 0);
+        org.springframework.test.util.ReflectionTestUtils.setField(service, "volumetricDivisor", 0);
 
         List<ParcelSpec> jointOnes = service.parcelsOf(
                 List.of(new ShippingQuoteService.Line(bagId, null, 2), new ShippingQuoteService.Line(watchId, null, 2)),

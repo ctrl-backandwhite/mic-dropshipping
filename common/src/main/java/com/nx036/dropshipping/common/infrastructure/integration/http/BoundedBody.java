@@ -24,7 +24,7 @@ import java.util.function.Function;
 public final class BoundedBody {
 
     /** Tope para una confirmación: un «recibido», un identificador, la divisa de una tienda. */
-    public static final int CONFIRMACION = 64 * 1024;
+    public static final int ACKNOWLEDGEMENT = 64 * 1024;
 
     private BoundedBody() {
     }

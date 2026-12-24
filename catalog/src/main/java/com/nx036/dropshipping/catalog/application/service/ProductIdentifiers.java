@@ -38,7 +38,7 @@ public final class ProductIdentifiers {
 
     private static final String SHOP_PREFIX = "NX036";
     private static final String DEFAULT_ORIGIN = "1688";
-    private static final Set<String> MARCADORES = Set.of("NA", "N-A", "N.A", "NULL", "NONE", "NIL", "UNKNOWN",
+    private static final Set<String> MARKERS = Set.of("NA", "N-A", "N.A", "NULL", "NONE", "NIL", "UNKNOWN",
             "UNDEFINED", "TBD", "TEST");
 
     /** Los tres identificadores; un valor ausente es {@code null}, nunca cadena vacía. */
@@ -145,7 +145,7 @@ public final class ProductIdentifiers {
         if (valor.length() <= 1) {
             return true;
         }
-        if (MARCADORES.contains(valor.toUpperCase(Locale.ROOT))) {
+        if (MARKERS.contains(valor.toUpperCase(Locale.ROOT))) {
             return true;
         }
         if (valor.chars().allMatch(c -> c == '0' || c == '.' || c == '-' || c == '_')) {

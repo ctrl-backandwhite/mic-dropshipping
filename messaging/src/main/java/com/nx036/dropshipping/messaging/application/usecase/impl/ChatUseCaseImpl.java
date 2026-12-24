@@ -50,9 +50,9 @@ import java.util.stream.Collectors;
 @Service
 public class ChatUseCaseImpl implements ChatUseCase {
 
-    private static final String CLAVE = "chat:conv:";
+    private static final String KEY = "chat:conv:";
     /** Conversación sin sesión: no existe hoy —el endpoint exige token— pero la clave lo contempla. */
-    private static final String ANONIMO = "anon";
+    private static final String ANONYMOUS = "anon";
     private static final String QUOTA = "chat:cupo:";
     /** Turnos guardados: seis intercambios. Suficiente para el hilo, acotado para el gasto. */
     private static final int MAX_TURNS = 12;
@@ -110,7 +110,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
                 .map(ChatTool::spec).toList();
 
         Set<ChatProductRef> products = new LinkedHashSet<>();
-        Busqueda search = new Busqueda();
+        ProductSearch search = new ProductSearch();
         try {
             String text = converse(conversation, availableOnes, context, products, search);
             saveHistory(clave(id, context), history, message, text);
@@ -125,7 +125,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
     }
 
     /** Lo último que buscó la conversación, para que el escaparate pueda repetirlo en su rejilla. */
-    private static final class Busqueda {
+    private static final class ProductSearch {
         private String query;
         private long total;
     }
@@ -182,13 +182,13 @@ public class ChatUseCaseImpl implements ChatUseCase {
      * pedir la conversación de otro no da error ni filtra nada: simplemente empieza una vacía.
      */
     private String clave(String conversationId, ChatContext context) {
-        String owner = context.userId() != null ? context.userId().toString() : ANONIMO;
-        return CLAVE + owner + ':' + conversationId;
+        String owner = context.userId() != null ? context.userId().toString() : ANONYMOUS;
+        return KEY + owner + ':' + conversationId;
     }
 
     /** Pregunta y resuelve herramientas hasta que el modelo tenga algo que decir. */
     private String converse(List<ChatMessage> conversation, List<ChatToolSpec> availableOnes, ChatContext context,
-            Set<ChatProductRef> products, Busqueda search) {
+            Set<ChatProductRef> products, ProductSearch search) {
         for (int ronda = 0; ronda < maxToolRounds; ronda++) {
             ChatReply reply = provider.reply(conversation, availableOnes);
             if (!reply.wantsTools()) {
@@ -222,7 +222,7 @@ public class ChatUseCaseImpl implements ChatUseCase {
         }
     }
 
-    private void collectProducts(String resultJson, Set<ChatProductRef> products, Busqueda search) {
+    private void collectProducts(String resultJson, Set<ChatProductRef> products, ProductSearch search) {
         try {
             JsonNode root = mapper.readTree(resultJson);
             // Solo las búsquedas de catálogo traen `consulta`; un pedido o una condición de envío

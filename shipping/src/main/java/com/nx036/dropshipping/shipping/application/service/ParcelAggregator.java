@@ -23,7 +23,7 @@ import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSp
 public final class ParcelAggregator {
 
     /** Tope de artículos que se expanden para repartir: el mismo que usa la aduana (CustomsDutyLinesService). */
-    private static final int MAX_UNIDADES = 10_000;
+    private static final int MAX_UNITS = 10_000;
 
     private int weightGrams;
     private int maxLengthMm;
@@ -59,7 +59,7 @@ public final class ParcelAggregator {
         String key = DeclarationLine.keyOf(product.getHsCode(), DeclarationLine.descriptionOf(product),
                 product.getCountryOfOrigin(), product.getId());
         boolean battery = hasBattery(product);
-        for (int q = 0; q < Math.min(qty, MAX_UNIDADES - units.size()); q++) {
+        for (int q = 0; q < Math.min(qty, MAX_UNITS - units.size()); q++) {
             units.add(new ParcelSplitter.Unit(0, measuredWeight, Math.max(0, unitValueCents), length, width, height,
                     battery, group, key));
         }
@@ -72,7 +72,7 @@ public final class ParcelAggregator {
     public void addUnknown(int quantity) {
         weightGrams = Math.addExact(weightGrams,
                 Math.multiplyExact(ProductWeight.FALLBACK_GRAMS, Math.max(1, quantity)));
-        for (int q = 0; q < Math.min(Math.max(1, quantity), MAX_UNIDADES - units.size()); q++) {
+        for (int q = 0; q < Math.min(Math.max(1, quantity), MAX_UNITS - units.size()); q++) {
             units.add(new ParcelSplitter.Unit(0, ProductWeight.FALLBACK_GRAMS, 0, 0, 0, 0, false));
         }
     }
@@ -100,10 +100,10 @@ public final class ParcelAggregator {
      *                            cotización usa el MÁS restrictivo de las líneas contratadas
      *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
      */
-    public record Limits(int maxWeightGrams, int maxValorCentimos, int divisorVolumetrico) {
+    public record Limits(int maxWeightGrams, int maxValorCentimos, int volumetricDivisor) {
 
         ParcelSplitter.Limits limites() {
-            return new ParcelSplitter.Limits(maxWeightGrams, maxValorCentimos, 0).withDivisor(divisorVolumetrico);
+            return new ParcelSplitter.Limits(maxWeightGrams, maxValorCentimos, 0).withDivisor(volumetricDivisor);
         }
     }
 
@@ -133,7 +133,7 @@ public final class ParcelAggregator {
      * expandidas y el resto sin expandir no tiene clase conocida.
      */
     public boolean hasMix() {
-        return units.size() < MAX_UNIDADES && SplitByClass.hasMix(units);
+        return units.size() < MAX_UNITS && SplitByClass.hasMix(units);
     }
 
     /**

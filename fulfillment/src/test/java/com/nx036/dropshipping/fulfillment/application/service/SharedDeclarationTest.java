@@ -91,12 +91,12 @@ class SharedDeclarationTest {
         UUID tShirt = product("6109.10.00", "Zilla", "CN", 300);
         Order o = pedido(line(tShirt, 2, 1500, "Cotton t-shirt", "棉质T恤"));
 
-        List<OrderDeclaration.Linea> shared = shared().linesOf(o);
+        List<OrderDeclaration.Line> shared = shared().linesOf(o);
         List<ParcelDeclaration> fromYunExpress = yunExpress().declaredParcels(o);
 
         assertThat(fromYunExpress).hasSameSizeAs(shared);
         ParcelDeclaration y = fromYunExpress.getFirst();
-        OrderDeclaration.Linea c = shared.getFirst();
+        OrderDeclaration.Line c = shared.getFirst();
         assertThat(y.eName()).isEqualTo(c.nameEn());
         assertThat(y.cName()).isEqualTo(c.localName());
         assertThat(y.hsCode()).isEqualTo(c.tariffLine());
@@ -134,7 +134,7 @@ class SharedDeclarationTest {
         Order o = pedido(line(tShirt, 1, 1500, "Cotton t-shirt", "棉质T恤"),
                 line(anotherEqual, 1, 1700, "Cotton t-shirt", "棉质T恤"));
 
-        OrderDeclaration.Linea merged = shared().linesOf(o).getFirst();
+        OrderDeclaration.Line merged = shared().linesOf(o).getFirst();
 
         assertThat(merged.quantity()).isEqualTo(2);
         // 15,00 + 17,00 = 32,00, promediado a 16,00 por unidad

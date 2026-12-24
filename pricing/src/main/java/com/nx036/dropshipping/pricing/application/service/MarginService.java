@@ -101,7 +101,7 @@ public class MarginService {
      * Árbol de categorías como «hijo → padre», cargado con las reglas y sustituido entero igual que ellas: subir
      * por el árbol al tarificar no consulta la base, y eso se hace una vez por producto en cada listado.
      */
-    private volatile Map<UUID, UUID> padreDe = Map.of();
+    private volatile Map<UUID, UUID> parentOf = Map.of();
 
     /** Tope de niveles al subir por el árbol: un ciclo metido a mano colgaría cada ficha del catálogo. */
     private static final int MAX_DEPTH = 12;
@@ -186,7 +186,7 @@ public class MarginService {
             if (match.isPresent()) {
                 return match;
             }
-            actual = padreDe.get(actual);
+            actual = parentOf.get(actual);
         }
         return Optional.empty();
     }
@@ -316,7 +316,7 @@ public class MarginService {
             moqFactorPercent = DEFAULT_MOQ_FACTOR;
         });
 
-        padreDe = Map.copyOf(tree);
+        parentOf = Map.copyOf(tree);
         cache = reloaded;
         cacheStamp = Instant.now();
     }

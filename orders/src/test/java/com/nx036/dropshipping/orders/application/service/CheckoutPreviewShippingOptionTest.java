@@ -129,8 +129,8 @@ class CheckoutPreviewShippingOptionTest {
                 15, 17, "EU", List.of(new ShippingOption("QC", "Standard", 1819, 15, 17, "FOURPX"))));
         CheckoutPreviewService.Preview preview = previewWith("QC");
 
-        ArgumentCaptor<CheckoutTotalsService.Envio> shipment = ArgumentCaptor
-                .forClass(CheckoutTotalsService.Envio.class);
+        ArgumentCaptor<CheckoutTotalsService.ShippingCharge> shipment = ArgumentCaptor
+                .forClass(CheckoutTotalsService.ShippingCharge.class);
         verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
                 shipment.capture(), any());
         assertThat(shipment.getValue().carrier()).isEqualTo("FOURPX").isEqualTo(preview.shippingOption().carrier());
@@ -219,8 +219,8 @@ class CheckoutPreviewShippingOptionTest {
 
         verify(totals, org.mockito.Mockito.atLeastOnce()).optionsNotAcceptingValuePerParcel(any(), anyString(), any(),
                 org.mockito.ArgumentMatchers.eq(200));
-        ArgumentCaptor<CheckoutTotalsService.Envio> shipment = ArgumentCaptor
-                .forClass(CheckoutTotalsService.Envio.class);
+        ArgumentCaptor<CheckoutTotalsService.ShippingCharge> shipment = ArgumentCaptor
+                .forClass(CheckoutTotalsService.ShippingCharge.class);
         verify(totals).computeWithCap(anyString(), any(), anyInt(), anyInt(), any(), anyInt(), any(), any(), any(),
                 shipment.capture(), any());
         assertThat(shipment.getValue().declaredValueCents()).isEqualTo(800);

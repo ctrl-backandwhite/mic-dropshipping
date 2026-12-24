@@ -37,7 +37,7 @@ import java.util.regex.Pattern;
 public class ExternalShopSheet {
 
     private static final Pattern IMAGE = Pattern.compile("<img\\b[^>]*>", Pattern.CASE_INSENSITIVE);
-    private static final Pattern DIRECCION = Pattern.compile("(?:https?:)?//[^\\s\"'<>]+");
+    private static final Pattern ADDRESS = Pattern.compile("(?:https?:)?//[^\\s\"'<>]+");
 
     private final ProductRepository productRepository;
     private final PricingService pricingService;
@@ -88,7 +88,7 @@ public class ExternalShopSheet {
         }
         String withoutPhotos = IMAGE.matcher(text)
                 .replaceAll(m -> SupplierImage.es(m.group()) ? "" : Matcher.quoteReplacement(m.group()));
-        return DIRECCION.matcher(withoutPhotos)
+        return ADDRESS.matcher(withoutPhotos)
                 .replaceAll(m -> SupplierImage.es(m.group()) ? "" : Matcher.quoteReplacement(m.group()));
     }
 

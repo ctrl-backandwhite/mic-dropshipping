@@ -503,11 +503,11 @@ class FulfillmentRouterTest {
         return parcel;
     }
 
-    private static final ParcelAggregator.Limits TOPES = new ParcelAggregator.Limits(2000, 0, 8000);
+    private static final ParcelAggregator.Limits CAPS = new ParcelAggregator.Limits(2000, 0, 8000);
 
     private ShippingQuote quotesMixed(FulfillmentRouter router, ProductEntity bag, ProductEntity clock) {
         ParcelAggregator parcel = cartOfBagsAndWatches(bag, clock);
-        return router.quoteMixed(COUNTRY, parcel.parcels(TOPES), parcel.parcelsByClass(TOPES), List.of(bag, clock));
+        return router.quoteMixed(COUNTRY, parcel.parcels(CAPS), parcel.parcelsByClass(CAPS), List.of(bag, clock));
     }
 
     @Test

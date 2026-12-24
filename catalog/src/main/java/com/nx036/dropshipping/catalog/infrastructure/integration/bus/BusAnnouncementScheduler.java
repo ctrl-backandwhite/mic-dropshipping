@@ -58,14 +58,14 @@ public class BusAnnouncementScheduler {
      * marca de anunciado tiene que confirmarse junto con las filas de la bandeja de salida, o un
      * corte a mitad dejaría el producto por anunciado sin haberlo encolado.
      */
-    private final TransactionTemplate transaccion;
+    private final TransactionTemplate transaction;
 
     public BusAnnouncementScheduler(ProductRepository productRepository, ObjectProvider<CatalogBusPublisher> catalogBus,
             CatalogUseCase catalogUseCase, PlatformTransactionManager transactionManager) {
         this.productRepository = productRepository;
         this.catalogBus = catalogBus;
         this.catalogUseCase = catalogUseCase;
-        this.transaccion = new TransactionTemplate(transactionManager);
+        this.transaction = new TransactionTemplate(transactionManager);
     }
 
     @Value("${nexadrop.bus.anuncio-enabled:true}")
@@ -79,7 +79,7 @@ public class BusAnnouncementScheduler {
      * Sustituible en pruebas por uno que ejecute en el hilo que llama, para poder comprobar lo que
      * hizo el lote sin esperas ni relojes.
      */
-    volatile Executor orquestador;
+    volatile Executor orchestrator;
 
     private volatile ExecutorService ownOrchestrator;
 
@@ -87,14 +87,14 @@ public class BusAnnouncementScheduler {
     private final AtomicBoolean batchRunning = new AtomicBoolean(false);
 
     private Executor orchestrator() {
-        Executor actual = orquestador;
+        Executor actual = orchestrator;
         if (actual == null) {
             synchronized (this) {
-                actual = orquestador;
+                actual = orchestrator;
                 if (actual == null) {
                     ExecutorService created = Executors.newSingleThreadExecutor();
                     ownOrchestrator = created;
-                    orquestador = created;
+                    orchestrator = created;
                     actual = created;
                 }
             }
@@ -166,7 +166,7 @@ public class BusAnnouncementScheduler {
     private boolean announceOne(CatalogBusPublisher bus, ProductEntity pending) {
         UUID id = pending.getId();
         try {
-            transaccion.executeWithoutResult(status -> publish(bus, id));
+            transaction.executeWithoutResult(status -> publish(bus, id));
             return true;
         } catch (AnnouncementBlockedException e) {
             // Una puerta cerrada no se reintenta: se deja el motivo a la vista y se pasa al siguiente.

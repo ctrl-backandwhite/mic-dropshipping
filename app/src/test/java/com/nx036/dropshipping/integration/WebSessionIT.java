@@ -32,10 +32,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 @Tag("identity")
 class WebSessionIT extends BaseIntegration {
 
-    private static final String SESION = "__Host-nx_sesion";
+    private static final String SESSION = "__Host-nx_sesion";
     private static final String CSRF = "__Host-nx_csrf";
     private static final String EMAIL = "sesion@test.local";
-    private static final String CLAVE = "Str0ngP@ssword!";
+    private static final String KEY = "Str0ngP@ssword!";
 
     @Autowired
     private PasswordEncoder passwordEncoder;
@@ -53,7 +53,7 @@ class WebSessionIT extends BaseIntegration {
                 "INSERT INTO users (id, email, password_hash, role, active, language, country, display_name,"
                         + " created_at, updated_at, google_linked, marketing_opt_out, free_trial_used) VALUES (?, ?, ?, 'USER',"
                         + " true, 'es', 'ES', 'Sesion', now(), now(), false, false, false)",
-                user, EMAIL, passwordEncoder.encode(CLAVE));
+                user, EMAIL, passwordEncoder.encode(KEY));
     }
 
     private EntityExchangeResult<String> logsIn(String httpClient) {
@@ -62,7 +62,7 @@ class WebSessionIT extends BaseIntegration {
         if (httpClient != null) {
             req.header("X-Client", httpClient);
         }
-        return req.bodyValue(Map.of("email", EMAIL, "password", CLAVE)).exchange().expectStatus().isOk()
+        return req.bodyValue(Map.of("email", EMAIL, "password", KEY)).exchange().expectStatus().isOk()
                 .expectBody(String.class).returnResult();
     }
 
@@ -73,7 +73,7 @@ class WebSessionIT extends BaseIntegration {
     }
 
     private int orders(String id) {
-        return client.get().uri("/api/me/orders").cookie(SESION, id).exchange().returnResult(String.class).getStatus()
+        return client.get().uri("/api/me/orders").cookie(SESSION, id).exchange().returnResult(String.class).getStatus()
                 .value();
     }
 
@@ -85,7 +85,7 @@ class WebSessionIT extends BaseIntegration {
     @DisplayName("la web entra sin recibir testigos, navega con la cookie y en la base no queda nada legible")
     void logsInWithoutTokens() {
         EntityExchangeResult<String> access = logsIn("web");
-        String id = cookie(access, SESION);
+        String id = cookie(access, SESSION);
 
         assertThat(access.getResponseBody()).contains(EMAIL).doesNotContain("eyJ");
         assertThat(orders(id)).isEqualTo(200);
@@ -101,7 +101,7 @@ class WebSessionIT extends BaseIntegration {
         for (String httpClient : new String[]{null, "mobile"}) {
             EntityExchangeResult<String> access = logsIn(httpClient);
             assertThat(access.getResponseBody()).contains("\"token\":\"eyJ").contains("\"refreshToken\":\"eyJ");
-            assertThat(access.getResponseCookies()).doesNotContainKey(SESION);
+            assertThat(access.getResponseCookies()).doesNotContainKey(SESSION);
         }
         assertThat(jdbcTemplate.queryForObject("select count(*) from web_session", Integer.class)).isZero();
     }
@@ -110,12 +110,12 @@ class WebSessionIT extends BaseIntegration {
     @DisplayName("una escritura con cookie exige el testigo CSRF y salir de nuestra web")
     void csrf() {
         EntityExchangeResult<String> access = logsIn("web");
-        String id = cookie(access, SESION);
+        String id = cookie(access, SESSION);
         String csrf = cookie(access, CSRF);
 
-        client.post().uri("/api/auth/logout").cookie(SESION, id).header("Sec-Fetch-Site", "same-origin").exchange()
+        client.post().uri("/api/auth/logout").cookie(SESSION, id).header("Sec-Fetch-Site", "same-origin").exchange()
                 .expectStatus().isForbidden();
-        client.post().uri("/api/auth/logout").cookie(SESION, id).header("X-XSRF-TOKEN", csrf)
+        client.post().uri("/api/auth/logout").cookie(SESSION, id).header("X-XSRF-TOKEN", csrf)
                 .header("Sec-Fetch-Site", "cross-site").exchange().expectStatus().isForbidden();
         assertThat(orders(id)).isEqualTo(200);
     }
@@ -126,9 +126,9 @@ class WebSessionIT extends BaseIntegration {
         String mobileBody = logsIn("mobile").getResponseBody();
         String mobile = mobileBody.split("\"token\":\"")[1].split("\"")[0];
         EntityExchangeResult<String> access = logsIn("web");
-        String id = cookie(access, SESION);
+        String id = cookie(access, SESSION);
 
-        client.post().uri("/api/auth/logout").cookie(SESION, id).header("X-XSRF-TOKEN", cookie(access, CSRF))
+        client.post().uri("/api/auth/logout").cookie(SESSION, id).header("X-XSRF-TOKEN", cookie(access, CSRF))
                 .header("Sec-Fetch-Site", "same-origin").exchange().expectStatus().isNoContent();
 
         assertThat(orders(id)).isEqualTo(401);
@@ -142,7 +142,7 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("veinte peticiones con el acceso caducado renuevan una sola vez y ninguna falla")
     void concurrentRenewal() throws Exception {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         accessExpires();
         CountDownLatch output = new CountDownLatch(1);
         Set<String> tokens = new HashSet<>();
@@ -164,7 +164,7 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("24 horas sin uso o 7 días en total cierran la sesión, y una de 23 horas sigue viva")
     void expirations() {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '23 hours'");
         assertThat(orders(id)).isEqualTo(200);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '25 hours'");
@@ -176,7 +176,7 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("el uso se anota, así que quien entra a diario no pierde la sesión por inactividad")
     void usageCounts() {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         jdbcTemplate.update("update web_session set last_used_at = now() - interval '20 hours'");
 
         orders(id);
@@ -188,10 +188,10 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("al renovar, el rol sale de la ficha; y una cuenta desactivada no renueva")
     void renewingAsksAgain() {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         jdbcTemplate.update("update users set role = 'ADMIN' where id = ?", user);
         accessExpires();
-        client.get().uri("/api/me").cookie(SESION, id).exchange().expectBody().jsonPath("$.role").isEqualTo("ADMIN");
+        client.get().uri("/api/me").cookie(SESSION, id).exchange().expectBody().jsonPath("$.role").isEqualTo("ADMIN");
 
         jdbcTemplate.update("update users set active = false where id = ?", user);
         accessExpires();
@@ -202,10 +202,10 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("una revocación general cierra la sesión web, y el catálogo público sigue abierto")
     void globalRevocation() {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         revocations.revokeAllForClient(user.toString());
 
-        client.get().uri("/api/catalog/home/sections").cookie(SESION, id).exchange().expectStatus().isOk();
+        client.get().uri("/api/catalog/home/sections").cookie(SESSION, id).exchange().expectStatus().isOk();
         assertThat(orders(id)).isEqualTo(401);
         assertThat(jdbcTemplate.queryForObject("select closed_at is not null from web_session", Boolean.class))
                 .isTrue();
@@ -214,7 +214,7 @@ class WebSessionIT extends BaseIntegration {
     @Test
     @DisplayName("cerrar el dispositivo desde el perfil cierra su sesión web")
     void closeFromProfile() {
-        String id = cookie(logsIn("web"), SESION);
+        String id = cookie(logsIn("web"), SESSION);
         UUID device = jdbcTemplate.queryForObject("select device_session_id from web_session", UUID.class);
         String mobile = logsIn("mobile").getResponseBody().split("\"token\":\"")[1].split("\"")[0];
 
@@ -228,12 +228,12 @@ class WebSessionIT extends BaseIntegration {
     @DisplayName("cada entrada estrena identificador: uno plantado de antemano no se adopta")
     void sessionIsNotFixated() {
         String planted = "Z".repeat(43);
-        EntityExchangeResult<String> access = client.post().uri("/api/auth/login").cookie(SESION, planted)
+        EntityExchangeResult<String> access = client.post().uri("/api/auth/login").cookie(SESSION, planted)
                 .header("X-Client", "web").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("email", EMAIL, "password", CLAVE)).exchange().expectBody(String.class)
+                .bodyValue(Map.of("email", EMAIL, "password", KEY)).exchange().expectBody(String.class)
                 .returnResult();
 
-        assertThat(cookie(access, SESION)).isNotEqualTo(planted);
+        assertThat(cookie(access, SESSION)).isNotEqualTo(planted);
         assertThat(orders(planted)).isEqualTo(401);
     }
 
@@ -241,7 +241,7 @@ class WebSessionIT extends BaseIntegration {
     @DisplayName("la limpieza borra las muertas y deja las vivas")
     void cleanup() {
         logsIn("web");
-        String viva = cookie(logsIn("web"), SESION);
+        String viva = cookie(logsIn("web"), SESSION);
         jdbcTemplate.update("update web_session set closed_at = now() where id_hash = "
                 + "(select id_hash from web_session where closed_at is null order by created_at limit 1)");
 

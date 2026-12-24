@@ -187,7 +187,7 @@ class AffiliateFlowIT extends BaseIntegration {
         assertThat(number(statistics, "approvedCents")).isZero();
         assertThat(number(statistics, "paidCents")).isZero();
 
-        List<Map<String, Object>> commissions = lista(dashboardAfterSale, "recentCommissions");
+        List<Map<String, Object>> commissions = list(dashboardAfterSale, "recentCommissions");
         assertThat(commissions).hasSize(1);
         Map<String, Object> commission = commissions.get(0);
         assertThat(number(commission, AMOUNT_CENTS_FIELD)).isEqualTo(expectedCommission);
@@ -562,7 +562,7 @@ class AffiliateFlowIT extends BaseIntegration {
         Map<String, Object> buyerDashboard = json(HttpMethod.GET, ME_AFFILIATE, compradorToken, null, 200);
         assertThat(number(map(buyerDashboard, "stats"), "pendingCents")).as("el comprador no ve comisión ajena")
                 .isZero();
-        assertThat(lista(buyerDashboard, "recentCommissions")).isEmpty();
+        assertThat(list(buyerDashboard, "recentCommissions")).isEmpty();
     }
 
     /** Sin cuenta no hay panel de afiliado ni solicitud de cobro. */
@@ -705,7 +705,7 @@ class AffiliateFlowIT extends BaseIntegration {
     }
 
     private String mainCode(Map<String, Object> panel) {
-        List<Map<String, Object>> codes = lista(panel, "codes");
+        List<Map<String, Object>> codes = list(panel, "codes");
         assertThat(codes).as("el afiliado tiene al menos un código").isNotEmpty();
         return String.valueOf(codes.get(0).get(CODE_FIELD));
     }
@@ -866,7 +866,7 @@ class AffiliateFlowIT extends BaseIntegration {
     }
 
     @SuppressWarnings("unchecked")
-    private List<Map<String, Object>> lista(Map<String, Object> body, String campo) {
+    private List<Map<String, Object>> list(Map<String, Object> body, String campo) {
         return (List<Map<String, Object>>) body.get(campo);
     }
 

@@ -181,8 +181,8 @@ class YunExpressGroupedDeclarationTest {
      */
     private void assertsThatEachParcelDeclaresWhatItCarries(Order order, List<ParcelSplitter.Bin> parcels) {
         for (ParcelSplitter.Bin parcel : parcels) {
-            List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcel);
-            assertThat(lines.stream().mapToInt(OrderDeclaration.Linea::quantity).sum())
+            List<OrderDeclaration.Line> lines = declaration.parcelLines(order, parcel);
+            assertThat(lines.stream().mapToInt(OrderDeclaration.Line::quantity).sum())
                     .as("unidades declaradas = unidades del bulto").isEqualTo(parcel.units().size());
             assertThat(lines.stream().mapToDouble(l -> l.quantity() * l.unitAmount()).sum())
                     .as("valor declarado = valor del bulto").isEqualTo(parcel.valueCents() / 100.0, within(0.01));
@@ -202,7 +202,7 @@ class YunExpressGroupedDeclarationTest {
         Order order = orderWith(a, b);
         List<ParcelSplitter.Bin> parcels = allocate(order, 0);
 
-        List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcels.get(0));
+        List<OrderDeclaration.Line> lines = declaration.parcelLines(order, parcels.get(0));
 
         assertThat(parcels).hasSize(1);
         assertThat(lines).singleElement().satisfies(l -> {
@@ -248,7 +248,7 @@ class YunExpressGroupedDeclarationTest {
         Order order = orderWith(items);
         List<ParcelSplitter.Bin> parcels = allocate(order, 0);
 
-        List<OrderDeclaration.Linea> lines = declaration.parcelLines(order, parcels.get(0));
+        List<OrderDeclaration.Line> lines = declaration.parcelLines(order, parcels.get(0));
 
         assertThat(lines).hasSize(2);
         assertThat(lines).allSatisfy(l -> assertThat(l.mpid().length()).isLessThanOrEqualTo(2350));

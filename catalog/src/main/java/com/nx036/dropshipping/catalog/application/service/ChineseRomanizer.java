@@ -30,8 +30,8 @@ public final class ChineseRomanizer {
     /** Lo que el script recorta de los extremos: espacios y paréntesis sueltos. */
     private static final Pattern EDGES = Pattern.compile("^[ ()（）]++|(?<![ ()（）])[ ()（）]++$");
 
-    private static final Pattern PARENTESIS_ABRE = Pattern.compile("\\(\\s*+");
-    private static final Pattern PARENTESIS_CIERRA = Pattern.compile("\\s*+\\)");
+    private static final Pattern OPENING_PARENTHESIS = Pattern.compile("\\(\\s*+");
+    private static final Pattern CLOSING_PARENTHESIS = Pattern.compile("\\s*+\\)");
     private static final Pattern LOWERCASE_AFTER_PARENTHESIS = Pattern.compile("\\(([a-z])");
     private static final Pattern SPACES = Pattern.compile("\\s++", Pattern.UNICODE_CHARACTER_CLASS);
 
@@ -197,8 +197,8 @@ public final class ChineseRomanizer {
     }
 
     private static String fix(String text) {
-        String outside = PARENTESIS_ABRE.matcher(text).replaceAll(" (");
-        outside = PARENTESIS_CIERRA.matcher(outside).replaceAll(") ");
+        String outside = OPENING_PARENTHESIS.matcher(text).replaceAll(" (");
+        outside = CLOSING_PARENTHESIS.matcher(outside).replaceAll(") ");
         outside = LOWERCASE_AFTER_PARENTHESIS.matcher(outside)
                 .replaceAll(m -> "(" + m.group(1).toUpperCase(Locale.ROOT));
         return SPACES.matcher(outside).replaceAll(" ").strip();

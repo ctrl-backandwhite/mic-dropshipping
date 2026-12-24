@@ -7,7 +7,7 @@ package com.nx036.dropshipping.common.api.validation;
 public final class NoMarkup {
 
     public static final String REGEXP = "[^<>]*";
-    public static final String CODIGO = "NAME_MARKUP_NOT_ALLOWED";
+    public static final String CODE = "NAME_MARKUP_NOT_ALLOWED";
 
     private NoMarkup() {
     }

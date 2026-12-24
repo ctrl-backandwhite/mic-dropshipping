@@ -45,7 +45,7 @@ import static org.mockito.Mockito.verify;
 class ActivationWithCodeIT extends BaseIntegration {
 
     private static final String PASSWORD = "Str0ngP@ssword!";
-    private static final Pattern CODIGO = Pattern.compile(">(\\d{6})</p>");
+    private static final Pattern CODE = Pattern.compile(">(\\d{6})</p>");
 
     @MockitoBean
     private EmailQueueService emailQueue;
@@ -64,12 +64,12 @@ class ActivationWithCodeIT extends BaseIntegration {
     private String lastCode() {
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
         verify(emailQueue, atLeastOnce()).send(eq(email), anyString(), anyString(), vars.capture());
-        Matcher m = CODIGO.matcher((String) vars.getValue().get("bodyHtml"));
+        Matcher m = CODE.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).isTrue();
         return m.group(1);
     }
 
-    private static String otro(String codeText) {
+    private static String another(String codeText) {
         return "000000".equals(codeText) ? "111111" : "000000";
     }
 
@@ -87,8 +87,8 @@ class ActivationWithCodeIT extends BaseIntegration {
     @DisplayName("el código bueno activa y cada fallo queda escrito aunque la petición acabe en error")
     void everyFailureIsPersisted() {
         String bueno = lastCode();
-        assertThatThrownBy(() -> userUseCase.activate(email, otro(bueno))).isInstanceOf(BusinessException.class);
-        assertThatThrownBy(() -> userUseCase.activate(email, otro(bueno))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
+        assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
 
         assertThat(attempts()).isEqualTo(2);
         userUseCase.activate(email, bueno);
@@ -100,7 +100,7 @@ class ActivationWithCodeIT extends BaseIntegration {
     void capPerCode() {
         String bueno = lastCode();
         for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
-            assertThatThrownBy(() -> userUseCase.activate(email, otro(bueno))).isInstanceOf(BusinessException.class);
+            assertThatThrownBy(() -> userUseCase.activate(email, another(bueno))).isInstanceOf(BusinessException.class);
         }
 
         assertThatThrownBy(() -> userUseCase.activate(email, bueno)).isInstanceOf(BusinessException.class);
@@ -111,7 +111,7 @@ class ActivationWithCodeIT extends BaseIntegration {
     @DisplayName("pedir otro código da 5 intentos nuevos, pero no pasa de 10 en 24 h")
     void resendingDoesNotRestoreTheDailyCap() {
         for (int round = 0; round < 2; round++) {
-            String bad = otro(lastCode());
+            String bad = another(lastCode());
             for (int i = 0; i < UserUseCaseImpl.ACTIVATION_CODE_MAX_ATTEMPTS; i++) {
                 assertThatThrownBy(() -> userUseCase.activate(email, bad)).isInstanceOf(BusinessException.class);
             }
@@ -126,7 +126,7 @@ class ActivationWithCodeIT extends BaseIntegration {
     @Test
     @DisplayName("20 intentos A LA VEZ no prueban más de 5 códigos")
     void concurrentAttemptsDoNotExceedTheCap() throws Exception {
-        String bad = otro(lastCode());
+        String bad = another(lastCode());
         ExecutorService threads = Executors.newFixedThreadPool(20);
         try {
             List<Callable<Boolean>> tasks = new ArrayList<>();

@@ -47,7 +47,7 @@ class WebSessionFilterTest {
 
     private static MockHttpServletRequest request(String method, String path, String id) {
         MockHttpServletRequest req = new MockHttpServletRequest(method, path);
-        req.setCookies(new Cookie(WebSessionCookies.SESION, id));
+        req.setCookies(new Cookie(WebSessionCookies.SESSION, id));
         return req;
     }
 

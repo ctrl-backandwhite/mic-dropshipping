@@ -176,7 +176,7 @@ public class YunfulfillmentPackOrderService {
         }
         WarehouseStatus anterior = reg.getWarehouseStatus();
         boolean departed = status.departedAt() != null || status.status() == WarehouseStatus.ENVIADA;
-        boolean repacked = status.reempaquetadoEl() != null || departed;
+        boolean repacked = status.repackedAt() != null || departed;
 
         markArrivals(reg.getOrderId(), status.arrivals());
         if (repacked) {
@@ -187,8 +187,8 @@ public class YunfulfillmentPackOrderService {
         reg.setArrivedCount((int) status.arrivals().values().stream().filter(t -> t != null).count());
         reg.setExpectedCount(status.arrivals().size());
         reg.setWarehouseFeeCnyCents(status.costeCnyCents());
-        if (status.reempaquetadoEl() != null) {
-            reg.setPackedAt(status.reempaquetadoEl());
+        if (status.repackedAt() != null) {
+            reg.setPackedAt(status.repackedAt());
         } else if (repacked && reg.getPackedAt() == null) {
             reg.setPackedAt(status.departedAt() != null ? status.departedAt() : now);
         }
@@ -346,17 +346,17 @@ public class YunfulfillmentPackOrderService {
         for (ReadyOrder r : ready) {
             readyIds.add(r.order().getId());
         }
-        Map<Clave, PackOrderRegistrationEntity> existing = new HashMap<>();
+        Map<GroupKey, PackOrderRegistrationEntity> existing = new HashMap<>();
         if (!readyIds.isEmpty()) {
             for (PackOrderRegistrationEntity r : repository.findByOrderIdIn(readyIds)) {
-                existing.put(new Clave(r.getOrderId(), r.getDispatchGroup()), r);
+                existing.put(new GroupKey(r.getOrderId(), r.getDispatchGroup()), r);
             }
         }
-        Set<Clave> readyKeys = new HashSet<>();
+        Set<GroupKey> readyKeys = new HashSet<>();
         int detected = 0;
         for (ReadyOrder r : ready) {
             for (ReadyGroup g : r.groups()) {
-                Clave key = new Clave(r.order().getId(), g.group());
+                GroupKey key = new GroupKey(r.order().getId(), g.group());
                 readyKeys.add(key);
                 PackOrderRegistrationEntity reg = existing.get(key);
                 try {
@@ -376,7 +376,7 @@ public class YunfulfillmentPackOrderService {
         int removed = 0;
         for (PackOrderRegistrationEntity p : repository
                 .findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.PENDING))) {
-            if (!readyKeys.contains(new Clave(p.getOrderId(), p.getDispatchGroup()))) {
+            if (!readyKeys.contains(new GroupKey(p.getOrderId(), p.getDispatchGroup()))) {
                 // Ya no está listo (compra cancelada, guía anulada...): enviarlo con datos viejos sería un error.
                 repository.delete(p);
                 removed++;
@@ -596,7 +596,7 @@ public class YunfulfillmentPackOrderService {
     }
 
     /** La clave de un pedido de almacén: el pedido de cliente y su grupo de salida. */
-    private record Clave(UUID orderId, int group) {
+    private record GroupKey(UUID orderId, int group) {
     }
 
     /**

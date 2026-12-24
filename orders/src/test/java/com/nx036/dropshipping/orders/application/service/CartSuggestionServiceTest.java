@@ -10,7 +10,7 @@ import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
-import com.nx036.dropshipping.orders.application.service.CartSuggestionService.Linea;
+import com.nx036.dropshipping.orders.application.service.CartSuggestionService.Line;
 import com.nx036.dropshipping.orders.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.orders.application.service.CartSuggestionService.Suggestion;
 import com.nx036.dropshipping.orders.application.service.CartSuggestionService.Suggestions;
@@ -228,7 +228,7 @@ class CartSuggestionServiceTest {
     }
 
     private Suggestions query() {
-        return service.forTarget(List.of(new Linea(inCart, null, 1)), "es");
+        return service.forTarget(List.of(new Line(inCart, null, 1)), "es");
     }
 
     private static List<UUID> ids(Suggestions s) {
@@ -253,8 +253,8 @@ class CartSuggestionServiceTest {
         assertEquals(70, output.packageBox().weightGrams());
         assertEquals(1_930, output.packageBox().freeGrams());
         assertEquals(1, output.packageBox().parcels());
-        assertFalse(output.packageBox().envioGratis());
-        assertEquals("3.70 €", output.packageBox().envioFormatted());
+        assertFalse(output.packageBox().freeShipping());
+        assertEquals("3.70 €", output.packageBox().shippingFormatted());
         // En España cada gramo cuenta: prometer «sin pagar más» sería falso.
         assertNull(output.packageBox().gramsWithoutPayingMore());
         Suggestion s = output.items().getFirst();
@@ -274,8 +274,8 @@ class CartSuggestionServiceTest {
 
         Suggestions output = query();
 
-        assertTrue(output.packageBox().envioGratis());
-        assertEquals("0.00 €", output.packageBox().envioFormatted());
+        assertTrue(output.packageBox().freeShipping());
+        assertEquals("0.00 €", output.packageBox().shippingFormatted());
         assertEquals(ShippingEffect.SIGUE_GRATIS, output.items().getFirst().effect());
         assertNull(output.items().getFirst().differenceFormatted());
     }
@@ -353,7 +353,7 @@ class CartSuggestionServiceTest {
     void severalParcels() {
         product(inCart, 1_500, 0);
 
-        Suggestions output = service.forTarget(List.of(new Linea(inCart, null, 2)), "es");
+        Suggestions output = service.forTarget(List.of(new Line(inCart, null, 2)), "es");
 
         assertEquals(2, output.packageBox().parcels());
         assertEquals(3_000, output.packageBox().weightGrams());

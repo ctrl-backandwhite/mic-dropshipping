@@ -72,7 +72,7 @@ class AdminJourneyIT extends BaseIntegration {
     private static final String OWN_IP = "10." + ThreadLocalRandom.current().nextInt(1, 250) + "."
             + ThreadLocalRandom.current().nextInt(1, 250) + "." + ThreadLocalRandom.current().nextInt(1, 250);
 
-    private static final String CLAVE_ADMIN = "CertAdmin123!";
+    private static final String ADMIN_PASSWORD = "CertAdmin123!";
     private static final String CATEGORY_SLUG = "cert-recorrido-admin";
     private static final String EMPTY_CATEGORY_SLUG = "cert-categoria-vacia";
 
@@ -164,7 +164,7 @@ class AdminJourneyIT extends BaseIntegration {
     private List<DynamicTest> accessBlock() {
         return List.of(step("Entra con sus credenciales y recibe un token con el rol ADMIN", () -> {
             Reply r = call(HttpMethod.POST, "/api/auth/login", null,
-                    Map.of("email", emailAdmin, "password", CLAVE_ADMIN));
+                    Map.of("email", emailAdmin, "password", ADMIN_PASSWORD));
             assertThat(r.status()).isEqualTo(200);
             tokenAdmin = r.body().get("token").asText();
             assertThat(r.body().get("user").get("role").asText()).isEqualTo("ADMIN");
@@ -1761,7 +1761,7 @@ class AdminJourneyIT extends BaseIntegration {
                 "INSERT INTO users (id, email, password_hash, role, active, language, display_name,"
                         + " failed_login_count, created_at, updated_at)"
                         + " VALUES (?, ?, ?, ?, true, 'es', ?, 0, now(), now())",
-                id, email, passwordEncoder.encode(CLAVE_ADMIN), role, "Cert " + role);
+                id, email, passwordEncoder.encode(ADMIN_PASSWORD), role, "Cert " + role);
     }
 
     private void insertCurrency(String codeText, String name, String symbol, String locale, String rate) {

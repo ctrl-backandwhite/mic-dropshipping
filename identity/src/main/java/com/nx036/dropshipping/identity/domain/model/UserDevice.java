@@ -26,8 +26,8 @@ public class UserDevice {
     private UUID userId;
     private String pushToken;
     private String platform;
-    private Instant creadoEl;
-    private Instant ultimaSenal;
+    private Instant createdAt;
+    private Instant lastSeenAt;
     /** versionCode que informa la app en {@code X-App-Version}; {@code null} si nunca lo mandó. */
     private Integer appVersionCode;
     /** Idioma del dueño del dispositivo. Solo lo rellena {@code desactualizados}; en el resto va {@code null}. */

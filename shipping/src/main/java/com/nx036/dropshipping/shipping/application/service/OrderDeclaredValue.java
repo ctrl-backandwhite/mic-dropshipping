@@ -69,7 +69,7 @@ public final class OrderDeclaredValue {
     }
 
     /** Una línea de declaración de un bulto: cuántas unidades, cuánto vale en total y a cuánto sale cada una. */
-    public record Linea(String key, int quantity, long totalCents, long unitCents) {
+    public record Line(String key, int quantity, long totalCents, long unitCents) {
 
         /** Lo que se declara de verdad: el unitario redondeado hacia arriba por las unidades. */
         public long declaredCents() {
@@ -78,15 +78,15 @@ public final class OrderDeclaredValue {
     }
 
     /** El reparto de un bulto. */
-    public record Parcel(List<Linea> lines) {
+    public record Parcel(List<Line> lines) {
 
         /** Valor declarado del bulto: la suma de lo que declara cada línea. */
         public long valorCents() {
-            return lines.stream().mapToLong(Linea::declaredCents).sum();
+            return lines.stream().mapToLong(Line::declaredCents).sum();
         }
 
         /** La línea de esa clave, o {@code null} si el bulto no la lleva. */
-        public Linea de(String key) {
+        public Line de(String key) {
             return lines.stream().filter(l -> l.key().equals(key)).findFirst().orElse(null);
         }
     }
@@ -146,12 +146,12 @@ public final class OrderDeclaredValue {
             Map<String, long[]> keys = byParcel.get(b);
             long[] goods = keys.values().stream().mapToLong(v -> v[0]).toArray();
             long[] lineFreight = splitProportionally(porte[b], goods);
-            List<Linea> lines = new ArrayList<>();
+            List<Line> lines = new ArrayList<>();
             int n = 0;
             for (Map.Entry<String, long[]> e : keys.entrySet()) {
                 long total = e.getValue()[0] + duties[b][n] + lineFreight[n];
                 int quantity = (int) e.getValue()[1];
-                lines.add(new Linea(e.getKey(), quantity, total, ceiling(total, quantity)));
+                lines.add(new Line(e.getKey(), quantity, total, ceiling(total, quantity)));
                 n++;
             }
             out.add(new Parcel(List.copyOf(lines)));

@@ -303,7 +303,7 @@ public interface AdminCatalogApi {
             + "their last announcement', capped per call. For changes made by direct SQL, which the automatic "
             + "marking cannot see.")
     @PostMapping("/bus/reanunciar")
-    ResponseEntity<ReannouncementView> reanunciarAlBus(@Valid @RequestBody ReannounceToBusDtoIn req);
+    ResponseEntity<ReannouncementView> reannounceToBus(@Valid @RequestBody ReannounceToBusDtoIn req);
 
     @Operation(summary = "Put the given-up announcements back in the queue and reset their attempt counter")
     @PostMapping("/bus/anuncios-fallidos/reintentar")

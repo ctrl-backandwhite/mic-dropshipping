@@ -139,7 +139,7 @@ public class PartnerWebhookDispatcherService {
                     .header("X-NX036-Event", eventType).header("X-NX036-Attempt", String.valueOf(attempt))
                     .POST(HttpRequest.BodyPublishers.ofString(payload, StandardCharsets.UTF_8)).build();
             HttpResponse<String> res = httpClient.send(req,
-                    BoundedBody.text(BoundedBody.CONFIRMACION, Duration.ofSeconds(10)));
+                    BoundedBody.text(BoundedBody.ACKNOWLEDGEMENT, Duration.ofSeconds(10)));
             boolean ok = res.statusCode() >= 200 && res.statusCode() < 300;
             finish(id, attempt, ok ? "SUCCESS" : retryStatus(attempt), res.statusCode(), truncate(res.body(), 1000),
                     ok ? null : nextRetry(attempt));

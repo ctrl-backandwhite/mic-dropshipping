@@ -42,7 +42,7 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
     private static final String IMAGES = "/api/admin/catalog/products/%s/images";
     private static final String IMAGE_ORDER = "/api/admin/catalog/products/%s/images/order";
     private static final String VIDEO = "/api/admin/catalog/products/%s/video";
-    private static final String URL_DE_ORIGEN = "/api/admin/catalog/products/%s/source-url";
+    private static final String SOURCE_URL = "/api/admin/catalog/products/%s/source-url";
     private static final String PRODUCT = "/api/admin/catalog/products/%s";
     private static final String VARIANT_VALUE = "/api/admin/catalog/variant-values/%s";
     private static final String REVIEWER = "REVIEWER";
@@ -213,7 +213,7 @@ class BffEndpointAuthorizationIT extends BaseIntegration {
     /** PERMITIDO: corregir el enlace a la oferta de origen, que es contra lo que coteja las fotos. */
     @Test
     void editSourceUrl_reviewer_isAllowed() {
-        client.put().uri(String.format(URL_DE_ORIGEN, UUID.randomUUID()))
+        client.put().uri(String.format(SOURCE_URL, UUID.randomUUID()))
                 .header("Authorization", bearer(jwt.userToken(REVIEWER))).header("Content-Type", "application/json")
                 .bodyValue("{\"sourceUrl\":\"https://detail.1688.com/offer/1.html\"}").exchange().expectStatus()
                 .value(s -> assertThat(s).isNotIn(401, 403));

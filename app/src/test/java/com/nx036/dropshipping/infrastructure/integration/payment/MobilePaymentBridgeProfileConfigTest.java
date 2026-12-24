@@ -23,12 +23,12 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class MobilePaymentBridgeProfileConfigTest {
 
-    private static final String CLAVE = "nexadrop.mobile.payment-bridge-base-url";
+    private static final String KEY = "nexadrop.mobile.payment-bridge-base-url";
 
     private String valorEn(String file) throws IOException {
         List<PropertySource<?>> fuentes = new YamlPropertySourceLoader().load(file, new ClassPathResource(file));
         for (PropertySource<?> source : fuentes) {
-            Object valor = source.getProperty(CLAVE);
+            Object valor = source.getProperty(KEY);
             if (valor != null) {
                 return valor.toString();
             }

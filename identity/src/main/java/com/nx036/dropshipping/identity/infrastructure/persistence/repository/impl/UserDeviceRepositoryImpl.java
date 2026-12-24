@@ -76,7 +76,7 @@ public class UserDeviceRepositoryImpl implements UserDeviceRepository {
 
     private static UserDevice toModel(UserDeviceEntity e) {
         return UserDevice.builder().id(e.getId()).userId(e.getUser() != null ? e.getUser().getId() : null)
-                .pushToken(e.getPushToken()).platform(e.getPlatform()).creadoEl(e.getCreatedAt())
-                .ultimaSenal(e.getLastSeenAt()).appVersionCode(e.getAppVersionCode()).build();
+                .pushToken(e.getPushToken()).platform(e.getPlatform()).createdAt(e.getCreatedAt())
+                .lastSeenAt(e.getLastSeenAt()).appVersionCode(e.getAppVersionCode()).build();
     }
 }

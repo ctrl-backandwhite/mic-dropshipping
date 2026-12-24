@@ -21,7 +21,7 @@ public final class OrderDtos {
     private OrderDtos() {
     }
 
-    public record AddressInput(@NotBlank @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO) String fullName,
+    public record AddressInput(@NotBlank @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE) String fullName,
             String phone, String email, @NotBlank String line1, String line2, @NotBlank String city, String state,
             String postalCode, @NotBlank String country, @Size(max = 50) String houseNumber) {
 

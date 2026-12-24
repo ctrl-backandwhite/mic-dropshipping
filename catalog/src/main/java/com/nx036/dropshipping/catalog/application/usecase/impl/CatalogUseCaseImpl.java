@@ -198,7 +198,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     private final SupplierRepository supplierRepository;
 
     /** Un solo carácter Han basta para saber que ese texto no se le puede enseñar a quien compra. */
-    private static final java.util.regex.Pattern TIENE_CHINO = java.util.regex.Pattern.compile("[\\p{IsHan}]");
+    private static final java.util.regex.Pattern HAS_CHINESE = java.util.regex.Pattern.compile("[\\p{IsHan}]");
     private final CategoryRepository categoryRepository;
     /**
      * Completa HS code, material, uso, batería y medidas de paquete desde el perfil
@@ -307,7 +307,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
     }
 
     private static boolean hasChinese(String text) {
-        return text != null && TIENE_CHINO.matcher(text).find();
+        return text != null && HAS_CHINESE.matcher(text).find();
     }
 
     @Override
@@ -3373,7 +3373,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional
-    public ReannouncementView reanunciarAlBus(List<String> externalIds, boolean changedSinceAnnouncement,
+    public ReannouncementView reannounceToBus(List<String> externalIds, boolean changedSinceAnnouncement,
             Integer limit) {
         int tope = limit == null
                 ? ReannounceToBusDtoIn.MAX_PER_CALL

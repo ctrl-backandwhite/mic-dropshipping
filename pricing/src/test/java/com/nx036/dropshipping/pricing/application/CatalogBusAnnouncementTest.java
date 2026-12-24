@@ -179,7 +179,7 @@ class CatalogBusAnnouncementTest {
         when(productJpaRepository.verifiedExternalIds(List.of("A", "B"))).thenReturn(List.of("A"));
         when(productJpaRepository.markForAnnouncementByExternalId(List.of("A", "B"))).thenReturn(1);
 
-        ReannouncementView r = useCase.reanunciarAlBus(List.of("A", "B", "A", " "), false, null);
+        ReannouncementView r = useCase.reannounceToBus(List.of("A", "B", "A", " "), false, null);
 
         assertThat(r.marcados()).isEqualTo(1);
         assertThat(r.noMarcados()).containsExactly("B");
@@ -193,7 +193,7 @@ class CatalogBusAnnouncementTest {
         when(productJpaRepository.verifiedExternalIds(any())).thenReturn(List.of());
         when(productJpaRepository.markForAnnouncementByExternalId(any())).thenReturn(0);
 
-        useCase.reanunciarAlBus(ids, false, null);
+        useCase.reannounceToBus(ids, false, null);
 
         verify(productJpaRepository, org.mockito.Mockito.times(3)).markForAnnouncementByExternalId(any());
     }
@@ -205,7 +205,7 @@ class CatalogBusAnnouncementTest {
         when(productJpaRepository.verifiedIdsChangedSinceAnnouncement(any())).thenReturn(tres);
         when(productJpaRepository.markForAnnouncementByIds(any())).thenReturn(2);
 
-        ReannouncementView r = useCase.reanunciarAlBus(null, true, 2);
+        ReannouncementView r = useCase.reannounceToBus(null, true, 2);
 
         assertThat(r.marcados()).isEqualTo(2);
         assertThat(r.quedanMas()).isTrue();

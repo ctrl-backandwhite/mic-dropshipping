@@ -150,7 +150,7 @@ public final class BulkProductFields {
     }
 
     /** Ficha comercial: certificaciones, origen del envío, plazo, vídeos y datos de dropshipping. */
-    private static final Pattern TIENE_CHINO = Pattern.compile("[\\p{IsHan}]");
+    private static final Pattern HAS_CHINESE = Pattern.compile("[\\p{IsHan}]");
 
     /**
      * ¿Este valor que llega borraría un texto ya romanizado para poner el chino de vuelta?
@@ -164,8 +164,8 @@ public final class BulkProductFields {
      * previo se romaniza al guardarlo ({@link ChineseRomanizer#place}).
      */
     private static boolean wouldOverwriteLatinWithChinese(String stored, String thatArrives) {
-        return stored != null && !stored.isBlank() && !TIENE_CHINO.matcher(stored).find()
-                && TIENE_CHINO.matcher(thatArrives).find();
+        return stored != null && !stored.isBlank() && !HAS_CHINESE.matcher(stored).find()
+                && HAS_CHINESE.matcher(thatArrives).find();
     }
 
     public static void applyCommercialFields(ProductEntity p, BulkProductDtoIn r) {

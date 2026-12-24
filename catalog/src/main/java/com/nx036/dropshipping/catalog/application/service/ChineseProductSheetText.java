@@ -12,14 +12,14 @@ import java.util.regex.Pattern;
 public final class ChineseProductSheetText {
 
     /** El descriptor del widget de 1688, con comillas o escapadas. Lleva títulos en chino dentro. */
-    private static final Pattern WIDGET_DE_1688 = Pattern.compile("(?:\"|&quot;|&#34;)styleType(?:\"|&quot;|&#34;)");
+    private static final Pattern WIDGET_FROM_1688 = Pattern.compile("(?:\"|&quot;|&#34;)styleType(?:\"|&quot;|&#34;)");
 
     private ChineseProductSheetText() {
     }
 
     /** ¿Vale como texto chino de una ficha? Lleva ideogramas y no es el widget de 1688. */
     public static boolean esUtil(String text) {
-        return ProductSeoMetadata.hasCjk(text) && !WIDGET_DE_1688.matcher(text).find();
+        return ProductSeoMetadata.hasCjk(text) && !WIDGET_FROM_1688.matcher(text).find();
     }
 
     /**

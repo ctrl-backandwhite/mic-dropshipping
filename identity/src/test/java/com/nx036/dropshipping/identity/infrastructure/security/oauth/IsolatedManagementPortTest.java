@@ -29,8 +29,8 @@ class IsolatedManagementPortTest {
 
     private int resolves(String propertyValue) {
         DefaultSecurityConfig config = new DefaultSecurityConfig();
-        ReflectionTestUtils.setField(config, "puertoDeGestion", propertyValue);
-        ReflectionTestUtils.setField(config, "puertoDeLaAplicacion", APPLICATION_PORT);
+        ReflectionTestUtils.setField(config, "managementPort", propertyValue);
+        ReflectionTestUtils.setField(config, "applicationPort", APPLICATION_PORT);
         return config.managementPortIsolated();
     }
 

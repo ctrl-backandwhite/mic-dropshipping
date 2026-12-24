@@ -50,13 +50,13 @@ class VariantMeasuresTest {
         return new VariantData(v.getId(), grams, null, null, null);
     }
 
-    private void aplica(PackageBox packageBox, VariantData... rows) {
+    private void apply(PackageBox packageBox, VariantData... rows) {
         VariantMeasures.apply(product, new AdminMeasuresDtoIn(packageBox, List.of(rows)));
     }
 
     @Test
     void changesOnlyTheGivenVariants() {
-        aplica(null, new VariantData(l.getId(), 395, 300, 200, 40));
+        apply(null, new VariantData(l.getId(), 395, 300, 200, 40));
 
         assertThat(l.getWeightGrams()).isEqualTo(395);
         assertThat(List.of(l.getLengthMm(), l.getWidthMm(), l.getHeightMm())).containsExactly(300, 200, 40);
@@ -69,7 +69,7 @@ class VariantMeasuresTest {
     void packageWeightChangesTheOneUsedToQuoteShipping() {
         l.setPackageWeightGrams(500);
 
-        aplica(null, weight(l, 420));
+        apply(null, weight(l, 420));
 
         assertThat(ProductWeight.unitGrams(product, l)).isEqualTo(420);
         assertThat(l.getWeightGrams()).isEqualTo(375);
@@ -79,7 +79,7 @@ class VariantMeasuresTest {
     void productWeightIsThatOfItsLightestActiveVariant() {
         product.getVariants().add(variant(100, false));
 
-        aplica(null, weight(s, 400), weight(l, 390));
+        apply(null, weight(s, 400), weight(l, 390));
 
         assertThat(product.getWeightGrams()).isEqualTo(390);
     }
@@ -97,7 +97,7 @@ class VariantMeasuresTest {
     void aVariantMeasureCanBeCleared() {
         l.setLengthMm(300);
 
-        aplica(null, weight(l, 375));
+        apply(null, weight(l, 375));
 
         assertThat(l.getLengthMm()).isNull();
     }
@@ -107,7 +107,7 @@ class VariantMeasuresTest {
     @NullSource
     @ValueSource(ints = {0, -5, 100_001})
     void anImpossibleWeightSavesNothing(Integer bad) {
-        assertThatThrownBy(() -> aplica(new PackageBox(1, 1, 1), weight(s, 350), weight(l, bad)))
+        assertThatThrownBy(() -> apply(new PackageBox(1, 1, 1), weight(s, 350), weight(l, bad)))
                 .isInstanceOf(ArgumentException.class);
 
         assertThat(s.getWeightGrams()).isEqualTo(330);
@@ -117,22 +117,22 @@ class VariantMeasuresTest {
     @ParameterizedTest
     @CsvSource({"0,10,10", "10,-1,10", "10,10,10001"})
     void anOutOfRangeMeasureIsRejected(int largo, int width, int alto) {
-        assertThatThrownBy(() -> aplica(null, new VariantData(l.getId(), 375, largo, width, alto)))
+        assertThatThrownBy(() -> apply(null, new VariantData(l.getId(), 375, largo, width, alto)))
                 .isInstanceOf(ArgumentException.class);
-        assertThatThrownBy(() -> aplica(new PackageBox(largo, width, alto))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> apply(new PackageBox(largo, width, alto))).isInstanceOf(ArgumentException.class);
     }
 
     @Test
     void thePackageCannotBeLeftMissingAMeasure() {
-        assertThatThrownBy(() -> aplica(new PackageBox(10, null, 10))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> apply(new PackageBox(10, null, 10))).isInstanceOf(ArgumentException.class);
     }
 
     @Test
     void aForeignOrRepeatedVariantIsRejected() {
         ProductVariantEntity foreign = variant(200, true);
 
-        assertThatThrownBy(() -> aplica(null, weight(foreign, 210))).isInstanceOf(ArgumentException.class);
-        assertThatThrownBy(() -> aplica(null, weight(l, 380), weight(l, 390))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> apply(null, weight(foreign, 210))).isInstanceOf(ArgumentException.class);
+        assertThatThrownBy(() -> apply(null, weight(l, 380), weight(l, 390))).isInstanceOf(ArgumentException.class);
         assertThat(l.getWeightGrams()).isEqualTo(375);
     }
 }

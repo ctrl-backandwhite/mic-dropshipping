@@ -77,7 +77,7 @@ class BusAnnouncementSchedulerTest {
         set("enabled", true);
         set("maxAttempts", 5);
         // El lote se ejecuta en el hilo de la prueba: así se comprueba el resultado sin esperas ni relojes.
-        scheduler.orquestador = Runnable::run;
+        scheduler.orchestrator = Runnable::run;
     }
 
     // ────────────────────────────────────────────── lo que se publica
@@ -328,7 +328,7 @@ class BusAnnouncementSchedulerTest {
     @Test
     void theBatchDoesNotRunOnTheSchedulerThread() {
         AtomicInteger requests = new AtomicInteger();
-        scheduler.orquestador = task -> requests.incrementAndGet(); // se encarga y NO se ejecuta
+        scheduler.orchestrator = task -> requests.incrementAndGet(); // se encarga y NO se ejecuta
         whenSearchingPending(pending(true));
 
         scheduler.announcePending();
@@ -345,7 +345,7 @@ class BusAnnouncementSchedulerTest {
     @Test
     void noBatchStartsWhileThePreviousOneIsRunning() {
         AtomicInteger requests = new AtomicInteger();
-        scheduler.orquestador = task -> requests.incrementAndGet(); // el lote queda «en marcha» para siempre
+        scheduler.orchestrator = task -> requests.incrementAndGet(); // el lote queda «en marcha» para siempre
 
         scheduler.announcePending();
         scheduler.announcePending();
@@ -358,7 +358,7 @@ class BusAnnouncementSchedulerTest {
     void withAnnouncementOffTheSweepDoesNothing() throws Exception {
         set("enabled", false);
         AtomicInteger requests = new AtomicInteger();
-        scheduler.orquestador = task -> requests.incrementAndGet();
+        scheduler.orchestrator = task -> requests.incrementAndGet();
 
         scheduler.announcePending();
 

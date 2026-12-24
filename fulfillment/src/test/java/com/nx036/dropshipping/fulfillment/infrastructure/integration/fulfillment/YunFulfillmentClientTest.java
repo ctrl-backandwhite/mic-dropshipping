@@ -342,7 +342,7 @@ class YunFulfillmentClientTest {
         assertThat(e.status()).isEqualTo(WarehouseStatus.EN_REVISION);
         assertThat(e.arrivals()).containsOnlyKeys("nafmefafefe685752", "ngoanfegnao57421");
         assertThat(e.arrivals().values()).containsOnlyNulls();
-        assertThat(e.reempaquetadoEl()).isNull();
+        assertThat(e.repackedAt()).isNull();
         assertThat(e.departedAt()).isNull();
         assertThat(e.incidents()).isEmpty();
         // Qué se rompe: sumar la tarifa en dólares como si fueran yuanes inflaría el coste del almacén.
@@ -362,7 +362,7 @@ class YunFulfillmentClientTest {
         // Qué se rompe: leerlas como UTC adelantaría ocho horas la llegada y la salida que ve el admin.
         assertThat(e.arrivals().get("SF1")).isEqualTo(Instant.parse("2026-12-07T00:30:00Z"));
         assertThat(e.arrivals().get("SF2")).isNull();
-        assertThat(e.reempaquetadoEl()).isEqualTo(Instant.parse("2026-12-08T02:00:00Z"));
+        assertThat(e.repackedAt()).isEqualTo(Instant.parse("2026-12-08T02:00:00Z"));
         assertThat(e.departedAt()).isEqualTo(Instant.parse("2026-12-08T16:30:00Z"));
     }
 
@@ -375,7 +375,7 @@ class YunFulfillmentClientTest {
         WarehouseOrderStatus e = client.queryOrder("X");
 
         assertThat(e.arrivals().values()).containsOnlyNulls();
-        assertThat(e.reempaquetadoEl()).isNull();
+        assertThat(e.repackedAt()).isNull();
     }
 
     @Test

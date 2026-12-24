@@ -175,7 +175,7 @@ public class WebhookDispatcherService implements OrderWebhooks {
                     .POST(HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)).build();
 
             HttpResponse<String> res = httpClient.send(req,
-                    BoundedBody.text(BoundedBody.CONFIRMACION, Duration.ofSeconds(10)));
+                    BoundedBody.text(BoundedBody.ACKNOWLEDGEMENT, Duration.ofSeconds(10)));
             d.setResponseStatus(res.statusCode());
             d.setResponseBody(truncate(res.body(), 2000));
             if (res.statusCode() >= 200 && res.statusCode() < 300) {

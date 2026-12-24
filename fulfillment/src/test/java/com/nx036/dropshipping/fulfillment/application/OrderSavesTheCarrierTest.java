@@ -146,9 +146,9 @@ class OrderSavesTheCarrierTest {
     private static final UUID PRODUCT = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     /** Las dos opciones que ve el cliente: la de SEGUNDO es más barata que la de YunExpress. */
-    private static final ShippingOption DE_SEGUNDO = new ShippingOption("1868922929754472449", "YunExpress Ordinary",
+    private static final ShippingOption SECOND_CARRIER = new ShippingOption("1868922929754472449", "YunExpress Ordinary",
             767, 8, 15, "SEGUNDO");
-    private static final ShippingOption DE_YUNEXPRESS = new ShippingOption("FZZXR", "Apparel line", 785, 5, 8,
+    private static final ShippingOption YUNEXPRESS_CARRIER = new ShippingOption("FZZXR", "Apparel line", 785, 5, 8,
             "YUNEXPRESS");
 
     private Order stored;
@@ -173,7 +173,7 @@ class OrderSavesTheCarrierTest {
 
         when(router.anyReaches(anyString())).thenReturn(true);
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767, "Transportista",
-                "Standard", 8, 15, "EU", List.of(DE_SEGUNDO, DE_YUNEXPRESS)));
+                "Standard", 8, 15, "EU", List.of(SECOND_CARRIER, YUNEXPRESS_CARRIER)));
         when(referralProgram.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
@@ -222,17 +222,17 @@ class OrderSavesTheCarrierTest {
     @Test
     @DisplayName("elegir una opción de SEGUNDO deja el pedido marcado como de SEGUNDO")
     void savesTheCarrierOfTheChosenOption() {
-        buyChoosing(DE_SEGUNDO.code());
+        buyChoosing(SECOND_CARRIER.code());
 
         assertThat(stored.getShippingCarrier()).as("sin esto, al despachar no se sabe a quién pedirle la guía")
                 .isEqualTo("SEGUNDO");
-        assertThat(stored.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
+        assertThat(stored.getShippingChannelCode()).isEqualTo(SECOND_CARRIER.code());
     }
 
     @Test
     @DisplayName("elegir una opción de YunExpress deja el pedido marcado como de YunExpress")
     void alsoSavesTheOtherCarrier() {
-        buyChoosing(DE_YUNEXPRESS.code());
+        buyChoosing(YUNEXPRESS_CARRIER.code());
 
         assertThat(stored.getShippingCarrier()).isEqualTo("YUNEXPRESS");
         assertThat(stored.getShippingChannelCode()).isEqualTo("FZZXR");
@@ -241,13 +241,13 @@ class OrderSavesTheCarrierTest {
     @Test
     @DisplayName("el cobro cotiza con el enrutador, o la opción del otro transportista no existiría")
     void theChargeAsksBothCarriers() {
-        buyChoosing(DE_SEGUNDO.code());
+        buyChoosing(SECOND_CARRIER.code());
 
         // Si el cobro cotizara solo contra un transportista, la opción de SEGUNDO no aparecería en la
         // cotización de revalidación, se daría por inválida y se caería a la más barata de YunExpress:
         // el cliente elige una cosa y se le cobra y se le envía otra.
         assertThat(stored.getShippingCarrier()).isEqualTo("SEGUNDO");
-        assertThat(stored.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
+        assertThat(stored.getShippingChannelCode()).isEqualTo(SECOND_CARRIER.code());
     }
 
     @Test
@@ -257,7 +257,7 @@ class OrderSavesTheCarrierTest {
 
         assertThat(stored.getShippingChannelCode())
                 .as("el código llega del navegador: aceptarlo sin revalidar dejaría elegir precio")
-                .isEqualTo(DE_SEGUNDO.code());
+                .isEqualTo(SECOND_CARRIER.code());
         assertThat(stored.getShippingCarrier()).isEqualTo("SEGUNDO");
     }
 
@@ -266,7 +266,7 @@ class OrderSavesTheCarrierTest {
     void withoutChoosingTheCheapestIsCharged() {
         buyChoosing(null);
 
-        assertThat(stored.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
+        assertThat(stored.getShippingChannelCode()).isEqualTo(SECOND_CARRIER.code());
         assertThat(stored.getShippingCarrier()).isEqualTo("SEGUNDO");
     }
 
@@ -353,9 +353,9 @@ class OrderSavesTheCarrierTest {
     @Test
     @DisplayName("un transportista que no ofrece ese código no se toma por otro: cae a la más barata")
     void aCarrierNotOfferingTheCodeFallsBackToTheCheapest() {
-        buyChoosing(DE_YUNEXPRESS.code(), "SEGUNDO");
+        buyChoosing(YUNEXPRESS_CARRIER.code(), "SEGUNDO");
 
         assertThat(stored.getShippingCarrier()).as("FZZXR es de YunExpress; SEGUNDO no lo ofrece").isEqualTo("SEGUNDO");
-        assertThat(stored.getShippingChannelCode()).isEqualTo(DE_SEGUNDO.code());
+        assertThat(stored.getShippingChannelCode()).isEqualTo(SECOND_CARRIER.code());
     }
 }

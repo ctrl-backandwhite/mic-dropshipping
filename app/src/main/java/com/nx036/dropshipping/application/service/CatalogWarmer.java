@@ -94,7 +94,7 @@ public class CatalogWarmer {
      * visitas; el resto sigue calentándose sola con el primer visitante, como hasta ahora.
      */
     @Value("${nexadrop.catalogo.precalentar-combinaciones:es:EUR:ES,en:USD:US,es:USD:US,en:EUR:ES}")
-    private List<String> combinaciones;
+    private List<String> combinations;
 
     @Value("${nexadrop.catalogo.precalentar-secciones:6}")
     private int bySection;
@@ -126,7 +126,7 @@ public class CatalogWarmer {
         }
         long start = System.nanoTime();
         int doneOnes = 0;
-        for (String combination : combinaciones) {
+        for (String combination : combinations) {
             String[] parts = combination.split(":");
             // Dos partes o TRES: el país lo añadió el precalentado del precio, que sí lo necesita para
             // dar con la clave. A este le sobra, pero una combinación con país no está mal escrita.
@@ -140,7 +140,7 @@ public class CatalogWarmer {
             }
         }
         if (log.isDebugEnabled()) {
-            log.debug("::> [PRECALENTADO] {} de {} combinaciones en {} ms", doneOnes, combinaciones.size(),
+            log.debug("::> [PRECALENTADO] {} de {} combinaciones en {} ms", doneOnes, combinations.size(),
                     (System.nanoTime() - start) / 1_000_000);
         }
     }
@@ -181,7 +181,7 @@ public class CatalogWarmer {
             return;
         }
         Set<String> doneOnes = new HashSet<>();
-        for (String combination : combinaciones) {
+        for (String combination : combinations) {
             String[] parts = combination.split(":");
             // Tres partes: idioma:DIVISA:PAIS. Con dos —el formato viejo— no se sabe para qué país
             // calentar, y calentar sin país es calentar lo que nadie lee: se salta y queda dicho.

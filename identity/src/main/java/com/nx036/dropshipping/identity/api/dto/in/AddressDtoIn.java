@@ -27,7 +27,7 @@ public class AddressDtoIn {
     @NotBlank
     @Size(max = 120)
     @Schema(description = "Recipient full name", example = "Ada Lovelace")
-    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODIGO)
+    @Pattern(regexp = NoMarkup.REGEXP, message = NoMarkup.CODE)
     private String fullName;
 
     @Size(max = 40)

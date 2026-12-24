@@ -68,7 +68,7 @@ class ImageMirrorServiceTest {
      */
     @BeforeEach
     void runTheBatchOnThisSameThread() {
-        service.orquestador = Runnable::run;
+        service.orchestrator = Runnable::run;
     }
 
     private static ProductImageEntity image(UUID id, String sourceUrl) {

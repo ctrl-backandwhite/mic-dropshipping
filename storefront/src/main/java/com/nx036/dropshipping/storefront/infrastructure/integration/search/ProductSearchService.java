@@ -96,7 +96,7 @@ public class ProductSearchService {
      * <p>Los campos que solo sirven para CASAR ({@code descAll}, {@code attrs}, {@code variants}) tampoco
      * salen: el escaparate no los pinta y el motor los usa dentro del índice, no en la respuesta.
      */
-    private static final Set<String> CAMPOS_PUBLICOS = Set.of("id", "slug", "status", "mainImage", "categoryId",
+    private static final Set<String> PUBLIC_FIELDS = Set.of("id", "slug", "status", "mainImage", "categoryId",
             "categoryName", "rating", "monthlySales", "trendScore", "inventoryCount", "shipFrom", "hasVideo",
             "hasImage", "freeShipping", "selfPickup", "verified", "titleEs", "titleEn", "titlePt", "titleFr", "titleIt",
             "titleDe", "titleNl");
@@ -319,7 +319,7 @@ public class ProductSearchService {
         }
     }
 
-    /** Copia del documento indexado con solo los campos de {@link #CAMPOS_PUBLICOS}. */
+    /** Copia del documento indexado con solo los campos de {@link #PUBLIC_FIELDS}. */
     private static Map<String, Object> publicFieldsOnly(Map<?, ?> source) {
         Map<String, Object> isPublic = new HashMap<>();
         if (source == null) {
@@ -327,7 +327,7 @@ public class ProductSearchService {
         }
         for (Map.Entry<?, ?> campo : source.entrySet()) {
             String key = String.valueOf(campo.getKey());
-            if (CAMPOS_PUBLICOS.contains(key)) {
+            if (PUBLIC_FIELDS.contains(key)) {
                 isPublic.put(key, campo.getValue());
             }
         }

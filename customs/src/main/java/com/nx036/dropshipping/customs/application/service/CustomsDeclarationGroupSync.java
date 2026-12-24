@@ -43,7 +43,7 @@ public class CustomsDeclarationGroupSync {
     private static final String SEPARATOR = " · ";
 
     /** Lo que aguantan {@code ename} y {@code cname} en la tabla. */
-    private static final int MAX_DESCRIPCION = 512;
+    private static final int MAX_DESCRIPTION = 512;
 
     private final ProductRepository productRepository;
     private final CustomsDeclarationGroupRepository groupRepository;
@@ -155,7 +155,7 @@ public class CustomsDeclarationGroupSync {
     }
 
     private static String cropped(String text) {
-        return text.length() <= MAX_DESCRIPCION ? text : text.substring(0, MAX_DESCRIPCION);
+        return text.length() <= MAX_DESCRIPTION ? text : text.substring(0, MAX_DESCRIPTION);
     }
 
     /** Recorta y colapsa espacios, pero <b>respeta las mayúsculas</b>: esto se lee, no se compara. */
