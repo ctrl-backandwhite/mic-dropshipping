@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.api.controller;
 
+import com.nx036.dropshipping.application.service.CheckoutCartMath;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
@@ -170,7 +171,8 @@ class Cov03StorefrontCatalogControllerTest {
     void useRealLineArithmetic() {
         when(currencyService.usdTo(any(BigDecimal.class), anyString())).thenAnswer(inv -> inv.getArgument(0));
         when(currencyService.decimalsOf(anyString())).thenReturn(2);
-        ReflectionTestUtils.setField(controller, "orderAmounts", new OrderAmounts(currencyService));
+        ReflectionTestUtils.setField(controller, "cartMath",
+                new CheckoutCartMath(null, new OrderAmounts(currencyService)));
     }
 
     @AfterEach

@@ -10,7 +10,7 @@ import java.util.List;
 /** Las cuentas del escaparate, hechas con el mismo cálculo que el pago. */
 @Component
 @RequiredArgsConstructor
-class CheckoutCartMath implements CartMath {
+public class CheckoutCartMath implements CartMath {
 
     private final CheckoutPreviewService checkoutPreview;
     private final OrderAmounts orderAmounts;

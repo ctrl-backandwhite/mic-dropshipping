@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api;
 
-import com.nx036.dropshipping.application.service.OrderAmounts;
+import com.nx036.dropshipping.storefront.application.port.CartMath;
 import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CartQuoteItemIn;
 import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CartQuoteOut;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
@@ -61,7 +61,7 @@ class CartQuotePesoTest {
     @Mock
     CurrencyRateService currencyService;
     @Mock
-    OrderAmounts orderAmounts;
+    CartMath cartMath;
     @Mock
     CatalogStorefrontReadService storefrontRead;
 
@@ -75,7 +75,7 @@ class CartQuotePesoTest {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(
                 new PricedAmount(new BigDecimal("1.00"), new BigDecimal("10.00"), new BigDecimal("10.00"), "EUR", "€",
                         "10,00 €", null, null, new BigDecimal("8.00"), BigDecimal.ZERO, BigDecimal.ZERO, "", "", ""));
-        when(orderAmounts.lineSubtotal(any(), anyInt(), anyString())).thenReturn(new BigDecimal("10.00"));
+        when(cartMath.lineSubtotal(any(), anyInt(), anyString())).thenReturn(new BigDecimal("10.00"));
         when(currencyService.formatDisplay(any(), anyString())).thenReturn("10,00 €");
     }
 
