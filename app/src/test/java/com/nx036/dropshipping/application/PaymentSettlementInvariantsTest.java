@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -88,11 +86,7 @@ class PaymentSettlementInvariantsTest {
     @Mock
     AuditLogger auditLogger;
     @Mock
-    PartnerPlanSyncService partnerPlanSyncService;
-    @Mock
-    CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    @Mock
-    SubscriptionNotificationService subscriptionNotificationService;
+    SubscriptionEvents subscriptionEvents;
     @Mock
     OrderEmailService orderEmailService;
     @Mock
@@ -115,7 +109,7 @@ class PaymentSettlementInvariantsTest {
         return useCase(List.of());
     }
 
-    private final SupplierPurchaseService supplierPurchaseService = mock(SupplierPurchaseService.class);
+    private final SupplierPurchases supplierPurchases = mock(SupplierPurchases.class);
     private final OpsAlertService opsAlertService = mock(OpsAlertService.class);
     private final CartService cartService = mock(CartService.class);
     private final NotificationUseCase notificationUseCase = mock(NotificationUseCase.class);
@@ -123,10 +117,9 @@ class PaymentSettlementInvariantsTest {
 
     private PaymentUseCaseImpl useCase(List<PaymentGateway> gateways) {
         return new PaymentUseCaseImpl(gateways, paymentRepository, paymentJpaRepositoryAdapter, userRepository,
-                orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
-                customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
-                currencyRateService, new OrderAmounts(currencyRateService), stockService, supplierPurchaseService,
-                opsAlertService, mock(OrderChargeService.class), cartService, notificationUseCase,
+                orderRepository, walletUseCase, stripeService, auditLogger, subscriptionEvents, new ObjectMapper(),
+                orderEmailService, currencyRateService, new OrderAmounts(currencyRateService), stockService,
+                supplierPurchases, opsAlertService, mock(OrderChargeService.class), cartService, notificationUseCase,
                 new AfterCommitEffects(null));
     }
 
@@ -456,7 +449,7 @@ class PaymentSettlementInvariantsTest {
         assertThat(o.getStatus()).isEqualTo(OrderStatus.CANCELLED);
         verify(sg).refund(eq("pi_3Abc"), eq(0L));
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
         verify(stockService, never()).deductForOrder(any());
         verify(cartService, never()).removePurchased(any());
         verify(auditLogger).log(eq("order_payment.refunded_surplus"), any(), any());
@@ -471,7 +464,7 @@ class PaymentSettlementInvariantsTest {
         useCase(List.of(sg)).confirmSucceeded(paymentId, Map.of());
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.REFUNDED);
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
     }
 
     @Test

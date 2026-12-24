@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.usecase;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nx036.dropshipping.common.application.BaseUseCase;
 import com.nx036.dropshipping.domain.model.Order;

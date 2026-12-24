@@ -2,15 +2,13 @@ package com.nx036.dropshipping.application.usecase.impl;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.exception.WebhookProcessingException;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.RechargeOptions;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
@@ -122,9 +120,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private final WalletUseCase walletUseCase;
     private final StripeService stripeService;
     private final AuditLogger auditLogger;
-    private final PartnerPlanSyncService partnerPlanSyncService;
-    private final CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    private final SubscriptionNotificationService subscriptionNotificationService;
+    private final SubscriptionEvents subscriptionEvents;
     private final ObjectMapper objectMapper;
     private final OrderEmailService orderEmailService;
     private final CurrencyRateService currencyRateService;
@@ -132,7 +128,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
     private final OrderAmounts orderAmounts;
     private final StockService stockService;
     /** Al cobrar hay que dejar anotado qué comprar en 1688 y a qué proveedor. */
-    private final SupplierPurchaseService supplierPurchaseService;
+    private final SupplierPurchases supplierPurchases;
     /** Avisos al responsable cuando una pasarela deja de cobrar. */
     private final OpsAlertService opsAlertService;
     private final OrderChargeService orderChargeService;
@@ -427,7 +423,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // ya estuviera pagado (webhook duplicado o reproceso) porque planPurchases es idempotente y así
         // un fallo transitorio en el primer intento se recupera solo en el siguiente.
         if (order != null && order.getStatus() == OrderStatus.PAID) {
-            supplierPurchaseService.planPurchases(order);
+            supplierPurchases.planPurchases(order);
         }
         auditLogger.log("order_payment.succeeded", p.getUserEmail(), Map.of(PAYMENTID, p.getId(), ORDERID,
                 p.getOrderId(), METHOD, p.getMethod(), AMOUNT_USD_CENTS, p.getAmountUsdCents()));
@@ -1226,7 +1222,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         // La orden pasa a PAID — el FulfillmentService la recogerá.
         order.setStatus(OrderStatus.PAID);
         order = orderRepository.save(order);
-        supplierPurchaseService.planPurchases(order);
+        supplierPurchases.planPurchases(order);
 
         auditLogger.log("order_payment.wallet", p.getUserEmail(),
                 Map.of(ORDERID, orderId, PAYMENTID, p.getId(), AMOUNTCENTS, amountUsdCents));
@@ -1454,16 +1450,15 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
                 String stripeStatus = String.valueOf(data.get(STATUS));
                 // Sincroniza la CustomerSubscription local (estado, fin de periodo, cancelación) + el tier
                 // del partner. Cubre renovación, fallo de cobro (PAST_DUE) y cancelación desde Stripe.
-                customerSubscriptionUseCase.syncFromStripe(stripeSubId, stripeStatus,
+                subscriptionEvents.changed(stripeSubId, stripeStatus, eventType,
                         asEpoch(data.get("current_period_end")), asEpoch(data.get("cancel_at")));
-                partnerPlanSyncService.onSubscriptionEvent(stripeSubId, stripeStatus, eventType);
                 return "ok";
             }
 
             if ("invoice.payment_failed".equals(eventType)) {
                 // Fallo de cobro recurrente de la suscripción: la factura lleva el id de la suscripción de
                 // Stripe. Avisamos al dueño (in-app + email) para que revise/actualice su método de pago.
-                subscriptionNotificationService.planPaymentFailed(String.valueOf(data.get("subscription")));
+                subscriptionEvents.paymentFailed(String.valueOf(data.get("subscription")));
                 return "ok";
             }
 

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
 import com.nx036.dropshipping.common.application.service.PublicHttpUrl;
 import com.nx036.dropshipping.common.infrastructure.integration.http.BoundedBody;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WebhookDeliveryEntity;
@@ -44,7 +45,7 @@ import javax.crypto.spec.SecretKeySpec;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class WebhookDispatcherService {
+public class WebhookDispatcherService implements OrderWebhooks {
 
     private static final int MAX_ATTEMPTS = 5;
     private static final long[] BACKOFF_SECONDS = {60, 300, 1800, 7200, 28800};
@@ -76,6 +77,7 @@ public class WebhookDispatcherService {
     }
 
     /** Publish an event to every active subscription that listens to {@code eventType}. */
+    @Override
     @Transactional
     public void publish(String eventType, String eventId, Map<String, Object> data) {
         fanOut(eventType, eventId, data);

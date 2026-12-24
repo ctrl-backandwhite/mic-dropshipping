@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto.in;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotEmpty;

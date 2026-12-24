@@ -3,12 +3,12 @@ package com.nx036.dropshipping.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.dto.out.OrderPaymentDtoOut;
 import com.nx036.dropshipping.api.mapper.OrderPaymentDtoMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.application.usecase.RechargeOptions;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
@@ -66,11 +66,7 @@ class PaymentUseCaseImplTest {
     @Mock
     AuditLogger auditLogger;
     @Mock
-    PartnerPlanSyncService partnerPlanSyncService;
-    @Mock
-    com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    @Mock
-    com.nx036.dropshipping.application.service.SubscriptionNotificationService subscriptionNotificationService;
+    SubscriptionEvents subscriptionEvents;
     @Mock
     OrderEmailService orderEmailService;
     @Mock
@@ -82,11 +78,11 @@ class PaymentUseCaseImplTest {
 
     private PaymentUseCaseImpl useCase() {
         return new PaymentUseCaseImpl(List.<PaymentGateway>of(), paymentRepository, paymentJpaRepositoryAdapter,
-                userRepository, orderRepository, walletUseCase, stripeService, auditLogger, partnerPlanSyncService,
-                customerSubscriptionUseCase, subscriptionNotificationService, new ObjectMapper(), orderEmailService,
-                currencyRateService, new OrderAmounts(currencyRateService), stockService,
-                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
+                userRepository, orderRepository, walletUseCase, stripeService, auditLogger, subscriptionEvents,
+                new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
+                stockService, mock(SupplierPurchases.class), mock(OpsAlertService.class),
+                mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
+                new AfterCommitEffects(null));
     }
 
     @Test
@@ -154,7 +150,8 @@ class PaymentUseCaseImplTest {
         String body = useCase().handleStripeEvent("customer.subscription.updated", payload);
 
         assertThat(body).isEqualTo("ok");
-        verify(partnerPlanSyncService).onSubscriptionEvent("sub_123", "active", "customer.subscription.updated");
+        verify(subscriptionEvents).changed(eq("sub_123"), eq("active"), eq("customer.subscription.updated"), any(),
+                any());
     }
 
     @Test

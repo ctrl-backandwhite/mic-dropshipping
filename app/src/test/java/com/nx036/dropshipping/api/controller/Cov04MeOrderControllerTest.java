@@ -6,12 +6,12 @@ import com.nx036.dropshipping.api.dto.out.MeOrderPageDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nx036.dropshipping.api.mapper.AdminOrderMapper;
 import com.nx036.dropshipping.api.mapper.MeOrderDtoMapper;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
-import com.nx036.dropshipping.domain.enums.SourcingStage;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -66,7 +66,7 @@ class Cov04MeOrderControllerTest {
     @Mock
     PaymentJpaRepositoryAdapter paymentRepository;
     @Mock
-    com.nx036.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
     @Mock
     OrderChargeService orderChargeService;
 
@@ -133,8 +133,7 @@ class Cov04MeOrderControllerTest {
         when(orderUseCase.listMyOrders(userId)).thenReturn(List.of(order, bought));
         when(adminOrderMapper.toMeRows(List.of(order, bought))).thenReturn(List
                 .of(MeOrderRowDtoOut.builder().id(orderId).build(), MeOrderRowDtoOut.builder().id(boughtId).build()));
-        when(supplierPurchaseService.ordersAlreadyBought(List.of(orderId, boughtId)))
-                .thenReturn(java.util.Set.of(boughtId));
+        when(supplierPurchases.ordersAlreadyBought(List.of(orderId, boughtId))).thenReturn(java.util.Set.of(boughtId));
 
         List<MeOrderRowDtoOut> rows = controller.list(auth).getBody();
 
@@ -250,7 +249,7 @@ class Cov04MeOrderControllerTest {
     @Test
     void theDetailSaysWhichStageToTheWarehouseTheOrderIsAt() {
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
-        when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.of(SourcingStage.TO_WAREHOUSE));
+        when(supplierPurchases.buyerStageOf(orderId)).thenReturn(Optional.of("TO_WAREHOUSE"));
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isEqualTo("TO_WAREHOUSE");
     }
@@ -259,7 +258,7 @@ class Cov04MeOrderControllerTest {
     void withoutLivePurchasesTheDetailStageIsNull() {
         // El front distingue «sin etapa» de «pendiente»: un null pintado como PENDING mentiría.
         when(orderUseCase.getMyOrderDetail(userId, orderId, "es")).thenReturn(order);
-        when(supplierPurchaseService.sourcingStageOf(orderId)).thenReturn(Optional.empty());
+        when(supplierPurchases.buyerStageOf(orderId)).thenReturn(Optional.empty());
 
         assertThat(controller.detail(auth, orderId, "es").getBody().getSourcingStage()).isNull();
     }

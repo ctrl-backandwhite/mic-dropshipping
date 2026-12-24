@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
@@ -80,11 +78,7 @@ class ConcurrentPaymentConfirmationTest {
     @Mock
     AuditLogger auditLogger;
     @Mock
-    PartnerPlanSyncService partnerPlanSyncService;
-    @Mock
-    CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    @Mock
-    SubscriptionNotificationService subscriptionNotificationService;
+    SubscriptionEvents subscriptionEvents;
     @Mock
     OrderEmailService orderEmailService;
     @Mock
@@ -94,7 +88,7 @@ class ConcurrentPaymentConfirmationTest {
     @Mock
     CartService cartService;
     @Mock
-    SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
     @Mock
     PaymentGateway gateway;
     @Mock
@@ -112,10 +106,9 @@ class ConcurrentPaymentConfirmationTest {
     void buildSubject() {
         subject = new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase, mock(StripeService.class), auditLogger,
-                partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
-                new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, supplierPurchaseService, mock(OpsAlertService.class), mock(OrderChargeService.class),
-                cartService, notificationUseCase, new AfterCommitEffects(null));
+                subscriptionEvents, new ObjectMapper(), orderEmailService, currencyRateService,
+                new OrderAmounts(currencyRateService), stockService, supplierPurchases, mock(OpsAlertService.class),
+                mock(OrderChargeService.class), cartService, notificationUseCase, new AfterCommitEffects(null));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment saved = i.getArgument(0);
             if (saved.getId() == null) {
@@ -179,7 +172,7 @@ class ConcurrentPaymentConfirmationTest {
         Payment refunded = subject.confirmOrderPayment(userId, orderId, paymentId);
 
         assertThat(refunded.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
         verify(stockService, never()).deductForOrder(any());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
         verify(notificationUseCase, never()).orderPaid(any(), any(), any(), any());
@@ -194,7 +187,7 @@ class ConcurrentPaymentConfirmationTest {
 
         subject.confirmSucceeded(paymentId, Map.of("stripe_payment_intent", "pi_1"));
 
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
         verify(paymentRepository, never()).save(any());
     }
@@ -243,7 +236,7 @@ class ConcurrentPaymentConfirmationTest {
 
         subject.confirmSavedCardPayment(userId, orderId, paymentId);
 
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
     }
 }

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.mapper;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemView;
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderView;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderItemView;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderView;
 import com.nx036.dropshipping.api.dto.out.PartnerOrderDtoOut;
 import com.nx036.dropshipping.api.dto.out.PartnerOrderItemDtoOut;
 import com.nx036.dropshipping.domain.model.Order;

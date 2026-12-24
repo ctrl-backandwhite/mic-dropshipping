@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -57,7 +58,7 @@ import java.util.stream.Collectors;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class SupplierPurchaseService {
+public class SupplierPurchaseService implements SupplierPurchases {
 
     /** Estados en los que el bulto aún no ha salido hacia el almacén. */
     private static final Set<SupplierPurchaseStatus> NOT_ON_THE_MOVE = EnumSet.of(SupplierPurchaseStatus.PENDING,
@@ -102,6 +103,7 @@ public class SupplierPurchaseService {
      * lo que se le compre para el pedido, y el seguimiento nacional es de ese paquete. Es idempotente —
      * un webhook de pago duplicado no debe duplicar la lista de la compra.
      */
+    @Override
     @Transactional
     public void planPurchases(Order order) {
         if (order == null || order.getId() == null || purchaseRepository.existsByOrderId(order.getId())) {
@@ -451,9 +453,16 @@ public class SupplierPurchaseService {
     }
 
     /** El pedido al que pertenece una compra; {@code NotFoundException} si la compra no existe. */
+    @Override
     @Transactional(readOnly = true)
     public UUID orderIdOf(UUID purchaseId) {
         return require(purchaseId).getOrderId();
+    }
+
+    @Override
+    @Transactional
+    public void cancelPurchase(UUID purchaseId, String reason) {
+        cancel(purchaseId, reason);
     }
 
     @Transactional
@@ -507,6 +516,7 @@ public class SupplierPurchaseService {
      *
      * @return cuántas compras se retiraron, para dejarlo dicho en el registro
      */
+    @Override
     @Transactional
     public int cancelUnbought(UUID orderId, String reason) {
         if (orderId == null) {
@@ -546,6 +556,7 @@ public class SupplierPurchaseService {
      * <p>Basta con que UNA compra haya avanzado: en un pedido de dos proveedores, que uno siga sin
      * comprar no devuelve lo que ya pagó el otro.
      */
+    @Override
     @Transactional(readOnly = true)
     public boolean anyBought(UUID orderId) {
         return purchaseRepository.existsByOrderIdAndStatusIn(orderId, ALREADY_PURCHASED);
@@ -565,6 +576,7 @@ public class SupplierPurchaseService {
      * De los pedidos dados, cuáles tienen ya género comprado. Misma regla que {@link #anyBought(UUID)},
      * en una sola consulta, para poder marcar una lista entera sin ir pedido por pedido.
      */
+    @Override
     @Transactional(readOnly = true)
     public Set<UUID> ordersAlreadyBought(Collection<UUID> orderIds) {
         if (orderIds == null || orderIds.isEmpty()) {
@@ -584,6 +596,12 @@ public class SupplierPurchaseService {
         return purchaseRepository.findByOrderId(orderId).stream().map(SupplierPurchaseEntity::getStatus)
                 .filter(s -> s != SupplierPurchaseStatus.CANCELLED)
                 .min(Comparator.comparingInt(SupplierPurchaseStatus::progress)).map(SourcingStage::from);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<String> buyerStageOf(UUID orderId) {
+        return sourcingStageOf(orderId).map(SourcingStage::name);
     }
 
     @Transactional(readOnly = true)

@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ReferralProgram;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -56,7 +57,7 @@ class CheckoutPreviewShippingOptionTest {
     private final PricingService pricing = mock(PricingService.class, RETURNS_DEEP_STUBS);
     private final CurrencyRateService currency = mock(CurrencyRateService.class);
     private final ProductRepository products = mock(ProductRepository.class);
-    private final AffiliateProgramService affiliate = mock(AffiliateProgramService.class);
+    private final ReferralProgram affiliate = mock(ReferralProgram.class);
     private final PromotionService promotions = mock(PromotionService.class);
     private final CustomsDutyLinesService dutyLines = new CustomsDutyLinesService(null);
     private final OrderAmounts orderAmounts = new OrderAmounts(currency);

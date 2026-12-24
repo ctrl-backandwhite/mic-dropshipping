@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
@@ -109,10 +107,9 @@ class OrderChargeMatchesShownTotalTest {
         subject = new PaymentUseCaseImpl(List.of(card), paymentRepository, paymentJpaRepositoryAdapter, userRepository,
                 orderRepository, walletUseCase,
                 org.mockito.Mockito.mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
-                auditLogger, mock(PartnerPlanSyncService.class), mock(CustomerSubscriptionUseCase.class),
-                mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
+                auditLogger, mock(SubscriptionEvents.class), new ObjectMapper(), mock(OrderEmailService.class),
                 currencyRateService, new OrderAmounts(currencyRateService), mock(StockService.class),
-                mock(SupplierPurchaseService.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
+                mock(SupplierPurchases.class), mock(OpsAlertService.class), mock(OrderChargeService.class),
                 mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
 
         when(currencyRateService.usdTo(any(BigDecimal.class), anyString()))

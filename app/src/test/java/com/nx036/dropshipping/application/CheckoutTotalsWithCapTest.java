@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.OrderCarriers;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
@@ -50,7 +50,7 @@ class CheckoutTotalsWithCapTest {
 
     private final CountryTaxService taxes = mock(CountryTaxService.class);
     private final CustomsValuationService customs = mock(CustomsValuationService.class);
-    private final FulfillmentProviderSelector carriers = mock(FulfillmentProviderSelector.class);
+    private final OrderCarriers carriers = mock(OrderCarriers.class);
     private final CarrierContractService contract = mock(CarrierContractService.class);
     private CheckoutTotalsService service;
 
@@ -61,7 +61,7 @@ class CheckoutTotalsWithCapTest {
         service = new CheckoutTotalsService(taxes, customs, carriers, contract, lineas);
         when(customs.taxModeFor(any())).thenReturn(TaxMode.DDP);
         when(customs.declaredValueRule(anyString())).thenReturn(new DeclaredValueRule(true, TOPE));
-        when(carriers.named(any())).thenReturn(Optional.empty());
+        when(carriers.taxModeOf(any(), any())).thenReturn(Optional.empty());
         when(contract.rejectionByValue(any(), any(), any(), anyInt())).thenReturn(Optional.empty());
         when(contract.thatRejectValue(any(), any(), anyInt())).thenReturn(List.of());
         when(taxes.rateBpsFor(any(), any())).thenReturn(2100);

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.AffiliateDtos.PayoutProfileUpdateRequest;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.PayoutProfileView;
+import com.nx036.dropshipping.application.port.ReferralProgram;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
@@ -60,7 +61,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class AffiliateProgramService {
+public class AffiliateProgramService implements ReferralProgram {
 
     // Literales repetidos extraídos a constantes (java:S1192): una sola fuente por valor.
     private static final String AFFILIATE_NOT_FOUND = "Affiliate not found";
@@ -471,6 +472,7 @@ public class AffiliateProgramService {
      * mismo cálculo se usa en la vista previa del checkout y al crear el pedido, para que lo mostrado
      * coincida exactamente con lo cobrado.
      */
+    @Override
     public long referralDiscountCents(UUID userId, long subtotalCents) {
         if (userId == null || subtotalCents <= 0) {
             return 0L;
@@ -501,6 +503,7 @@ public class AffiliateProgramService {
      * <p>The commission is a % of {@code subtotalCents} — the product sale amount actually charged
      * to the customer (already net of the referral discount, if any).
      */
+    @Override
     @Transactional
     public void onOrderPlaced(UUID orderId, UUID userId, long subtotalCents, String currency) {
         if (orderId == null || userId == null || subtotalCents <= 0) {
@@ -589,6 +592,7 @@ public class AffiliateProgramService {
     }
 
     /** Cancels the conversion and rejects its commission (unless already paid) on order cancel/refund. */
+    @Override
     @Transactional
     public void rejectForOrder(UUID orderId) {
         conversionRepo.findByOrderId(orderId).ifPresent(conv -> {

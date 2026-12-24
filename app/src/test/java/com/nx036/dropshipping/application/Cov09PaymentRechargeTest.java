@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -81,11 +79,7 @@ class Cov09PaymentRechargeTest {
     @Mock
     AuditLogger auditLogger;
     @Mock
-    PartnerPlanSyncService partnerPlanSyncService;
-    @Mock
-    CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    @Mock
-    SubscriptionNotificationService subscriptionNotificationService;
+    SubscriptionEvents subscriptionEvents;
     @Mock
     OrderEmailService orderEmailService;
     @Mock
@@ -107,10 +101,10 @@ class Cov09PaymentRechargeTest {
         subject = new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase,
                 org.mockito.Mockito.mock(com.nx036.dropshipping.infrastructure.integration.stripe.StripeService.class),
-                auditLogger, partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
-                new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, mock(SupplierPurchaseService.class), opsAlertService, mock(OrderChargeService.class),
-                mock(CartService.class), mock(NotificationUseCase.class), new AfterCommitEffects(null));
+                auditLogger, subscriptionEvents, new ObjectMapper(), orderEmailService, currencyRateService,
+                new OrderAmounts(currencyRateService), stockService, mock(SupplierPurchases.class), opsAlertService,
+                mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
+                new AfterCommitEffects(null));
     }
 
     /** Usuario existente, wallet disponible y pasarela que abre el cobro sin incidencias. */

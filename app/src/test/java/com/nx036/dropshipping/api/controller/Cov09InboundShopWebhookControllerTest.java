@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderView;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderView;
 import com.nx036.dropshipping.api.mapper.PartnerOrderDtoMapper;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;

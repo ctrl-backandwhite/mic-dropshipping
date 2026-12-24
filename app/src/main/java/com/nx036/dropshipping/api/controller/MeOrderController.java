@@ -7,13 +7,12 @@ import com.nx036.dropshipping.api.dto.out.MeOrderPageDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeOrderRowDtoOut;
 import com.nx036.dropshipping.api.mapper.AdminOrderMapper;
 import com.nx036.dropshipping.api.mapper.MeOrderDtoMapper;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.OrderChargeService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
-import com.nx036.dropshipping.domain.enums.SourcingStage;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -50,7 +49,7 @@ public class MeOrderController implements MeOrderApi {
     private final MeOrderDtoMapper meOrderDtoMapper;
     private final AdminOrderMapper adminOrderMapper;
     private final PaymentJpaRepositoryAdapter paymentRepository;
-    private final SupplierPurchaseService supplierPurchaseService;
+    private final SupplierPurchases supplierPurchases;
     private final OrderChargeService orderChargeService;
 
     @Override
@@ -117,7 +116,7 @@ public class MeOrderController implements MeOrderApi {
         // método del mapper), para que lista y detalle muestren el mismo importe. toMeRows preserva el orden.
         // De una sola consulta: qué pedidos tienen ya género comprado en 1688. Uno por uno serían tantas
         // consultas como pedidos en pantalla.
-        Set<UUID> withGoodsPurchased = supplierPurchaseService
+        Set<UUID> withGoodsPurchased = supplierPurchases
                 .ordersAlreadyBought(orders.stream().map(Order::getId).toList());
         Map<UUID, List<PaymentEntity>> charges = paymentRepository
                 .findByOrderIdInOrderByCreatedAtDesc(orders.stream().map(Order::getId).toList()).stream()
@@ -158,15 +157,13 @@ public class MeOrderController implements MeOrderApi {
         // género en 1688, y esa compra avanza en su propio tablero sin mover el estado del pedido. La
         // regla que manda es la de OrderUseCaseImpl.cancelMyOrder; esto solo la publica para que la
         // pantalla no ofrezca un botón que el servidor va a rechazar.
-        boolean cancelable = OrderStatus.PAID.name().equals(dto.getStatus())
-                && !supplierPurchaseService.anyBought(orderId);
+        boolean cancelable = OrderStatus.PAID.name().equals(dto.getStatus()) && !supplierPurchases.anyBought(orderId);
         OrderStatus status = dto.getStatus() == null ? null : OrderStatus.valueOf(dto.getStatus());
         boolean invoiceAvailable = orderChargeService.invoiceAvailable(orderId, status);
         return dto.toBuilder()
                 .paymentMethod(resolvePaymentMethod(paymentRepository.findByOrderIdOrderByCreatedAtDesc(orderId)))
                 .cancellable(cancelable).invoiceAvailable(invoiceAvailable)
-                .sourcingStage(supplierPurchaseService.sourcingStageOf(orderId).map(SourcingStage::name).orElse(null))
-                .build();
+                .sourcingStage(supplierPurchases.buyerStageOf(orderId).orElse(null)).build();
     }
 
     /**

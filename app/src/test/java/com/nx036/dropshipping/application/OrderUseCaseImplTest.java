@@ -1,14 +1,16 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderItemInput;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderCarriers;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
@@ -30,7 +32,6 @@ import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
@@ -78,11 +79,11 @@ class OrderUseCaseImplTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ShopConnectionRepository shopConnectionRepository;
+    BuyerShops buyerShops;
     @Mock
     UserAddressRepository userAddressRepository;
     @Mock
-    WebhookDispatcherService webhooks;
+    OrderWebhooks webhooks;
     @Mock
     WalletUseCase walletUseCase;
     @Mock
@@ -95,7 +96,7 @@ class OrderUseCaseImplTest {
     @Mock
     ProductPriceTierRepository priceTierRepository;
     @Mock
-    AffiliateProgramService affiliateProgramService;
+    ReferralProgram referralProgram;
     @Mock
     com.nx036.dropshipping.application.service.StockService stockService;
     @Mock
@@ -109,7 +110,7 @@ class OrderUseCaseImplTest {
     @Mock
     FulfillmentRouter router;
     @Mock
-    FulfillmentProviderSelector carriers;
+    OrderCarriers carriers;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
     @Mock
@@ -118,7 +119,7 @@ class OrderUseCaseImplTest {
     @Mock
     com.nx036.dropshipping.application.service.OperatorCommissionService operatorCommissionService;
     @Mock
-    com.nx036.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
 
     @org.mockito.Mock
     com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
@@ -423,7 +424,7 @@ class OrderUseCaseImplTest {
                 .build();
         order.setId(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
-        when(supplierPurchaseService.anyBought(id)).thenReturn(true);
+        when(supplierPurchases.anyBought(id)).thenReturn(true);
 
         assertThatThrownBy(() -> orderUseCase.cancelMyOrder(buyer, id)).isInstanceOf(BusinessException.class)
                 // El CÓDIGO es el contrato: es lo que el front traduce al idioma del comprador.
@@ -444,7 +445,7 @@ class OrderUseCaseImplTest {
         order.setId(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(supplierPurchaseService.anyBought(id)).thenReturn(false);
+        when(supplierPurchases.anyBought(id)).thenReturn(false);
 
         orderUseCase.cancelMyOrder(buyer, id);
 
@@ -463,11 +464,11 @@ class OrderUseCaseImplTest {
         order.setId(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
-        when(supplierPurchaseService.anyBought(id)).thenReturn(false);
+        when(supplierPurchases.anyBought(id)).thenReturn(false);
 
         orderUseCase.cancelMyOrder(buyer, id);
 
-        verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
+        verify(supplierPurchases).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.anyString());
     }
 
@@ -569,7 +570,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-4192").totalCents(1736)
                 .build();
         order.setId(id);
-        when(supplierPurchaseService.orderIdOf(purchase)).thenReturn(id);
+        when(supplierPurchases.orderIdOf(purchase)).thenReturn(id);
         when(orderChargeService.paidWithBalance(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(orderRepository.save(any(Order.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -580,10 +581,10 @@ class OrderUseCaseImplTest {
         verify(walletUseCase, org.mockito.Mockito.times(1)).deposit(org.mockito.ArgumentMatchers.eq(buyer),
                 org.mockito.ArgumentMatchers.eq(1736L), org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.eq("order-refund-" + id), org.mockito.ArgumentMatchers.anyString());
-        verify(supplierPurchaseService).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
+        verify(supplierPurchases).cancelUnbought(org.mockito.ArgumentMatchers.eq(id),
                 org.mockito.ArgumentMatchers.anyString());
         // El motivo del admin se queda en ESTA compra, no el genérico del pedido.
-        verify(supplierPurchaseService).cancel(purchase, "Prueba");
+        verify(supplierPurchases).cancelPurchase(purchase, "Prueba");
     }
 
     /**
@@ -596,7 +597,7 @@ class OrderUseCaseImplTest {
         UUID purchase = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.CANCELLED).userId(UUID.randomUUID()).totalCents(1736).build();
         order.setId(id);
-        when(supplierPurchaseService.orderIdOf(purchase)).thenReturn(id);
+        when(supplierPurchases.orderIdOf(purchase)).thenReturn(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         orderUseCase.cancelOrderFromPurchase(purchase, "otra vez");
@@ -604,7 +605,7 @@ class OrderUseCaseImplTest {
         org.mockito.Mockito.verifyNoInteractions(walletUseCase);
         verify(paymentUseCase, org.mockito.Mockito.never()).refundOrderPayment(any(), any(),
                 org.mockito.ArgumentMatchers.anyLong());
-        verify(supplierPurchaseService).cancel(purchase, "otra vez");
+        verify(supplierPurchases).cancelPurchase(purchase, "otra vez");
     }
 
     /** Un pedido ya reembolsado tampoco: pasarlo por cancelOrder lo volvería CANCELLED y perdería el dato. */
@@ -614,7 +615,7 @@ class OrderUseCaseImplTest {
         UUID purchase = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.REFUNDED).userId(UUID.randomUUID()).totalCents(1736).build();
         order.setId(id);
-        when(supplierPurchaseService.orderIdOf(purchase)).thenReturn(id);
+        when(supplierPurchases.orderIdOf(purchase)).thenReturn(id);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
 
         Order result = orderUseCase.cancelOrderFromPurchase(purchase, "x");
@@ -622,7 +623,7 @@ class OrderUseCaseImplTest {
         assertThat(result.getStatus()).isEqualTo(OrderStatus.REFUNDED);
         org.mockito.Mockito.verifyNoInteractions(walletUseCase);
         verify(orderRepository, org.mockito.Mockito.never()).save(any(Order.class));
-        verify(supplierPurchaseService).cancel(purchase, "x");
+        verify(supplierPurchases).cancelPurchase(purchase, "x");
     }
 
     /**
@@ -636,7 +637,7 @@ class OrderUseCaseImplTest {
         UUID buyer = UUID.randomUUID();
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).totalCents(1736).build();
         order.setId(id);
-        when(supplierPurchaseService.orderIdOf(purchase)).thenReturn(id);
+        when(supplierPurchases.orderIdOf(purchase)).thenReturn(id);
         when(orderChargeService.paidWithBalance(id)).thenReturn(true);
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(walletUseCase.deposit(any(), org.mockito.ArgumentMatchers.anyLong(), any(), any(), any()))
@@ -646,7 +647,7 @@ class OrderUseCaseImplTest {
                 .assertThatThrownBy(() -> orderUseCase.cancelOrderFromPurchase(purchase, "Prueba"))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(supplierPurchaseService, org.mockito.Mockito.never()).cancel(any(), any());
+        verify(supplierPurchases, org.mockito.Mockito.never()).cancelPurchase(any(), any());
     }
 
     @Test

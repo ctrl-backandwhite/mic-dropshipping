@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.OrderCarriers;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
@@ -43,7 +43,7 @@ class CapsWithPurchaseDiscountTest {
 
     private final CountryTaxService taxes = mock(CountryTaxService.class);
     private final CountryCustomsRuleRepository rules = mock(CountryCustomsRuleRepository.class);
-    private final FulfillmentProviderSelector carriers = mock(FulfillmentProviderSelector.class);
+    private final OrderCarriers carriers = mock(OrderCarriers.class);
     private final CarrierContractService contract = mock(CarrierContractService.class);
     private CheckoutTotalsService service;
 
@@ -57,7 +57,7 @@ class CapsWithPurchaseDiscountTest {
                 .handlingPercentBps(0).overThresholdSurchargeCents(0).dutyRateBps(0).active(true).build();
         when(rules.findByCountryCodeIgnoreCase(anyString())).thenReturn(Optional.of(es));
         service = new CheckoutTotalsService(taxes, customs, carriers, contract, new CustomsDutyLinesService(null));
-        when(carriers.named(any())).thenReturn(Optional.empty());
+        when(carriers.taxModeOf(any(), any())).thenReturn(Optional.empty());
         when(contract.rejectionByValue(any(), any(), any(), anyInt())).thenReturn(Optional.empty());
         when(contract.thatRejectValue(any(), any(), anyInt())).thenReturn(List.of());
         when(taxes.rateBpsFor(any(), any())).thenReturn(0);

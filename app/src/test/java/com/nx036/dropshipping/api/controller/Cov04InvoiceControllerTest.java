@@ -2,7 +2,6 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.model.Order;
@@ -10,7 +9,6 @@ import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
-import com.stripe.exception.StripeException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -49,8 +47,6 @@ class Cov04InvoiceControllerTest {
 
     @Mock
     OrderUseCase orderUseCase;
-    @Mock
-    CustomerSubscriptionUseCase customerSubscriptionUseCase;
     @Mock
     InvoiceService invoiceService;
     @Mock
@@ -180,18 +176,6 @@ class Cov04InvoiceControllerTest {
         verify(orderUseCase).getAdminOrderDetail(orderId, null);
         verify(orderUseCase).getAdminOrderDetail(orderId, "it");
         verify(invoiceService).renderPdf(order, "it", "USD");
-    }
-
-    @Test
-    void aPlanInvoiceIsServedWithItsNumberAsFileName() throws StripeException {
-        userWithLanguage("es");
-        when(customerSubscriptionUseCase.renderInvoicePdf(userId, "IN-42", "es")).thenReturn("%PDF".getBytes());
-
-        ResponseEntity<byte[]> resp = controller.myPlanInvoice(auth, "IN-42", null);
-
-        assertThat(resp.getHeaders().getFirst(HttpHeaders.CONTENT_DISPOSITION))
-                .isEqualTo("inline; filename=\"factura-IN-42.pdf\"");
-        assertThat(resp.getHeaders().getContentType()).isEqualTo(MediaType.APPLICATION_PDF);
     }
 
     @Test

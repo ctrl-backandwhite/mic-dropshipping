@@ -1,20 +1,21 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderItemInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderCarriers;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.RefundPolicy;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
@@ -59,7 +60,6 @@ import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchServi
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
@@ -160,9 +160,9 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private final ProductRepository productRepository;
     private final ProductVariantRepository variantRepository;
     private final UserRepository userRepository;
-    private final ShopConnectionRepository shopConnectionRepository;
+    private final BuyerShops buyerShops;
     private final UserAddressRepository userAddressRepository;
-    private final WebhookDispatcherService webhooks;
+    private final OrderWebhooks webhooks;
     private final WalletUseCase walletUseCase;
     private final NotificationsPublisher notificationsPublisher;
     /** El buzón de la aplicación; el publicador de arriba solo saca el evento al bus. */
@@ -170,7 +170,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private final PricingService pricingService;
     /** Los tramos por cantidad, para cobrar el precio que la ficha promete a partir de N unidades. */
     private final ProductPriceTierRepository priceTierRepository;
-    private final AffiliateProgramService affiliateProgramService;
+    private final ReferralProgram referralProgram;
     private final StockService stockService;
     private final PaymentUseCase paymentUseCase;
     private final OrderChargeService orderChargeService;
@@ -180,14 +180,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * se queda para lo que todavía va por uno solo; la cotización ya no puede ir por ahí.
      */
     private final FulfillmentRouter router;
-    private final FulfillmentProviderSelector carriers;
+    private final OrderCarriers carriers;
     private final CheckoutTotalsService checkoutTotalsService;
     private final ProductSubsidyService productSubsidyService;
     private final CustomsDutyLinesService customsDutyLinesService;
     private final UnserviceableZoneService unserviceableZoneService;
     private final OperatorCommissionService operatorCommissionService;
     private final PromotionService promotionService;
-    private final SupplierPurchaseService supplierPurchaseService;
+    private final SupplierPurchases supplierPurchases;
     /** De dónde sale la descripción con la que se declara cada línea: el grupo aprobado, o el título. */
     private final CustomsDeclarationGroupService declarationGroups;
     /** Timeline del pedido: los pasos que marca una persona también tienen que verse ahí. */
@@ -579,7 +579,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // de afiliado viva (y no es su propio código). El envío y el IVA se calculan sobre (subtotal −
         // descuento).
         // Sobre el subtotal REBAJABLE: las líneas a precio de mayoreo quedan fuera, igual que del cupón.
-        int discount = (int) affiliateProgramService.referralDiscountCents(userId, subtotalRebajable);
+        int discount = (int) referralProgram.referralDiscountCents(userId, subtotalRebajable);
 
         // Cupón tecleado en el checkout. Compite con el descuento de referido y se queda el MAYOR: dos
         // descuentos sumados sobre el mismo pedido se comen el margen entero. La rebaja automática del
@@ -1144,11 +1144,11 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         // Solo lo que aún no se ha comprado: lo ya pagado al proveedor sigue en el tablero porque esa
         // mercancía existe y hay que decidir qué se hace con ella antes de que el almacén la destruya.
-        supplierPurchaseService.cancelUnbought(id, "Pedido cancelado por el administrador");
+        supplierPurchases.cancelUnbought(id, "Pedido cancelado por el administrador");
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
-        affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
+        referralProgram.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
         if (devolucion != RefundData.NADA) {
             sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         }
@@ -1167,13 +1167,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
     @Override
     @Transactional
     public Order cancelOrderFromPurchase(UUID purchaseId, String reason) {
-        UUID orderId = supplierPurchaseService.orderIdOf(purchaseId);
+        UUID orderId = supplierPurchases.orderIdOf(purchaseId);
         Order o = orderRepository.findById(orderId)
                 .orElseThrow(() -> new NotFoundException(OrderErrorCode.ORDER_NOT_FOUND));
         boolean alreadyClosed = o.getStatus() == OrderStatus.CANCELLED || o.getStatus() == OrderStatus.REFUNDED;
         Order result = alreadyClosed ? enrich(o) : cancelOrder(orderId);
         // Después de cancelUnbought, que pone un motivo genérico: el de esta compra es el del admin.
-        supplierPurchaseService.cancel(purchaseId, reason);
+        supplierPurchases.cancelPurchase(purchaseId, reason);
         return result;
     }
 
@@ -1201,13 +1201,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
             log.info("Pedido {} sin cancelar: se pagó mientras se cancelaba", orderId);
             return false;
         }
-        supplierPurchaseService.cancelUnbought(orderId, reason);
+        supplierPurchases.cancelUnbought(orderId, reason);
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
         o.setNotes(withReason(o.getNotes(), reason));
         o = orderRepository.save(o);
         promotionService.releaseRedemption(orderId); // el cupón vuelve al comprador: este pedido no lo disfrutó
-        affiliateProgramService.rejectForOrder(orderId);
+        referralProgram.rejectForOrder(orderId);
         publishAndEnrich(o, "order.cancelled"); // webhooks e índice; ni correo ni aviso al comprador
         log.info("Pedido {} cancelado sin cobro: {}", orderId, reason);
         return true;
@@ -1274,10 +1274,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED).because("Order " + id + " was never charged");
         }
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
-        supplierPurchaseService.cancelUnbought(id, "Pedido reembolsado");
+        supplierPurchases.cancelUnbought(id, "Pedido reembolsado");
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
-        affiliateProgramService.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
+        referralProgram.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
         sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         return publishAndEnrich(o, "order.refunded");
     }
@@ -1312,18 +1312,18 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // mueve el pedido, que sigue en PAID hasta que salen TODAS sus compras. Un pedido con el género
         // ya pagado en 1688 seguía ofreciendo cancelar, y ese reembolso salía entero de la caja del
         // comercio sin nadie a quien reclamárselo.
-        if (supplierPurchaseService.anyBought(orderId)) {
+        if (supplierPurchases.anyBought(orderId)) {
             throw new BusinessException(ErrorCode.ORDER_NOT_CANCELLABLE).because(
                     "The order can no longer be cancelled: the goods were already purchased from the supplier.");
         }
         RefundData devolucion = refundCharged(o);
         stockService.restoreForOrder(o); // estaba PAID (stock ya descontado) → lo devolvemos al no concretarse
         // Sin esto la compra se quedaba en el tablero y el admin acababa comprándola en 1688.
-        supplierPurchaseService.cancelUnbought(orderId, "Pedido cancelado por el cliente");
+        supplierPurchases.cancelUnbought(orderId, "Pedido cancelado por el cliente");
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
-        affiliateProgramService.rejectForOrder(o.getId());
+        referralProgram.rejectForOrder(o.getId());
         if (devolucion != RefundData.NADA) {
             sendRefundEmail(o, devolucion == RefundData.A_LA_BILLETERA);
         }
@@ -1515,7 +1515,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             // planifican al confirmarse en PaymentUseCaseImpl; este camino cobra el wallet en el acto y
             // sin esta llamada el pedido quedaba SIN compra — y el freno, al ver cero compras, lo trataba
             // como pedido antiguo y dejaba emitir la guía sin mercancía comprada.
-            supplierPurchaseService.planPurchases(o);
+            supplierPurchases.planPurchases(o);
         } else {
             o.setStatus(OrderStatus.PENDING);
         }
@@ -1543,7 +1543,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // − descuento de referido (lo realmente cobrado por el producto, sin envío ni IVA).
         if (!reused) {
             long commissionBase = (long) o.getSubtotalCents() - o.getDiscountCents();
-            affiliateProgramService.onOrderPlaced(o.getId(), userId, commissionBase, o.getCurrency());
+            referralProgram.onOrderPlaced(o.getId(), userId, commissionBase, o.getCurrency());
             // Después de crear el nuevo y en la misma transacción: si la creación falla, los viejos siguen.
             replaceUnpaidOrders(userId, o);
         }
@@ -1783,11 +1783,10 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private Order enrich(Order o) {
         if (o.getUserId() != null) {
             userRepository.findById(o.getUserId()).ifPresent(u -> o.setCustomerEmail(u.getEmail()));
-            shopConnectionRepository.findByUser_IdOrderByCreatedAtDesc(o.getUserId()).stream().findFirst()
-                    .ifPresent(sc -> {
-                        o.setShopName(sc.getShopHandle());
-                        o.setShopHandle(sc.getShopHandle());
-                    });
+            buyerShops.latestShopHandle(o.getUserId()).ifPresent(shopHandle -> {
+                o.setShopName(shopHandle);
+                o.setShopHandle(shopHandle);
+            });
         }
         if (o.getItems() != null && !o.getItems().isEmpty() && o.getItems().get(0).getSupplierName() != null) {
             o.setSupplierName(o.getItems().get(0).getSupplierName());

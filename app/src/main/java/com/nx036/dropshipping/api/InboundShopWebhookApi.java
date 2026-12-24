@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderView;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;

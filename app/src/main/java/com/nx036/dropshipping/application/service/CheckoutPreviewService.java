@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.ReferralProgram;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
@@ -135,7 +136,7 @@ public class CheckoutPreviewService {
     /** Los tramos por cantidad: la vista previa tiene que anunciar el precio que se va a cobrar. */
     private final ProductPriceTierRepository priceTierRepository;
     private final CustomsDutyLinesService customsDutyLinesService;
-    private final AffiliateProgramService affiliateProgramService;
+    private final ReferralProgram referralProgram;
     private final PromotionService promotionService;
     /** La cuenta del pedido: el importe de línea lo decide ELLA, no esta clase (ver {@link OrderAmounts}). */
     private final OrderAmounts orderAmounts;
@@ -268,9 +269,9 @@ public class CheckoutPreviewService {
         }
 
         // Descuento de referido del COMPRADOR (10% del subtotal de producto) si tiene atribución de
-        // afiliado viva y NO es su propio código. Mismo cálculo que el pedido (AffiliateProgramService),
+        // afiliado viva y NO es su propio código. Mismo cálculo que el pedido (ReferralProgram),
         // para que el total mostrado coincida al céntimo con lo que se cobra. Anónimo → sin descuento.
-        int discountUsdCents = (int) affiliateProgramService.referralDiscountCents(userId, subtotalRebajableUsdCents);
+        int discountUsdCents = (int) referralProgram.referralDiscountCents(userId, subtotalRebajableUsdCents);
         // El cupón compite con el descuento de referido y con la rebaja que el producto ya trae: se
         // queda el MAYOR, nunca la suma. El subtotal aquí ya viene con la rebaja automática aplicada,
         // así que el cupón se mide sobre el importe SIN rebajar para que la comparación sea justa.

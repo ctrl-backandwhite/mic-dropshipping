@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
@@ -74,11 +72,10 @@ class MoneyMovingInStripeTest {
         when(currencies.decimalsOf("JPY")).thenReturn(0);
         scenario = new PaymentUseCaseImpl(List.<PaymentGateway>of(), payments, mock(PaymentJpaRepositoryAdapter.class),
                 mock(UserRepository.class), orders, mock(WalletUseCase.class), mock(StripeService.class),
-                mock(AuditLogger.class), mock(PartnerPlanSyncService.class), mock(CustomerSubscriptionUseCase.class),
-                mock(SubscriptionNotificationService.class), new ObjectMapper(), mock(OrderEmailService.class),
-                currencies, new OrderAmounts(currencies), mock(StockService.class), mock(SupplierPurchaseService.class),
-                notices, mock(OrderChargeService.class), mock(CartService.class), mock(NotificationUseCase.class),
-                new AfterCommitEffects(null));
+                mock(AuditLogger.class), mock(SubscriptionEvents.class), new ObjectMapper(),
+                mock(OrderEmailService.class), currencies, new OrderAmounts(currencies), mock(StockService.class),
+                mock(SupplierPurchases.class), notices, mock(OrderChargeService.class), mock(CartService.class),
+                mock(NotificationUseCase.class), new AfterCommitEffects(null));
     }
 
     @Test

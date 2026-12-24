@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.OrderCarriers;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
@@ -50,7 +51,7 @@ public class CheckoutTotalsService {
 
     private final CountryTaxService taxService;
     private final CustomsValuationService customsValuationService;
-    private final FulfillmentProviderSelector carriers;
+    private final OrderCarriers carriers;
     private final CarrierContractService contract;
     private final CustomsDutyLinesService customsDutyLines;
 
@@ -609,7 +610,7 @@ public class CheckoutTotalsService {
     /** El régimen del transportista que lleva el paquete; si no se sabe quién es, el del país. */
     private TaxMode regimenDe(String country, String carrier) {
         TaxMode ofCountry = customsValuationService.taxModeFor(country);
-        return carriers.named(carrier).map(quotedCarrier -> quotedCarrier.taxModeFor(country))
+        return carriers.taxModeOf(carrier, country)
                 // Un proveedor que no sepa contestar no puede dejar el cálculo sin régimen.
                 .filter(mode -> mode != null).orElse(ofCountry);
     }

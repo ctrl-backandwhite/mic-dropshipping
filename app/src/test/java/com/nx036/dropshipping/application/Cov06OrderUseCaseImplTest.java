@@ -1,16 +1,18 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
-import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.OrderItemInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderCarriers;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
@@ -41,8 +43,6 @@ import com.nx036.dropshipping.infrastructure.integration.fulfillment.Fulfillment
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ShopConnectionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
@@ -103,11 +103,11 @@ class Cov06OrderUseCaseImplTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ShopConnectionRepository shopConnectionRepository;
+    BuyerShops buyerShops;
     @Mock
     UserAddressRepository userAddressRepository;
     @Mock
-    WebhookDispatcherService webhooks;
+    OrderWebhooks webhooks;
     @Mock
     WalletUseCase walletUseCase;
     @Mock
@@ -118,7 +118,7 @@ class Cov06OrderUseCaseImplTest {
     @Mock
     ProductPriceTierRepository priceTierRepository;
     @Mock
-    AffiliateProgramService affiliateProgramService;
+    ReferralProgram referralProgram;
     @Mock
     StockService stockService;
     @Mock
@@ -130,7 +130,7 @@ class Cov06OrderUseCaseImplTest {
     @Mock
     FulfillmentRouter router;
     @Mock
-    FulfillmentProviderSelector carriers;
+    OrderCarriers carriers;
     @Mock
     CheckoutTotalsService checkoutTotalsService;
     @Mock
@@ -143,7 +143,7 @@ class Cov06OrderUseCaseImplTest {
     OrderSearchService orderSearchService;
 
     @Mock
-    com.nx036.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
 
     @org.mockito.Mock
     com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
@@ -214,7 +214,7 @@ class Cov06OrderUseCaseImplTest {
                 anyString());
         // El dinero está cobrado → la mercancía entra en la cola de compras de 1688. Sin esta llamada el
         // freno veía cero compras, trataba el pedido como antiguo y dejaba emitir la guía sin comprar.
-        verify(supplierPurchaseService).planPurchases(any(Order.class));
+        verify(supplierPurchases).planPurchases(any(Order.class));
         verify(orderEmailService).paymentConfirmed(any(Order.class), eq("comprador@x.com"), eq("es"), eq("WALLET"));
     }
 
@@ -236,7 +236,7 @@ class Cov06OrderUseCaseImplTest {
         // pantalla de pago, y si abandonaba se quedaba con un aviso de un pedido que nunca existió.
         verify(orderEmailService, never()).placedAwaitingPayment(any(), anyString(), anyString());
         // Y NO se planifican compras todavía: aún no hay dinero cobrado.
-        verify(supplierPurchaseService, never()).planPurchases(any());
+        verify(supplierPurchases, never()).planPurchases(any());
     }
 
     /**
@@ -263,7 +263,7 @@ class Cov06OrderUseCaseImplTest {
         verify(productRepository, never()).findById(any());
         verify(notificationsPublisher, never()).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
-        verify(affiliateProgramService, never()).onOrderPlaced(any(), any(), anyLong(), anyString());
+        verify(referralProgram, never()).onOrderPlaced(any(), any(), anyLong(), anyString());
     }
 
     /** La clave de idempotencia se sella en el pedido nuevo; si no, el reintento crearía un duplicado. */
@@ -291,14 +291,14 @@ class Cov06OrderUseCaseImplTest {
         UUID userId = UUID.randomUUID();
         ProductEntity product = producto("100.00");
         prepareCatalog(product, "100.00");
-        when(affiliateProgramService.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
+        when(referralProgram.referralDiscountCents(userId, 10000L)).thenReturn(1000L);
         when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 500, "YUN", "STD", 5, 10, "EU",
                         List.of(new ShippingOption("THPHR", "Global line", 500, 5, 10, "YUNEXPRESS"))));
 
         useCase.checkout(userId, checkout(product.getId(), 1, "CARD"), null);
 
-        verify(affiliateProgramService).onOrderPlaced(any(), eq(userId), eq(9000L), eq("USD"));
+        verify(referralProgram).onOrderPlaced(any(), eq(userId), eq(9000L), eq("USD"));
     }
 
     /** Una dirección guardada de OTRO usuario se responde 404: un 403 confirmaría que existe. */
@@ -584,7 +584,7 @@ class Cov06OrderUseCaseImplTest {
 
         useCase.cancelOrder(id);
 
-        verify(affiliateProgramService).rejectForOrder(id);
+        verify(referralProgram).rejectForOrder(id);
     }
 
     /* ============================ listados del panel ============================ */
@@ -972,11 +972,9 @@ class Cov06OrderUseCaseImplTest {
         UUID id = UUID.randomUUID();
         UUID userId = UUID.randomUUID();
         Order order = Order.builder().id(id).userId(userId).status(OrderStatus.PAID).build();
-        ShopConnectionEntity store = new ShopConnectionEntity();
-        store.setShopHandle("mi-tienda");
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
         when(userRepository.findById(userId)).thenReturn(Optional.of(user("cliente@x.com", "es")));
-        when(shopConnectionRepository.findByUser_IdOrderByCreatedAtDesc(userId)).thenReturn(List.of(store));
+        when(buyerShops.latestShopHandle(userId)).thenReturn(Optional.of("mi-tienda"));
 
         Order detail = useCase.getAdminOrderDetail(id, "es");
 

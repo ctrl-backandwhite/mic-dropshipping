@@ -1,14 +1,15 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
@@ -26,7 +27,6 @@ import com.nx036.dropshipping.identity.infrastructure.persistence.repository.Use
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
@@ -93,11 +93,11 @@ class OrderSavesTheCarrierTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ShopConnectionRepository shopConnectionRepository;
+    BuyerShops buyerShops;
     @Mock
     UserAddressRepository userAddressRepository;
     @Mock
-    WebhookDispatcherService webhooks;
+    OrderWebhooks webhooks;
     @Mock
     WalletUseCase walletUseCase;
     @Mock
@@ -105,7 +105,7 @@ class OrderSavesTheCarrierTest {
     @Mock
     PricingService pricingService;
     @Mock
-    AffiliateProgramService affiliateProgramService;
+    ReferralProgram referralProgram;
     @Mock
     StockService stockService;
     @Mock
@@ -127,7 +127,7 @@ class OrderSavesTheCarrierTest {
     @Mock
     OrderSearchService orderSearchService;
     @Mock
-    SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
 
     @org.mockito.Mock
     com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
@@ -174,7 +174,7 @@ class OrderSavesTheCarrierTest {
         when(router.anyReaches(anyString())).thenReturn(true);
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767, "Transportista",
                 "Standard", 8, 15, "EU", List.of(DE_SEGUNDO, DE_YUNEXPRESS)));
-        when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
+        when(referralProgram.referralDiscountCents(any(), anyLong())).thenReturn(0L);
 
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);

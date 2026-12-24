@@ -1,15 +1,14 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.port.OrderCarriers;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
 import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -40,9 +39,7 @@ class CheckoutTotalsServiceTest {
     @Mock
     CustomsValuationService customsValuationService;
     @Mock
-    FulfillmentProviderSelector carriers;
-    @Mock
-    FulfillmentProvider fourPx;
+    OrderCarriers carriers;
     @Mock
     CarrierContractService contract;
     @InjectMocks
@@ -618,8 +615,7 @@ class CheckoutTotalsServiceTest {
     /** El país dice DDP —otro transportista lo lleva con el impuesto incluido—, pero este no recauda. */
     private void countryIsDdpButThisCarrierDoesNotCollect() {
         when(customsValuationService.taxModeFor(any())).thenReturn(TaxMode.DDP);
-        when(carriers.named("FOURPX")).thenReturn(Optional.of(fourPx));
-        when(fourPx.taxModeFor("RS")).thenReturn(TaxMode.DDU);
+        when(carriers.taxModeOf("FOURPX", "RS")).thenReturn(Optional.of(TaxMode.DDU));
         lenient().when(taxService.rateBpsFor(any(), any())).thenReturn(2000);
         lenient().when(taxService.taxCentsFor(any(), any(), anyInt())).thenReturn(24_00);
         givenCustoms(0, false, false);
@@ -657,9 +653,7 @@ class CheckoutTotalsServiceTest {
         // lo liquida. Por eso el régimen no se cambió en la regla del país.
         givenTax(2000, 24_00);
         givenCustoms(0, false, false);
-        FulfillmentProvider yunExpress = org.mockito.Mockito.mock(FulfillmentProvider.class);
-        when(carriers.named("YUNEXPRESS")).thenReturn(Optional.of(yunExpress));
-        when(yunExpress.taxModeFor("RS")).thenReturn(TaxMode.DDP);
+        when(carriers.taxModeOf("YUNEXPRESS", "RS")).thenReturn(Optional.of(TaxMode.DDP));
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("YUNEXPRESS", "THPHR", 100_00));
@@ -674,7 +668,7 @@ class CheckoutTotalsServiceTest {
         // país. Lo contrario sería dejar de cobrar el impuesto por una errata en una columna de texto.
         givenTax(2100, 25_20);
         givenCustoms(0, false, false);
-        when(carriers.named("NADIE")).thenReturn(Optional.empty());
+        when(carriers.taxModeOf("NADIE", "ES")).thenReturn(Optional.empty());
 
         CheckoutTotals totales = service.compute("ES", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
                 CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.Envio("NADIE", "X", 100_00));

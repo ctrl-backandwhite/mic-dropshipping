@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.PartnerOrderApi;
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.out.PartnerOrderDtoOut;
 import com.nx036.dropshipping.api.mapper.PartnerOrderDtoMapper;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;

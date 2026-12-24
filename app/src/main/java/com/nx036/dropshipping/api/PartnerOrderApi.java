@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
+import com.nx036.dropshipping.api.dto.OrderDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.out.PartnerOrderDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;

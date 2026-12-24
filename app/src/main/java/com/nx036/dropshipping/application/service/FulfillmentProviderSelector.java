@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.port.OrderCarriers;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -33,7 +34,7 @@ import java.util.Optional;
  * texto, no en un enum.
  */
 @Service
-public class FulfillmentProviderSelector {
+public class FulfillmentProviderSelector implements OrderCarriers {
 
     private final List<FulfillmentProvider> carriers;
 
@@ -50,8 +51,14 @@ public class FulfillmentProviderSelector {
     }
 
     /** ¿El comprador de este pedido paga los impuestos al recibirlo, en vez de haberlos pagado ya en la tienda? */
+    @Override
     public boolean paysTaxesOnDelivery(Order order) {
         return forTarget(order).map(t -> t.taxModeFor(order.getShippingCountry()) == TaxMode.DDU).orElse(false);
+    }
+
+    @Override
+    public Optional<TaxMode> taxModeOf(String carrier, String country) {
+        return named(carrier).map(quotedCarrier -> quotedCarrier.taxModeFor(country));
     }
 
     /**

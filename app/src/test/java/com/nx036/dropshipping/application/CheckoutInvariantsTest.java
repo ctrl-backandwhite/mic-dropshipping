@@ -1,13 +1,15 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
@@ -33,7 +35,6 @@ import com.nx036.dropshipping.infrastructure.integration.fulfillment.Fulfillment
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
@@ -96,11 +97,11 @@ class CheckoutInvariantsTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ShopConnectionRepository shopConnectionRepository;
+    BuyerShops buyerShops;
     @Mock
     UserAddressRepository userAddressRepository;
     @Mock
-    WebhookDispatcherService webhooks;
+    OrderWebhooks webhooks;
     @Mock
     WalletUseCase walletUseCase;
     @Mock
@@ -111,7 +112,7 @@ class CheckoutInvariantsTest {
     @Mock
     ProductPriceTierRepository priceTierRepository;
     @Mock
-    AffiliateProgramService affiliateProgramService;
+    ReferralProgram referralProgram;
     @Mock
     StockService stockService;
     @Mock
@@ -134,7 +135,7 @@ class CheckoutInvariantsTest {
     OrderSearchService orderSearchService;
 
     @Mock
-    com.nx036.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
     @Mock
     PromotionService promotionService;
 
@@ -198,7 +199,7 @@ class CheckoutInvariantsTest {
                         null, null, null, null, null, null, null, null));
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
-        when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
+        when(referralProgram.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);
@@ -361,7 +362,7 @@ class CheckoutInvariantsTest {
         // Ni se vuelve a avisar al comprador ni se devenga otra comisión de afiliado por el mismo pedido.
         verify(notificationsPublisher, never()).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
-        verify(affiliateProgramService, never()).onOrderPlaced(any(), any(), anyLong(), anyString());
+        verify(referralProgram, never()).onOrderPlaced(any(), any(), anyLong(), anyString());
     }
 
     @Test
@@ -374,7 +375,7 @@ class CheckoutInvariantsTest {
 
         verify(notificationsPublisher).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
-        verify(affiliateProgramService).onOrderPlaced(any(), eq(userId), anyLong(), anyString());
+        verify(referralProgram).onOrderPlaced(any(), eq(userId), anyLong(), anyString());
     }
 
     @Test
@@ -398,7 +399,7 @@ class CheckoutInvariantsTest {
         subject.checkout(userId, request("CARD", null), null);
 
         // subtotal 40,00 (1 × 40,00) − descuento 0 = 4000
-        verify(affiliateProgramService).onOrderPlaced(any(), eq(userId), eq(4000L), anyString());
+        verify(referralProgram).onOrderPlaced(any(), eq(userId), eq(4000L), anyString());
     }
 
     // ---------------------------------------------------------------- un solo pedido sin pagar por comprador
@@ -441,7 +442,7 @@ class CheckoutInvariantsTest {
         // Se anulan sus cobros en curso y se le devuelve el cupón, y NO se avisa a nadie por ello.
         verify(paymentUseCase).cancelPaymentsInProgress(oldOne.getId());
         verify(promotionService).releaseRedemption(oldOne.getId());
-        verify(affiliateProgramService).rejectForOrder(oldOne.getId());
+        verify(referralProgram).rejectForOrder(oldOne.getId());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
         verify(notificationsPublisher, times(1)).orderPlaced(any(), anyString(), anyString(), anyString(), anyString(),
                 anyString());
@@ -572,7 +573,7 @@ class CheckoutInvariantsTest {
         assertThat(subject.cancelWithoutCharge(oldOne.getId(), "Caducado sin pago")).isTrue();
 
         assertThat(oldOne.getNotes()).isEqualTo("Dejar en portería | Caducado sin pago");
-        verify(supplierPurchaseService).cancelUnbought(eq(oldOne.getId()), anyString());
+        verify(supplierPurchases).cancelUnbought(eq(oldOne.getId()), anyString());
     }
 
     @Test
@@ -605,6 +606,6 @@ class CheckoutInvariantsTest {
         assertThat(subject.cancelWithoutCharge(oldOne.getId(), "Caducado sin pago")).isFalse();
 
         verify(orderRepository, never()).save(any());
-        verify(supplierPurchaseService, never()).cancelUnbought(any(), anyString());
+        verify(supplierPurchases, never()).cancelUnbought(any(), anyString());
     }
 }

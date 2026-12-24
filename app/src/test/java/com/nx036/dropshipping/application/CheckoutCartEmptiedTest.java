@@ -1,17 +1,18 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
+import com.nx036.dropshipping.api.dto.OrderDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.service.AffiliateProgramService;
+import com.nx036.dropshipping.application.port.BuyerShops;
+import com.nx036.dropshipping.application.port.OrderCarriers;
+import com.nx036.dropshipping.application.port.OrderWebhooks;
+import com.nx036.dropshipping.application.port.ReferralProgram;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
@@ -31,7 +32,6 @@ import com.nx036.dropshipping.identity.infrastructure.persistence.repository.Use
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.pricing.application.service.PromotionService;
@@ -94,11 +94,11 @@ class CheckoutCartEmptiedTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    ShopConnectionRepository shopConnectionRepository;
+    BuyerShops buyerShops;
     @Mock
     UserAddressRepository userAddressRepository;
     @Mock
-    WebhookDispatcherService webhooks;
+    OrderWebhooks webhooks;
     @Mock
     WalletUseCase walletUseCase;
     @Mock
@@ -106,7 +106,7 @@ class CheckoutCartEmptiedTest {
     @Mock
     PricingService pricingService;
     @Mock
-    AffiliateProgramService affiliateProgramService;
+    ReferralProgram referralProgram;
     @Mock
     StockService stockService;
     @Mock
@@ -122,7 +122,7 @@ class CheckoutCartEmptiedTest {
     @Mock
     PromotionService promotionService;
     @Mock
-    SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
     @Mock
     OrderTrackingEventRepository trackingRepository;
     @Mock
@@ -146,13 +146,12 @@ class CheckoutCartEmptiedTest {
     @BeforeEach
     void setUp() {
         subject = new OrderUseCaseImpl(orderRepository, orderEntityRepository, productRepository, variantRepository,
-                userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
-                notificationsPublisher,
+                userRepository, buyerShops, userAddressRepository, webhooks, walletUseCase, notificationsPublisher,
                 mock(com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase.class), pricingService,
-                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
-                orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService, subsidies(),
+                tiers, referralProgram, stockService, paymentUseCase, mock(OrderChargeService.class), orderEmailService,
+                router, mock(OrderCarriers.class), checkoutTotalsService, subsidies(),
                 new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class), operatorCommissionService,
-                promotionService, supplierPurchaseService,
+                promotionService, supplierPurchases,
                 mock(com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService.class),
                 trackingRepository, orderIndexer, orderSearchService, cartService);
 
@@ -170,7 +169,7 @@ class CheckoutCartEmptiedTest {
         when(router.anyReaches("ES")).thenReturn(true);
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
-        when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);
+        when(referralProgram.referralDiscountCents(any(), anyLong())).thenReturn(0L);
         CheckoutTotalsService.CheckoutTotals totals = mock(CheckoutTotalsService.CheckoutTotals.class);
         when(totals.blocked()).thenReturn(false);
         when(totals.shippingCents()).thenReturn(0);

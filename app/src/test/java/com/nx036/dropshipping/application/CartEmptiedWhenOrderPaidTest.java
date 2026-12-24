@@ -1,15 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.port.SubscriptionEvents;
+import com.nx036.dropshipping.application.port.SupplierPurchases;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
 import com.nx036.dropshipping.application.service.StockService;
-import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
-import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -90,11 +88,7 @@ class CartEmptiedWhenOrderPaidTest {
     @Mock
     AuditLogger auditLogger;
     @Mock
-    PartnerPlanSyncService partnerPlanSyncService;
-    @Mock
-    CustomerSubscriptionUseCase customerSubscriptionUseCase;
-    @Mock
-    SubscriptionNotificationService subscriptionNotificationService;
+    SubscriptionEvents subscriptionEvents;
     @Mock
     OrderEmailService orderEmailService;
     @Mock
@@ -104,7 +98,7 @@ class CartEmptiedWhenOrderPaidTest {
     @Mock
     CartService cartService;
     @Mock
-    SupplierPurchaseService supplierPurchaseService;
+    SupplierPurchases supplierPurchases;
     @Mock
     PaymentGateway gateway;
 
@@ -123,10 +117,10 @@ class CartEmptiedWhenOrderPaidTest {
                 .thenAnswer(inv -> orderRepository.findById(inv.getArgument(0)));
         subject = new PaymentUseCaseImpl(List.of(gateway), paymentRepository, paymentJpaRepositoryAdapter,
                 userRepository, orderRepository, walletUseCase, mock(StripeService.class), auditLogger,
-                partnerPlanSyncService, customerSubscriptionUseCase, subscriptionNotificationService,
-                new ObjectMapper(), orderEmailService, currencyRateService, new OrderAmounts(currencyRateService),
-                stockService, supplierPurchaseService, mock(OpsAlertService.class), mock(OrderChargeService.class),
-                cartService, mock(NotificationUseCase.class), new AfterCommitEffects(null));
+                subscriptionEvents, new ObjectMapper(), orderEmailService, currencyRateService,
+                new OrderAmounts(currencyRateService), stockService, supplierPurchases, mock(OpsAlertService.class),
+                mock(OrderChargeService.class), cartService, mock(NotificationUseCase.class),
+                new AfterCommitEffects(null));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment saved = i.getArgument(0);
             if (saved.getId() == null) {
@@ -283,7 +277,7 @@ class CartEmptiedWhenOrderPaidTest {
         assertThat(o.getStatus()).isEqualTo(OrderStatus.PAID);
         assertThat(clearedOrder().getUserId()).isEqualTo(userId);
         // El resto de la liquidación con saldo sigue intacta: la mercancía hay que comprarla en 1688.
-        verify(supplierPurchaseService).planPurchases(any());
+        verify(supplierPurchases).planPurchases(any());
     }
 
     @Test
