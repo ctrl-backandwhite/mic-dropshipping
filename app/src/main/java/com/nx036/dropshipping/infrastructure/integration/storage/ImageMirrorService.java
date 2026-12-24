@@ -2,8 +2,8 @@ package com.nx036.dropshipping.infrastructure.integration.storage;
 
 import com.nx036.dropshipping.common.application.service.PublicHttpUrl;
 import com.nx036.dropshipping.common.application.service.Texts;
-import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ImagenOrigenEspejadaEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;

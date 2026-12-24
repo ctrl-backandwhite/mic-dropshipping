@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.application.usecase.impl.UserUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;

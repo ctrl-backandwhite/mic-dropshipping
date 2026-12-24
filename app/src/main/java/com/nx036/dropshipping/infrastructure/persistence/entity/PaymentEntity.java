@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
-import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import com.nx036.dropshipping.common.domain.enums.PaymentClientTarget;
+import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import jakarta.persistence.Column;

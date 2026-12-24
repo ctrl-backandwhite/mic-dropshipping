@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
-import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.api.StorefrontCatalogApi;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
+import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
+import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;

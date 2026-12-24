@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.usecase.impl.AcademyEnrollmentUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.AcademyEnrollment;
 import com.nx036.dropshipping.domain.repository.AcademyCourseRepository;
 import com.nx036.dropshipping.domain.repository.AcademyEnrollmentRepository;

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;

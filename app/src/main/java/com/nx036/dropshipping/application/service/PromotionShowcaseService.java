@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion;
 import com.nx036.dropshipping.api.dto.CatalogDtos.LivePromotionView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
+import com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;

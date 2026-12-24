@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
-import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.nx036.dropshipping.common.infrastructure.messaging.outbox.EventPublisher;
+import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
+import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NewsletterCampaignEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NewsletterSubscriberEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.NewsletterCampaignRepository;

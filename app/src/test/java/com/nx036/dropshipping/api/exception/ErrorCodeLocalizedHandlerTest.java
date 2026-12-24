@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.api.exception;
 
+import com.nx036.dropshipping.common.api.dto.ApiResponseDtoOut;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.common.api.dto.ApiResponseDtoOut;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;

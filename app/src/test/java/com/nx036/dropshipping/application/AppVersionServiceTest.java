@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.ArgumentException;
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.service.AppVersionService;
 import com.nx036.dropshipping.application.service.AppVersionService.AppVersion;
+import com.nx036.dropshipping.common.api.exception.ArgumentException;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AppReleaseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AppReleaseRepository;
 import org.junit.jupiter.api.DisplayName;

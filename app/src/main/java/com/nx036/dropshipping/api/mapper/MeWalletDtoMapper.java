@@ -3,12 +3,12 @@ package com.nx036.dropshipping.api.mapper;
 import com.nx036.dropshipping.api.dto.out.MeWalletDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeWalletRechargeDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeWalletTxDtoOut;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.PaymentMethodLabel;
 import com.nx036.dropshipping.domain.enums.WalletTxMessage;
 import com.nx036.dropshipping.domain.model.Payment;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

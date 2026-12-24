@@ -2,8 +2,8 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
-import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
+import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.enums.PriceRuleScope;
 import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;

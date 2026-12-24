@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.notifications.AvisoCreado;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.infrastructure.persistence.entity.NotificationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;

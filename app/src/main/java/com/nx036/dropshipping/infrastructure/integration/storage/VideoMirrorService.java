@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.infrastructure.integration.storage;
 
 import com.nx036.dropshipping.common.application.service.PublicHttpUrl;
-import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.common.infrastructure.integration.http.CuerpoAcotado;
+import com.nx036.dropshipping.domain.enums.MirrorStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import jakarta.annotation.PreDestroy;

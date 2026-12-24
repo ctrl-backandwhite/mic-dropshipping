@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.usecase.impl.AcademyCourseUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.AcademyCourse;
 import com.nx036.dropshipping.domain.repository.AcademyCourseRepository;
 import org.junit.jupiter.api.Test;

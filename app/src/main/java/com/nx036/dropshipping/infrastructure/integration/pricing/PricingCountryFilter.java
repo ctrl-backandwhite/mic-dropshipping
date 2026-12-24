@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.integration.pricing;
 
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
+import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;

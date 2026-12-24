@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
+import com.nx036.dropshipping.common.application.service.ClienteDeLaPeticion;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;

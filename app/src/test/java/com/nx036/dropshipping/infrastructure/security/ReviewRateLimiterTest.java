@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.security;
 
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import com.nx036.dropshipping.api.exception.ReviewRateLimitedException;
+import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import io.github.bucket4j.Bandwidth;
 import io.github.bucket4j.Bucket;
 import org.junit.jupiter.api.BeforeEach;

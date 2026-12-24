@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.api.mapper;
 
 import com.nx036.dropshipping.application.service.OrderAmounts;
+import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

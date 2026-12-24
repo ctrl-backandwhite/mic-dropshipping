@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.mapper.PriceRuleUpdateMapper;
 import com.nx036.dropshipping.application.usecase.impl.PriceRuleUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.model.PriceRule;
 import com.nx036.dropshipping.domain.repository.PriceRuleRepository;

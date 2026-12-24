@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
+import com.nx036.dropshipping.application.usecase.WarehouseUseCase;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.application.usecase.WarehouseUseCase;
 import com.nx036.dropshipping.domain.model.Warehouse;
 import com.nx036.dropshipping.domain.model.WarehouseStock;
 import com.nx036.dropshipping.domain.repository.ProductWarehouseStockRepository;

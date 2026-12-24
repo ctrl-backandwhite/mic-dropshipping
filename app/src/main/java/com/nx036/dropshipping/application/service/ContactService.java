@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.domain.enums.Idiomas;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
@@ -9,7 +10,6 @@ import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

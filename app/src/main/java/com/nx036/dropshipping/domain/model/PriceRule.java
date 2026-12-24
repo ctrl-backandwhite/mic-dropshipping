@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.domain.model;
 
-import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
+import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.enums.PriceRuleScope;
 import lombok.AllArgsConstructor;
 import lombok.Builder;

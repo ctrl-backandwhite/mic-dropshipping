@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.infrastructure.messaging;
 
-import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestImage;
@@ -11,6 +10,7 @@ import com.nx036.dropshipping.api.dto.CatalogDtos.IngestVariant;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestVariantOption;
 import com.nx036.dropshipping.api.dto.CatalogDtos.IngestVariantValue;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.common.infrastructure.messaging.NexaTopics;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

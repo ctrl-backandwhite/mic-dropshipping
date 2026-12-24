@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.currency;
 
-import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CurrencyRateRepository;
 import org.junit.jupiter.api.AfterEach;

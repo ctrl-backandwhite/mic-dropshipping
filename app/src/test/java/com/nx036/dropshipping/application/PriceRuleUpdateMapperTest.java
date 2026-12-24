@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.mapper.PriceRuleUpdateMapper;
-import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
+import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.enums.PriceRuleScope;
 import com.nx036.dropshipping.domain.model.PriceRule;
 import org.junit.jupiter.api.Test;

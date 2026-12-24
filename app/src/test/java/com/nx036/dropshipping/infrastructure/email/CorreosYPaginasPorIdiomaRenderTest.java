@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.email;
 
 import com.nx036.dropshipping.application.service.ContactService;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;

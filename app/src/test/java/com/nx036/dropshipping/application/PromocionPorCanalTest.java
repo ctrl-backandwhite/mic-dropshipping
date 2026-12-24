@@ -2,16 +2,16 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.LivePromotionView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.PromotionService.CouponCheck;
 import com.nx036.dropshipping.application.service.PromotionService.Discounted;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
+import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentClientHolder;
 import com.nx036.dropshipping.domain.enums.PromotionAudience;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
-import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentClientHolder;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;

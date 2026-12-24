@@ -1,8 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.application.service.CartSuggestionService.EfectoEnElEnvio;
@@ -11,6 +9,8 @@ import com.nx036.dropshipping.application.service.CartSuggestionService.Sugerenc
 import com.nx036.dropshipping.application.service.CartSuggestionService.Sugerencias;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.LineaDeclarada;
+import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;

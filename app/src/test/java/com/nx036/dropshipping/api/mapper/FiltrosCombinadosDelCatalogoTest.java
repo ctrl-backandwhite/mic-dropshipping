@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.api.mapper;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductSearchService;
 import com.nx036.dropshipping.infrastructure.integration.search.SupplierSearchService;

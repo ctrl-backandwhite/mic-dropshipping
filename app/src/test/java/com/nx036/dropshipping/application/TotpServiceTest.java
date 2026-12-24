@@ -1,14 +1,14 @@
 package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.application.service.TotpService;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.application.service.TotpService;
+import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.TotpSecretEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.TotpSecretRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
-import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.CustomsAuditView;
-import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;

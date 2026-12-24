@@ -2,8 +2,8 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.CountryRegionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CountryTaxRateEntity;
 import com.nx036.dropshipping.common.infrastructure.persistence.repository.CountryRegionRepository;
+import com.nx036.dropshipping.infrastructure.persistence.entity.CountryTaxRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CountryTaxRateRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;

@@ -4,10 +4,10 @@ import com.nx036.dropshipping.api.dto.out.MeOrderAddressDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeOrderDetailDtoOut;
 import com.nx036.dropshipping.api.dto.out.MeOrderItemDetailDtoOut;
 import com.nx036.dropshipping.application.service.OrderAmounts;
+import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
@@ -18,7 +18,6 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.UUID;
 
 /**
  * Proyecta el modelo de dominio {@link Order} (importes canónicos en céntimos USD) al detalle del

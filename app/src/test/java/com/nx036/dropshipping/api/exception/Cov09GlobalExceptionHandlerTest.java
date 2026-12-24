@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.api.exception;
 
+import com.nx036.dropshipping.common.api.dto.ApiResponseDtoOut;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BaseException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -8,7 +9,6 @@ import com.nx036.dropshipping.common.api.exception.DomainException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.RateLimitExceededException;
-import com.nx036.dropshipping.common.api.dto.ApiResponseDtoOut;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import jakarta.validation.ConstraintViolation;
 import jakarta.validation.ConstraintViolationException;

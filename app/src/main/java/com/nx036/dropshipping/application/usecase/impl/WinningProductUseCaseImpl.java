@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.usecase.WinningProductUseCase;
+import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.model.WinningProduct;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

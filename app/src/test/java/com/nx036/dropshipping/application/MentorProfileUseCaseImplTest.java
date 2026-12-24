@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.usecase.impl.MentorProfileUseCaseImpl;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.MentorProfile;
 import com.nx036.dropshipping.domain.repository.MentorProfileRepository;
 import org.junit.jupiter.api.Test;

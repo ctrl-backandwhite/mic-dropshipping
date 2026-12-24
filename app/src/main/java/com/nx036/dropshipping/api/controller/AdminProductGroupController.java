@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.api.controller;
 
+import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.infrastructure.cache.InvalidacionDePreciosEntreReplicas;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;

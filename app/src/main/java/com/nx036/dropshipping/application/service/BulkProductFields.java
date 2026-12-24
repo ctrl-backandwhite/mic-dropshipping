@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn;
+import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;

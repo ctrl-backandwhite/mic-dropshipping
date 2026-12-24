@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.DeviceSessionService;
+import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserSessionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserSessionRepository;
-import com.nx036.dropshipping.common.infrastructure.security.GeolocalizacionDelCdn;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;

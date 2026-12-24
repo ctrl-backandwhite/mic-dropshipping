@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.application.service.ContactService;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.model.User;

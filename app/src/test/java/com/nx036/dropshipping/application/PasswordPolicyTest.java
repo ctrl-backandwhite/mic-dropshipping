@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.application.service.PasswordPolicy;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.domain.enums;
 
-import static org.assertj.core.api.Assertions.assertThat;
+import org.junit.jupiter.api.Test;
 
 import java.util.List;
 import java.util.regex.Pattern;
 
-import org.junit.jupiter.api.Test;
+import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * El acuse del formulario de contacto no promete un plazo en horas (19-dic-2026, decisión del titular): dice que

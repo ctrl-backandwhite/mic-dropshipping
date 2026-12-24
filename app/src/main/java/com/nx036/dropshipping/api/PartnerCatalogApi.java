@@ -2,11 +2,11 @@ package com.nx036.dropshipping.api;
 
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
+import com.nx036.dropshipping.common.api.dto.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;

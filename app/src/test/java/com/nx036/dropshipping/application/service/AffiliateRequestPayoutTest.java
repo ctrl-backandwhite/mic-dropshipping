@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
+import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateCommissionEntity;

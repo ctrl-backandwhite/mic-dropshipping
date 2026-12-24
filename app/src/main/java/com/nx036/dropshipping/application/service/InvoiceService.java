@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.common.application.service.Texts;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.EncodeHintType;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -8,6 +7,7 @@ import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel;
 import com.nx036.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
+import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.domain.enums.InvoiceLabel;
 import com.nx036.dropshipping.domain.enums.InvoiceStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethodLabel;

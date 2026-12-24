@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
+import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.integration.search.OperatorActionIndexer;
@@ -8,7 +9,6 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.OperatorOrderAct
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OperatorOrderActionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
-import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

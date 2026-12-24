@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application;
 
+import com.nx036.dropshipping.application.service.SupplierSourceUrl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.application.service.SupplierSourceUrl;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

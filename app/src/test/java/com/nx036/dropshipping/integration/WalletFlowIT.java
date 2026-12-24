@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
+import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;

@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.application.service.MarginService.PriceWithMargin;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
-import com.nx036.dropshipping.application.service.MarginService.PriceWithMargin;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
-import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;

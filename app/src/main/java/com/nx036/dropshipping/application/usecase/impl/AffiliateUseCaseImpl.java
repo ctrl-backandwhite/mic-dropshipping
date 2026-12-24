@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.usecase.AffiliateUseCase;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Affiliate;
 import com.nx036.dropshipping.domain.repository.AffiliateRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;

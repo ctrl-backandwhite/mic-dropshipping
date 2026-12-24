@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService.IncidentView;
+import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingIncident;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;

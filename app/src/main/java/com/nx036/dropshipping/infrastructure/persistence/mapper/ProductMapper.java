@@ -12,9 +12,10 @@ import com.nx036.dropshipping.application.service.EuComplianceService;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.VariantAxisLabel;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -23,7 +24,6 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEn
 import com.nx036.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
-import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
