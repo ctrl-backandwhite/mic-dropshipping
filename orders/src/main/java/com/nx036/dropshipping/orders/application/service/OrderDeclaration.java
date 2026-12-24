@@ -332,7 +332,7 @@ public class OrderDeclaration {
             String key = lineKey(item, product);
             for (int q = 0; q < Math.max(1, item.getQuantity()); q++) {
                 units.add(new ParcelSplitter.Unit(line, unitWeight, item.getUnitPriceCents(),
-                        measure(product, variant, Measure.LARGO), measure(product, variant, Measure.ANCHO),
+                        measure(product, variant, Measure.LARGO), measure(product, variant, Measure.WIDTH),
                         measure(product, variant, Measure.ALTO), battery, group, key));
             }
         }
@@ -360,7 +360,7 @@ public class OrderDeclaration {
                     DeclarationLine.descriptionOf(product), product.getCountryOfOrigin(),
                     Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
                     ProductWeight.unitGrams(product, variant), measure(product, variant, Measure.LARGO),
-                    measure(product, variant, Measure.ANCHO), measure(product, variant, Measure.ALTO),
+                    measure(product, variant, Measure.WIDTH), measure(product, variant, Measure.ALTO),
                     ParcelAggregator.hasBattery(product), CustomsDutyLinesService.groupOf(product)));
         }
         ShippingPlan plan = ShippingPlan.de(order.getShippingGroups());
@@ -457,14 +457,14 @@ public class OrderDeclaration {
     /** Qué medida del paquete se está pidiendo; el producto manda sobre la variante. */
     private enum Measure {
         LARGO,
-        ANCHO,
+        WIDTH,
         ALTO
     }
 
     private static int measure(ProductEntity product, ProductVariantEntity variant, Measure which) {
         Integer ofProduct = product == null ? null : switch (which) {
             case LARGO -> product.getLengthMm();
-            case ANCHO -> product.getWidthMm();
+            case WIDTH -> product.getWidthMm();
             case ALTO -> product.getHeightMm();
         };
         if (ofProduct != null && ofProduct > 0) {
@@ -472,7 +472,7 @@ public class OrderDeclaration {
         }
         Integer ofVariant = variant == null ? null : switch (which) {
             case LARGO -> variant.getLengthMm();
-            case ANCHO -> variant.getWidthMm();
+            case WIDTH -> variant.getWidthMm();
             case ALTO -> variant.getHeightMm();
         };
         return ofVariant != null && ofVariant > 0 ? ofVariant : 0;

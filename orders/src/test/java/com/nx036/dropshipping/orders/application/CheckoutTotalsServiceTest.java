@@ -656,7 +656,8 @@ class CheckoutTotalsServiceTest {
         when(carriers.taxModeOf("YUNEXPRESS", "RS")).thenReturn(Optional.of(TaxMode.DDP));
 
         CheckoutTotals totales = service.compute("RS", null, 100_00, 20_00, List.of(new DutyParcel(100_00, 1)),
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 100_00));
+                CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 100_00));
 
         assertThat(totales.taxCents()).isEqualTo(24_00);
         assertThat(totales.taxRateBps()).isEqualTo(2000);

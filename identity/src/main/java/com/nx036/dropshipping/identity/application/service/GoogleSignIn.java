@@ -22,11 +22,11 @@ public final class GoogleSignIn {
 
     /** Lo que se decide. Solo {@link #CONCEDIDO} emite tokens. */
     public enum Verdict {
-        CONCEDIDO,
+        GRANTED,
         /** El correo ya es de una cuenta con contraseña que aún no está vinculada a Google. */
-        VINCULAR,
+        LINK_REQUIRED,
         /** Desactivada, dada de baja o bloqueada. */
-        CUENTA_NO_OPERATIVA,
+        ACCOUNT_DISABLED,
         /** La cuenta tiene 2FA: el acceso social no puede saltarse el código que sí pide la contraseña. */
         SEGUNDO_FACTOR
     }
@@ -52,7 +52,7 @@ public final class GoogleSignIn {
     public Decision decide(String email, String name, String lastName, String country) {
         GoogleLoginOutcome outcome = userUseCase.resolveGoogleLogin(email, name, lastName, country);
         if (outcome.isLinkRequired()) {
-            return new Decision(Verdict.VINCULAR, null, outcome.getEmail());
+            return new Decision(Verdict.LINK_REQUIRED, null, outcome.getEmail());
         }
         User user = outcome.getUser();
         // Este camino no pasa por AuthenticationManager ni por DropshippingUserDetailsService, que es donde
@@ -61,11 +61,11 @@ public final class GoogleSignIn {
         // por aquí para seguir operando.
         boolean locked = user.getLockedUntil() != null && user.getLockedUntil().isAfter(Instant.now());
         if (!user.isActive() || user.getDeletedAt() != null || locked) {
-            return new Decision(Verdict.CUENTA_NO_OPERATIVA, user, user.getEmail());
+            return new Decision(Verdict.ACCOUNT_DISABLED, user, user.getEmail());
         }
         if (totpService.isEnabled(user.getId())) {
             return new Decision(Verdict.SEGUNDO_FACTOR, user, user.getEmail());
         }
-        return new Decision(Verdict.CONCEDIDO, user, user.getEmail());
+        return new Decision(Verdict.GRANTED, user, user.getEmail());
     }
 }

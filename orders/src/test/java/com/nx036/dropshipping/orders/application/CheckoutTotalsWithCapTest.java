@@ -219,8 +219,8 @@ class CheckoutTotalsWithCapTest {
 
         CheckoutTotalsService.WithLimit r = service.computeWithCap("US", null, 28_000, 0, option(FREIGHT_PER_PARCEL),
                 FREIGHT_PER_PARCEL, List.of(new ParcelSpec(1800, 0, 0, 0, false)), lines,
-                CheckoutTotalsService.Subsidy.NONE, new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000),
-                parcels -> quoteOf(parcels));
+                CheckoutTotalsService.Subsidy.NONE,
+                new CheckoutTotalsService.ShippingCharge("YUNEXPRESS", "THPHR", 28_000), parcels -> quoteOf(parcels));
 
         assertThat(r.parcels()).isEqualTo(1);
     }

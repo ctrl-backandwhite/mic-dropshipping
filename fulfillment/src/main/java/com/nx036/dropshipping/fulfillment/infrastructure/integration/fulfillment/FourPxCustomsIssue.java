@@ -33,7 +33,7 @@ public enum FourPxCustomsIssue {
      * Vuitton no se queda en una foto descartada, se queda en la aduana de Shenzhen. Y es también lo que
      * se evita no declarando como marca el nombre chino de la fábrica.
      */
-    MARCA_AJENA("FPX_Q_IP", true,
+    THIRD_PARTY_BRAND("FPX_Q_IP", true,
             "La aduana china ha retenido el paquete por infracción de marca. Revisa el producto: o lleva una marca ajena, o se ha declarado una marca que no es la suya.",
             "Chinese customs has held the parcel for trademark infringement. Check the product: either it carries someone else's brand, or a brand that is not its own was declared.",
             "A alfândega chinesa reteve o pacote por infração de marca. Reveja o produto: ou leva uma marca alheia, ou foi declarada uma marca que não é a sua.",
@@ -44,7 +44,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane heeft het pakket vastgehouden wegens merkinbreuk. Controleer het product: het draagt andermans merk, of er is een verkeerd merk aangegeven."),
 
     /** {@code 海关编码不完整} — la partida arancelaria declarada está incompleta. */
-    PARTIDA_INCOMPLETA("FPX_Q_IH", true,
+    HS_CODE_INCOMPLETE("FPX_Q_IH", true,
             "La aduana china dice que la partida arancelaria está incompleta. Corrige el código HS del producto y relanza el envío.",
             "Chinese customs says the tariff code is incomplete. Correct the product's HS code and relaunch the shipment.",
             "A alfândega chinesa diz que a posição pautal está incompleta. Corrija o código HS do produto e relance o envio.",
@@ -55,7 +55,7 @@ public enum FourPxCustomsIssue {
             "Volgens de Chinese douane is de tariefcode onvolledig. Corrigeer de HS-code van het product en start de zending opnieuw."),
 
     /** {@code 海关编码超长} — la partida arancelaria tiene más dígitos de los que admiten. */
-    PARTIDA_DEMASIADO_LARGA("FPX_Q_HL", true,
+    HS_CODE_TOO_LONG("FPX_Q_HL", true,
             "La partida arancelaria declarada tiene más dígitos de los que admite la aduana china. Recórtala en el producto y relanza el envío.",
             "The declared tariff code has more digits than Chinese customs accepts. Shorten it in the product and relaunch the shipment.",
             "A posição pautal declarada tem mais dígitos do que a alfândega chinesa admite. Encurte-a no produto e relance o envio.",
@@ -66,7 +66,7 @@ public enum FourPxCustomsIssue {
             "De aangegeven tariefcode heeft meer cijfers dan de Chinese douane toestaat. Kort de code in bij het product en start de zending opnieuw."),
 
     /** {@code 申报品名错误} — el nombre declarado es erróneo. */
-    NOMBRE_DECLARADO_ERRONEO("FPX_Q_NW", true,
+    WRONG_DECLARED_NAME("FPX_Q_NW", true,
             "La aduana china considera erróneo el nombre declarado de la mercancía. Corrige la descripción aduanera del producto.",
             "Chinese customs considers the declared name of the goods wrong. Correct the product's customs description.",
             "A alfândega chinesa considera errado o nome declarado da mercadoria. Corrija a descrição aduaneira do produto.",
@@ -77,7 +77,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane vindt de aangegeven naam van de goederen onjuist. Corrigeer de douaneomschrijving van het product."),
 
     /** {@code 实物与品名不符} — lo que lleva el paquete no coincide con el nombre declarado. */
-    MERCANCIA_NO_COINCIDE_CON_NOMBRE("FPX_Q_MN", true,
+    GOODS_DO_NOT_MATCH_NAME("FPX_Q_MN", true,
             "Lo que lleva el paquete no coincide con el nombre declarado. Suele significar que la ficha del producto describe otra cosa que lo que manda el proveedor.",
             "The contents of the parcel do not match the declared name. It usually means the product page describes something other than what the supplier sends.",
             "O que o pacote leva não coincide com o nome declarado. Costuma significar que a ficha do produto descreve algo diferente do que o fornecedor envia.",
@@ -88,7 +88,7 @@ public enum FourPxCustomsIssue {
             "De inhoud van het pakket komt niet overeen met de aangegeven naam. Meestal beschrijft de productpagina iets anders dan wat de leverancier stuurt."),
 
     /** {@code 货实不符} — la mercancía no coincide con la descripción. */
-    MERCANCIA_NO_COINCIDE_CON_DESCRIPCION("FPX_Q_PD", true,
+    GOODS_DO_NOT_MATCH_DESCRIPTION("FPX_Q_PD", true,
             "La mercancía no coincide con la descripción declarada. Hay que revisar la ficha del producto contra lo que envía el proveedor.",
             "The goods do not match the declared description. The product page must be checked against what the supplier sends.",
             "A mercadoria não coincide com a descrição declarada. É preciso rever a ficha do produto em relação ao que o fornecedor envia.",
@@ -99,7 +99,7 @@ public enum FourPxCustomsIssue {
             "De goederen komen niet overeen met de aangegeven omschrijving. Vergelijk de productpagina met wat de leverancier stuurt."),
 
     /** {@code 申报价值异常} — el valor declarado les parece anómalo. */
-    VALOR_ANOMALO("FPX_Q_VE", true,
+    ANOMALOUS_VALUE("FPX_Q_VE", true,
             "La aduana china considera anómalo el valor declarado. Comprueba el precio del producto: declarar muy por debajo del valor real es infradeclaración.",
             "Chinese customs considers the declared value abnormal. Check the product's price: declaring far below the real value is under-declaration.",
             "A alfândega chinesa considera anómalo o valor declarado. Verifique o preço do produto: declarar muito abaixo do valor real é subdeclaração.",
@@ -110,7 +110,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane vindt de aangegeven waarde afwijkend. Controleer de prijs van het product: ver onder de echte waarde aangeven is onderwaardering."),
 
     /** {@code 申报价值超限} — el valor declarado pasa del límite del canal. */
-    VALOR_FUERA_DE_LIMITE("FPX_Q_DE", true,
+    VALUE_OUT_OF_LIMIT("FPX_Q_DE", true,
             "El valor declarado supera el límite del canal. El pedido tiene que repartirse en más bultos o salir por otro canal.",
             "The declared value exceeds the channel's limit. The order must be split into more parcels or go through another channel.",
             "O valor declarado ultrapassa o limite do canal. A encomenda tem de ser dividida em mais volumes ou seguir por outro canal.",
@@ -126,7 +126,7 @@ public enum FourPxCustomsIssue {
      * <p>No dice de quién es la culpa, así que se trata como incidencia y no como hito: el paquete está
      * parado y alguien tiene que seguirlo.
      */
-    INSPECCION_SIN_MOTIVO("FPX_Q_ECI", false,
+    INSPECTION_WITHOUT_REASON("FPX_Q_ECI", false,
             "La aduana china ha abierto una inspección sin declarar el motivo. El paquete está parado; conviene seguirlo con el transportista.",
             "Chinese customs has opened an inspection without stating the reason. The parcel is stopped; it is worth following up with the carrier.",
             "A alfândega chinesa abriu uma inspeção sem indicar o motivo. O pacote está parado; convém acompanhá-lo com a transportadora.",
@@ -137,7 +137,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane is een inspectie gestart zonder reden op te geven. Het pakket ligt stil; volg het op met de vervoerder."),
 
     /** {@code 出口限制} — el artículo tiene restricción de exportación. */
-    RESTRINGIDO_PARA_EXPORTAR("FPX_Q_ER", true,
+    EXPORT_RESTRICTED("FPX_Q_ER", true,
             "El artículo tiene restricción de exportación en China. No puede salir por este canal: hay que retirarlo del catálogo o buscarle otra vía.",
             "The item is restricted for export from China. It cannot leave through this channel: remove it from the catalogue or find another route.",
             "O artigo tem restrição de exportação na China. Não pode sair por este canal: é preciso retirá-lo do catálogo ou encontrar outra via.",
@@ -148,7 +148,7 @@ public enum FourPxCustomsIssue {
             "Voor dit artikel geldt in China een exportbeperking. Het kan niet via dit kanaal: haal het uit de catalogus of zoek een andere route."),
 
     /** {@code 出口清关延误} — retraso en el despacho de exportación. */
-    DESPACHO_RETRASADO("FPX_Q_ECCD", false,
+    CLEARANCE_DELAYED("FPX_Q_ECCD", false,
             "El despacho de exportación va con retraso. No es un fallo de la declaración, pero el plazo prometido al comprador ya no se va a cumplir.",
             "Export clearance is running late. It is not a declaration error, but the delivery time promised to the buyer will no longer be met.",
             "O despacho de exportação está atrasado. Não é uma falha da declaração, mas o prazo prometido ao comprador já não será cumprido.",
@@ -159,7 +159,7 @@ public enum FourPxCustomsIssue {
             "De exportafhandeling loopt vertraging op. Het is geen fout in de aangifte, maar de aan de koper beloofde levertijd wordt niet meer gehaald."),
 
     /** {@code 出口海关退关} — la aduana de exportación devuelve el envío. */
-    DEVUELTO_POR_LA_ADUANA("FPX_Q_ECR", false,
+    RETURNED_BY_CUSTOMS("FPX_Q_ECR", false,
             "La aduana china ha devuelto el envío. El paquete no sale: hay que decidir entre reenviarlo por otro canal o reembolsar.",
             "Chinese customs has returned the shipment. The parcel is not leaving: decide whether to resend it through another channel or refund it.",
             "A alfândega chinesa devolveu o envio. O pacote não sai: é preciso decidir entre reenviá-lo por outro canal ou reembolsar.",
@@ -170,7 +170,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane heeft de zending teruggestuurd. Het pakket vertrekt niet: kies tussen opnieuw verzenden via een ander kanaal of terugbetalen."),
 
     /** {@code 买家未缴关税弃货} — abandonado porque el comprador no pagó el arancel. */
-    ABANDONADO_POR_ARANCEL_IMPAGADO("FPX_Q_AC", false,
+    ABANDONED_OVER_UNPAID_DUTY("FPX_Q_AC", false,
             "El paquete se ha abandonado porque no se pagó el arancel en destino. Si el pedido se vendió con impuestos incluidos, esto es un fallo del despacho y no del comprador.",
             "The parcel was abandoned because the duty was not paid at destination. If the order was sold with taxes included, this is a clearance failure, not the buyer's fault.",
             "O pacote foi abandonado porque não se pagou o direito aduaneiro no destino. Se a encomenda foi vendida com impostos incluídos, é uma falha do despacho e não do comprador.",
@@ -181,7 +181,7 @@ public enum FourPxCustomsIssue {
             "Het pakket is achtergelaten omdat de invoerrechten op de bestemming niet zijn betaald. Is de bestelling inclusief belasting verkocht, dan ligt de fout bij de inklaring en niet bij de koper."),
 
     /** {@code 出口报关异常-特指海关罚没} — decomiso en aduana. */
-    DECOMISADO("FPX_Q_HEC", false,
+    SEIZED("FPX_Q_HEC", false,
             "La aduana china ha decomisado la mercancía. No se recupera: hay que reembolsar el pedido.",
             "Chinese customs has seized the goods. They cannot be recovered: the order must be refunded.",
             "A alfândega chinesa apreendeu a mercadoria. Não se recupera: é preciso reembolsar a encomenda.",
@@ -192,7 +192,7 @@ public enum FourPxCustomsIssue {
             "De Chinese douane heeft de goederen in beslag genomen. Ze komen niet terug: betaal de bestelling terug."),
 
     /** {@code 包裹异常，手工关闭} — el envío se ha cerrado a mano por una anomalía. */
-    CERRADO_A_MANO("FPX_Y_OVER", false,
+    CLOSED_BY_HAND("FPX_Y_OVER", false,
             "4PX ha cerrado el envío a mano por una anomalía del paquete. No va a avanzar más: hay que reclamarlo o reembolsar.",
             "4PX has closed the shipment by hand because of a problem with the parcel. It will not move any further: file a claim or refund it.",
             "A 4PX encerrou o envio manualmente por uma anomalia do pacote. Não vai avançar mais: é preciso reclamá-lo ou reembolsar.",
@@ -203,7 +203,7 @@ public enum FourPxCustomsIssue {
             "4PX heeft de zending handmatig gesloten vanwege een probleem met het pakket. Er gebeurt niets meer: dien een claim in of betaal terug."),
 
     /** {@code 海外服务商销毁货物} — el proveedor de destino ha destruido la mercancía. */
-    DESTRUIDO_EN_DESTINO("FPX_Y_DS", false,
+    DESTROYED_AT_DESTINATION("FPX_Y_DS", false,
             "El proveedor de destino ha destruido la mercancía. El pedido no se puede entregar: hay que reembolsarlo.",
             "The destination provider has destroyed the goods. The order cannot be delivered: it must be refunded.",
             "O prestador no destino destruiu a mercadoria. A encomenda não pode ser entregue: é preciso reembolsá-la.",
@@ -223,16 +223,16 @@ public enum FourPxCustomsIssue {
     private enum RegularClearance {
 
         /** {@code 中国海关出口报关中} — en trámite de exportación. */
-        EN_TRAMITE("FPX_Q_UEPC"),
+        IN_CLEARANCE("FPX_Q_UEPC"),
 
         /** {@code 到达出口口岸中心} — llegada al centro del puerto de salida. */
-        LLEGADA_AL_PUERTO("FPX_Q_AAEC"),
+        PORT_ARRIVAL("FPX_Q_AAEC"),
 
         /** {@code 出口海关放行} — DESPACHADO por la aduana de exportación. */
-        DESPACHADO("FPX_Q_ECC"),
+        CLEARED("FPX_Q_ECC"),
 
         /** {@code 离开出口口岸中心} — salida del centro del puerto. */
-        SALIDA_DEL_PUERTO("FPX_Q_DFEC");
+        PORT_DEPARTURE("FPX_Q_DFEC");
 
         private final String code;
 

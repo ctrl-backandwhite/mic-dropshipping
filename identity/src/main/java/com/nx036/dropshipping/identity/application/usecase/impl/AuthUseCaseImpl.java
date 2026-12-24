@@ -185,10 +185,10 @@ public class AuthUseCaseImpl implements AuthUseCase {
         switch (decision.verdict()) {
             // La app no tiene la sesión del servidor en la que la web aparca el correo pendiente: quien vea este
             // aviso entra con su contraseña y el vínculo se confirma desde ahí.
-            case VINCULAR -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_LINK_REQUIRED);
-            case CUENTA_NO_OPERATIVA -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
+            case LINK_REQUIRED -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_LINK_REQUIRED);
+            case ACCOUNT_DISABLED -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_ACCOUNT_DISABLED);
             case SEGUNDO_FACTOR -> throw new GoogleSignInRejectedException(ErrorCode.SOCIAL_MFA_REQUIRED);
-            case CONCEDIDO -> {
+            case GRANTED -> {
                 // Sigue abajo.
             }
         }

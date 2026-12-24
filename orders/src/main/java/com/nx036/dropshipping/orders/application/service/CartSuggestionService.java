@@ -253,8 +253,7 @@ public class CartSuggestionService {
      * Comprueba los candidatos por orden y se queda con tres. Para en cuanto hay tres que no suman arancel: cada
      * comprobación es un cálculo entero del pago, y seguir solo haría esperar a quien compra.
      */
-    private List<Checked> best(List<Candidate> candidates, List<Line> cart, Measure base, String country,
-            String lang) {
+    private List<Checked> best(List<Candidate> candidates, List<Line> cart, Measure base, String country, String lang) {
         List<Checked> validOnes = new ArrayList<>();
         int checkedCount = 0;
         for (Candidate c : candidates) {
@@ -318,8 +317,7 @@ public class CartSuggestionService {
         CheckoutTotalsService.CheckoutTotals totales = measure.totales();
         boolean gratis = totales.freeShipping();
         return new PackageBox(measuredWeight, measure.parcels().size(), freeOnes, caps.maxWeightGrams(), gratis,
-                formatted(totales.shippingNetCents()),
-                gratis || atSamePrice < MIN_USEFUL_STEP ? null : atSamePrice);
+                formatted(totales.shippingNetCents()), gratis || atSamePrice < MIN_USEFUL_STEP ? null : atSamePrice);
     }
 
     /** La línea por la que sale ESE bulto: en un envío dividido, los de batería van por la suya. */

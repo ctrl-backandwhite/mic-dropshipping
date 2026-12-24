@@ -35,20 +35,20 @@ import static org.mockito.Mockito.verify;
 @DisplayName("Publicación del catálogo al bus de integración")
 class CatalogBusServiceTest {
 
-    private EventPublisher publicador;
-    private CatalogBusPublisher servicio;
+    private EventPublisher publisher;
+    private CatalogBusPublisher service;
 
     @BeforeEach
     void setUp() {
-        publicador = mock(EventPublisher.class);
-        servicio = new CatalogBusPublisher(publicador);
+        publisher = mock(EventPublisher.class);
+        service = new CatalogBusPublisher(publisher);
     }
 
     @Test
     @DisplayName("El evento se marca para el bus, no para el Kafka interno de la tienda")
     void isMarkedForTheBus() {
         // Sin esta cabecera el catálogo saldría por el broker de la tienda, donde no lo espera nadie.
-        servicio.publishCertified(ficha());
+        service.publishCertified(ficha());
 
         assertThat(headers(BusEvent.CERTIFIED_PRODUCT)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
                 OutboxDispatcher.BUS_DESTINATION);
@@ -60,9 +60,9 @@ class CatalogBusServiceTest {
         // Con el identificador de la base local, los cambios de un mismo producto podrían repartirse
         // entre particiones distintas y procesarse desordenados: una corrección llegaría antes que
         // el alta que la provoca.
-        servicio.publishCertified(ficha());
+        service.publishCertified(ficha());
 
-        verify(publicador).publish(anyString(), anyString(), eq("1688-987"), eq("1688-987"), any(), any());
+        verify(publisher).publish(anyString(), anyString(), eq("1688-987"), eq("1688-987"), any(), any());
     }
 
     @Test
@@ -70,7 +70,7 @@ class CatalogBusServiceTest {
     void theFullProductSheetTravels() {
         // Reutilizar ese formato es lo que garantiza que un campo nuevo del producto llegue al
         // destino sin que nadie tenga que acordarse de añadirlo también aquí.
-        servicio.publishCertified(ficha());
+        service.publishCertified(ficha());
 
         CertifiedProduct event = (CertifiedProduct) payload(BusEvent.CERTIFIED_PRODUCT);
         assertThat(event.ficha().getExternalId()).isEqualTo("1688-987");
@@ -84,7 +84,7 @@ class CatalogBusServiceTest {
     void publishWithdrawn() {
         ProductEntity p = ProductEntity.builder().externalId("1688-987").slug("abrigo-de-lana").build();
 
-        servicio.publishWithdrawn(p, "producto prohibido");
+        service.publishWithdrawn(p, "producto prohibido");
 
         WithdrawnProduct event = (WithdrawnProduct) payload(BusEvent.WITHDRAWN_PRODUCT);
         assertThat(event.motivo()).isEqualTo("producto prohibido");
@@ -96,7 +96,7 @@ class CatalogBusServiceTest {
     void categoryTravelsByCode() {
         // Los identificadores son propios de cada base: con el de aquí, la rama entera colgaría de
         // una categoría que en el destino no existe.
-        servicio.publishCategory(category());
+        service.publishCategory(category());
 
         PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORY_PUBLISHED);
         assertThat(event.codigo()).isEqualTo("moda-mujer-abrigos");
@@ -107,7 +107,7 @@ class CatalogBusServiceTest {
     @Test
     @DisplayName("La categoría lleva sus nombres traducidos y el chino como fuente")
     void categoryCarriesItsLanguages() {
-        servicio.publishCategory(category());
+        service.publishCategory(category());
 
         PublishedCategory event = (PublishedCategory) payload(BusEvent.CATEGORY_PUBLISHED);
         assertThat(event.nombre()).containsEntry("es", "Abrigos").containsEntry("en", "Coats").containsEntry("zh",
@@ -117,7 +117,7 @@ class CatalogBusServiceTest {
     @Test
     @DisplayName("Las categorías también salen marcadas para el bus")
     void categoryGoesToTheBus() {
-        servicio.publishCategory(category());
+        service.publishCategory(category());
 
         assertThat(headers(BusEvent.CATEGORY_PUBLISHED)).containsEntry(OutboxDispatcher.DESTINATION_HEADER,
                 OutboxDispatcher.BUS_DESTINATION);
@@ -164,11 +164,11 @@ class CatalogBusServiceTest {
         CategoryEntity media = CategoryEntity.builder().slug("moda-calzado").parent(root).active(true).build();
         CategoryEntity sheetPage = CategoryEntity.builder().slug("moda-cal-30").parent(media).active(true).build();
 
-        servicio.publishCategoryWithAncestors(sheetPage);
+        service.publishCategoryWithAncestors(sheetPage);
 
         ArgumentCaptor<String> codes = ArgumentCaptor.captor();
-        verify(publicador, times(3)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), codes.capture(),
-                anyString(), any(), any());
+        verify(publisher, times(3)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), codes.capture(), anyString(),
+                any(), any());
         assertThat(codes.getAllValues()).containsExactly("moda", "moda-calzado", "moda-cal-30");
     }
 
@@ -179,23 +179,23 @@ class CatalogBusServiceTest {
         CategoryEntity a = CategoryEntity.builder().slug("bucle").active(true).build();
         a.setParent(a);
 
-        servicio.publishCategoryWithAncestors(a);
+        service.publishCategoryWithAncestors(a);
 
-        verify(publicador, times(1)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), anyString(), anyString(),
+        verify(publisher, times(1)).publish(eq(BusEvent.CATEGORY_PUBLISHED), anyString(), anyString(), anyString(),
                 any(), any());
     }
 
     /** La carga útil que se ha encolado para el tema indicado. */
     private Object payload(String topic) {
         ArgumentCaptor<Object> captor = ArgumentCaptor.captor();
-        verify(publicador).publish(eq(topic), anyString(), anyString(), anyString(), captor.capture(), any());
+        verify(publisher).publish(eq(topic), anyString(), anyString(), anyString(), captor.capture(), any());
         return captor.getValue();
     }
 
     /** Las cabeceras con las que se ha encolado el evento del tema indicado. */
     private Map<String, String> headers(String topic) {
         ArgumentCaptor<Map<String, String>> captor = ArgumentCaptor.captor();
-        verify(publicador).publish(eq(topic), anyString(), anyString(), anyString(), any(), captor.capture());
+        verify(publisher).publish(eq(topic), anyString(), anyString(), anyString(), any(), captor.capture());
         return captor.getValue();
     }
 

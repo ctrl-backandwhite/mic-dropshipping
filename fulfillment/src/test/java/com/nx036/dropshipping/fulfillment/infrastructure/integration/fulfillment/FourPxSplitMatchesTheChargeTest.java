@@ -33,7 +33,7 @@ class FourPxSplitMatchesTheChargeTest {
         ProductRepository products = mock(ProductRepository.class);
         CarrierChannelLimitService limits = mock(CarrierChannelLimitService.class);
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("S5058", "ES", 2000,
-                8000, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.EXACTA));
+                8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         CustomsDutyLinesService customs = new CustomsDutyLinesService(limits);
         FourPxFulfillmentService service = new FourPxFulfillmentService(null, null, null,
                 new OrderDeclaration(products, customs), null, limits, null, null, null);

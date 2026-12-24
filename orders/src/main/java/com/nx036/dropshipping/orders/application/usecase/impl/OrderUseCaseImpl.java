@@ -1153,7 +1153,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o = orderRepository.save(o);
         referralProgram.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
         if (refund != RefundData.NOTHING) {
-            sendRefundEmail(o, refund == RefundData.A_LA_BILLETERA);
+            sendRefundEmail(o, refund == RefundData.TO_WALLET);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
@@ -1281,7 +1281,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
         referralProgram.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
-        sendRefundEmail(o, refund == RefundData.A_LA_BILLETERA);
+        sendRefundEmail(o, refund == RefundData.TO_WALLET);
         return publishAndEnrich(o, "order.refunded");
     }
 
@@ -1328,7 +1328,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o = orderRepository.save(o);
         referralProgram.rejectForOrder(o.getId());
         if (refund != RefundData.NOTHING) {
-            sendRefundEmail(o, refund == RefundData.A_LA_BILLETERA);
+            sendRefundEmail(o, refund == RefundData.TO_WALLET);
         }
         return publishAndEnrich(o, "order.cancelled");
     }
@@ -1337,8 +1337,8 @@ public class OrderUseCaseImpl implements OrderUseCase {
     private enum RefundData {
         /** El pedido no llegó a cobrarse. */
         NOTHING,
-        A_LA_BILLETERA,
-        AL_METODO_ORIGINAL
+        TO_WALLET,
+        TO_ORIGINAL_METHOD
     }
 
     /**
@@ -1366,7 +1366,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         for (Payment p : charges) {
             if ("stripe".equals(p.getProvider()) || "paypal".equals(p.getProvider())) {
                 paymentUseCase.refundOrderPayment(o.getId(), p.getId(), 0); // reembolso total en el proveedor
-                refund = RefundData.AL_METODO_ORIGINAL;
+                refund = RefundData.TO_ORIGINAL_METHOD;
             }
         }
         // Lo demás (saldo, y la cripto que ninguna pasarela sabe devolver) vuelve a la billetera.
@@ -1383,7 +1383,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             walletUseCase.deposit(o.getUserId(), amountCents, o.getId(), "order-refund-" + o.getId(),
                     "Refund order " + o.getOrderNumber());
         }
-        return refund == RefundData.NOTHING ? RefundData.A_LA_BILLETERA : refund;
+        return refund == RefundData.NOTHING ? RefundData.TO_WALLET : refund;
     }
 
     @Override

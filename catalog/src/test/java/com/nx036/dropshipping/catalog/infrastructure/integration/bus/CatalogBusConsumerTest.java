@@ -46,10 +46,10 @@ class CatalogBusConsumerTest {
     private static final ObjectMapper MAPPER = new ObjectMapper().findAndRegisterModules();
 
     private CatalogUseCase catalog;
-    private com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository categorias;
-    private ProductRepository productos;
+    private com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository categories;
+    private ProductRepository products;
     private KafkaTemplate<String, Object> bus;
-    private CatalogBusConsumer consumidor;
+    private CatalogBusConsumer consumer;
 
     @BeforeEach
     @SuppressWarnings("unchecked")
@@ -57,16 +57,16 @@ class CatalogBusConsumerTest {
         bus = mock(KafkaTemplate.class);
         when(bus.send(anyString(), anyString(), any())).thenReturn(CompletableFuture.completedFuture(null));
         catalog = mock(CatalogUseCase.class);
-        categorias = mock(
+        categories = mock(
                 com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository.class);
-        productos = mock(ProductRepository.class);
-        consumidor = new CatalogBusConsumer(catalog, categorias, productos, bus);
+        products = mock(ProductRepository.class);
+        consumer = new CatalogBusConsumer(catalog, categories, products, bus);
     }
 
     @Test
     @DisplayName("Una categoría raíz se aplica con su código y sus idiomas")
     void rootCategory() {
-        consumidor.receiveCategory(
+        consumer.receiveCategory(
                 json(PublishedCategory.de("moda-mujer", Map.of("es", "Mujer", "en", "Women", "zh", "女装"), null, true)));
 
         ArgumentCaptor<Map<String, String>> names = ArgumentCaptor.captor();
@@ -82,9 +82,9 @@ class CatalogBusConsumerTest {
         UUID idPadre = UUID.randomUUID();
         CategoryEntity padre = CategoryEntity.builder().slug("moda-mujer").build();
         padre.setId(idPadre);
-        when(categorias.findBySlug("moda-mujer")).thenReturn(Optional.of(padre));
+        when(categories.findBySlug("moda-mujer")).thenReturn(Optional.of(padre));
 
-        consumidor.receiveCategory(
+        consumer.receiveCategory(
                 json(PublishedCategory.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true)));
 
         verify(catalog).applyCategoryFromBus(eq("moda-mujer-abrigos"), eq(idPadre), isNull(), eq(true), any());
@@ -95,9 +95,9 @@ class CatalogBusConsumerTest {
     void withoutParentItIsRetried() {
         // Crearla sin padre dejaría la rama colgando de la raíz del escaparate, y el árbol torcido
         // no da ningún error: simplemente queda mal, y nadie lo ve hasta que alguien navega.
-        when(categorias.findBySlug("moda-mujer")).thenReturn(Optional.empty());
+        when(categories.findBySlug("moda-mujer")).thenReturn(Optional.empty());
 
-        assertThatThrownBy(() -> consumidor.receiveCategory(
+        assertThatThrownBy(() -> consumer.receiveCategory(
                 json(PublishedCategory.de("moda-mujer-abrigos", Map.of("es", "Abrigos"), "moda-mujer", true))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("moda-mujer");
         verify(catalog, never()).applyCategoryFromBus(any(), any(), any(), anyBoolean(), any());
@@ -106,7 +106,7 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("El producto se aplica con el importador de siempre, que ya espeja las imágenes")
     void productIsAppliedWithTheImporter() {
-        consumidor.receiveProduct(json(CertifiedProduct.de(ficha())));
+        consumer.receiveProduct(json(CertifiedProduct.de(ficha())));
 
         ArgumentCaptor<BulkProductDtoIn> captor = ArgumentCaptor.captor();
         verify(catalog).applyProductSheetFromBus(captor.capture(), eq(BusEvent.VERSION));
@@ -120,7 +120,7 @@ class CatalogBusConsumerTest {
         // vaciaría campos que esa ficha simplemente no traía.
         String old = json(CertifiedProduct.de(ficha())).replace("\"version\":" + BusEvent.VERSION, "\"version\":3");
 
-        consumidor.receiveProduct(old);
+        consumer.receiveProduct(old);
 
         verify(catalog).applyProductSheetFromBus(any(), eq(3));
     }
@@ -131,7 +131,7 @@ class CatalogBusConsumerTest {
         String withNewField = json(CertifiedProduct.de(ficha())).replace("\"evento\":",
                 "\"campoDelFuturo\":1,\"evento\":");
 
-        consumidor.receiveProduct(withNewField);
+        consumer.receiveProduct(withNewField);
 
         verify(catalog).applyProductSheetFromBus(any(), anyInt());
     }
@@ -143,7 +143,7 @@ class CatalogBusConsumerTest {
         doThrow(new IllegalStateException("No se pudo aplicar el producto 1688-987: categoría desconocida"))
                 .when(catalog).applyProductSheetFromBus(any(), anyInt());
 
-        assertThatThrownBy(() -> consumidor.receiveProduct(json(CertifiedProduct.de(ficha()))))
+        assertThatThrownBy(() -> consumer.receiveProduct(json(CertifiedProduct.de(ficha()))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1688-987");
         verify(bus, never()).send(anyString(), anyString(), any());
     }
@@ -156,7 +156,7 @@ class CatalogBusConsumerTest {
         doThrow(new ProductSheetRejectedException("1688-987", "ADUANA_INCOMPLETA: 1688-987: falta partida arancelaria"))
                 .when(catalog).applyProductSheetFromBus(any(), anyInt());
 
-        consumidor.receiveProduct(json(CertifiedProduct.de(ficha())));
+        consumer.receiveProduct(json(CertifiedProduct.de(ficha())));
 
         ArgumentCaptor<Object> rejection = ArgumentCaptor.captor();
         verify(bus).send(eq(BusEvent.DESCARTES), eq("1688-987"), rejection.capture());
@@ -173,7 +173,7 @@ class CatalogBusConsumerTest {
         when(bus.send(anyString(), anyString(), any()))
                 .thenReturn(CompletableFuture.failedFuture(new IllegalStateException("broker caído")));
 
-        assertThatThrownBy(() -> consumidor.receiveProduct(json(CertifiedProduct.de(ficha()))))
+        assertThatThrownBy(() -> consumer.receiveProduct(json(CertifiedProduct.de(ficha()))))
                 .isInstanceOf(IllegalStateException.class).hasMessageContaining("1688-987");
     }
 
@@ -184,9 +184,9 @@ class CatalogBusConsumerTest {
         UUID id = UUID.randomUUID();
         ProductEntity p = ProductEntity.builder().externalId("1688-987").build();
         p.setId(id);
-        when(productos.findFirstByExternalId("1688-987")).thenReturn(Optional.of(p));
+        when(products.findFirstByExternalId("1688-987")).thenReturn(Optional.of(p));
 
-        consumidor.receiveWithdrawal(json(WithdrawnProduct.de("1688-987", "abrigo", "prohibido")));
+        consumer.receiveWithdrawal(json(WithdrawnProduct.de("1688-987", "abrigo", "prohibido")));
 
         verify(catalog).updateStatus(id, ProductStatus.PAUSED);
     }
@@ -194,9 +194,9 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("Retirar algo que aquí nunca existió no es un error")
     void withdrawalOfUnknownProduct() {
-        when(productos.findFirstByExternalId("1688-000")).thenReturn(Optional.empty());
+        when(products.findFirstByExternalId("1688-000")).thenReturn(Optional.empty());
 
-        consumidor.receiveWithdrawal(json(WithdrawnProduct.de("1688-000", "nada", "prohibido")));
+        consumer.receiveWithdrawal(json(WithdrawnProduct.de("1688-000", "nada", "prohibido")));
 
         verify(catalog, never()).updateStatus(any(UUID.class), any(ProductStatus.class));
     }
@@ -204,7 +204,7 @@ class CatalogBusConsumerTest {
     @Test
     @DisplayName("Un mensaje ilegible se registra entero y no se da por procesado")
     void unreadableMessage() {
-        assertThatThrownBy(() -> consumidor.receiveProduct("no soy json")).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> consumer.receiveProduct("no soy json")).isInstanceOf(IllegalArgumentException.class);
     }
 
     private BulkProductDtoIn ficha() {

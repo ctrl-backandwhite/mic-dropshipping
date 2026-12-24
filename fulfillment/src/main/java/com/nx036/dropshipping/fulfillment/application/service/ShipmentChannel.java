@@ -81,8 +81,8 @@ public class ShipmentChannel {
             Verification general = goods(order, plan.generalChannel(),
                     ofBasket.stream().filter(p -> !ParcelAggregator.hasBattery(p)).toList(), false);
             return general.admissible()
-                    ? goods(order, plan.batteryChannel(), ofBasket.stream().filter(ParcelAggregator::hasBattery).toList(),
-                            true)
+                    ? goods(order, plan.batteryChannel(),
+                            ofBasket.stream().filter(ParcelAggregator::hasBattery).toList(), true)
                     : general;
         }
         boolean withBattery = ofBasket.stream().anyMatch(ParcelAggregator::hasBattery);

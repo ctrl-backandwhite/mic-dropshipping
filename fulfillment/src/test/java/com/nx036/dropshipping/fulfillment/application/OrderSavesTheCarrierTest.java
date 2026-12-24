@@ -146,8 +146,8 @@ class OrderSavesTheCarrierTest {
     private static final UUID PRODUCT = UUID.fromString("22222222-2222-2222-2222-222222222222");
 
     /** Las dos opciones que ve el cliente: la de SEGUNDO es más barata que la de YunExpress. */
-    private static final ShippingOption SECOND_CARRIER = new ShippingOption("1868922929754472449", "YunExpress Ordinary",
-            767, 8, 15, "SEGUNDO");
+    private static final ShippingOption SECOND_CARRIER = new ShippingOption("1868922929754472449",
+            "YunExpress Ordinary", 767, 8, 15, "SEGUNDO");
     private static final ShippingOption YUNEXPRESS_CARRIER = new ShippingOption("FZZXR", "Apparel line", 785, 5, 8,
             "YUNEXPRESS");
 

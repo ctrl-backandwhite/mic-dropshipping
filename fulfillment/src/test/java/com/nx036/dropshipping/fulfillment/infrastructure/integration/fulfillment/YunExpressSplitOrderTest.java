@@ -119,7 +119,7 @@ class YunExpressSplitOrderTest {
         // Las dos líneas llevan 2 kg por bulto y dividen el volumen entre 8000, como en el contrato.
         for (String channel : List.of("THPHR", "THZXR")) {
             when(channelLimits.resolve(eq(YUN_NAME), eq(channel), anyString())).thenReturn(new ChannelLimit(channel,
-                    "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.CANAL));
+                    "ES", 2000, 8000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.CANAL));
         }
     }
 

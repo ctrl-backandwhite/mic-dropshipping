@@ -230,8 +230,7 @@ class WebSessionIT extends BaseIntegration {
         String planted = "Z".repeat(43);
         EntityExchangeResult<String> access = client.post().uri("/api/auth/login").cookie(SESSION, planted)
                 .header("X-Client", "web").contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("email", EMAIL, "password", KEY)).exchange().expectBody(String.class)
-                .returnResult();
+                .bodyValue(Map.of("email", EMAIL, "password", KEY)).exchange().expectBody(String.class).returnResult();
 
         assertThat(cookie(access, SESSION)).isNotEqualTo(planted);
         assertThat(orders(planted)).isEqualTo(401);

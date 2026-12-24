@@ -114,8 +114,8 @@ class FourPxFulfillmentServiceTest {
         turnOn();
         // Sin volumétrico y sin mínimo facturable, que es lo que publica la línea 联邮通 (A6 declara
         // billing_volume_weight = N): así el peso facturable es el real y las cifras se leen.
-        when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(
-                new ChannelLimit("QC", "KE", 30000, 0, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.EXACTA));
+        when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("QC", "KE", 30000, 0, 0,
+                0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
         when(currencies.toUsd(any(), eq("CNY"))).thenAnswer(
                 i -> ((BigDecimal) i.getArgument(0)).divide(new BigDecimal("7.00"), 4, java.math.RoundingMode.HALF_UP));
         when(currencies.toUsd(any(), eq("USD"))).thenAnswer(i -> i.getArgument(0));
@@ -311,7 +311,7 @@ class FourPxFulfillmentServiceTest {
             assertThat(service.chargeableWeightGrams(bulky, "QC", "KE")).isEqualTo(500);
 
             when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(new ChannelLimit("A6", "KE", 30000,
-                    6000, 0, 0, 0, 0, false, CarrierChannelLimitService.Origen.EXACTA));
+                    6000, 0, 0, 0, 0, false, CarrierChannelLimitService.LimitSource.EXACT));
 
             // 40 x 30 x 20 cm = 24.000 cm³ / 6000 = 4 kg
             assertThat(service.chargeableWeightGrams(bulky, "A6", "KE")).isEqualTo(4000);

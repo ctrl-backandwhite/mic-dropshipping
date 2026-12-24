@@ -578,7 +578,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             return channelLimits.resolve(NAME, channelCode, countryCode);
         }
         return new ChannelLimit(channelCode, countryCode, maxParcelWeightGrams, (int) volumetricDivisor, 0, 0, 0, 0,
-                false, CarrierChannelLimitService.Origen.GLOBAL);
+                false, CarrierChannelLimitService.LimitSource.GLOBAL);
     }
 
     /**
@@ -1723,10 +1723,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         String lang = LocaleHolder.get();
         String[][] plan = {{"FORWARDED", FulfillmentMessage.SHIPMENT_REGISTERED.of(lang), "Shenzhen, CN", "EN_ALMACEN"},
                 {SHIPPED, OrderMessage.PICKED_UP.of(lang), "Shenzhen, CN", "EN_ALMACEN"},
-                {SHIPPED, FourPxTrackSegment.LINEA_PRINCIPAL.description(), FulfillmentMessage.SIMULATED_HUB.of(lang),
+                {SHIPPED, FourPxTrackSegment.LINE_HAUL.description(), FulfillmentMessage.SIMULATED_HUB.of(lang),
                         "EN_TRANSITO"},
                 {SHIPPED, FulfillmentMessage.SIMULATED_ARRIVAL.of(lang), country, "EN_DESTINO"},
-                {SHIPPED, FourPxTrackSegment.REPARTO_EN_DESTINO.description(),
+                {SHIPPED, FourPxTrackSegment.DESTINATION_DELIVERY.description(),
                         FulfillmentMessage.SIMULATED_LOCAL_HUB.of(lang), "EN_REPARTO"},
                 {"DELIVERED", OrderMessage.DELIVERED.of(lang), country, "ENTREGADO"},};
         List<TrackingStep> steps = new ArrayList<>();

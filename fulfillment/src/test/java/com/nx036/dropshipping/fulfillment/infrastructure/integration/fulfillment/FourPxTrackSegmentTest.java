@@ -33,8 +33,8 @@ class FourPxTrackSegmentTest {
     @Test
     void deliveryIsTheOnlyThingThatMarksTheOrderDelivered() {
         assertThat(FourPxTrackSegment.ENTREGADO.status()).isEqualTo(OrderStatus.DELIVERED);
-        assertThat(FourPxTrackSegment.REPARTO_EN_DESTINO.status()).isEqualTo(OrderStatus.SHIPPED);
-        assertThat(FourPxTrackSegment.LINEA_PRINCIPAL.status()).isEqualTo(OrderStatus.SHIPPED);
+        assertThat(FourPxTrackSegment.DESTINATION_DELIVERY.status()).isEqualTo(OrderStatus.SHIPPED);
+        assertThat(FourPxTrackSegment.LINE_HAUL.status()).isEqualTo(OrderStatus.SHIPPED);
     }
 
     /**
@@ -43,9 +43,9 @@ class FourPxTrackSegmentTest {
      */
     @Test
     void whatHasNotLeftChinaYetIsNotShipped() {
-        assertThat(FourPxTrackSegment.PRIMERA_MILLA.status()).isEqualTo(OrderStatus.FORWARDED);
-        assertThat(FourPxTrackSegment.ALMACEN_DE_ORIGEN.status()).isEqualTo(OrderStatus.FORWARDED);
-        assertThat(FourPxTrackSegment.SALIDA_DEL_PROVEEDOR.status()).isEqualTo(OrderStatus.FORWARDED);
+        assertThat(FourPxTrackSegment.FIRST_MILE.status()).isEqualTo(OrderStatus.FORWARDED);
+        assertThat(FourPxTrackSegment.ORIGIN_WAREHOUSE.status()).isEqualTo(OrderStatus.FORWARDED);
+        assertThat(FourPxTrackSegment.SUPPLIER_DEPARTURE.status()).isEqualTo(OrderStatus.FORWARDED);
     }
 
     @Test
@@ -68,7 +68,7 @@ class FourPxTrackSegmentTest {
     @ValueSource(strings = {"FPX_Q_UEPC", "FPX_Q_AAEC", "FPX_Q_ECC", "FPX_Q_DFEC"})
     void theFourNormalCustomsProceduresAreNotIncidents(String codeText) {
         assertThat(FourPxCustomsIssue.isIncident(codeText)).isFalse();
-        assertThat(FourPxTrackSegment.from(codeText)).isEqualTo(FourPxTrackSegment.ADUANA_DE_EXPORTACION);
+        assertThat(FourPxTrackSegment.from(codeText)).isEqualTo(FourPxTrackSegment.EXPORT_CUSTOMS);
     }
 
     @ParameterizedTest(name = "{0} sí es una incidencia del panel")
@@ -117,15 +117,15 @@ class FourPxTrackSegmentTest {
      */
     @Test
     void foreignBrandAndWrongTariffLineAreFixedInTheCatalog() {
-        assertThat(FourPxCustomsIssue.MARCA_AJENA.ourFault()).isTrue();
-        assertThat(FourPxCustomsIssue.PARTIDA_INCOMPLETA.ourFault()).isTrue();
-        assertThat(FourPxCustomsIssue.MARCA_AJENA.cause()).contains("marca");
+        assertThat(FourPxCustomsIssue.THIRD_PARTY_BRAND.ourFault()).isTrue();
+        assertThat(FourPxCustomsIssue.HS_CODE_INCOMPLETE.ourFault()).isTrue();
+        assertThat(FourPxCustomsIssue.THIRD_PARTY_BRAND.cause()).contains("marca");
     }
 
     @Test
     void aSeizureIsNotFixedByCorrectingTheSheet() {
-        assertThat(FourPxCustomsIssue.DECOMISADO.ourFault()).isFalse();
-        assertThat(FourPxCustomsIssue.DESTRUIDO_EN_DESTINO.ourFault()).isFalse();
+        assertThat(FourPxCustomsIssue.SEIZED.ourFault()).isFalse();
+        assertThat(FourPxCustomsIssue.DESTROYED_AT_DESTINATION.ourFault()).isFalse();
     }
 
     @Test

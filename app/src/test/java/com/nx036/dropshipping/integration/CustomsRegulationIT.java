@@ -197,10 +197,8 @@ class CustomsRegulationIT extends BaseIntegration {
     @Test
     @DisplayName("el derecho se cobra por línea de declaración, y la cantidad no lo multiplica")
     void theDutyIsChargedPerLineNotPerUnit() {
-        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 5, 1_000))))
-                .isEqualTo(DUTY_PER_LINE);
-        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, 1_000))))
-                .isEqualTo(DUTY_PER_LINE);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 5, 1_000)))).isEqualTo(DUTY_PER_LINE);
+        assertThat(dutyOf(EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, 1_000)))).isEqualTo(DUTY_PER_LINE);
     }
 
     /**
@@ -339,8 +337,7 @@ class CustomsRegulationIT extends BaseIntegration {
         assertThat(justBelow.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
         // El borde exacto: 150,00 EUR NO exceden 150,00 EUR.
-        CustomsValuation atTheEdge = evaluate(EU_DESTINATION,
-                List.of(productWithTariffLine(HS_JEANS, 1, ALLOWANCE)));
+        CustomsValuation atTheEdge = evaluate(EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, ALLOWANCE)));
         assertThat(atTheEdge.deMinimisExceeded()).isFalse();
         assertThat(atTheEdge.handlingFeeCents()).isEqualTo(DUTY_PER_LINE);
 
@@ -575,8 +572,7 @@ class CustomsRegulationIT extends BaseIntegration {
     void destinationWithoutAllowanceRejectsAnyOrder() {
         markWithoutAllowance(NON_EU_DESTINATION);
 
-        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, 1_00))).blocked())
-                .isTrue();
+        assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, 1_00))).blocked()).isTrue();
         assertThat(evaluate(NON_EU_DESTINATION, List.of(productWithTariffLine(HS_JEANS, 1, 500_00))).blocked())
                 .isTrue();
     }

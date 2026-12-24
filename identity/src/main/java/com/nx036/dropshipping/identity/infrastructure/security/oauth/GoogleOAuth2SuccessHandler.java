@@ -109,7 +109,7 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
                 cdn.trustedCountry(request));
 
         switch (decision.verdict()) {
-            case VINCULAR -> {
+            case LINK_REQUIRED -> {
                 // Existing local account: stash the verified email and ask for password confirmation
                 // instead of signing in. The link is completed on the next successful password login.
                 request.getSession(true).setAttribute(PENDING_GOOGLE_LINK_EMAIL, decision.email());
@@ -117,7 +117,7 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
                 response.sendRedirect(redirects.linkRequired(target));
                 return;
             }
-            case CUENTA_NO_OPERATIVA -> {
+            case ACCOUNT_DISABLED -> {
                 // Un único código para desactivada, dada de baja o bloqueada: cuál de ellos es no es asunto de
                 // quien llama a la puerta.
                 log.info("::> [OAUTH2 {}] Login social rechazado: la cuenta no está operativa", provider);
@@ -129,7 +129,7 @@ public class GoogleOAuth2SuccessHandler implements AuthenticationSuccessHandler 
                 response.sendRedirect(redirects.error(target, "2fa_required"));
                 return;
             }
-            case CONCEDIDO -> {
+            case GRANTED -> {
                 // Sigue abajo.
             }
         }

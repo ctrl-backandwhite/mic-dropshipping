@@ -38,8 +38,8 @@ public final class ProductIdentifiers {
 
     private static final String SHOP_PREFIX = "NX036";
     private static final String DEFAULT_ORIGIN = "1688";
-    private static final Set<String> MARKERS = Set.of("NA", "N-A", "N.A", "NULL", "NONE", "NIL", "UNKNOWN",
-            "UNDEFINED", "TBD", "TEST");
+    private static final Set<String> MARKERS = Set.of("NA", "N-A", "N.A", "NULL", "NONE", "NIL", "UNKNOWN", "UNDEFINED",
+            "TBD", "TEST");
 
     /** Los tres identificadores; un valor ausente es {@code null}, nunca cadena vacía. */
     public record Ids(String mpid, String nspid, String spid) {

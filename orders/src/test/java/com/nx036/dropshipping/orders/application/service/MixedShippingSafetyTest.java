@@ -5,7 +5,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.Supplier
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.Origen;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.LimitSource;
 import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
@@ -52,7 +52,7 @@ class MixedShippingSafetyTest {
     void aChannelWithoutRowSplitsWithTheSameDivisorUsedForPricing() {
         // Qué se rompía: sin fila en carrier_channel_limit (THZXR, ZBZXRPH, DHZXRPH) el reparto no aplicaba volumétrico
         // (divisor 0) y la tarifa sí (el global, 6000): se repartía un bulto que luego no tenía tarifa.
-        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, Origen.GLOBAL);
+        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, LimitSource.GLOBAL);
 
         assertThat(global.splitDivisor()).isEqualTo(6000);
         assertThat(global.splitDivisor()).isEqualTo(global.volumetricDivisor());
@@ -60,7 +60,7 @@ class MixedShippingSafetyTest {
 
     @Test
     void ifTheGlobalScalarAppliesNoVolumetricNeitherDoesTheSplit() {
-        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 0, 0, 0, 0, 0, false, Origen.GLOBAL);
+        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 0, 0, 0, 0, 0, false, LimitSource.GLOBAL);
 
         assertThat(global.splitDivisor()).isZero();
     }
@@ -69,7 +69,7 @@ class MixedShippingSafetyTest {
     void bagsAndWatchesOnAChannelWithoutRowEndUpInParcelsThatHaveARate() {
         // 2 bolsos + 2 relojes por THZXR sin fila (global, 6000): dos bolsos solos ya facturan 2.053 g, así que se
         // reparten y NINGÚN bulto pasa de 2.000 g facturables: el que se cotiza es el que tiene tarifa.
-        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, Origen.GLOBAL);
+        ChannelLimit global = new ChannelLimit("THZXR", "ES", 2000, 6000, 0, 0, 0, 0, false, LimitSource.GLOBAL);
         CarrierChannelLimitService limits = mock(CarrierChannelLimitService.class);
         when(limits.resolve(anyString(), anyString(), anyString())).thenReturn(global);
         CustomsDutyLinesService service = new CustomsDutyLinesService(limits);

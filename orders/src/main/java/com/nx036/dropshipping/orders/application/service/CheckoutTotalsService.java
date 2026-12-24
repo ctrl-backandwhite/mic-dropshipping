@@ -77,8 +77,8 @@ public class CheckoutTotalsService {
         /** El envío de una opción: junto, o dividido si la opción es la combinación de dos líneas. */
         public static ShippingCharge de(ShippingOption option, int declaredValueCents) {
             ShippingPlan plan = ShippingPlan.de(option);
-            return new ShippingCharge(option.carrier(), plan != null ? plan.generalChannel() : option.code(), declaredValueCents,
-                    plan);
+            return new ShippingCharge(option.carrier(), plan != null ? plan.generalChannel() : option.code(),
+                    declaredValueCents, plan);
         }
     }
 
@@ -255,7 +255,8 @@ public class CheckoutTotalsService {
     @Transactional(readOnly = true)
     public CheckoutTotals compute(String country, String region, int discountedSubtotalCents, int shippingBaseCents,
             List<DutyParcel> parcels, Subsidy subsidy) {
-        return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy, (ShippingCharge) null);
+        return compute(country, region, discountedSubtotalCents, shippingBaseCents, parcels, subsidy,
+                (ShippingCharge) null);
     }
 
     /**
@@ -559,8 +560,8 @@ public class CheckoutTotalsService {
     }
 
     /** La misma opción (por código y transportista) en la cotización repetida, o nula si ya no se ofrece. */
-    private ShippingOption optionOf(ShippingQuote newOne, ShippingOption anterior, String country, ShippingCharge shipment,
-            List<CustomsDutyLinesService.Line> lines, int discountCents) {
+    private ShippingOption optionOf(ShippingQuote newOne, ShippingOption anterior, String country,
+            ShippingCharge shipment, List<CustomsDutyLinesService.Line> lines, int discountCents) {
         if (newOne == null || !newOne.supported() || newOne.options() == null || newOne.options().isEmpty()) {
             return null;
         }

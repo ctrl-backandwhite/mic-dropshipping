@@ -39,7 +39,7 @@ class GoogleSignInTest {
         User user = count();
         GoogleSignIn.Decision d = decide(new GoogleLoginOutcome(user, false, user.getEmail()));
 
-        assertThat(d.verdict()).isEqualTo(GoogleSignIn.Verdict.CONCEDIDO);
+        assertThat(d.verdict()).isEqualTo(GoogleSignIn.Verdict.GRANTED);
         assertThat(d.user()).isSameAs(user);
     }
 
@@ -47,7 +47,7 @@ class GoogleSignInTest {
     void an_unlinked_password_account_email_asks_to_link() {
         GoogleSignIn.Decision d = decide(new GoogleLoginOutcome(null, true, "ana@example.com"));
 
-        assertThat(d.verdict()).isEqualTo(GoogleSignIn.Verdict.VINCULAR);
+        assertThat(d.verdict()).isEqualTo(GoogleSignIn.Verdict.LINK_REQUIRED);
         assertThat(d.email()).isEqualTo("ana@example.com");
         verifyNoInteractions(totpService);
     }
@@ -57,17 +57,17 @@ class GoogleSignInTest {
         User deactivated = count();
         deactivated.setActive(false);
         assertThat(decide(new GoogleLoginOutcome(deactivated, false, deactivated.getEmail())).verdict())
-                .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
+                .isEqualTo(GoogleSignIn.Verdict.ACCOUNT_DISABLED);
 
         User unsubscribed = count();
         unsubscribed.setDeletedAt(Instant.now());
         assertThat(decide(new GoogleLoginOutcome(unsubscribed, false, unsubscribed.getEmail())).verdict())
-                .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
+                .isEqualTo(GoogleSignIn.Verdict.ACCOUNT_DISABLED);
 
         User locked = count();
         locked.setLockedUntil(Instant.now().plusSeconds(600));
         assertThat(decide(new GoogleLoginOutcome(locked, false, locked.getEmail())).verdict())
-                .isEqualTo(GoogleSignIn.Verdict.CUENTA_NO_OPERATIVA);
+                .isEqualTo(GoogleSignIn.Verdict.ACCOUNT_DISABLED);
     }
 
     @Test
@@ -75,7 +75,7 @@ class GoogleSignInTest {
         User user = count();
         user.setLockedUntil(Instant.now().minusSeconds(60));
         assertThat(decide(new GoogleLoginOutcome(user, false, user.getEmail())).verdict())
-                .isEqualTo(GoogleSignIn.Verdict.CONCEDIDO);
+                .isEqualTo(GoogleSignIn.Verdict.GRANTED);
     }
 
     @Test

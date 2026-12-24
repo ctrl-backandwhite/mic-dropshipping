@@ -353,7 +353,9 @@ public class CheckoutPreviewService {
                 new CheckoutTotalsService.Subsidy(bags.shippingCents(), bags.dutyCents()),
                 // La opción cotizada: su transportista decide si el impuesto se cobra aquí, y su contrato
                 // si acepta este valor declarado.
-                shippingOption == null ? null : CheckoutTotalsService.ShippingCharge.de(shippingOption, discountedOrderValue),
+                shippingOption == null
+                        ? null
+                        : CheckoutTotalsService.ShippingCharge.de(shippingOption, discountedOrderValue),
                 parcels -> splitShipping
                         ? shippingQuoteService.quoteSplitParcels(country, parcels, shippingLines)
                         : shippingQuoteService.quoteParcels(country, parcels, shippingLines));

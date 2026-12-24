@@ -3,7 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.Origen;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.LimitSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
@@ -88,11 +88,11 @@ class CarrierChannelLimitIT extends BaseIntegration {
     @DisplayName("Dinamarca admite 15 kg y España 30 kg en la línea de ropa")
     void denmarkAllowsHalfOfSpain() {
         assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").maxWeightGrams()).isEqualTo(15000);
-        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").origen()).isEqualTo(Origen.EXACTA);
+        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").origen()).isEqualTo(LimitSource.EXACT);
 
         // España no es excepción: hereda los 30 kg del canal.
         assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "ES").maxWeightGrams()).isEqualTo(30000);
-        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "ES").origen()).isEqualTo(Origen.CANAL);
+        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "ES").origen()).isEqualTo(LimitSource.CANAL);
     }
 
     @Test
@@ -127,7 +127,7 @@ class CarrierChannelLimitIT extends BaseIntegration {
         // el entorno de pruebas, cuyo canal no admite más de 2 kg.
         ChannelLimit bpa = limits.resolve("YUNEXPRESS", "BPA", "ES");
 
-        assertThat(bpa.origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(bpa.origen()).isEqualTo(LimitSource.GLOBAL);
     }
 
     // ─────────────────────────────────────────────────── la pantalla de administración
@@ -190,7 +190,7 @@ class CarrierChannelLimitIT extends BaseIntegration {
                 .exchange().expectStatus().isNoContent();
 
         assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").maxWeightGrams()).isEqualTo(30000);
-        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").origen()).isEqualTo(Origen.CANAL);
+        assertThat(limits.resolve("YUNEXPRESS", CLOTHING, "DK").origen()).isEqualTo(LimitSource.CANAL);
     }
 
     @Test

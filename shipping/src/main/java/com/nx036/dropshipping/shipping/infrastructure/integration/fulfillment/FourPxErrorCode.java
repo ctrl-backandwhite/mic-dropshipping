@@ -26,38 +26,38 @@ import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.Fu
 public enum FourPxErrorCode {
 
     /** {@code 签名验证错误} del gateway. Es un fallo NUESTRO, no suyo: reintentar no lo arregla. */
-    FIRMA_INVALIDA("000012", Kind.PERMANENT, ShippingMessage.FOURPX_SIGNATURE_REJECTED),
+    INVALID_SIGNATURE("000012", Kind.PERMANENT, ShippingMessage.FOURPX_SIGNATURE_REJECTED),
 
     /** {@code 处理中}: el pedido ya se está procesando. NO es un fallo, es un «ya va». */
-    EN_PROCESO("DS000007", Kind.TRANSIENT, ShippingMessage.FOURPX_IN_PROGRESS),
+    IN_PROGRESS("DS000007", Kind.TRANSIENT, ShippingMessage.FOURPX_IN_PROGRESS),
 
     /** {@code 操作太频繁}: límite de ritmo de la API. */
-    DEMASIADAS_LLAMADAS("DS000006", Kind.TRANSIENT, ShippingMessage.FOURPX_TOO_MANY_CALLS),
+    TOO_MANY_CALLS("DS000006", Kind.TRANSIENT, ShippingMessage.FOURPX_TOO_MANY_CALLS),
 
     /**
      * {@code 未查询到相关物流轨迹}: el envío aún no tiene trayectoria. MEDIDO contra producción el 24-nov-2026:
      * llega como {@code result="AT014002"}, sin {@code errors} y con {@code data:null}. No es un fallo: es
      * «todavía no hay hitos», y el seguimiento lo trata como sondeo sin datos.
      */
-    SIN_TRAYECTORIA("AT014002", Kind.TRANSIENT, ShippingMessage.FOURPX_NO_TRACKING_YET),
+    NO_TRAJECTORY("AT014002", Kind.TRANSIENT, ShippingMessage.FOURPX_NO_TRACKING_YET),
 
     /** Parámetros de la petición inválidos. */
-    PARAMETROS_INVALIDOS("DS000004", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
+    INVALID_PARAMETERS("DS000004", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
 
     /** Datos anómalos: el hermano del anterior, con otro código. */
-    DATOS_ANOMALOS("DS000028", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
+    ANOMALOUS_DATA("DS000028", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
 
     /** Falta el número de pedido en la petición. */
-    NUMERO_VACIO("DS000005", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NUMBER_MISSING),
+    EMPTY_NUMBER("DS000005", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NUMBER_MISSING),
 
     /** El pedido no existe en su sistema. */
-    PEDIDO_NO_ENCONTRADO("DS000017", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NOT_FOUND),
+    ORDER_NOT_FOUND("DS000017", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NOT_FOUND),
 
     /** Ese envío ya no se puede cancelar: salió del almacén. */
     NO_CANCELABLE("DS000014", Kind.PERMANENT, ShippingMessage.FOURPX_NOT_CANCELLABLE),
 
     /** Cancelar sin motivo: su API lo exige. */
-    FALTA_MOTIVO("DS000016", Kind.PERMANENT, ShippingMessage.FOURPX_REASON_MISSING),
+    MISSING_REASON("DS000016", Kind.PERMANENT, ShippingMessage.FOURPX_REASON_MISSING),
 
     /**
      * {@code Start time of create consignment can not be empty}: la consulta llegó sin número y sin
@@ -69,16 +69,16 @@ public enum FourPxErrorCode {
      * {@code request_no}. PERMANENTE: reintentarlo no va a cambiar la petición, y tratarlo como
      * transitorio deja la idempotencia del alta fallando para siempre en silencio.
      */
-    FALTA_NUMERO_O_RANGO("DS000021", Kind.PERMANENT, ShippingMessage.FOURPX_NUMBER_OR_RANGE_MISSING),
+    MISSING_NUMBER_OR_RANGE("DS000021", Kind.PERMANENT, ShippingMessage.FOURPX_NUMBER_OR_RANGE_MISSING),
 
     /** Una consulta por rango no puede abarcar más de siete días. */
-    RANGO_DEMASIADO_AMPLIO("DS000023", Kind.PERMANENT, ShippingMessage.FOURPX_RANGE_TOO_WIDE),
+    RANGE_TOO_WIDE("DS000023", Kind.PERMANENT, ShippingMessage.FOURPX_RANGE_TOO_WIDE),
 
     /** El producto no admite interceptación. */
-    NO_INTERCEPTABLE("DS000031", Kind.PERMANENT, ShippingMessage.FOURPX_NOT_INTERCEPTABLE),
+    NOT_INTERCEPTABLE("DS000031", Kind.PERMANENT, ShippingMessage.FOURPX_NOT_INTERCEPTABLE),
 
     /** Solo se puede interceptar mientras está en preaviso. */
-    FUERA_DE_PREAVISO("DS000032", Kind.PERMANENT, ShippingMessage.FOURPX_PAST_PRE_ALERT);
+    PAST_PRE_ALERT("DS000032", Kind.PERMANENT, ShippingMessage.FOURPX_PAST_PRE_ALERT);
 
     private final String code;
     private final Kind kind;

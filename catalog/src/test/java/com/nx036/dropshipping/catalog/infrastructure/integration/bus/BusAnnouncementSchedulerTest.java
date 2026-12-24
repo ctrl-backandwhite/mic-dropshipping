@@ -61,19 +61,18 @@ class BusAnnouncementSchedulerTest {
     @Mock
     CatalogUseCase catalogUseCase;
     @Mock
-    ObjectProvider<CatalogBusPublisher> proveedorDelBus;
+    ObjectProvider<CatalogBusPublisher> busProvider;
     @Mock
-    PlatformTransactionManager gestorDeTransacciones;
+    PlatformTransactionManager transactionManager;
 
     BusAnnouncementScheduler scheduler;
 
     @BeforeEach
     void setUpTheSweep() throws Exception {
-        when(proveedorDelBus.getIfAvailable()).thenReturn(bus);
+        when(busProvider.getIfAvailable()).thenReturn(bus);
         TransactionStatus status = new SimpleTransactionStatus();
-        when(gestorDeTransacciones.getTransaction(any())).thenReturn(status);
-        scheduler = new BusAnnouncementScheduler(productRepository, proveedorDelBus, catalogUseCase,
-                gestorDeTransacciones);
+        when(transactionManager.getTransaction(any())).thenReturn(status);
+        scheduler = new BusAnnouncementScheduler(productRepository, busProvider, catalogUseCase, transactionManager);
         set("enabled", true);
         set("maxAttempts", 5);
         // El lote se ejecuta en el hilo de la prueba: así se comprueba el resultado sin esperas ni relojes.
@@ -368,7 +367,7 @@ class BusAnnouncementSchedulerTest {
     /** Sin bus configurado no hay nada que anunciar, y tampoco hay que marcar nada como fallido. */
     @Test
     void withoutConfiguredBusNothingIsAnnouncedNorRecorded() {
-        when(proveedorDelBus.getIfAvailable()).thenReturn(null);
+        when(busProvider.getIfAvailable()).thenReturn(null);
 
         assertThat(scheduler.announceBatch()).isZero();
 

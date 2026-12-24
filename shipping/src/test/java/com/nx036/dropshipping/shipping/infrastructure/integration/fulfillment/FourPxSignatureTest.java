@@ -189,7 +189,7 @@ class FourPxSignatureTest {
         FourPxResponse r = envelope("""
                 {"result":"0","msg":"系统处理失败","errors":[{"error_code":"000012","error_msg":"签名验证错误"}]}""");
 
-        assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.FIRMA_INVALIDA);
+        assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.INVALID_SIGNATURE);
         assertThat(FourPxErrorCode.failure("ds.xms.order.create", r).kind()).isEqualTo(Kind.PERMANENT);
         assertThat(FourPxErrorCode.humanize(r)).contains("firma").contains("AppKey");
     }
@@ -237,7 +237,7 @@ class FourPxSignatureTest {
     void a_code_that_only_appears_in_the_msg_is_also_recognized() {
         FourPxResponse r = envelope("{\"result\":\"0\",\"msg\":\"error 000012 签名验证错误\"}");
 
-        assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.FIRMA_INVALIDA);
+        assertThat(FourPxErrorCode.of(r)).isEqualTo(FourPxErrorCode.INVALID_SIGNATURE);
     }
 
     @Test

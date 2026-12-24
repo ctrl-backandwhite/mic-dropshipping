@@ -243,28 +243,28 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private enum ApiMethod {
 
         /** Crear el envío directo. El núcleo. */
-        CREAR("ds.xms.order.create", "1.1.0"),
+        CREATE("ds.xms.order.create", "1.1.0"),
 
         /** Consultar el envío: estado, pesos verificados y el número que llegó vacío. */
-        CONSULTAR("ds.xms.order.get", "1.1.0"),
+        QUERY("ds.xms.order.get", "1.1.0"),
 
         /** Anular el envío. Solo antes de que entre en su almacén. */
-        ANULAR("ds.xms.order.cancel", "1.0.0"),
+        CANCEL("ds.xms.order.cancel", "1.0.0"),
 
         /** Pedir la etiqueta. */
-        ETIQUETA("ds.xms.label.get", "1.1.0"),
+        LABEL("ds.xms.label.get", "1.1.0"),
 
         /** Los canales realmente abiertos de la cuenta. */
         CANALES("ds.xms.logistics_product.getlist", "1.0.0"),
 
         /** Corregir el peso preavisado sin cancelar y volver a crear. <b>Solo producción.</b> */
-        CORREGIR_PESO("ds.xms.order.updateweight", "1.0.0"),
+        CORRECT_WEIGHT("ds.xms.order.updateweight", "1.0.0"),
 
         /** Trayectoria del envío. <b>Solo producción.</b> */
-        SEGUIMIENTO("tr.order.tracking.get", "1.0.0"),
+        TRACK("tr.order.tracking.get", "1.0.0"),
 
         /** Cotización. <b>Solo producción.</b> */
-        COTIZAR("ds.xms.estimated_cost.get", "1.0.0");
+        QUOTE("ds.xms.estimated_cost.get", "1.0.0");
 
         private final String name;
         private final String version;
@@ -399,7 +399,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 parcel.hasDimensions() ? cm(parcel.widthMm()) : null,
                 parcel.hasDimensions() ? cm(parcel.heightMm()) : null, "P", null, channels.isEmpty() ? null : channels);
         try {
-            FourPxResponse reply = client.call(ApiMethod.COTIZAR.name, ApiMethod.COTIZAR.version, request,
+            FourPxResponse reply = client.call(ApiMethod.QUOTE.name, ApiMethod.QUOTE.version, request,
                     Duration.ofSeconds(quoteTimeoutSeconds));
             return optionsOf(reply, countryCode);
         } catch (RuntimeException e) {
@@ -477,7 +477,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                 null, null, "P", null, contractedChannelsOrNull());
         Map<String, Poll> out = new LinkedHashMap<>();
         try {
-            for (JsonNode fila : llama(ApiMethod.COTIZAR, request).data()) {
+            for (JsonNode fila : llama(ApiMethod.QUOTE, request).data()) {
                 String channel = fila.path("logistics_product_code").asText("");
                 String amount = fila.path("lump_sum_fee").asText("");
                 if (channel.isBlank() || amount.isBlank()) {
@@ -540,7 +540,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             return channelLimits.resolve(NAME, channelCode, countryCode);
         }
         return new ChannelLimit(channelCode, countryCode, maxParcelWeightGrams, 0, 0, 0, 0, 0, false,
-                CarrierChannelLimitService.Origen.GLOBAL);
+                CarrierChannelLimitService.LimitSource.GLOBAL);
     }
 
     /** Canal fijado en configuración, o vacío si se resuelve por tarifa. */
@@ -690,7 +690,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         }
         ShipmentDeclaration declaredOne = parcelDeclaration(order, parcel, valor);
         FourPxRequests.CreateOrder request = registrationBody(order, parcel, refNo, channel, valor);
-        FourPxResponse reply = llama(ApiMethod.CREAR, request);
+        FourPxResponse reply = llama(ApiMethod.CREATE, request);
         if (!reply.hasData()) {
             throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
                     FulfillmentMessage.PARCEL_ACCEPTED_WITHOUT_NUMBER.of(LocaleHolder.get(), sequenceNo,
@@ -706,7 +706,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * ciegas es justamente lo que duplica la guía. Se propaga como transitorio y se reintenta.
      */
     private JsonNode existingShipment(String refNo) {
-        FourPxResponse reply = llama(ApiMethod.CONSULTAR, new FourPxRequests.GetOrder(refNo));
+        FourPxResponse reply = llama(ApiMethod.QUERY, new FourPxRequests.GetOrder(refNo));
         if (!reply.hasData()) {
             return null;
         }
@@ -940,7 +940,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      * Mandarlo en esta llamada es un campo que su servidor descarta en silencio.
      */
     public String labelFor(String refNo) {
-        FourPxResponse reply = llama(ApiMethod.ETIQUETA, new FourPxRequests.GetLabel(refNo, "PDF", SI, SI, SI));
+        FourPxResponse reply = llama(ApiMethod.LABEL, new FourPxRequests.GetLabel(refNo, "PDF", SI, SI, SI));
         if (!reply.hasData()) {
             throw new IllegalStateException("4PX no devolvió etiqueta para " + refNo + ": " + reply.errorDetail());
         }
@@ -972,7 +972,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     public boolean cancelShipment(String refNo, String reason) {
         try {
-            llama(ApiMethod.ANULAR, new FourPxRequests.CancelOrder(refNo, reason));
+            llama(ApiMethod.CANCEL, new FourPxRequests.CancelOrder(refNo, reason));
             return true;
         } catch (FulfillmentFailure e) {
             log.warn("4PX: no se pudo anular {} -> {}", refNo, e.getMessage());
@@ -988,7 +988,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     public boolean updateWeight(String refNo, int grams) {
         try {
-            llama(ApiMethod.CORREGIR_PESO, new FourPxRequests.UpdateWeight(refNo, Math.max(1, grams)));
+            llama(ApiMethod.CORRECT_WEIGHT, new FourPxRequests.UpdateWeight(refNo, Math.max(1, grams)));
             return true;
         } catch (FulfillmentFailure e) {
             log.warn("4PX: no se pudo corregir el peso de {} -> {}", refNo, e.getMessage());
@@ -1085,7 +1085,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     private TrackingSnapshot query(String trackingNumber, String countryCode) {
         JsonNode milestones;
         try {
-            milestones = llama(ApiMethod.SEGUIMIENTO, new FourPxRequests.GetTracking(trackingNumber)).data()
+            milestones = llama(ApiMethod.TRACK, new FourPxRequests.GetTracking(trackingNumber)).data()
                     .path("trackingList");
         } catch (RuntimeException e) {
             return withoutDataBecause(trackingNumber, e);
@@ -1101,9 +1101,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
      */
     private TrackingSnapshot withoutDataBecause(String trackingNumber, RuntimeException e) {
         String message = e.getMessage();
-        if (FourPxErrorCode.SIN_TRAYECTORIA.appearsIn(message)) {
+        if (FourPxErrorCode.NO_TRAJECTORY.appearsIn(message)) {
             log.debug("4PX: la guía {} aún no tiene trayectoria", trackingNumber);
-        } else if (FourPxErrorCode.DEMASIADAS_LLAMADAS.appearsIn(message)) {
+        } else if (FourPxErrorCode.TOO_MANY_CALLS.appearsIn(message)) {
             throttledByLimit.put(trackingNumber, Instant.now().plus(RATE_LIMIT_BACKOFF));
             log.warn("4PX: límite de ritmo en el seguimiento de {}; se deja esa guía una hora", trackingNumber);
         } else {
@@ -1232,7 +1232,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             if (text.isBlank()) {
                 text = tier != null ? tier.description() : codeText;
             }
-            if (tier == FourPxTrackSegment.DEVOLUCION) {
+            if (tier == FourPxTrackSegment.RETURN) {
                 incidents.add(new TrackingIncident(codeText,
                         FulfillmentMessage.PARCEL_RETURNED_TO_ORIGIN.of(LocaleHolder.get()), false,
                         milestone.path("trackingContent").asText(""), when));

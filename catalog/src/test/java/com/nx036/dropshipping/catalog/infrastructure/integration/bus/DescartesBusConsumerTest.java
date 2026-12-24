@@ -28,13 +28,13 @@ class DescartesBusConsumerTest {
 
     private static final long WHEN = 1_700_000_000_000L;
 
-    private ProductRepository productos;
-    private RejectionsBusConsumer consumidor;
+    private ProductRepository products;
+    private RejectionsBusConsumer consumer;
 
     @BeforeEach
     void setUp() {
-        productos = mock(ProductRepository.class);
-        consumidor = new RejectionsBusConsumer(productos);
+        products = mock(ProductRepository.class);
+        consumer = new RejectionsBusConsumer(products);
     }
 
     private ConsumerRecord<String, String> record(String key, String valor) {
@@ -49,9 +49,9 @@ class DescartesBusConsumerTest {
         String valor = "{\"version\":4,\"evento\":\"producto.descartado\",\"externalId\":\"P-1\","
                 + "\"motivo\":\"ADUANA_INCOMPLETA: P-1: falta partida\"}";
 
-        consumidor.receive(record("P-1", valor));
+        consumer.receive(record("P-1", valor));
 
-        verify(productos).markRejectedAtDestination("P-1", "ADUANA_INCOMPLETA: P-1: falta partida",
+        verify(products).markRejectedAtDestination("P-1", "ADUANA_INCOMPLETA: P-1: falta partida",
                 Instant.ofEpochMilli(WHEN));
     }
 
@@ -64,34 +64,34 @@ class DescartesBusConsumerTest {
         r.headers().add(RejectionsBusConsumer.REASON_HEADER,
                 "Categoría no encontrada".getBytes(StandardCharsets.UTF_8));
 
-        consumidor.receive(r);
+        consumer.receive(r);
 
-        verify(productos).markRejectedAtDestination(eq("P-2"), eq("NO_APLICADO_EN_DESTINO: Categoría no encontrada"),
+        verify(products).markRejectedAtDestination(eq("P-2"), eq("NO_APLICADO_EN_DESTINO: Categoría no encontrada"),
                 any(Instant.class));
     }
 
     @Test
     @DisplayName("Un descarte de categoría no toca ningún producto")
     void categoryRejection() {
-        consumidor.receive(record("moda", "{\"version\":4,\"evento\":\"categoria.publicada\",\"codigo\":\"moda\"}"));
+        consumer.receive(record("moda", "{\"version\":4,\"evento\":\"categoria.publicada\",\"codigo\":\"moda\"}"));
 
-        verify(productos, never()).markRejectedAtDestination(anyString(), anyString(), any());
+        verify(products, never()).markRejectedAtDestination(anyString(), anyString(), any());
     }
 
     @Test
     @DisplayName("Nunca lanza: un descarte ilegible no puede volver a caer en el tema de descartes")
     void neverThrows() {
-        assertThatCode(() -> consumidor.receive(record("x", "no soy json"))).doesNotThrowAnyException();
-        verify(productos, never()).markRejectedAtDestination(anyString(), anyString(), any());
+        assertThatCode(() -> consumer.receive(record("x", "no soy json"))).doesNotThrowAnyException();
+        verify(products, never()).markRejectedAtDestination(anyString(), anyString(), any());
     }
 
     @Test
     @DisplayName("El motivo largo se recorta para que quepa en el panel")
     void trimmedReason() {
         String largo = "x".repeat(900);
-        consumidor.receive(record("P-3", "{\"externalId\":\"P-3\",\"motivo\":\"" + largo + "\"}"));
+        consumer.receive(record("P-3", "{\"externalId\":\"P-3\",\"motivo\":\"" + largo + "\"}"));
 
-        verify(productos).markRejectedAtDestination(eq("P-3"),
+        verify(products).markRejectedAtDestination(eq("P-3"),
                 org.mockito.ArgumentMatchers.argThat(m -> m.length() == 500), any(Instant.class));
     }
 }

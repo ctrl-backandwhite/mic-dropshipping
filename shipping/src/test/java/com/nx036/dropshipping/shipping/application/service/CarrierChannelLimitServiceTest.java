@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.shipping.application.service;
 
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.Origen;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.LimitSource;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelLimitRepository;
 import org.junit.jupiter.api.BeforeEach;
@@ -90,7 +90,7 @@ class CarrierChannelLimitServiceTest {
         ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "DK");
 
         assertThat(limit.maxWeightGrams()).as("Dinamarca solo admite 15 kg en la línea de ropa").isEqualTo(15000);
-        assertThat(limit.origen()).isEqualTo(Origen.EXACTA);
+        assertThat(limit.origen()).isEqualTo(LimitSource.EXACT);
     }
 
     @Test
@@ -102,7 +102,7 @@ class CarrierChannelLimitServiceTest {
         ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "ES");
 
         assertThat(limit.maxWeightGrams()).isEqualTo(30000);
-        assertThat(limit.origen()).isEqualTo(Origen.CANAL);
+        assertThat(limit.origen()).isEqualTo(LimitSource.CANAL);
     }
 
     @Test
@@ -117,7 +117,7 @@ class CarrierChannelLimitServiceTest {
 
         assertThat(limit.maxWeightGrams()).isEqualTo(2000);
         assertThat(limit.volumetricDivisor()).isEqualTo(6000);
-        assertThat(limit.origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(limit.origen()).isEqualTo(LimitSource.GLOBAL);
     }
 
     @Test
@@ -125,8 +125,8 @@ class CarrierChannelLimitServiceTest {
     void withoutKnownChannelTheTableIsNotQueried() {
         // Hay puntos del flujo donde todavía no se ha elegido canal. Preguntar por un canal vacío solo
         // gastaría una consulta para no encontrar nada.
-        assertThat(service.resolve(YUN_NAME, null, "ES").origen()).isEqualTo(Origen.GLOBAL);
-        assertThat(service.resolve(YUN_NAME, "   ", "ES").origen()).isEqualTo(Origen.GLOBAL);
+        assertThat(service.resolve(YUN_NAME, null, "ES").origen()).isEqualTo(LimitSource.GLOBAL);
+        assertThat(service.resolve(YUN_NAME, "   ", "ES").origen()).isEqualTo(LimitSource.GLOBAL);
 
         verify(repository, never()).findByCarrierIgnoreCaseAndChannelCodeIgnoreCaseAndCountryCodeIgnoreCase(anyString(),
                 anyString(), anyString());
@@ -145,7 +145,7 @@ class CarrierChannelLimitServiceTest {
         ChannelLimit limit = service.resolve(YUN_NAME, CLOTHING, "DK");
 
         assertThat(limit.maxWeightGrams()).isEqualTo(30000);
-        assertThat(limit.origen()).isEqualTo(Origen.CANAL);
+        assertThat(limit.origen()).isEqualTo(LimitSource.CANAL);
     }
 
     @Test
@@ -174,7 +174,7 @@ class CarrierChannelLimitServiceTest {
     void withoutCountryItGoesStraightToTheWildcard() {
         hayFila(CLOTHING, "*", fila(CLOTHING, "*", 30000, 0));
 
-        assertThat(service.resolve(YUN_NAME, CLOTHING, null).origen()).isEqualTo(Origen.CANAL);
-        assertThat(service.resolve(YUN_NAME, CLOTHING, "").origen()).isEqualTo(Origen.CANAL);
+        assertThat(service.resolve(YUN_NAME, CLOTHING, null).origen()).isEqualTo(LimitSource.CANAL);
+        assertThat(service.resolve(YUN_NAME, CLOTHING, "").origen()).isEqualTo(LimitSource.CANAL);
     }
 }

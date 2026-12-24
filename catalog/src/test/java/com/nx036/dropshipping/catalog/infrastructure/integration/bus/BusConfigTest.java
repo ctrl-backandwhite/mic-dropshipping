@@ -56,7 +56,7 @@ class BusConfigTest {
         runner.withPropertyValues("nexadrop.bus.enabled=true", "nexadrop.bus.bootstrap-servers=172.17.0.1:9122")
                 .withUserConfiguration(KafkaTemplateConsumer.class).run(context -> {
                     assertThat(context).hasNotFailed();
-                    assertThat(context.getBean(KafkaTemplateConsumer.class).plantilla)
+                    assertThat(context.getBean(KafkaTemplateConsumer.class).template)
                             .isSameAs(context.getBean("kafkaTemplate"));
                 });
     }
@@ -79,10 +79,10 @@ class BusConfigTest {
 
     /** Alguien que pide el KafkaTemplate por tipo, como hacen el catálogo y el outbox. */
     static class KafkaTemplateConsumer {
-        final KafkaTemplate<String, Object> plantilla;
+        final KafkaTemplate<String, Object> template;
 
         KafkaTemplateConsumer(KafkaTemplate<String, Object> template) {
-            this.plantilla = template;
+            this.template = template;
         }
     }
 }

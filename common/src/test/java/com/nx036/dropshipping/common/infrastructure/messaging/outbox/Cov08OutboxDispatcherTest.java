@@ -41,7 +41,7 @@ class Cov08OutboxDispatcherTest {
     private KafkaTemplate<String, Object> kafka;
     /** El segundo broker: el bus de integración, que es una instalación distinta de la interna. */
     private KafkaTemplate<String, Object> busKafka;
-    private ObjectProvider<KafkaTemplate<String, Object>> proveedorBus;
+    private ObjectProvider<KafkaTemplate<String, Object>> busProvider;
     private OutboxDispatcher dispatcher;
 
     @BeforeEach
@@ -50,9 +50,9 @@ class Cov08OutboxDispatcherTest {
         repo = mock(EventOutboxRepository.class);
         kafka = mock(KafkaTemplate.class);
         busKafka = mock(KafkaTemplate.class);
-        proveedorBus = mock(ObjectProvider.class);
-        when(proveedorBus.getIfAvailable()).thenReturn(busKafka);
-        dispatcher = new OutboxDispatcher(repo, kafka, proveedorBus);
+        busProvider = mock(ObjectProvider.class);
+        when(busProvider.getIfAvailable()).thenReturn(busKafka);
+        dispatcher = new OutboxDispatcher(repo, kafka, busProvider);
     }
 
     /** Instante ya vencido con el que se dan de alta los eventos del outbox. */
@@ -213,7 +213,7 @@ class Cov08OutboxDispatcherTest {
     @DisplayName("Si el evento pide el bus y el bus está apagado, se reintenta en vez de perderse")
     void busDisabledRetries() {
         // Descartarlo en silencio dejaría un producto certificado que nunca llega a la tienda.
-        when(proveedorBus.getIfAvailable()).thenReturn(null);
+        when(busProvider.getIfAvailable()).thenReturn(null);
         EventOutboxEntity e = event(Map.of(OutboxDispatcher.DESTINATION_HEADER, OutboxDispatcher.BUS_DESTINATION));
         when(repo.claimBatch(any(), any(Pageable.class))).thenReturn(List.of(e));
 

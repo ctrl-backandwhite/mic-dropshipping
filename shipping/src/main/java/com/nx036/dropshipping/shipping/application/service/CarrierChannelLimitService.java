@@ -66,9 +66,9 @@ public class CarrierChannelLimitService {
      * excepción del país, por el valor del canal o por el escalar de reserva es la diferencia entre
      * poder explicar una factura del transportista y no poder.
      */
-    public enum Origen {
+    public enum LimitSource {
         /** Fila exacta {@code (canal, país)}: la excepción publicada para ese destino. */
-        EXACTA,
+        EXACT,
         /** Fila {@code (canal, *)}: el valor por defecto del canal. */
         CANAL,
         /** Configuración global: el canal no está en la tabla (caso del {@code BPA} del sandbox). */
@@ -86,7 +86,7 @@ public class CarrierChannelLimitService {
      */
     public record ChannelLimit(String channelCode, String countryCode, int maxWeightGrams, int volumetricDivisor,
             int minBillableGrams, int maxLengthMm, int maxWidthMm, int maxHeightMm, boolean singleParcelOnly,
-            Origen origen) {
+            LimitSource origen) {
 
         /**
          * ¿Este canal factura por peso volumétrico? Un divisor 0 significa que NO, no que se use el
@@ -131,12 +131,12 @@ public class CarrierChannelLimitService {
         if (!country.isEmpty()) {
             Optional<CarrierChannelLimitEntity> exact = isActiveEntry(requestedCarrier, channel, country);
             if (exact.isPresent()) {
-                return from(exact.get(), Origen.EXACTA);
+                return from(exact.get(), LimitSource.EXACT);
             }
         }
         Optional<CarrierChannelLimitEntity> byDefault = isActiveEntry(requestedCarrier, channel, ANY_COUNTRY);
         if (byDefault.isPresent()) {
-            return from(byDefault.get(), Origen.CANAL);
+            return from(byDefault.get(), LimitSource.CANAL);
         }
         // Ni excepción ni valor por defecto: el canal no está sembrado. Es el caso del sandbox.
         log.debug("Sin límites sembrados para el canal {} de {} ({}): se usa la configuración global", channel,
@@ -151,7 +151,7 @@ public class CarrierChannelLimitService {
                 .filter(CarrierChannelLimitEntity::isActive);
     }
 
-    private static ChannelLimit from(CarrierChannelLimitEntity e, Origen origen) {
+    private static ChannelLimit from(CarrierChannelLimitEntity e, LimitSource origen) {
         return new ChannelLimit(e.getChannelCode(), e.getCountryCode(), Math.max(0, e.getMaxWeightGrams()),
                 Math.max(0, e.getVolumetricDivisor()), Math.max(0, e.getMinBillableGrams()),
                 Math.max(0, e.getMaxLengthMm()), Math.max(0, e.getMaxWidthMm()), Math.max(0, e.getMaxHeightMm()),
@@ -164,7 +164,7 @@ public class CarrierChannelLimitService {
      */
     private ChannelLimit global(String channel, String country) {
         return new ChannelLimit(channel, country, Math.max(0, maxParcelWeightGramsGlobal),
-                Math.max(0, volumetricDivisorGlobal), 0, 0, 0, 0, false, Origen.GLOBAL);
+                Math.max(0, volumetricDivisorGlobal), 0, 0, 0, 0, false, LimitSource.GLOBAL);
     }
 
     private static String normalize(String value) {
