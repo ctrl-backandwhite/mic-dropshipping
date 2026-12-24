@@ -22,8 +22,26 @@ permissions:
   contents: read
 
 jobs:
+  # Reparte los módulos en grupos parejos. Salen del pom.xml: un módulo nuevo entra solo.
+  reparto:
+    runs-on: ubuntu-latest
+    outputs:
+      grupos: ${{ steps.grupos.outputs.grupos }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - id: grupos
+        run: echo "grupos=$(python3 scripts/modules.py --grupos 3)" >> "$GITHUB_OUTPUT"
+
   # Las pruebas van en su propio trabajo: ejecutan código y dependencias de terceros y aquí no hay ninguna llave.
+  # Se pasan SIEMPRE las de todos los módulos, cambien o no: el selector no ve un cambio de conducta.
   pruebas:
+    needs: reparto
+    strategy:
+      fail-fast: false
+      matrix:
+        modulos: ${{ fromJSON(needs.reparto.outputs.grupos) }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -41,7 +59,9 @@ jobs:
       - name: Pruebas
         # La puerta: si algo está en rojo, no se publica imagen. Los tests de
         # integración van aparte porque necesitan Docker y tardan mucho más.
-        run: mvn -B -Dsurefire.failIfNoSpecifiedTests=false test
+        env:
+          MODULOS: ${{ matrix.modulos }}
+        run: python3 scripts/modules.py --modulos "$MODULOS"
 
   # Las llaves de Harbor y del repositorio de despliegue solo existen en este trabajo.
   publicar:

@@ -7,7 +7,7 @@
     <parent>
         <groupId>com.nx036.dropshipping</groupId>
         <artifactId>dropshipping-parent</artifactId>
-        <version>0.1.0-alpha.29</version>
+        <version>0.1.0-alpha.30</version>
     </parent>
 
     <!-- Conserva el nombre de siempre: es el jar que se despliega. -->

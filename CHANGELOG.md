@@ -4,6 +4,14 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.30] — 2026-12-24
+
+- **`scripts/modules.py` prueba solo los módulos a los que alcanza un cambio.** El CI sigue pasando siempre todas las unitarias, ahora
+  repartidas en tres trabajos a la vez.
+- Reglas de arquitectura (`ModuleArchitectureTest`), pruebas de integración etiquetadas por módulo y una prueba más sobre lo que se
+  nombra dentro de un texto: los parámetros de las cachés y de las consultas.
+- Pasan a inglés los nombres que quedaban en español. No cambian la API, las columnas ni los valores guardados.
+
 ## [0.1.0-alpha.29] — 2026-12-24
 
 - **Ya no queda ningún texto suelto que lea una persona.** Los avisos del almacén y del transportista, los fallos de 4PX, el

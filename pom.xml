@@ -13,7 +13,7 @@
 
     <groupId>com.nx036.dropshipping</groupId>
     <artifactId>dropshipping-parent</artifactId>
-    <version>0.1.0-alpha.29</version>
+    <version>0.1.0-alpha.30</version>
     <packaging>pom</packaging>
     <name>NexaDrop Backend</name>
     <description>Dropshipping platform backend (1688 + multi-supplier)</description>

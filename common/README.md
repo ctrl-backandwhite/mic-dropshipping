@@ -7,4 +7,4 @@ Lo que usan todos: errores y sus textos, idiomas, entidades base, bandeja de eve
 - **Pide a otros** (interfaces de `application/port`): nada.
 - **Entra aquí** solo lo que usan varios módulos y no pertenece a ningún dominio.
 
-Probarlo solo: `mvn test -pl common -am -Dtest='com.nx036.dropshipping.common.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos common`

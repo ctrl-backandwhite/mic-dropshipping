@@ -6,10 +6,13 @@
   scripts/modules.py --it       además, las de integración etiquetadas con esos módulos (necesita Docker)
   scripts/modules.py --todo     todos los módulos; con --it, la batería completa
   scripts/modules.py --base X   compara con X en vez de con origin/develop
+  scripts/modules.py --modulos a,b   esos módulos, haya cambios o no
+  scripts/modules.py --grupos N  reparte TODOS los módulos en N grupos parejos y los escribe en JSON (lo usa el CI)
 
 Un cambio de conducta que no toque una clase usada desde otro módulo no lo ve: por eso el CI pasa siempre todas.
 """
 import argparse
+import json
 import re
 import subprocess
 import sys
@@ -19,6 +22,7 @@ ROOT = Path(__file__).resolve().parent.parent
 MODULES = [m for m in re.findall(r"<module>([\w-]+)</module>", (ROOT / "pom.xml").read_text()) if m != "test-support"]
 NAME = re.compile(r"com\.nx036\.dropshipping(?:\.\w+)+")
 PARENTS = re.compile(r"\b(?:extends|implements|permits)\s+([\w\s.,<>?&@]+?)\s*(?=\{|\bimplements\b|\bpermits\b)")
+COMMENT = re.compile(r"/\*.*?\*/|(?m:(?:^|(?<=\s))//.*$)", re.S)
 EVERYTHING = re.compile(r"^(pom\.xml|test-support/.*|app/src/main/resources/(application.*|db/.*))$")
 NOTHING = re.compile(r"(^(docs|scripts|loadtests|certificacion|tools|\.github|\.claude)/|\.md$|^[^/]+$)")
 
@@ -43,7 +47,7 @@ def index():
     files = []
     for module in MODULES:
         for file in (ROOT / module / "src").rglob("*.java"):
-            text = file.read_text(encoding="utf-8")
+            text = COMMENT.sub("", file.read_text(encoding="utf-8"))  # nombrarla en un comentario no es usarla
             parents = {w for group in PARENTS.findall(text) for w in re.findall(r"\w+", group)}
             files.append((module, class_name(str(file.relative_to(ROOT))), set(NAME.findall(text)), parents))
     return files
@@ -94,15 +98,38 @@ def maven(goal, selected, last, *extra):
     return subprocess.run(command, cwd=ROOT).returncode
 
 
+def groups(count):
+    """Tramos seguidos de módulos con un número de pruebas parecido. Entre todos los suman todos: nadie los lista a mano."""
+    sizes = [sum("@Test" in f.read_text(encoding="utf-8") for f in (ROOT / m / "src/test").rglob("*Test.java")) + 1
+             for m in MODULES]
+    result, done = [[] for _ in range(count)], 0
+    for module, size in zip(MODULES, sizes):
+        result[min(count - 1, int((done + size / 2) * count / sum(sizes)))].append(module)
+        done += size
+    return [",".join(g) for g in result if g]
+
+
 def main():
     options = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     options.add_argument("--ver", action="store_true")
     options.add_argument("--it", action="store_true")
     options.add_argument("--todo", action="store_true")
+    options.add_argument("--modulos")
+    options.add_argument("--grupos", type=int)
     options.add_argument("--base", default="origin/develop")
     args = options.parse_args()
 
-    reasons = {m: "--todo" for m in MODULES} if args.todo else affected(changed_files(args.base))
+    if args.grupos:
+        print(json.dumps(groups(args.grupos)))
+        return 0
+    if args.modulos:
+        asked = args.modulos.split(",")
+        unknown = [m for m in asked if m not in MODULES]
+        if unknown:
+            options.error(f"no existe el módulo {', '.join(unknown)}")
+        reasons = {m: "--modulos" for m in asked}
+    else:
+        reasons = {m: "--todo" for m in MODULES} if args.todo else affected(changed_files(args.base))
     selected = [m for m in MODULES if m in reasons]
     if not selected:
         print("Nada que probar: no ha cambiado ningún módulo.")

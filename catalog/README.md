@@ -7,4 +7,4 @@ Producto, variantes, categorías, proveedor, imágenes, traducción, índice de 
 - **Pide a otros** (interfaces de `application/port`): `ProductPricing` (precio de venta) y `PriceInvalidation` (avisar de que un precio ha cambiado).
 - **Recursos:** `opensearch/products-index.json`.
 
-Probarlo solo: `mvn test -pl catalog -am -Dtest='com.nx036.dropshipping.catalog.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos catalog`

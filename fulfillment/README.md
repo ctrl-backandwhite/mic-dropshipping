@@ -7,4 +7,4 @@ Compra al proveedor, almacén de Yunfulfillment, emisión de guías, seguimiento
 - **Cumple para otros:** `SupplierPurchases` y `OrderCarriers`, de `orders`.
 - **PRE habla con el YunExpress de verdad.** Ninguna prueba debe emitir una guía: se simula el transportista.
 
-Probarlo solo: `mvn test -pl fulfillment -am -Dtest='com.nx036.dropshipping.fulfillment.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos fulfillment`

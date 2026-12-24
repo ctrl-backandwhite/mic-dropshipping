@@ -23,9 +23,9 @@ configuración que alteren comportamiento.
 ### Comandos
 
 ```bash
-mvn test                 # batería unitaria (surefire)
-mvn verify               # incluye los *IT con Testcontainers (failsafe) y genera JaCoCo
-mvn test -pl common -am  # solo un módulo y los que necesita
+scripts/modules.py       # lo de cada día: las unitarias de los módulos a los que alcanza tu cambio (--ver, --it, --todo)
+mvn test                 # todas las unitarias (surefire)
+mvn verify               # incluye los *IT con Testcontainers (failsafe) y genera JaCoCo; antes de cada entrega
 ```
 
 Se lanzan desde la raíz. El proyecto va por módulos: el mapa y las reglas, en
@@ -33,7 +33,8 @@ Se lanzan desde la raíz. El proyecto va por módulos: el mapa y las reglas, en
 
 - **Una prueba que recorra el código usa `SourceTree.mainJava()`**, nunca `Path.of("src/main/java")`: eso solo ve su propio
   módulo y seguiría en verde sin mirar los demás.
-- **Un nombre de clase dentro de un texto** (`T(com.nx036…)` en `@Cacheable`) va entero en una línea. El compilador no lo
+- **Una prueba de integración nueva lleva `@Tag` con los módulos que cubre**: sin él, `scripts/modules.py --it` no la elige.
+- **Un nombre de clase, método o parámetro dentro de un texto** (`T(com.nx036…)` en `@Cacheable`) va entero en una línea. El compilador no lo
   comprueba; lo hace `ClassNamesInExpressionsTest`.
 
 ### Formateo

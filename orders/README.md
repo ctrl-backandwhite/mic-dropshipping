@@ -9,4 +9,4 @@ Carrito, resumen de compra, cobro, pedido, factura, reembolso y monedero.
 - **Se llaman dentro de la transacción del pedido.** Si la compra al proveedor no se puede apuntar, el cobro tampoco se confirma: no
   se deben pasar a eventos.
 
-Probarlo solo: `mvn test -pl orders -am -Dtest='com.nx036.dropshipping.orders.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos orders`

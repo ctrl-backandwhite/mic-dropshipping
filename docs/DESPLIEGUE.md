@@ -16,7 +16,8 @@ asignado» en vez de desplegar a un sitio cualquiera.
 
 ## Qué hace el CI
 
-1. **Puerta de calidad**: `mvn -B test`. En rojo, no se publica imagen.
+1. **Puerta de calidad**: todas las unitarias, en tres trabajos a la vez (`scripts/modules.py --grupos 3` reparte los módulos).
+   Si uno sale en rojo, no se publica imagen.
 2. **Construye y publica** `registry.nx036.com/nexadrop/backend:sha-<commit>`. El tag es **siempre el
    SHA**, nunca `latest` ni un número de versión: así se sabe exactamente qué código corre dónde.
 3. **Escribe el tag** en `nexadrop-deploy`, reescribiendo el `newTag` del overlay que toca.

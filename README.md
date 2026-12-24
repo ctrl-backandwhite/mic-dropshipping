@@ -35,8 +35,9 @@ viejo.
 ## Pruebas
 
 ```bash
-mvn test      # unitarias (surefire) — 4.156 a 25-sep-2026, ~2,5 min
-mvn verify    # añade los *IT, que levantan Postgres con Testcontainers
+scripts/modules.py   # solo las unitarias de los módulos a los que alcanza tu cambio
+mvn test             # todas las unitarias (surefire)
+mvn verify           # añade los *IT, que levantan Postgres con Testcontainers
 ```
 
 Los tests de integración terminan en `*IT` y **solo corren con `mvn verify`**, nunca con `-Dtest=`.

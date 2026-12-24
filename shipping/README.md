@@ -7,4 +7,4 @@ Cobertura, tarifas, límites y cotización de los transportistas, reparto en bul
 - **Pide a otros** (interfaces de `application/port`): `ShippingCarrier` (a dónde llega y cuánto cobra un transportista).
 - **Aquí solo se cotiza.** Emitir y seguir envíos es cosa de quien implementa `FulfillmentProvider`.
 
-Probarlo solo: `mvn test -pl shipping -am -Dtest='com.nx036.dropshipping.shipping.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos shipping`

@@ -7,4 +7,4 @@ API de socios, planes de pago, tiendas conectadas, avisos a sistemas externos y 
 - **Cumple para otros:** `OrderWebhooks`, `ReferralProgram`, `BuyerShops` y `SubscriptionEvents`, de `orders`.
 - **Su API es pública** (`/api/v1/partner/**`): cambiar un campo rompe a quien ya integró. Contrato en `docs/api/INTEGRATION.md`.
 
-Probarlo solo: `mvn test -pl partners -am -Dtest='com.nx036.dropshipping.partners.**' -Dsurefire.failIfNoSpecifiedTests=false`
+Probarlo solo: `scripts/modules.py --modulos partners`

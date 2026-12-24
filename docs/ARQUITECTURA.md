@@ -1,7 +1,7 @@
 # Arquitectura del backend
 
 Una **sola aplicación** de Spring Boot, por módulos —no microservicios, aunque el repositorio se llame
-`mic-dropshipping`— con unos 1.350 ficheros Java repartidos en cuatro capas.
+`mic-dropshipping`— con unos 1.396 ficheros Java repartidos en cuatro capas.
 
 ## Módulos
 
@@ -38,6 +38,30 @@ Un repositorio Maven con un módulo por dominio y **un solo jar**, el de `app`.
 - Módulo nuevo: carpeta con su `pom.xml`, su línea en `<modules>`, la dependencia en quien lo use y su `COPY` en el
   `Dockerfile`, que falla si falta en el jar.
 
+### Probar solo lo que toca
+
+`scripts/modules.py` compara con `origin/develop` y elige:
+
+| Qué se ha tocado | Qué se prueba |
+|---|---|
+| Clases que ningún otro módulo usa | Solo ese módulo |
+| Clases que otro módulo usa, o de las que hereda algo que usa | Ese y los que las usan |
+| `<módulo>/pom.xml` | Ese y todos los de abajo |
+| `pom.xml` raíz, `test-support`, `application*.yml` o `db/` | Todo |
+
+- `--ver` enseña la lista y el motivo sin ejecutar nada; `--todo` fuerza todo; `--modulos a,b` elige a mano.
+- Los módulos de los que depende uno se compilan —de forma incremental— pero sus pruebas no se compilan ni se pasan.
+- `--it` añade las de integración etiquetadas (`@Tag`) con esos módulos. Todas viven en `app`: necesitan el esquema completo, y
+  Liquibase está ahí.
+- **Lo que no ve:** un cambio de conducta que no toque una clase usada desde fuera, ni el SQL que lee tablas de otro módulo. Por eso
+  el CI pasa siempre todas las unitarias, repartidas en tres trabajos a la vez, y antes de cada entrega se pasa `mvn verify`.
+
+### Lo que vigila la arquitectura
+
+`ModuleArchitectureTest`, en `app`: cada clase vive en el paquete de su módulo, ningún módulo usa los `impl` de otro, el dominio no
+conoce otras capas y las clases de `application` que usan `infrastructure` (125) o `api` (76) no aumentan. Esos dos números son
+una deuda anterior: se bajan cuando se quita una, nunca se suben.
+
 ## Las cuatro capas, y hacia dónde apuntan
 
 ```
@@ -46,10 +70,10 @@ api  ──▶  application  ──▶  domain  ◀──  infrastructure
 
 | Capa | Qué hay | Cuánto |
 |---|---|---|
-| `api/` | Controladores, DTOs, mapeadores y el manejo de errores. Es el **contrato**. | ~384 |
-| `application/` | Casos de uso y servicios: es donde vive la regla de negocio. | ~180 |
-| `domain/` | Entidades, enumerados, puertos de repositorio y los tipos de dinero. Sin Spring. | ~147 |
-| `infrastructure/` | Todo lo que habla con el exterior: base, buscador, mensajería, pasarelas. | ~442 |
+| `api/` | Controladores, DTOs, mapeadores y el manejo de errores. Es el **contrato**. | ~420 |
+| `application/` | Casos de uso y servicios: es donde vive la regla de negocio. | ~253 |
+| `domain/` | Entidades, enumerados, puertos de repositorio y los tipos de dinero. Sin Spring. | ~201 |
+| `infrastructure/` | Todo lo que habla con el exterior: base, buscador, mensajería, pasarelas. | ~513 |
 
 `domain` no conoce a nadie. `infrastructure` implementa sus puertos. Un caso de uso que importe algo
 de `infrastructure` directamente está saltándose el diseño.
