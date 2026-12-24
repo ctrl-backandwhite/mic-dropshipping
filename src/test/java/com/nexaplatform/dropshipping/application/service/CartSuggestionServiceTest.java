@@ -21,8 +21,10 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.InOrder;
 import org.mockito.Mockito;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.SimpleTransactionStatus;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -59,6 +61,8 @@ class CartSuggestionServiceTest {
     private CarrierEligibilityService elegibilidad;
     private FulfillmentRouter router;
     private ProductRepository productRepository;
+    private PlatformTransactionManager transacciones;
+    private final SimpleTransactionStatus estado = new SimpleTransactionStatus();
     private CartSuggestionService service;
 
     private final UUID enCarrito = UUID.randomUUID();
@@ -85,9 +89,10 @@ class CartSuggestionServiceTest {
         router = Mockito.mock(FulfillmentRouter.class);
         productRepository = Mockito.mock(ProductRepository.class);
         CurrencyRateService currencyService = Mockito.mock(CurrencyRateService.class);
+        transacciones = Mockito.mock(PlatformTransactionManager.class);
+        Mockito.when(transacciones.getTransaction(Mockito.any())).thenReturn(estado);
         service = new CartSuggestionService(dutyBadges, storefrontRead, customsValuation, shippingQuotes,
-                currencyService, checkoutPreview, tarifas, elegibilidad, router, productRepository,
-                Mockito.mock(PlatformTransactionManager.class));
+                currencyService, checkoutPreview, tarifas, elegibilidad, router, productRepository, transacciones);
 
         Mockito.when(currencyService.usdToDisplay(Mockito.any())).thenAnswer(i -> i.getArgument(0));
         Mockito.when(currencyService.formatDisplay(Mockito.any(), Mockito.any()))
@@ -100,6 +105,11 @@ class CartSuggestionServiceTest {
         Mockito.when(shippingQuotes.bultosDe(Mockito.any(), Mockito.anyBoolean()))
                 .thenAnswer(i -> bultos(i.<List<ShippingQuoteService.Line>>getArgument(0).stream()
                         .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum()));
+        Mockito.when(shippingQuotes.quote(Mockito.any(), Mockito.any())).thenAnswer(i -> {
+            int gramos = i.<List<ShippingQuoteService.Line>>getArgument(1).stream()
+                    .mapToInt(l -> peso(l.productId(), l.variantId()) * l.quantity()).sum();
+            return new ShippingQuote(true, "ES", REGISTRO + gramos, "YUNEXPRESS", "Ropa", 5, 9, "EU", List.of());
+        });
         Mockito.when(router.pesoFacturable(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
                 .thenAnswer(i -> i.<ParcelSpec>getArgument(3).weightGrams());
         Mockito.when(checkoutPreview.compute(Mockito.any(), Mockito.any(), Mockito.any(), Mockito.any()))
@@ -127,7 +137,7 @@ class CartSuggestionServiceTest {
             return salida;
         });
         Mockito.when(productRepository.findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
-                Mockito.any(), Mockito.any())).thenAnswer(i -> {
+                Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
                     int gramos = i.getArgument(1);
                     Collection<UUID> fuera = i.getArgument(3);
                     return catalogo.values().stream()
@@ -438,17 +448,56 @@ class CartSuggestionServiceTest {
     }
 
     @Test
-    @DisplayName("Nunca más de tres sugerencias, ni más de seis comprobaciones")
-    void topes() {
+    @DisplayName("Para en cuanto tiene tres que no suman arancel: cada comprobación hace esperar a quien compra")
+    void paraConTresBuenos() {
         producto(enCarrito, 70, 0);
         for (int i = 0; i < 20; i++) {
             producto(10 + i, 0);
         }
 
         assertEquals(3, consulta().items().size());
-        // El carrito, los seis candidatos y el envío suelto de los tres elegidos.
-        Mockito.verify(checkoutPreview, Mockito.times(10)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
+        // El carrito y los tres elegidos.
+        Mockito.verify(checkoutPreview, Mockito.times(4)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
                 Mockito.any());
+    }
+
+    @Test
+    @DisplayName("Si todos suman arancel busca algo mejor, pero nunca con más de seis comprobaciones")
+    void nuncaMasDeSeis() {
+        producto(enCarrito, 70, 0);
+        for (int i = 0; i < 20; i++) {
+            arancelNeto.put(producto(10 + i, 0), 500);
+        }
+
+        assertEquals(3, consulta().items().size());
+        Mockito.verify(checkoutPreview, Mockito.times(7)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.any());
+    }
+
+    @Test
+    @DisplayName("En la Unión pide antes lo de las partidas del carrito; donde no hay arancel por partida, no")
+    void primeroLaMismaPartida() {
+        producto(enCarrito, 70, 0);
+
+        consulta();
+        Mockito.when(customsValuation.perArticleFeeUsdCents(Mockito.any())).thenReturn(0);
+        consulta();
+
+        InOrder orden = Mockito.inOrder(productRepository);
+        orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
+                Mockito.any(), Mockito.eq(List.of("611595")), Mockito.any());
+        orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
+                Mockito.any(), Mockito.eq(List.of("")), Mockito.any());
+    }
+
+    @Test
+    @DisplayName("Solo lee: la transacción se deshace siempre, y así un candidato rechazado no la hace fallar al cerrar")
+    void nuncaConfirma() {
+        producto(enCarrito, 70, 0);
+
+        consulta();
+
+        assertTrue(estado.isRollbackOnly());
     }
 
     @Test

@@ -24,6 +24,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 /**
@@ -126,6 +127,23 @@ class CartSuggestionsIT extends BaseIntegration {
                 assertThat(cifras(s.get("shippingDeltaFormatted"))).isEqualTo(90);
             }
         }
+    }
+
+    /** Todos los candidatos comparten la transacción del carrito: el tropiezo de uno no puede dejar la petición en error. */
+    @Test
+    @DisplayName("si el pago falla con un candidato, los demás se sugieren igual")
+    void unCandidatoQueFallaNoTumbaALosDemas() {
+        doAnswer(i -> {
+            int gramos = i.getArgument(1, ParcelSpec.class).weightGrams();
+            if (gramos == 100) {
+                throw new IllegalStateException("el transportista no contesta para el gorro");
+            }
+            return new ShippingQuote(true, PAIS, 300 + gramos, "Standard Shipping", "Standard Shipping", 5, 8, "EU",
+                    List.of(new ShippingOption("THPHR", "Global general", 300 + gramos, 6, 10)));
+        }).when(fulfillment).quote(anyString(), any());
+
+        assertThat(sugiere(linea(enLaCesta, 1)).get("items")).extracting(s -> UUID.fromString(s.get("id").asString()))
+                .containsExactly(conTallas);
     }
 
     @Test

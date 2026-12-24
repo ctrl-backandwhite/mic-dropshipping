@@ -126,7 +126,7 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
 
     /**
      * Productos que caben en el hueco de un paquete y se pueden añadir de uno en uno: visibles, con partida, con
-     * peso y con pedido mínimo de una unidad. Los más vendidos primero.
+     * peso y con pedido mínimo de una unidad. Primero los de {@code partidas} y, dentro de cada grupo, los más vendidos.
      *
      * <p>El peso es el de la ficha; el de cada variante lo comprueba quien llama, que ya las carga.
      */
@@ -140,11 +140,11 @@ public interface ProductRepository extends JpaRepository<ProductEntity, UUID> {
               AND p.id NOT IN :excluidos
               AND EXISTS (SELECT 1 FROM ProductImageEntity i WHERE i.product = p AND i.cdnUrl IS NOT NULL)
               AND (p.category IS NULL OR p.category.id NOT IN :#{@categoriasOcultasEnLaApp.idsParaConsulta()})
-            ORDER BY p.monthlySales DESC, p.id ASC
+            ORDER BY CASE WHEN p.hsCode IN :partidas THEN 0 ELSE 1 END, p.monthlySales DESC, p.id ASC
             """)
     List<ProductEntity> findQueCabenEnElPaquete(@Param("status") ProductStatus status, @Param("gramos") int gramos,
             @Param("admiteBateria") boolean admiteBateria, @Param("excluidos") Collection<UUID> excluidos,
-            Pageable pageable);
+            @Param("partidas") Collection<String> partidas, Pageable pageable);
 
     /**
      * Candidatos para los ejemplos de la guía de bienvenida: productos que el cliente puede comprar de

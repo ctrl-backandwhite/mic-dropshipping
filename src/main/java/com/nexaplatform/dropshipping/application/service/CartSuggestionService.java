@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
+import java.util.stream.StreamSupport;
 
 /**
  * Cuánto pesa el paquete del carrito y qué se le puede añadir, con lo que pasaría DE VERDAD con el envío.
@@ -125,6 +126,8 @@ public class CartSuggestionService {
     /** De cada fuente se piden más de los que se comprueban: algunos caen por peso, línea o variante. */
     private static final int CANDIDATOS = 12;
     private static final int CANDIDATOS_POR_PESO = 60;
+    /** Para la consulta: ninguna partida va delante. */
+    private static final List<String> SIN_PARTIDA = List.of("");
     /** Un escalón de menos de esto no da para añadir nada y solo sería ruido. */
     private static final int ESCALON_MINIMO_UTIL = 20;
 
@@ -139,8 +142,9 @@ public class CartSuggestionService {
     private final FulfillmentRouter router;
     private final ProductRepository productRepository;
     /**
-     * Una transacción corta por paso, y no una para todo: un candidato que el pago rechaza lanza una excepción, y dentro
-     * de una transacción común dejaría la petición entera marcada para deshacer.
+     * Una sola lectura para toda la petición, que SIEMPRE se deshace: así los productos se cargan una vez y no en cada
+     * comprobación, y un candidato que el pago rechaza —lanza una excepción, y eso marca la transacción— no tumba a los
+     * demás. No hay nada que confirmar: aquí no se escribe.
      */
     private final TransactionTemplate lectura;
 
@@ -182,17 +186,31 @@ public class CartSuggestionService {
     }
 
     /** Un producto que podría caber, con la variante que MÁS pesa: ninguna talla puede romper lo prometido. */
-    private record Candidato(ProductSummaryView vista, UUID varianteMasPesada, int gramos, boolean conVariantes) {
+    private record Candidato(ProductEntity producto, UUID varianteMasPesada, int gramos, boolean conVariantes) {
     }
 
     /** Un candidato ya comprobado contra el pago. */
-    private record Comprobado(Candidato candidato, Medida con, int subeArancel, int subeEnvio) {
+    private record Comprobado(Candidato candidato, ProductSummaryView vista, Medida con, int subeArancel,
+            int subeEnvio) {
     }
 
     public Sugerencias para(List<Linea> carrito, String lang) {
         if (carrito == null || carrito.isEmpty()) {
             return Sugerencias.NINGUNA;
         }
+        try {
+            return lectura.execute(estado -> {
+                estado.setRollbackOnly();
+                return calcula(carrito, lang);
+            });
+        } catch (RuntimeException e) {
+            // Callarse siempre es mejor que tumbar el carrito.
+            log.warn("No se pudieron calcular las sugerencias del carrito: {}", e.getMessage());
+            return Sugerencias.NINGUNA;
+        }
+    }
+
+    private Sugerencias calcula(List<Linea> carrito, String lang) {
         String pais = PricingCountryHolder.get();
         Medida base = mide(carrito, pais);
         if (base == null) {
@@ -204,9 +222,37 @@ public class CartSuggestionService {
         String otroBulto = cargoPorPartida > 0 ? formateado(cargoPorPartida) : null;
 
         List<UUID> enCarrito = carrito.stream().map(Linea::productId).filter(Objects::nonNull).distinct().toList();
+        List<Comprobado> elegidos = losMejores(candidatos(enCarrito, base, paquete, lang, cargoPorPartida > 0), carrito,
+                base, pais, lang);
+        if (elegidos.isEmpty()) {
+            return new Sugerencias(List.of(), libresDelGlobo, otroBulto, paquete);
+        }
+        Map<UUID, DutyBadge> distintivos = dutyBadges.badgesFor(enCarrito,
+                elegidos.stream().map(c -> c.vista().id()).toList(), pais);
+        return new Sugerencias(
+                elegidos.stream().map(c -> sugerencia(c, base, pais, distintivos.get(c.vista().id()))).toList(),
+                libresDelGlobo, otroBulto, paquete);
+    }
+
+    /**
+     * Comprueba los candidatos por orden y se queda con tres. Para en cuanto hay tres que no suman arancel: cada
+     * comprobación es un cálculo entero del pago, y seguir solo haría esperar a quien compra.
+     */
+    private List<Comprobado> losMejores(List<Candidato> candidatos, List<Linea> carrito, Medida base, String pais,
+            String lang) {
         List<Comprobado> buenos = new ArrayList<>();
-        for (Candidato c : candidatos(enCarrito, base, paquete, pais, lang, cargoPorPartida > 0)) {
-            Comprobado comprobado = comprueba(c, carrito, base, pais);
+        int comprobados = 0;
+        for (Candidato c : candidatos) {
+            if (comprobados == MAX_COMPROBADOS
+                    || buenos.stream().filter(b -> b.subeArancel() == 0).count() == MAX_SUGERENCIAS) {
+                break;
+            }
+            ProductSummaryView vista = storefrontRead.summaryFor(c.producto(), lang);
+            if (!bajoElUmbral(vista, base, pais)) {
+                continue;
+            }
+            comprobados++;
+            Comprobado comprobado = comprueba(c, vista, carrito, base, pais);
             if (comprobado != null) {
                 buenos.add(comprobado);
             }
@@ -214,15 +260,7 @@ public class CartSuggestionService {
         // Lo que no suma arancel, delante; luego lo que menos encarece el envío; luego lo que mejor llena el hueco.
         buenos.sort(Comparator.comparingInt(Comprobado::subeArancel).thenComparingInt(Comprobado::subeEnvio)
                 .thenComparing(c -> c.candidato().gramos(), Comparator.reverseOrder()));
-        List<Comprobado> elegidos = buenos.stream().limit(MAX_SUGERENCIAS).toList();
-        if (elegidos.isEmpty()) {
-            return new Sugerencias(List.of(), libresDelGlobo, otroBulto, paquete);
-        }
-        Map<UUID, DutyBadge> distintivos = dutyBadges.badgesFor(enCarrito,
-                elegidos.stream().map(c -> c.candidato().vista().id()).toList(), pais);
-        return new Sugerencias(elegidos.stream()
-                .map(c -> sugerencia(c, base, pais, distintivos.get(c.candidato().vista().id()))).toList(),
-                libresDelGlobo, otroBulto, paquete);
+        return buenos.stream().limit(MAX_SUGERENCIAS).toList();
     }
 
     /**
@@ -230,7 +268,7 @@ public class CartSuggestionService {
      * promete nada.
      */
     private Medida mide(List<Linea> carrito, String pais) {
-        return enLectura(() -> {
+        return oNada(() -> {
             CheckoutPreviewService.Preview preview = checkoutPreview.compute(pais, null, carrito.stream()
                     .map(l -> new CheckoutPreviewService.Line(l.productId(), l.variantId(), l.quantity())).toList(),
                     null);
@@ -287,32 +325,35 @@ public class CartSuggestionService {
     }
 
     /**
-     * Los que merece la pena comprobar: hasta tres que comparten línea de aduana con el carrito y, hasta completar seis,
-     * los más vendidos que caben. Todos de una en una, dentro del hueco y por la MISMA línea de envío.
+     * Los que merece la pena comprobar, por orden: hasta tres del mismo grupo de aduana, los que caben sin pagar un céntimo
+     * más donde hay escalones, y los más vendidos que caben (en la Unión, antes los de alguna partida del carrito, que son
+     * los que pueden no sumar arancel). Todos dentro del hueco y por la MISMA línea de envío.
      */
-    private List<Candidato> candidatos(List<UUID> enCarrito, Medida base, Paquete paquete, String pais, String lang,
+    private List<Candidato> candidatos(List<UUID> enCarrito, Medida base, Paquete paquete, String lang,
             boolean hayArancelPorPartida) {
         int hueco = paquete.gramosLibres();
         if (hueco <= 0 || enCarrito.isEmpty()) {
             return List.of();
         }
-        List<Candidato> salida = enLectura(() -> {
-            boolean conBateria = base.bultos().stream().anyMatch(ParcelSpec::withBattery);
-            Map<UUID, Candidato> elegidos = new LinkedHashMap<>();
-            if (hayArancelPorPartida) {
-                mete(elegidos, conLaMismaLineaDeAduana(enCarrito, lang), MAX_SUGERENCIAS, base, hueco, pais, conBateria,
-                        lang);
-            }
-            if (paquete.gramosSinPagarMas() != null) {
-                // Donde hay escalones, primero lo que cabe sin pagar un céntimo más.
-                mete(elegidos, queCaben(paquete.gramosSinPagarMas(), conBateria, enCarrito), MAX_COMPROBADOS, base,
-                        paquete.gramosSinPagarMas(), pais, conBateria, lang);
-            }
-            mete(elegidos, queCaben(hueco, conBateria, enCarrito), MAX_COMPROBADOS, base, hueco, pais, conBateria,
-                    lang);
-            return List.copyOf(elegidos.values());
-        });
-        return salida == null ? List.of() : salida;
+        boolean conBateria = base.bultos().stream().anyMatch(ParcelSpec::withBattery);
+        Map<UUID, Candidato> elegidos = new LinkedHashMap<>();
+        List<String> partidas = SIN_PARTIDA;
+        if (hayArancelPorPartida) {
+            mete(elegidos, conLaMismaLineaDeAduana(enCarrito, lang), MAX_SUGERENCIAS, base, hueco, conBateria);
+            partidas = partidasDe(enCarrito);
+        }
+        if (paquete.gramosSinPagarMas() != null) {
+            mete(elegidos, queCaben(paquete.gramosSinPagarMas(), conBateria, enCarrito, partidas), MAX_COMPROBADOS,
+                    base, paquete.gramosSinPagarMas(), conBateria);
+        }
+        mete(elegidos, queCaben(hueco, conBateria, enCarrito, partidas), CANDIDATOS, base, hueco, conBateria);
+        return List.copyOf(elegidos.values());
+    }
+
+    private List<String> partidasDe(List<UUID> enCarrito) {
+        List<String> partidas = StreamSupport.stream(productRepository.findAllById(enCarrito).spliterator(), false)
+                .map(ProductEntity::getHsCode).filter(hs -> hs != null && !hs.isBlank()).distinct().toList();
+        return partidas.isEmpty() ? SIN_PARTIDA : partidas;
     }
 
     private List<UUID> conLaMismaLineaDeAduana(List<UUID> enCarrito, String lang) {
@@ -327,14 +368,14 @@ public class CartSuggestionService {
         return pagina.items().stream().map(ProductSummaryView::id).filter(id -> !enCarrito.contains(id)).toList();
     }
 
-    private List<UUID> queCaben(int gramos, boolean conBateria, Collection<UUID> enCarrito) {
-        return productRepository.findQueCabenEnElPaquete(ProductStatus.ACTIVE, gramos, conBateria, enCarrito,
+    private List<UUID> queCaben(int gramos, boolean conBateria, Collection<UUID> enCarrito, List<String> partidas) {
+        return productRepository.findQueCabenEnElPaquete(ProductStatus.ACTIVE, gramos, conBateria, enCarrito, partidas,
                 PageRequest.of(0, CANDIDATOS_POR_PESO)).stream().map(ProductEntity::getId).toList();
     }
 
     /** Añade a {@code elegidos}, por orden, los que pasan el filtro, hasta llegar a {@code tope} en total. */
-    private void mete(Map<UUID, Candidato> elegidos, List<UUID> ids, int tope, Medida base, int hueco, String pais,
-            boolean conBateria, String lang) {
+    private void mete(Map<UUID, Candidato> elegidos, List<UUID> ids, int tope, Medida base, int hueco,
+            boolean conBateria) {
         List<UUID> nuevos = ids.stream().filter(id -> !elegidos.containsKey(id)).toList();
         if (elegidos.size() >= tope || nuevos.isEmpty()) {
             return;
@@ -356,12 +397,7 @@ public class CartSuggestionService {
             if (gramos > hueco) {
                 continue;
             }
-            ProductSummaryView vista = storefrontRead.summaryFor(p, lang);
-            if (!bajoElUmbral(vista, base, pais)) {
-                continue;
-            }
-            elegidos.put(id,
-                    new Candidato(vista, pesada == null ? null : pesada.getId(), gramos, variantes.size() > 1));
+            elegidos.put(id, new Candidato(p, pesada == null ? null : pesada.getId(), gramos, variantes.size() > 1));
             if (elegidos.size() >= tope) {
                 return;
             }
@@ -393,9 +429,9 @@ public class CartSuggestionService {
     }
 
     /** Vuelve a calcular el pago con el candidato dentro. Nulo si deja peor el pedido o rompe lo prometido. */
-    private Comprobado comprueba(Candidato c, List<Linea> carrito, Medida base, String pais) {
+    private Comprobado comprueba(Candidato c, ProductSummaryView vista, List<Linea> carrito, Medida base, String pais) {
         List<Linea> conEl = new ArrayList<>(carrito);
-        conEl.add(new Linea(c.vista().id(), c.varianteMasPesada(), 1));
+        conEl.add(new Linea(vista.id(), c.varianteMasPesada(), 1));
         Medida con = mide(conEl, pais);
         if (con == null || con.bultos().size() > base.bultos().size()
                 || base.totales().freeShipping() && !con.totales().freeShipping()) {
@@ -405,19 +441,22 @@ public class CartSuggestionService {
         if (umbral > 0 && con.valorNeto() > umbral - COLCHON_MINIMIS_CENTS) {
             return null;
         }
-        return new Comprobado(c, con, Math.max(0, con.totales().customsNetCents() - base.totales().customsNetCents()),
+        return new Comprobado(c, vista, con,
+                Math.max(0, con.totales().customsNetCents() - base.totales().customsNetCents()),
                 con.totales().shippingNetCents() - base.totales().shippingNetCents());
     }
 
     private Sugerencia sugerencia(Comprobado c, Medida base, String pais, DutyBadge distintivo) {
-        ProductSummaryView p = c.candidato().vista();
+        ProductSummaryView p = c.vista();
         boolean porArancel = distintivo != null && distintivo.extraDutyCents() != null
                 && distintivo.extraDutyCents() == 0;
         String suelto = null;
         if (!porArancel) {
             // Lo que costaría pedirlo aparte: «suma 0,40 €» solo se entiende comparado con el envío suelto.
-            Medida solo = mide(List.of(new Linea(p.id(), c.candidato().varianteMasPesada(), 1)), pais);
-            suelto = solo == null ? null : formateado(solo.totales().shippingBaseCents());
+            // Basta la tarifa: es una referencia, no un importe que se vaya a cobrar.
+            ShippingQuote solo = oNada(() -> shippingQuotes.quote(pais,
+                    List.of(new ShippingQuoteService.Line(p.id(), c.candidato().varianteMasPesada(), 1))));
+            suelto = solo == null || !solo.supported() ? null : formateado(solo.amountUsdCents());
         }
         // La diferencia se saca de los dos importes YA redondeados: es la que verá quien compare antes y después.
         BigDecimal diferencia = enDisplay(c.con().totales().shippingNetCents())
@@ -444,12 +483,12 @@ public class CartSuggestionService {
         return diferencia.signum() > 0 ? EfectoEnElEnvio.SUBE : EfectoEnElEnvio.BAJA;
     }
 
-    /** Un paso de lectura en su propia transacción; nulo si falla: aquí callarse siempre es mejor que tumbar el carrito. */
-    private <T> T enLectura(Supplier<T> paso) {
+    /** Nulo si falla: un carrito o un candidato que el pago rechaza no es un error de quien pregunta. */
+    private static <T> T oNada(Supplier<T> paso) {
         try {
-            return lectura.execute(estado -> paso.get());
+            return paso.get();
         } catch (RuntimeException e) {
-            log.warn("No se pudo calcular la sugerencia del carrito: {}", e.getMessage());
+            log.warn("No se pudo cotizar para las sugerencias del carrito: {}", e.getMessage());
             return null;
         }
     }
