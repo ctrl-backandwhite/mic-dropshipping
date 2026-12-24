@@ -11,8 +11,8 @@ git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
   si hay que elegir talla o color y cuánto sube o baja el envío y el arancel que se pagan. Los campos de antes no cambian.
 - Cada sugerencia se comprueba pasando el carrito, con ella dentro, por el cálculo del pago. Se descarta la que abre otro paquete,
   quita el envío gratis, acerca el pedido a los 150 €, lleva batería si el carrito no la lleva o no cabe en alguna de sus tallas.
-- En la Unión van delante los productos de la misma partida que el carrito, que son los que pueden no sumar arancel. La consulta para
-  en cuanto tiene tres buenos: cada comprobación es un cálculo entero del pago y hace esperar a quien compra.
+- Donde se cobra arancel por partida van delante los productos del grupo del carrito y los que llevan el arancel cubierto en su
+  precio, que no suman nada. La consulta para en cuanto tiene tres buenos: cada comprobación es un cálculo entero del pago y hace esperar a quien compra.
 - Ya se sugiere también donde no hay arancel por partida y cuando el carrito no tiene grupo arancelario aprobado.
 - El hueco del paquete tiene en cuenta la variante elegida y el volumen; antes salía mayor que el real.
 - No cambia ningún precio ni ningún cobro.

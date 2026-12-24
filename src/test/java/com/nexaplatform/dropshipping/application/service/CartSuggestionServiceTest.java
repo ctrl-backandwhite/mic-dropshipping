@@ -137,7 +137,7 @@ class CartSuggestionServiceTest {
             return salida;
         });
         Mockito.when(productRepository.findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
-                Mockito.any(), Mockito.any(), Mockito.any())).thenAnswer(i -> {
+                Mockito.any(), Mockito.anyBoolean(), Mockito.any())).thenAnswer(i -> {
                     int gramos = i.getArgument(1);
                     Collection<UUID> fuera = i.getArgument(3);
                     return catalogo.values().stream()
@@ -363,6 +363,29 @@ class CartSuggestionServiceTest {
         assertEquals(500, consulta().paquete().pesoGramos());
     }
 
+    /** Una chaqueta de 300 g en un paquete ya abultado abre otro: seis así seguidas dejaban la cesta sin sugerencias. */
+    @Test
+    @DisplayName("Lo que no cabe por volumen no gasta comprobaciones: se llega a lo que sí cabe")
+    void loVoluminosoNoGastaComprobaciones() {
+        producto(enCarrito, 500, 0);
+        Mockito.doReturn(List.of(new ParcelSpec(500, 280, 200, 200, false))).when(shippingQuotes)
+                .bultosDe(Mockito.any(), Mockito.anyBoolean());
+        for (int i = 0; i < 8; i++) {
+            ProductEntity abulta = catalogo.get(producto(300 - i, 0));
+            abulta.setLengthMm(300);
+            abulta.setWidthMm(250);
+            abulta.setHeightMm(100);
+        }
+        ProductEntity fino = catalogo.get(producto(20, 0));
+        fino.setLengthMm(200);
+        fino.setWidthMm(150);
+        fino.setHeightMm(20);
+
+        assertEquals(List.of(fino.getId()), ids(consulta()));
+        Mockito.verify(checkoutPreview, Mockito.times(2)).compute(Mockito.any(), Mockito.any(), Mockito.any(),
+                Mockito.any());
+    }
+
     @Test
     @DisplayName("Lo que no suma arancel va delante, y se dice lo que suma el que sí")
     void primeroLoQueNoSumaArancel() {
@@ -475,8 +498,8 @@ class CartSuggestionServiceTest {
     }
 
     @Test
-    @DisplayName("En la Unión pide antes lo de las partidas del carrito; donde no hay arancel por partida, no")
-    void primeroLaMismaPartida() {
+    @DisplayName("Donde se cobra arancel por partida pide antes lo que lo lleva cubierto; donde no, los más vendidos")
+    void primeroLoQueLlevaElArancelCubierto() {
         producto(enCarrito, 70, 0);
 
         consulta();
@@ -485,9 +508,9 @@ class CartSuggestionServiceTest {
 
         InOrder orden = Mockito.inOrder(productRepository);
         orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
-                Mockito.any(), Mockito.eq(List.of("611595")), Mockito.any());
+                Mockito.any(), Mockito.eq(true), Mockito.any());
         orden.verify(productRepository).findQueCabenEnElPaquete(Mockito.any(), Mockito.anyInt(), Mockito.anyBoolean(),
-                Mockito.any(), Mockito.eq(List.of("")), Mockito.any());
+                Mockito.any(), Mockito.eq(false), Mockito.any());
     }
 
     @Test

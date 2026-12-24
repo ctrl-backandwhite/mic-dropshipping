@@ -31,7 +31,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
-import java.util.stream.StreamSupport;
 
 /**
  * Cuánto pesa el paquete del carrito y qué se le puede añadir, con lo que pasaría DE VERDAD con el envío.
@@ -126,8 +125,6 @@ public class CartSuggestionService {
     /** De cada fuente se piden más de los que se comprueban: algunos caen por peso, línea o variante. */
     private static final int CANDIDATOS = 12;
     private static final int CANDIDATOS_POR_PESO = 60;
-    /** Para la consulta: ninguna partida va delante. */
-    private static final List<String> SIN_PARTIDA = List.of("");
     /** Un escalón de menos de esto no da para añadir nada y solo sería ruido. */
     private static final int ESCALON_MINIMO_UTIL = 20;
 
@@ -326,8 +323,8 @@ public class CartSuggestionService {
 
     /**
      * Los que merece la pena comprobar, por orden: hasta tres del mismo grupo de aduana, los que caben sin pagar un céntimo
-     * más donde hay escalones, y los más vendidos que caben (en la Unión, antes los de alguna partida del carrito, que son
-     * los que pueden no sumar arancel). Todos dentro del hueco y por la MISMA línea de envío.
+     * más donde hay escalones, y los más vendidos que caben (en la Unión, antes los que llevan el arancel cubierto
+     * en su precio). Todos dentro del hueco y por la MISMA línea de envío.
      */
     private List<Candidato> candidatos(List<UUID> enCarrito, Medida base, Paquete paquete, String lang,
             boolean hayArancelPorPartida) {
@@ -337,23 +334,16 @@ public class CartSuggestionService {
         }
         boolean conBateria = base.bultos().stream().anyMatch(ParcelSpec::withBattery);
         Map<UUID, Candidato> elegidos = new LinkedHashMap<>();
-        List<String> partidas = SIN_PARTIDA;
         if (hayArancelPorPartida) {
             mete(elegidos, conLaMismaLineaDeAduana(enCarrito, lang), MAX_SUGERENCIAS, base, hueco, conBateria);
-            partidas = partidasDe(enCarrito);
         }
         if (paquete.gramosSinPagarMas() != null) {
-            mete(elegidos, queCaben(paquete.gramosSinPagarMas(), conBateria, enCarrito, partidas), MAX_COMPROBADOS,
-                    base, paquete.gramosSinPagarMas(), conBateria);
+            mete(elegidos, queCaben(paquete.gramosSinPagarMas(), conBateria, enCarrito, hayArancelPorPartida),
+                    MAX_COMPROBADOS, base, paquete.gramosSinPagarMas(), conBateria);
         }
-        mete(elegidos, queCaben(hueco, conBateria, enCarrito, partidas), CANDIDATOS, base, hueco, conBateria);
+        mete(elegidos, queCaben(hueco, conBateria, enCarrito, hayArancelPorPartida), CANDIDATOS, base, hueco,
+                conBateria);
         return List.copyOf(elegidos.values());
-    }
-
-    private List<String> partidasDe(List<UUID> enCarrito) {
-        List<String> partidas = StreamSupport.stream(productRepository.findAllById(enCarrito).spliterator(), false)
-                .map(ProductEntity::getHsCode).filter(hs -> hs != null && !hs.isBlank()).distinct().toList();
-        return partidas.isEmpty() ? SIN_PARTIDA : partidas;
     }
 
     private List<UUID> conLaMismaLineaDeAduana(List<UUID> enCarrito, String lang) {
@@ -368,9 +358,11 @@ public class CartSuggestionService {
         return pagina.items().stream().map(ProductSummaryView::id).filter(id -> !enCarrito.contains(id)).toList();
     }
 
-    private List<UUID> queCaben(int gramos, boolean conBateria, Collection<UUID> enCarrito, List<String> partidas) {
-        return productRepository.findQueCabenEnElPaquete(ProductStatus.ACTIVE, gramos, conBateria, enCarrito, partidas,
-                PageRequest.of(0, CANDIDATOS_POR_PESO)).stream().map(ProductEntity::getId).toList();
+    private List<UUID> queCaben(int gramos, boolean conBateria, Collection<UUID> enCarrito,
+            boolean hayArancelPorPartida) {
+        return productRepository.findQueCabenEnElPaquete(ProductStatus.ACTIVE, gramos, conBateria, enCarrito,
+                hayArancelPorPartida, PageRequest.of(0, CANDIDATOS_POR_PESO)).stream().map(ProductEntity::getId)
+                .toList();
     }
 
     /** Añade a {@code elegidos}, por orden, los que pasan el filtro, hasta llegar a {@code tope} en total. */
@@ -394,7 +386,7 @@ public class CartSuggestionService {
             ProductVariantEntity pesada = variantes.stream()
                     .max(Comparator.comparingInt(v -> ParcelAggregator.unitWeightGrams(p, v))).orElse(null);
             int gramos = ParcelAggregator.unitWeightGrams(p, pesada);
-            if (gramos > hueco) {
+            if (gramos > hueco || !cabePorVolumen(p, pesada, base)) {
                 continue;
             }
             elegidos.put(id, new Candidato(p, pesada == null ? null : pesada.getId(), gramos, variantes.size() > 1));
@@ -402,6 +394,24 @@ public class CartSuggestionService {
                 return;
             }
         }
+    }
+
+    /**
+     * ¿Cabe en algún paquete sin pasarse de VOLUMEN? Se juntan como lo hace el reparto: la base mayor y las alturas
+     * sumadas. Lo decide el pago; esto solo evita gastar una comprobación en lo que seguro que abre otro paquete.
+     */
+    private boolean cabePorVolumen(ProductEntity p, ProductVariantEntity v, Medida base) {
+        ParcelAggregator.Topes topes = shippingQuotes.topes();
+        int largo = ParcelAggregator.dimension(p.getLengthMm(), v == null ? null : v.getLengthMm());
+        int ancho = ParcelAggregator.dimension(p.getWidthMm(), v == null ? null : v.getWidthMm());
+        int alto = ParcelAggregator.dimension(p.getHeightMm(), v == null ? null : v.getHeightMm());
+        if (largo <= 0 || ancho <= 0 || alto <= 0) {
+            return true;
+        }
+        return base.bultos().stream()
+                .map(b -> new ParcelSpec(b.weightGrams(), Math.max(b.lengthMm(), largo), Math.max(b.widthMm(), ancho),
+                        b.heightMm() + alto, b.withBattery()))
+                .anyMatch(b -> pesoAlRepartir(b, topes.divisorVolumetrico()) <= topes.maxPesoGramos());
     }
 
     /** ¿Lo admite la línea que ya lleva el carrito? En un envío dividido, la de su clase. */
