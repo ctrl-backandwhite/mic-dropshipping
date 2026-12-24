@@ -3,13 +3,13 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.application.service.DispatchGroups;
 import com.nx036.dropshipping.application.service.DispatchGroups.Group;
 import com.nx036.dropshipping.application.service.DispatchGroups.Parcel;
-import com.nx036.dropshipping.application.service.ParcelSplitter.Bin;
-import com.nx036.dropshipping.application.service.ParcelSplitter.Limits;
-import com.nx036.dropshipping.application.service.ParcelSplitter.Unit;
-import com.nx036.dropshipping.application.service.SplitByClass;
 import com.nx036.dropshipping.domain.enums.PackServiceType;
 import com.nx036.dropshipping.domain.enums.SupplierPurchaseStatus;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Bin;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Limits;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter.Unit;
+import com.nx036.dropshipping.shipping.application.service.SplitByClass;
 import org.junit.jupiter.api.Test;
 
 import java.util.HashMap;

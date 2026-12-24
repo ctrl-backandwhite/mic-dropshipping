@@ -1,23 +1,23 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.application.service.CarrierContractService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
-import com.nx036.dropshipping.application.service.CustomsValuationService.DeclaredValueRule;
-import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
-import com.nx036.dropshipping.application.service.ShippingPlan;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
-import com.nx036.dropshipping.domain.enums.TaxMode;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.DeclaredValueRule;
+import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
+import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -222,7 +222,7 @@ class CheckoutTotalsSplitPlanTest {
         ShippingOption combined = combined();
         // Mismo código compuesto «THPHR+THZXR» pero con componentes de otra línea: no es la opción que se eligió.
         ShippingOption disguised = new ShippingOption("THPHR+THZXR", "x", 100, 6, 10, "YUNEXPRESS",
-                com.nx036.dropshipping.domain.enums.LineType.MIXTA,
+                com.nx036.dropshipping.shipping.domain.enums.LineType.MIXTA,
                 List.of(new ShippingOption("OTRA", "o", 50, 6, 10, "YUNEXPRESS"),
                         new ShippingOption("THZXR", "b", 50, 5, 8, "YUNEXPRESS")));
 

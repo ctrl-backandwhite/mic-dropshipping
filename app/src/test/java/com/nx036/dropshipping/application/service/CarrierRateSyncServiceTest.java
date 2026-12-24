@@ -1,10 +1,12 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.Poll;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierRateRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.Poll;
+import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
+import com.nx036.dropshipping.shipping.application.service.CarrierRateSyncService;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierRateEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierRateRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

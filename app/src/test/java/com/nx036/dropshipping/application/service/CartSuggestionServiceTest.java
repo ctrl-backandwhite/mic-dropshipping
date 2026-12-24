@@ -1,13 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Linea;
 import com.nx036.dropshipping.application.service.CartSuggestionService.ShippingEffect;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestion;
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestions;
-import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DeclaredLine;
-import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
 import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.catalog.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
@@ -17,8 +13,19 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.CarrierEligibilityService;
+import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
+import com.nx036.dropshipping.shipping.application.service.FulfillmentRouter;
+import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.storefront.api.mapper.CatalogStorefrontReadService;
+import com.nx036.dropshipping.storefront.application.service.CatalogDutyBadgeService;
+import com.nx036.dropshipping.storefront.application.service.CatalogDutyBadgeService.DeclaredLine;
+import com.nx036.dropshipping.storefront.application.service.CatalogDutyBadgeService.DutyBadge;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

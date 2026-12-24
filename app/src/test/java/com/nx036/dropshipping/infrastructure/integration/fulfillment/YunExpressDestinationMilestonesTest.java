@@ -1,14 +1,14 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
-import com.nx036.dropshipping.domain.enums.TaxMode;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingIncident;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

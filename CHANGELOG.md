@@ -4,6 +4,11 @@ Todas las versiones siguen [SemVer](https://semver.org/lang/es/). Hasta que el t
 versiones **alfa** (`0.1.0-alpha.N`): cada repositorio sube su `N` solo cuando cambia, se apunta aquí y se etiqueta en
 git (`v0.1.0-alpha.N`). La versión oficial será la `1.0.0`.
 
+## [0.1.0-alpha.27] — 2026-12-24
+
+- Aduana, precios, envíos y escaparate salen de `app` a su propio módulo. Cotizar un envío (`ShippingCarrier`) queda separado de
+  emitirlo (`FulfillmentProvider`). No cambian la API, la base ni los importes.
+
 ## [0.1.0-alpha.26] — 2026-12-24
 
 - Divisa, identidad, mensajería y catálogo salen de `app` a su propio módulo, cada uno con sus pruebas y su `README.md`. Se

@@ -26,6 +26,10 @@
         <module>identity</module>
         <module>messaging</module>
         <module>catalog</module>
+        <module>customs</module>
+        <module>pricing</module>
+        <module>shipping</module>
+        <module>storefront</module>
         <module>app</module>
     </modules>
 

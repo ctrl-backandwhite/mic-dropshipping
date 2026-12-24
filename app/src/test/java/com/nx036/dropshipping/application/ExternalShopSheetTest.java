@@ -1,7 +1,6 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.ExternalShopSheet;
-import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
@@ -14,6 +13,7 @@ import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

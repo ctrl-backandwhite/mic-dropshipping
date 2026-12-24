@@ -1,16 +1,18 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
-import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.YunExpressClient;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.env.MockEnvironment;

@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.AdminOrderCanalService.OrderChannel;
-import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
-import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
+import com.nx036.dropshipping.shipping.domain.enums.InadmissibleChannelReason;
+import com.nx036.dropshipping.shipping.domain.enums.LineType;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -139,10 +139,12 @@ class AdminOrderCanalServiceTest {
     void eachParcelIsComparedWithItsClassGroup() {
         Order o = pedido("YUNEXPRESS", "THPHR", OrderStatus.SHIPPED, "T1");
         o.setShippingGroups(new java.util.ArrayList<>(List.of(
-                new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
-                new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b", 990))));
+                new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(
+                        com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g",
+                        600),
+                new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(
+                        com.nx036.dropshipping.shipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b",
+                        990))));
         UUID idGeneral = UUID.randomUUID();
         UUID batteryId = UUID.randomUUID();
         OrderShipmentEntity bagsGroup = OrderShipmentEntity.builder().id(idGeneral).sequenceNo(1).productCode("THZXR")
@@ -159,9 +161,9 @@ class AdminOrderCanalServiceTest {
                 .thenReturn(List.of(com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity
                         .builder().orderItemId(watchLine).quantity(2).build()));
         when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(bagLine))))
-                .thenReturn(com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL);
+                .thenReturn(com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL);
         when(canal.classOfLines(any(), org.mockito.ArgumentMatchers.argThat(c -> c != null && c.contains(watchLine))))
-                .thenReturn(com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA);
+                .thenReturn(com.nx036.dropshipping.shipping.domain.enums.ParcelClass.BATERIA);
 
         var vistas = service.parcelsOf(o);
 

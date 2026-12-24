@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier;
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
-import com.nx036.dropshipping.application.service.FulfillmentRouter;
-import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.FulfillmentRouter;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -230,8 +230,8 @@ class ShippingQuoteServiceTest {
         UUID watchId = UUID.randomUUID();
         when(productRepository.findById(bagId)).thenReturn(Optional.of(bag()));
         when(productRepository.findById(watchId)).thenReturn(Optional.of(reloj()));
-        org.mockito.ArgumentCaptor<com.nx036.dropshipping.application.service.ParcelAggregator.ByClass> byClass = org.mockito.ArgumentCaptor
-                .forClass(com.nx036.dropshipping.application.service.ParcelAggregator.ByClass.class);
+        org.mockito.ArgumentCaptor<com.nx036.dropshipping.shipping.application.service.ParcelAggregator.ByClass> byClass = org.mockito.ArgumentCaptor
+                .forClass(com.nx036.dropshipping.shipping.application.service.ParcelAggregator.ByClass.class);
         when(router.quoteMixed(eq("ES"), parcelsCaptor.capture(), byClass.capture(), anyList())).thenReturn(okQuote());
 
         service.quote("ES", List.of(new ShippingQuoteService.Line(bagId, null, 2),

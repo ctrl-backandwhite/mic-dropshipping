@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

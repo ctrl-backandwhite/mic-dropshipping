@@ -16,6 +16,8 @@ import com.nx036.dropshipping.identity.api.exception.AccountNotActivatedExceptio
 import com.nx036.dropshipping.identity.api.exception.GoogleSignInRejectedException;
 import com.nx036.dropshipping.identity.api.exception.TwoFactorInvalidException;
 import com.nx036.dropshipping.identity.api.exception.TwoFactorRequiredException;
+import com.nx036.dropshipping.storefront.api.exception.ReviewImageException;
+import com.nx036.dropshipping.storefront.api.exception.ReviewRateLimitedException;
 import jakarta.validation.ConstraintViolationException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;

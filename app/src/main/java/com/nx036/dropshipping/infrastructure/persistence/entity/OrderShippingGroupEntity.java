@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
-import com.nx036.dropshipping.domain.enums.ParcelClass;
+import com.nx036.dropshipping.shipping.domain.enums.ParcelClass;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

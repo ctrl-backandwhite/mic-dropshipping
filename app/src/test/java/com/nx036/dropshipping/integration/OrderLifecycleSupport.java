@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.pricing.application.service.MarginService;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;

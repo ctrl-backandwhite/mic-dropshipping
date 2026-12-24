@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.domain.model;
 
 import com.nx036.dropshipping.domain.enums.OrderStatus;
+import com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup;
 import lombok.AllArgsConstructor;
 import lombok.Builder;
 import lombok.Data;

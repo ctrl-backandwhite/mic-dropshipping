@@ -4,12 +4,8 @@ import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.ProductSubsidyService;
-import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.StockService;
 import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
@@ -29,8 +25,6 @@ import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.Payment;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
@@ -41,7 +35,13 @@ import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchServi
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
+import com.nx036.dropshipping.pricing.application.service.PromotionService;
+import com.nx036.dropshipping.shipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -139,13 +139,13 @@ class CheckoutInvariantsTest {
     PromotionService promotionService;
 
     @org.mockito.Mock
-    com.nx036.dropshipping.application.service.CustomsDeclarationGroupService declarationGroups;
+    com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
 
     @org.mockito.Spy
-    com.nx036.dropshipping.application.service.CustomsDutyLinesService customsDutyLinesService = new com.nx036.dropshipping.application.service.CustomsDutyLinesService(
+    com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService customsDutyLinesService = new com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService(
             null);
     @org.mockito.Mock
-    com.nx036.dropshipping.application.service.UnserviceableZoneService unserviceableZoneService;
+    com.nx036.dropshipping.shipping.application.service.UnserviceableZoneService unserviceableZoneService;
 
     @InjectMocks
     private OrderUseCaseImpl subject;
@@ -161,7 +161,7 @@ class CheckoutInvariantsTest {
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
+                .thenReturn(com.nx036.dropshipping.pricing.application.service.ProductSubsidyService.Bags.NONE);
         when(router.anyReaches(anyString())).thenReturn(true);
     }
 

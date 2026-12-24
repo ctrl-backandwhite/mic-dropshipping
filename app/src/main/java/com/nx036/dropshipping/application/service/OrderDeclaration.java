@@ -10,8 +10,16 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantO
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.customs.application.service.DeclarationLine;
+import com.nx036.dropshipping.customs.application.service.DeclaredBrand;
+import com.nx036.dropshipping.customs.application.service.DutyParcel;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue;
+import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

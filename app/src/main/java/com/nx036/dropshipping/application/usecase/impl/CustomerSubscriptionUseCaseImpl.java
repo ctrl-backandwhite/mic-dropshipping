@@ -1,7 +1,6 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
 import com.nx036.dropshipping.application.mapper.CustomerSubscriptionUpdateMapper;
-import com.nx036.dropshipping.application.service.CountryTaxService;
 import com.nx036.dropshipping.application.service.InvoiceService;
 import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
 import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
@@ -11,6 +10,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.domain.enums.SubscriptionPlanLabel;
 import com.nx036.dropshipping.domain.enums.SubscriptionStatus;
 import com.nx036.dropshipping.domain.model.CustomerSubscription;

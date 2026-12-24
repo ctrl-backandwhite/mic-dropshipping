@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
-import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.ParcelClass;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentItemEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
+import com.nx036.dropshipping.shipping.domain.enums.InadmissibleChannelReason;
+import com.nx036.dropshipping.shipping.domain.enums.LineType;
+import com.nx036.dropshipping.shipping.domain.enums.ParcelClass;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;

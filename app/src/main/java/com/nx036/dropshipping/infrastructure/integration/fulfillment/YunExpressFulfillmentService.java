@@ -1,22 +1,8 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.application.service.CarrierRateService;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
-import com.nx036.dropshipping.application.service.DeclarationLine;
-import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
-import com.nx036.dropshipping.application.service.OrderDeclaredValue;
-import com.nx036.dropshipping.application.service.ParcelAggregator;
-import com.nx036.dropshipping.application.service.ParcelSplitter;
 import com.nx036.dropshipping.application.service.ShipmentChannel;
-import com.nx036.dropshipping.application.service.ShippingPlan;
-import com.nx036.dropshipping.application.service.SplitByClass;
-import com.nx036.dropshipping.application.service.SplitByDeclaredCap;
 import com.nx036.dropshipping.catalog.application.service.CustomsDataCheck;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
@@ -24,19 +10,36 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.customs.application.service.DeclarationLine;
+import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
-import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.Payment;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.domain.repository.PaymentRepository;
 import com.nx036.dropshipping.identity.domain.model.StreetAddress;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierRateEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
+import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue;
+import com.nx036.dropshipping.shipping.application.service.ParcelAggregator;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.shipping.application.service.SplitByClass;
+import com.nx036.dropshipping.shipping.application.service.SplitByDeclaredCap;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.YunExpressClient;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.YunExpressRequests;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierRateEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -384,7 +387,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
      * <p>Devuelve ya filtrado por lo que el contrato permite y por lo que puede cumplir el DDP, que es
      * exactamente el conjunto de canales que se le pueden ofrecer a un comprador.
      *
-     * @see com.nx036.dropshipping.application.service.CarrierRateSyncService
+     * @see com.nx036.dropshipping.shipping.application.service.CarrierRateSyncService
      */
     @Override
     public Map<String, Poll> probeRateRmb(String countryCode, int grams) {

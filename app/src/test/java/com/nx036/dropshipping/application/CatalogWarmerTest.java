@@ -1,9 +1,6 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.StorefrontCatalogApi;
-import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.CatalogWarmer;
-import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -11,6 +8,9 @@ import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.storefront.api.StorefrontCatalogApi;
+import com.nx036.dropshipping.storefront.api.mapper.CatalogStorefrontReadService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

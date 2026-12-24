@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.integration.pricing.PricingCountryFilter;
+import com.nx036.dropshipping.pricing.application.service.MarginService;
+import com.nx036.dropshipping.pricing.infrastructure.integration.pricing.PricingCountryFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -5,7 +5,13 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductP
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
+import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
+import com.nx036.dropshipping.pricing.application.service.PromotionService;
+import com.nx036.dropshipping.pricing.infrastructure.persistence.entity.PromotionEntity;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

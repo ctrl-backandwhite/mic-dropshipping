@@ -11,7 +11,6 @@ import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressEventCipher;
@@ -19,6 +18,7 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmen
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

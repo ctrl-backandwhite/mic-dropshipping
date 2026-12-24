@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.usecase.PodDesignUseCase;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
@@ -13,6 +12,7 @@ import com.nx036.dropshipping.domain.model.PodBlankProduct;
 import com.nx036.dropshipping.domain.model.PodDesign;
 import com.nx036.dropshipping.domain.repository.PodDesignRepository;
 import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

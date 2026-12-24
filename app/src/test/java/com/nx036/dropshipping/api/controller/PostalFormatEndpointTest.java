@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.CheckoutPreviewService;
-import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

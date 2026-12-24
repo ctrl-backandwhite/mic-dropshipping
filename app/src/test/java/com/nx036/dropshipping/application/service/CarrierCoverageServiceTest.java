@@ -2,9 +2,10 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
+import com.nx036.dropshipping.shipping.application.service.CarrierCoverageService;
 import com.nx036.dropshipping.shipping.domain.enums.ShippingErrorCode;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierShippingZoneEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierShippingZoneRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -70,7 +71,8 @@ class CarrierCoverageServiceTest {
             }
 
             @Override
-            public com.nx036.dropshipping.domain.model.ShippingQuote quote(String countryCode, ParcelSpec parcel) {
+            public com.nx036.dropshipping.shipping.domain.model.ShippingQuote quote(String countryCode,
+                    ParcelSpec parcel) {
                 return null;
             }
 
@@ -85,7 +87,7 @@ class CarrierCoverageServiceTest {
             }
 
             @Override
-            public com.nx036.dropshipping.domain.enums.TaxMode taxModeFor(String countryCode) {
+            public com.nx036.dropshipping.customs.domain.enums.TaxMode taxModeFor(String countryCode) {
                 return null;
             }
         };

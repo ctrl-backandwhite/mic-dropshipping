@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService.ChannelLimit;
-import com.nx036.dropshipping.application.service.CarrierChannelLimitService.Origen;
 import com.nx036.dropshipping.config.BaseIntegration;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.ChannelLimit;
+import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.Origen;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

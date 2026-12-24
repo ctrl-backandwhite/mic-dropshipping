@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.usecase.AdminDashboardUseCase;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
@@ -13,6 +12,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEnt
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.PageRequest;

@@ -4,15 +4,10 @@ import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.application.service.StockService;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
-import com.nx036.dropshipping.application.service.UnserviceableZoneService;
 import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
@@ -25,8 +20,6 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
@@ -35,6 +28,13 @@ import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.FulfillmentRouter;
+import com.nx036.dropshipping.shipping.application.service.UnserviceableZoneService;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -132,7 +132,7 @@ class OrderMarginCountryTest {
     SupplierPurchaseService supplierPurchaseService;
 
     @org.mockito.Mock
-    com.nx036.dropshipping.application.service.CustomsDeclarationGroupService declarationGroups;
+    com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
     @Mock
     UnserviceableZoneService unserviceableZoneService;
     @Spy
@@ -157,7 +157,7 @@ class OrderMarginCountryTest {
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
+                .thenReturn(com.nx036.dropshipping.pricing.application.service.ProductSubsidyService.Bags.NONE);
         unitPrice(new BigDecimal("10.00"));
         when(router.anyReaches(anyString())).thenReturn(true);
         lenient().when(router.quote(anyString(), any(), anyList()))

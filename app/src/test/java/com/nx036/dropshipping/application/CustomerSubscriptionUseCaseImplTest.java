@@ -61,7 +61,7 @@ class CustomerSubscriptionUseCaseImplTest {
     @Mock
     com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService currencyService;
     @Mock
-    com.nx036.dropshipping.application.service.CountryTaxService countryTaxService;
+    com.nx036.dropshipping.customs.application.service.CountryTaxService countryTaxService;
     @Mock
     com.nx036.dropshipping.application.service.InvoiceService invoiceService;
     @Mock

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.domain.enums.PackServiceType;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
+import com.nx036.dropshipping.shipping.application.service.DisjointSets;
 
 import java.util.ArrayList;
 import java.util.Comparator;

@@ -1,17 +1,17 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.SupportedCountry;
 import com.nx036.dropshipping.application.service.CheckoutPreviewService;
-import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.ShippingQuoteService;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.domain.enums.LineType;
-import com.nx036.dropshipping.domain.enums.NoShippingReason;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.identity.domain.enums.PostalCodeFormat;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.SupportedCountry;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
+import com.nx036.dropshipping.shipping.domain.enums.LineType;
+import com.nx036.dropshipping.shipping.domain.enums.NoShippingReason;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

@@ -14,6 +14,7 @@ import com.nx036.dropshipping.common.infrastructure.integration.currency.Currenc
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopProductData;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

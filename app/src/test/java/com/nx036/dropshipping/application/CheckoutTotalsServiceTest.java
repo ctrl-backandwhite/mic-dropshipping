@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.CarrierContractService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService.CheckoutTotals;
-import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
-import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
-import com.nx036.dropshipping.application.service.DutyParcel;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
-import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
-import com.nx036.dropshipping.domain.enums.TaxMode;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

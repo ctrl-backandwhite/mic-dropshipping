@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto.out;
 
-import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
+import com.nx036.dropshipping.shipping.domain.enums.InadmissibleChannelReason;
 import lombok.Builder;
 import lombok.Value;
 

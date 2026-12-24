@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.YunExpressRequests;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

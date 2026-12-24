@@ -1,12 +1,21 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
-import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
-import com.nx036.dropshipping.domain.enums.TaxMode;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
+import com.nx036.dropshipping.customs.application.service.DutyParcel;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.shipping.application.service.ShippingOptionResolver;
+import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.shipping.application.service.SplitByDeclaredCap;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

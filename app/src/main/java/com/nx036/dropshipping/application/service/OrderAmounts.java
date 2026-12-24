@@ -3,6 +3,7 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
+import com.nx036.dropshipping.shipping.application.service.OrderDeclaredValue;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

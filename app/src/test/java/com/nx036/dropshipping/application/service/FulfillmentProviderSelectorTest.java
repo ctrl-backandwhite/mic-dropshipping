@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.TaxMode;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.Test;
 
 import java.time.Instant;

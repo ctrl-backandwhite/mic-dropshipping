@@ -1,7 +1,5 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.api.StorefrontCatalogApi;
-import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.catalog.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
@@ -10,6 +8,10 @@ import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.PromotionService;
+import com.nx036.dropshipping.storefront.api.StorefrontCatalogApi;
+import com.nx036.dropshipping.storefront.api.mapper.CatalogStorefrontReadService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;

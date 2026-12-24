@@ -9,10 +9,10 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.VariantO
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.domain.model.OrderShippingGroup;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShippingGroupEntity;
+import com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.TrendScoreService;
+import com.nx036.dropshipping.storefront.application.service.TrendScoreService;
 import com.nx036.dropshipping.testsupport.TestContainersConfiguration;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;

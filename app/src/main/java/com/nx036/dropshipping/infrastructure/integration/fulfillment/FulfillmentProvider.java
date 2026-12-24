@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier;
 
 import java.math.BigDecimal;
 import java.time.Instant;

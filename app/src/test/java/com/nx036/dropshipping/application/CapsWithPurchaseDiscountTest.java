@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
-import com.nx036.dropshipping.application.service.CarrierContractService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.CountryTaxService;
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CountryCustomsRuleRepository;
+import com.nx036.dropshipping.customs.application.service.CountryTaxService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.infrastructure.persistence.entity.CountryCustomsRuleEntity;
+import com.nx036.dropshipping.customs.infrastructure.persistence.repository.CountryCustomsRuleRepository;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
@@ -162,7 +162,7 @@ class CapsWithPurchaseDiscountTest {
         when(contract.rejectionByValue(eq("YUNEXPRESS"), eq("THPHR"), eq("ES"), anyInt()))
                 .thenAnswer(inv -> inv.<Integer>getArgument(3) >= 5_000 ? Optional.of("50 USD") : Optional.empty());
         ShippingOption opcion = new ShippingOption("THPHR", "Global", 600, 6, 10, "YUNEXPRESS");
-        com.nx036.dropshipping.domain.model.ShippingQuote cotizacion = new com.nx036.dropshipping.domain.model.ShippingQuote(
+        com.nx036.dropshipping.shipping.domain.model.ShippingQuote cotizacion = new com.nx036.dropshipping.shipping.domain.model.ShippingQuote(
                 true, "ES", 600, "YUNEXPRESS", "x", 6, 10, "EU", List.of(opcion));
 
         List<ShippingOption> twoParcels = withParcels.optionsNotAcceptingValuePerParcel(cotizacion, "ES",

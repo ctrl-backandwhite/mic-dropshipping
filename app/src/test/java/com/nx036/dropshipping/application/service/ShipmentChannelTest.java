@@ -1,16 +1,24 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.port.ShippingCarrier.ParcelSpec;
 import com.nx036.dropshipping.application.service.ShipmentChannel.Verification;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.domain.enums.InadmissibleChannelReason;
-import com.nx036.dropshipping.domain.enums.LineType;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierDestinationTermsEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierDestinationTermsRepository;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.ParcelSpec;
+import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
+import com.nx036.dropshipping.shipping.application.service.CarrierEligibilityService;
+import com.nx036.dropshipping.shipping.application.service.ParcelSplitter;
+import com.nx036.dropshipping.shipping.application.service.ShippingPlan;
+import com.nx036.dropshipping.shipping.domain.enums.InadmissibleChannelReason;
+import com.nx036.dropshipping.shipping.domain.enums.LineType;
+import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelRuleEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierDestinationTermsEntity;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierChannelRuleRepository;
+import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierDestinationTermsRepository;
+import com.nx036.dropshipping.testsupport.ContractedLine;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -50,7 +58,8 @@ class ShipmentChannelTest {
     @BeforeEach
     void realContract() {
         // El contrato REAL de las doce líneas, más los topes de valor que se prueban aquí.
-        CarrierContractService contract = TestContract.withTheContractedLinesAndConditions(conditions);
+        CarrierContractService contract = new CarrierContractService(contractedRules(), conditions,
+                mock(CurrencyRateService.class));
         CarrierEligibilityService eligibility = new CarrierEligibilityService(contract);
         canal = new ShipmentChannel(eligibility, contract, products);
         producto(TSHIRT, "610910", "NONE");
@@ -58,6 +67,17 @@ class ShipmentChannelTest {
         producto(WATCH, "910211", "BUILT_IN");
         producto(WITHOUT_HS_CODE, null, "NONE");
         lenient().when(products.findById(DELETED)).thenReturn(Optional.empty());
+    }
+
+    private static CarrierChannelRuleRepository contractedRules() {
+        CarrierChannelRuleRepository rules = mock(CarrierChannelRuleRepository.class);
+        for (ContractedLine line : ContractedLine.ALL) {
+            lenient().when(rules.findByCarrierIgnoreCaseAndChannelCodeIgnoreCase(line.carrier(), line.channel()))
+                    .thenReturn(Optional.of(CarrierChannelRuleEntity.builder().carrier(line.carrier())
+                            .channelCode(line.channel()).allowedChapters(line.chapters()).allowsBattery(line.battery())
+                            .active(true).build()));
+        }
+        return rules;
     }
 
     private void producto(UUID id, String tariffLine, String bateria) {
@@ -301,11 +321,11 @@ class ShipmentChannelTest {
     /** El pedido del caso real: una camiseta (general) y un reloj con pila, con su plan dividido guardado. */
     private static Order splitOrder() {
         Order p = pedido("YUNEXPRESS", "THPHR", TSHIRT, WATCH);
-        p.setShippingGroups(new ArrayList<>(List.of(
-                new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
-                new com.nx036.dropshipping.domain.model.OrderShippingGroup(
-                        com.nx036.dropshipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b", 990))));
+        p.setShippingGroups(new ArrayList<>(List.of(new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(
+                com.nx036.dropshipping.shipping.domain.enums.ParcelClass.GENERAL, "YUNEXPRESS", "THPHR", "g", 600),
+                new com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup(
+                        com.nx036.dropshipping.shipping.domain.enums.ParcelClass.BATERIA, "YUNEXPRESS", "THZXR", "b",
+                        990))));
         return p;
     }
 
@@ -337,11 +357,13 @@ class ShipmentChannelTest {
     void thePlanComesFromTheOrderGroups() {
         assertThat(ShippingPlan.de(splitOrder().getShippingGroups()))
                 .isEqualTo(new ShippingPlan("YUNEXPRESS", "THPHR", "THZXR"));
-        assertThat(ShippingPlan.de(new ArrayList<com.nx036.dropshipping.domain.model.OrderShippingGroup>())).isNull();
-        assertThat(ShippingPlan.de((List<com.nx036.dropshipping.domain.model.OrderShippingGroup>) null)).isNull();
-        assertThat(ShippingPlan.de((com.nx036.dropshipping.domain.model.ShippingOption) null)).isNull();
-        assertThat(ShippingPlan
-                .de(new com.nx036.dropshipping.domain.model.ShippingOption("THZXR", "x", 1, 1, 2, "YUNEXPRESS")))
+        assertThat(ShippingPlan.de(new ArrayList<com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup>()))
+                .isNull();
+        assertThat(ShippingPlan.de((List<com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup>) null))
+                .isNull();
+        assertThat(ShippingPlan.de((com.nx036.dropshipping.shipping.domain.model.ShippingOption) null)).isNull();
+        assertThat(ShippingPlan.de(
+                new com.nx036.dropshipping.shipping.domain.model.ShippingOption("THZXR", "x", 1, 1, 2, "YUNEXPRESS")))
                 .isNull();
     }
 }

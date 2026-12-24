@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.mapper;
 
-import com.nx036.dropshipping.api.dto.out.TrendRowDtoOut;
 import com.nx036.dropshipping.domain.model.AdTrend;
+import com.nx036.dropshipping.storefront.api.dto.out.TrendRowDtoOut;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

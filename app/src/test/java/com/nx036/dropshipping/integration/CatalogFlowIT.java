@@ -905,7 +905,7 @@ class CatalogFlowIT extends BaseIntegration {
      * Repone el margen global de tienda que el TRUNCATE se lleva, igual que las divisas.
      *
      * <p>QUÉ SE ROMPÍA, y costó una tarde. Esta clase no sembraba NINGUNA regla de margen: tarificaba
-     * con lo que {@link com.nx036.dropshipping.application.service.MarginService} tuviera en su
+     * con lo que {@link com.nx036.dropshipping.pricing.application.service.MarginService} tuviera en su
      * caché propia —cinco minutos de vigencia, fuera del {@code CacheManager}, y por tanto fuera del
      * vaciado entre pruebas—. Es decir, con lo que hubiera dejado otra clase, o con lo que cargó al
      * arrancar el contexto si la ventana no había vencido.

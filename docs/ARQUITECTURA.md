@@ -16,6 +16,10 @@ tabla y el resto de dominios sale de `app` en las siguientes entregas.
 | `identity` | Usuarios, acceso, sesión, direcciones, captcha |
 | `messaging` | Correo, avisos, push, soporte, chat |
 | `catalog` | Producto, categorías, proveedor, imágenes, traducción, índice de búsqueda, bus |
+| `customs` | Reglas aduaneras, IVA, partidas, servicios de almacén |
+| `pricing` | Margen, reglas, promociones, cupones, subsidios |
+| `shipping` | Cobertura, tarifas y cotización de los transportistas, bultos |
+| `storefront` | Ficha y listado públicos, buscador, reseñas, favoritos, campañas |
 | `app` | Arranque, configuración, migraciones y, de momento, lo demás. Produce el jar |
 
 - **Cada módulo solo usa los que tiene encima.** Un ciclo no compila.

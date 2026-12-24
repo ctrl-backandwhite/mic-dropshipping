@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
-import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService.ParcelDeclaration;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;

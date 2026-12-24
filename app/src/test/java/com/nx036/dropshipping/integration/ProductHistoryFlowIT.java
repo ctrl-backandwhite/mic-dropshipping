@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.ProductViewHistoryService;
-import com.nx036.dropshipping.infrastructure.campaign.ViewedProductsDigestService;
+import com.nx036.dropshipping.storefront.application.service.ProductViewHistoryService;
+import com.nx036.dropshipping.storefront.infrastructure.campaign.ViewedProductsDigestService;
 import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;

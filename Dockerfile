@@ -8,6 +8,10 @@ COPY currency/pom.xml currency/
 COPY identity/pom.xml identity/
 COPY messaging/pom.xml messaging/
 COPY catalog/pom.xml catalog/
+COPY customs/pom.xml customs/
+COPY pricing/pom.xml pricing/
+COPY shipping/pom.xml shipping/
+COPY storefront/pom.xml storefront/
 COPY app/pom.xml app/
 COPY test-support/pom.xml test-support/
 # Las dependencias, en su propia capa: así se reutiliza entre construcciones
@@ -27,6 +31,10 @@ COPY currency/src currency/src
 COPY identity/src identity/src
 COPY messaging/src messaging/src
 COPY catalog/src catalog/src
+COPY customs/src customs/src
+COPY pricing/src pricing/src
+COPY shipping/src shipping/src
+COPY storefront/src storefront/src
 COPY app/src app/src
 # El empaquetado, con el mismo repositorio montado.
 #

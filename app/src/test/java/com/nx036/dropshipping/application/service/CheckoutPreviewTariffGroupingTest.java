@@ -6,6 +6,14 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductT
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.application.service.DeclarationLine;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
+import com.nx036.dropshipping.pricing.application.service.PromotionService;
+import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService;
+import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -112,17 +120,17 @@ class CheckoutPreviewTariffGroupingTest {
      * <p>Real y no simulada a propósito: estas pruebas miden importes, y un doble que devolviera cero
      * escondería justo el descuento que hoy forma parte del desglose.
      */
-    private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
+    private static com.nx036.dropshipping.pricing.application.service.ProductSubsidyService subsidies() {
         com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
                 .mock(com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
                 .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));
         // El país del precio cobra el cargo por partida (UE): el subsidio de arancel va en el precio.
-        com.nx036.dropshipping.application.service.CustomsValuationService customs = org.mockito.Mockito
-                .mock(com.nx036.dropshipping.application.service.CustomsValuationService.class);
+        com.nx036.dropshipping.customs.application.service.CustomsValuationService customs = org.mockito.Mockito
+                .mock(com.nx036.dropshipping.customs.application.service.CustomsValuationService.class);
         org.mockito.Mockito.lenient().when(customs.perArticleFeeUsdCents(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(500);
-        return new com.nx036.dropshipping.application.service.ProductSubsidyService(currency, customs);
+        return new com.nx036.dropshipping.pricing.application.service.ProductSubsidyService(currency, customs);
     }
 }

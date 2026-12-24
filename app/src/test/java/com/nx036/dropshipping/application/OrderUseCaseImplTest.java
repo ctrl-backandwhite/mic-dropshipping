@@ -3,16 +3,11 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
-import com.nx036.dropshipping.application.port.ShippingCarrier;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
-import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.FulfillmentProviderSelector;
-import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
@@ -26,12 +21,11 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
+import com.nx036.dropshipping.customs.domain.enums.OverThresholdPolicy;
+import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
-import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.ShippingOption;
-import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
@@ -39,6 +33,12 @@ import com.nx036.dropshipping.infrastructure.integration.fulfillment.Fulfillment
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.pricing.application.service.PricingService;
+import com.nx036.dropshipping.pricing.application.service.ProductSubsidyService;
+import com.nx036.dropshipping.shipping.application.port.ShippingCarrier;
+import com.nx036.dropshipping.shipping.application.service.FulfillmentRouter;
+import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
+import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -121,14 +121,14 @@ class OrderUseCaseImplTest {
     com.nx036.dropshipping.application.service.SupplierPurchaseService supplierPurchaseService;
 
     @org.mockito.Mock
-    com.nx036.dropshipping.application.service.CustomsDeclarationGroupService declarationGroups;
+    com.nx036.dropshipping.customs.application.service.CustomsDeclarationGroupService declarationGroups;
     @Mock
     com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer orderIndexer;
     @Mock
     com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService orderSearchService;
 
     @org.mockito.Spy
-    com.nx036.dropshipping.application.service.CustomsDutyLinesService customsDutyLinesService = new com.nx036.dropshipping.application.service.CustomsDutyLinesService(
+    com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService customsDutyLinesService = new com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesService(
             null);
 
     @InjectMocks
@@ -139,7 +139,7 @@ class OrderUseCaseImplTest {
         // Sin bolsas asignadas: estas pruebas no miden la subvención, y un mock sin preparar devolvería
         // null donde el contrato dice que siempre hay dos importes.
         org.mockito.Mockito.lenient().when(productSubsidyService.bagsFor(org.mockito.ArgumentMatchers.any()))
-                .thenReturn(com.nx036.dropshipping.application.service.ProductSubsidyService.Bags.NONE);
+                .thenReturn(com.nx036.dropshipping.pricing.application.service.ProductSubsidyService.Bags.NONE);
         // Por defecto, sin envío en los tests de billing (no altera el total = subtotal).
         lenient().when(router.quote(any(), any(ShippingCarrier.ParcelSpec.class), anyList()))
                 .thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress", "Standard", 7, 15, "EU",

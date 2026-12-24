@@ -11,7 +11,6 @@ import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.domain.model.OrderShippingGroup;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.AddressEntity;
@@ -22,6 +21,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShippingGro
 import com.nx036.dropshipping.infrastructure.persistence.mapper.OrderEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.shipping.domain.model.OrderShippingGroup;
 import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;

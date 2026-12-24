@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.config;
 
-import com.nx036.dropshipping.application.service.CarrierRateService;
-import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.identity.infrastructure.security.RateLimitFilter;
+import com.nx036.dropshipping.pricing.application.service.MarginService;
+import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.testsupport.TestContainersConfiguration;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
