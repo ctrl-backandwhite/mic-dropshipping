@@ -14,6 +14,10 @@
     <name>NexaDrop · currency</name>
     <description>Divisa, tipos de cambio y país de quien compra</description>
 
+    <properties>
+        <maven.test.skip>${skip.currency}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

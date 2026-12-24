@@ -14,6 +14,10 @@
     <name>NexaDrop · shipping</name>
     <description>Cobertura, tarifas, límites y cotización de los transportistas, y sus clientes HTTP</description>
 
+    <properties>
+        <maven.test.skip>${skip.shipping}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

@@ -14,6 +14,10 @@
     <name>NexaDrop · extras</name>
     <description>Academia, mentores, diseño a medida, búsqueda de proveedor y panel de métricas</description>
 
+    <properties>
+        <maven.test.skip>${skip.extras}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

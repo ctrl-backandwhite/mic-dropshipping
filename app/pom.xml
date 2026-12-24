@@ -15,6 +15,10 @@
     <name>NexaDrop · app</name>
     <description>Arranque, configuración y migraciones. Produce el único jar ejecutable</description>
 
+    <properties>
+        <maven.test.skip>${skip.app}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

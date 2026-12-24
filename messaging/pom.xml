@@ -14,6 +14,10 @@
     <name>NexaDrop · messaging</name>
     <description>Correo, avisos, push, soporte, boletín y asistente</description>
 
+    <properties>
+        <maven.test.skip>${skip.messaging}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

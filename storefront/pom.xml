@@ -14,6 +14,10 @@
     <name>NexaDrop · storefront</name>
     <description>Ficha y listado públicos, buscador, reseñas, favoritos, vistos y campañas</description>
 
+    <properties>
+        <maven.test.skip>${skip.storefront}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

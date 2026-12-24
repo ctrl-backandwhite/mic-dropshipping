@@ -14,6 +14,10 @@
     <name>NexaDrop · customs</name>
     <description>Reglas aduaneras por país, IVA, partidas declaradas y servicios de almacén</description>
 
+    <properties>
+        <maven.test.skip>${skip.customs}</maven.test.skip>
+    </properties>
+
     <dependencies>
         <dependency>
             <groupId>com.nx036.dropshipping</groupId>

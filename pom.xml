@@ -138,6 +138,21 @@
         <spotbugs.plugin.version>4.10.3.0</spotbugs.plugin.version>
         <findsecbugs.version>1.14.0</findsecbugs.version>
         <dependency.check.version>13.0.0</dependency.check.version>
+        <!-- scripts/modules.py pone en true los módulos cuyas pruebas no tocan; cada módulo lee el suyo. -->
+        <skip.common>false</skip.common>
+        <skip.currency>false</skip.currency>
+        <skip.identity>false</skip.identity>
+        <skip.messaging>false</skip.messaging>
+        <skip.catalog>false</skip.catalog>
+        <skip.customs>false</skip.customs>
+        <skip.pricing>false</skip.pricing>
+        <skip.shipping>false</skip.shipping>
+        <skip.storefront>false</skip.storefront>
+        <skip.orders>false</skip.orders>
+        <skip.fulfillment>false</skip.fulfillment>
+        <skip.partners>false</skip.partners>
+        <skip.extras>false</skip.extras>
+        <skip.app>false</skip.app>
     </properties>
 
     <dependencies>
