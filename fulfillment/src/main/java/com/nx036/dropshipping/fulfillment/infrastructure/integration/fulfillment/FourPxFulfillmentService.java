@@ -607,7 +607,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
                     parcels.size());
         }
         // Lo que se declara de cada bulto: la mercancía NETA de descuento (lo que paga el comprador sin su impuesto), por
-        // bulto y por línea, igual que YunExpress. Las unidades del reparto ya son netas (unidadesDe).
+        // bulto y por línea, igual que YunExpress. Las unidades del reparto ya son netas (unitsOf).
         List<OrderDeclaredValue.Parcel> values = declaration.declaredValue(order, parcels, null, false);
         List<FulfillmentResult> results = new ArrayList<>();
         for (int i = 0; i < parcels.size(); i++) {

@@ -92,7 +92,7 @@ class AppHiddenCategoriesTest {
     }
 
     @Test
-    @DisplayName("exigeVisible lanza NotFound para una categoría oculta: la ficha da 404, no 403")
+    @DisplayName("requireVisible lanza NotFound para una categoría oculta: la ficha da 404, no 403")
     void requireVisible() {
         PaymentClientHolder.set("mobile");
 

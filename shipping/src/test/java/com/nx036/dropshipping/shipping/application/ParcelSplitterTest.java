@@ -192,7 +192,7 @@ class ParcelSplitterTest {
 
     @Test
     void aUnitWithoutMeasuresAddsNoVolume() {
-        // Mismo criterio que binDe: solo cuentan las unidades con las tres medidas.
+        // Mismo criterio que binOf: solo cuentan las unidades con las tres medidas.
         Unit withoutMeasures = new Unit(0, 900, 100, 0, 0, 0, false);
 
         assertThat(ParcelSplitter.billableWeight(List.of(withoutMeasures, withoutMeasures), List.of(), DIVISOR))

@@ -91,7 +91,7 @@ del pedido (cupón o referido + descuento por la compra, que ya va sumado en `di
 
 - **Una sola función:** `OrderDeclaredValue.unidadesNetas(unidades, descuento)` prorratea el descuento entre las unidades con
   el mismo resto mayor que la declaración. `CustomsDutyLinesService.parcelsOf(..., descuento, ...)` (cobro) y
-  `OrderDeclaration.unidadesDe(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
+  `OrderDeclaration.unitsOf(order)` (emisión, con `order.getDiscountCents()`) la aplican, así que cobro y emisión reparten
   igual. Quien recibe unidades ya netas pasa descuento 0 a lo que descuenta por su cuenta (`SplitByDeclaredCap.aplica`,
   `OrderDeclaration.valorDeclarado`): restarlo dos veces declararía de menos.
 - **Ejemplo:** diez relojes de 15,50 con 5,00 de subvención por unidad a España. Bruto 155 (> 150) pero neto 110: la partida se

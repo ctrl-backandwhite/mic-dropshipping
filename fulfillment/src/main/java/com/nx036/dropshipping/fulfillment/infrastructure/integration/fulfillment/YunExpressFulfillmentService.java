@@ -958,7 +958,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         }
         OrderDeclaredValue.ChargedAmounts chargedOnes = OrderDeclaredValue.charged(order.getChargedFreightCents(),
                 order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
-        // Descuento 0: los bultos salen de unidadesDe(), con las unidades ya netas del descuento del pedido.
+        // Descuento 0: los bultos salen de unitsOf(), con las unidades ya netas del descuento del pedido.
         return SplitByDeclaredCap.aplica(byWeight, rule.topeCents(), 0, chargedOnes.porteCents(),
                 chargedOnes.dutyCents());
     }

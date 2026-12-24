@@ -35,9 +35,9 @@ cada trozo conserva su cantidad y su valor (el total declarado no cambia).
 
 Cada guía declara **lo que lleva ese bulto**: `OrderDeclaration.lineasDeBulto(order, bin)` construye las
 líneas desde las unidades del bulto (cantidad = unidades del artículo en él, valor = su precio × unidades,
-PID = los de esos artículos), fusionadas con la misma clave que `lineasDe`. Antes se recortaban las líneas
+PID = los de esos artículos), fusionadas con la misma clave que `linesOf`. Antes se recortaban las líneas
 fusionadas del pedido indexándolas con el índice de artículo de las unidades; si una fusión (o la partida
-por 2350) cambiaba el número de líneas, el bulto declaraba cantidades de otro artículo. `lineasDe(order)`
+por 2350) cambiaba el número de líneas, el bulto declaraba cantidades de otro artículo. `linesOf(order)`
 sigue siendo la declaración del pedido entero (comprobaciones previas, 4PX). Los derechos de 5 EUR salen
 de `CustomsDutyLinesService.parcelsOf`, que cuenta claves distintas por bulto con la misma clave: coincide
 con las líneas declaradas (solo una partición por 2350, caso extremo, añadiría una línea).

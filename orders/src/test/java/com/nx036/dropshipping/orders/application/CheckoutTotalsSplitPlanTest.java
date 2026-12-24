@@ -197,7 +197,7 @@ class CheckoutTotalsSplitPlanTest {
 
     @Test
     void ifChosenCombinedOptionVanishesOnRequoteNoDifferentOneIsCharged() {
-        // Qué se rompía: opcionDe caía a «la más barata» vía el resolutor, pero plan, canal y envío ya estaban fijados
+        // Qué se rompía: optionOf caía a «la más barata» vía el resolutor, pero plan, canal y envío ya estaban fijados
         // con la combinada elegida: se cobraba con el plan THPHR+THZXR y el pedido guardaba otro (ZBZXRPH+THZXR).
         when(limits.resolve(any(), eq("THZXR"), any())).thenReturn(new ChannelLimit("THZXR", "ES", 100, 0, 0, 0, 0, 0,
                 false, CarrierChannelLimitService.LimitSource.CANAL));

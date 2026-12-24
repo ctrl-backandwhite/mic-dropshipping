@@ -287,7 +287,7 @@ public class ProductSearchService {
     // y las consultas populares se repiten. Clave = keyword+idioma+page+size+cliente (app/web: la app no ve las
     // categorías ocultas). NO depende de la moneda (los hits devuelven el documento indexado, sin precio
     // convertido). Solo se cachean keywords no vacías.
-    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.catalog.application.service.AppHiddenCategories).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
+    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.catalog.application.service.AppHiddenCategories).currentCacheKey()", condition = "#keyword != null && !#keyword.isBlank()")
     public SearchResultDtoOut searchTyped(String keyword, String language, int page, int size) {
         // Se acota el tamaño por arriba para proteger al motor de búsqueda y también POR ABAJO: un
         // `size` o `page` negativos llegaban tal cual a OpenSearch, que respondía con un error y salía

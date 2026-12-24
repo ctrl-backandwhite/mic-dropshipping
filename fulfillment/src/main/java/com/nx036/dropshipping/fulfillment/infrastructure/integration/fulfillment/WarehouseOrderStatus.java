@@ -12,7 +12,7 @@ import java.util.Map;
  * @param estado         {@code null} si el código de estado es uno que no conocemos
  * @param codigoEstado   el {@code order_status} tal cual vino
  * @param llegadas       seguimiento nacional a hora de llegada; el valor es {@code null} si aún no llegó
- * @param reempaquetadoEl {@code date_packed}
+ * @param repackedAt {@code date_packed}
  * @param salidaEl       {@code date_outbound}
  * @param incidencias    los textos de {@code exceptions}; vacío si no hay
  * @param costeCnyCents  suma de las tarifas en yuanes, en céntimos; otras monedas se ignoran

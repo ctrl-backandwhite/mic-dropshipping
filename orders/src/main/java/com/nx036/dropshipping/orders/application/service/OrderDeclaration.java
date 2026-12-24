@@ -164,7 +164,7 @@ public class OrderDeclaration {
         }
         OrderDeclaredValue.ChargedAmounts chargedOnes = OrderDeclaredValue.charged(order.getChargedFreightCents(),
                 order.getChargedDutyCents(), order.getShippingCents(), order.getCustomsDutyCents());
-        // Descuento 0: los bultos salen de unidadesDe(), cuyas unidades YA son netas. Restarlo otra vez sería un doble
+        // Descuento 0: los bultos salen de unitsOf(), cuyas unidades YA son netas. Restarlo otra vez sería un doble
         // descuento y se declararía de menos.
         return OrderDeclaredValue.allocate(new OrderDeclaredValue.Entry(units, ratesCents, 0, chargedOnes.porteCents(),
                 chargedOnes.dutyCents(), withAdditions));

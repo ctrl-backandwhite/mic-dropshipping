@@ -14,8 +14,8 @@ import java.util.List;
  * tiene plan ({@code null} en quien lo lleva): no hay nada que dividir.
  *
  * @param carrier        el transportista común a las dos líneas (el régimen fiscal es suyo)
- * @param canalGeneral   línea de los bultos sin batería
- * @param canalBateria   línea de los bultos con batería
+ * @param generalChannel   línea de los bultos sin batería
+ * @param batteryChannel   línea de los bultos con batería
  */
 public record ShippingPlan(String carrier, String generalChannel, String batteryChannel) {
 

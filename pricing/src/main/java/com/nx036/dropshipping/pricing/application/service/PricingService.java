@@ -691,7 +691,7 @@ public class PricingService implements ProductPricing {
     static final String PRICE_KEY = "#product.id + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get()"
             + " + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get()"
             + " + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get()"
-            + " + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).clave()";
+            + " + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).key()";
     static final String WITH_PRODUCT = "#product != null && #product.id != null";
 
     /**

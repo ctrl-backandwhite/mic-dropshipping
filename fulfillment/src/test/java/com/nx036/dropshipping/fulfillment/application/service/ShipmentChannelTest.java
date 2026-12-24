@@ -263,7 +263,7 @@ class ShipmentChannelTest {
     }
 
     @Test
-    @DisplayName("exigeCanal() corta antes de repartir bultos cuando el pedido no anota transportista o canal")
+    @DisplayName("requireChannel() corta antes de repartir bultos cuando el pedido no anota transportista o canal")
     void requireChannelStopsBeforeSplitting() {
         assertThatThrownBy(() -> channel.requireChannel(pedido(null, "FZZXR", TSHIRT), "YUNEXPRESS"))
                 .isInstanceOf(FulfillmentFailure.class).hasMessageStartingWith("CANAL_NO_ADMISIBLE");

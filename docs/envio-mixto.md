@@ -21,7 +21,7 @@ España devolvían `SIN_CANAL_ADMISIBLE`:
 `ParcelSplitter.Limits` tiene un quinto componente, `volumetricDivisor` (0 = no aplica = comportamiento anterior; los
 constructores de 3 y 4 argumentos lo dejan en 0). El peso que se compara con `maxWeightGrams` al colocar una unidad
 (`fits`), juntar un grupo (`cabeEntero`) o decidir que viaja sola (`exceedsAlone`) es el **facturable del bulto resultante**:
-`max(Σ peso real, ⌈largoMax × anchoMax × Σalto / divisor⌉)`, con la misma geometría que `binDe` (solo cuentan las unidades con
+`max(Σ peso real, ⌈largoMax × anchoMax × Σalto / divisor⌉)`, con la misma geometría que `binOf` (solo cuentan las unidades con
 las tres medidas > 0).
 
 | Quién reparte | Divisor |
@@ -52,7 +52,7 @@ Para un carrito que **mezcla** las dos clases (`ParcelAggregator.hayMezcla()`), 
 - **Junto** (como siempre): una línea común a todos los bultos repartidos juntos. Con el volumétrico será `THZXR`.
 - **Dividido**: cada línea general G (tras `sinLineasDeBateriaSiHayOtra`) combinada con la opción con batería más barata B del
   **mismo transportista** → opción con código compuesto `G+B` (`THPHR+THZXR`), importe = suma, plazo = el del bulto más lento,
-  `lineType = MIXTA` y `componentes = [G, B]`. Solo para transportistas que declaran `admiteEnvioDividido()` (hoy YunExpress;
+  `lineType = MIXTA` y `componentes = [G, B]`. Solo para transportistas que declaran `allowsSplitShipment()` (hoy YunExpress;
   4PX emite con un solo canal por pedido y no recibe combinadas). Nunca se combina una línea consigo misma.
 
 Las combinadas se construyen antes del recorte y se deduplican por plazo **aparte** de las comunes (una combinada que prometa
@@ -65,7 +65,7 @@ Liquibase `v212`: tabla `order_shipping_group(id, order_id, clase GENERAL|BATERI
 amount_cents, created_at)`, única por `(order_id, clase)`, solo con filas en pedidos divididos. `Order.shippingChannelCode` /
 `shippingChannelName` quedan con el canal del grupo GENERAL y `shippingCarrier` con el transportista común: todo lo que solo
 mira el pedido sigue funcionando. `ShippingOptionResolver` casa por código y transportista, así que acepta el código
-compuesto sin cambios. `OrderUseCaseImpl.anotaElEnvio` guarda los grupos (código, nombre e importe de cada componente).
+compuesto sin cambios. `OrderUseCaseImpl.recordShipping` guarda los grupos (código, nombre e importe de cada componente).
 
 ### 5. Cobro (B5) — `CheckoutTotalsService`
 
@@ -74,7 +74,7 @@ compuesto sin cambios. `OrderUseCaseImpl.anotaElEnvio` guarda los grupos (códig
 - reparte con `SplitByClass` cuando hay plan (y pide a la aduana los límites de cada canal);
 - comprueba `rechazoPorValor` con la línea de CADA grupo (`CarrierContractService.rechazoPorValor` también entiende el código
   compuesto);
-- recotiza si el reparto cambia, y casa la opción por código compuesto (`opcionDe`).
+- recotiza si el reparto cambia, y casa la opción por código compuesto (`optionOf`).
 
 El régimen fiscal no cambia (mismo transportista). Derechos de 5 € por partida y bulto, como hoy. Vista previa
 (`CheckoutPreviewService`) y cobro (`OrderUseCaseImpl`) pasan por las mismas funciones.
@@ -84,7 +84,7 @@ El régimen fiscal no cambia (mismo transportista). Derechos de 5 € por partid
 Con plan dividido, `splitOrder` usa `SplitByClass` con los límites de cada canal; `channelFor(order, bin)` da el canal de la
 clase del bulto (en `product_code` de la guía y de `order_shipment`); `tarifasDeLosBultos` tarifa cada bulto por el suyo;
 `ShipmentChannel.exige/verifica(pedido, emisor, bulto, canal)` comprueba cada bulto contra SU canal; `verificaPedido` mira cada
-clase contra su grupo. El plazo del pedido es el del bulto más lento (`FulfillmentService`). `AdminOrderCanalService` ya no marca
+clase contra su grupo. El plazo del pedido es el del bulto más lento (`FulfillmentService`). `AdminOrderChannelService` ya no marca
 como discrepancia que el bulto de batería salga por la línea del grupo de batería, y `ShipmentChannel.tipoDeLinea` devuelve
 `MIXTA` para un pedido dividido.
 
@@ -115,7 +115,7 @@ transportista doble con canales reales, que `CheckoutFlowIT` —con el simulado�
 - **Proveedor que cruza las dos clases → no se ofrece la división** (decisión del titular). Con un proveedor que cruza las clases
   (A: bolso + reloj) y otro con solo mercancía general (B: bolso), el reparto por clase dejaría un pedido de almacén `mixto`
   («varios paquetes → varias guías», que el almacén no prepara). `SplitByClass.dejaPedidoMixto` lo detecta reutilizando
-  `DispatchGroups.agrupa` (un paquete de entrada por proveedor, `Unit.grupo`); `ParcelAggregator.admiteDivision` lo aplica en la
+  `DispatchGroups.agrupa` (un paquete de entrada por proveedor, `Unit.grupo`); `ParcelAggregator.allowsSplit` lo aplica en la
   cotización (no se generan combinadas: solo el envío junto) y `ShippingOptionResolver.exigeLaCombinadaPedida` en el cobro y en la
   vista previa: un código compuesto que la cotización no ofrece se rechaza con `SHIPPING_NOT_AVAILABLE`, no cae a otra opción.
 - **`computeConTope` falla cerrado:** si al recotizar desaparece la opción elegida, ya no se cae a «la más barata». Se exige el mismo
@@ -132,5 +132,5 @@ transportista doble con canales reales, que `CheckoutFlowIT` —con el simulado�
 
 - **Pedido de almacén `mixto` en el envío junto.** El reparto de siempre (sin clases) no se ha tocado; el caso cruzado solo se evita
   en la combinada. Caracterizado en `MixedDispatchGroupsTest`.
-- 4PX no recibe combinadas (`admiteEnvioDividido()` falso): emite con un único canal por pedido.
+- 4PX no recibe combinadas (`allowsSplitShipment()` falso): emite con un único canal por pedido.
 - El panel de pedidos no pinta aún los grupos (`order_shipping_group`); las guías sí llevan su `productCode`.

@@ -250,7 +250,7 @@ public class CatalogStorefrontReadService {
      * pregunta): un país con productos que luego no salen sería un filtro que devuelve cero. La clave lleva el
      * cliente (web o app) porque las categorías ocultas en la app cambian la cuenta; se vacía al editar.
      */
-    @Cacheable(value = CACHE_STOCK_COUNTRIES, key = "T(com.nx036.dropshipping.common.application.service.RequestClient).clave()")
+    @Cacheable(value = CACHE_STOCK_COUNTRIES, key = "T(com.nx036.dropshipping.common.application.service.RequestClient).key()")
     @Transactional(readOnly = true)
     public List<StockCountryView> stockCountries() {
         List<StockCountryView> accounts = new ArrayList<>();

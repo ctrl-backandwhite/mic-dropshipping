@@ -82,8 +82,8 @@ public class CartSuggestionService {
      * @param pesoGramos          lo que FACTURA el transportista por todos los bultos (real o volumétrico)
      * @param gramosLibres        lo que cabe en el bulto con más sitio
      * @param capacidadGramos     lo que admite un bulto
-     * @param envioGratis         la bolsa de los productos cubre el envío entero
-     * @param envioFormatted      lo que se paga de envío, ya descontada la bolsa
+     * @param freeShipping         la bolsa de los productos cubre el envío entero
+     * @param shippingFormatted      lo que se paga de envío, ya descontada la bolsa
      * @param gramosSinPagarMas   lo que cabe por el MISMO precio; nulo donde cada gramo cuenta o el envío ya es gratis
      */
     public record PackageBox(int weightGrams, int parcels, int freeGrams, int capacityGrams, boolean freeShipping,

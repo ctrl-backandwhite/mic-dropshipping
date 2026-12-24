@@ -60,7 +60,7 @@ public class CustomsProfileService {
      * como producto con batería, y con ello en otro canal y otra tarifa. {@code NONE} es una respuesta, no
      * la ausencia de una.
      *
-     * @param bateriaExplicita la ficha trajo un tipo de batería (aunque sea {@code NONE}): no se sustituye
+     * @param explicitBattery la ficha trajo un tipo de batería (aunque sea {@code NONE}): no se sustituye
      */
     public boolean applyDefaults(ProductEntity product, String categorySlug, boolean explicitBattery) {
         if (isNoneOrBlank(product.getBatteryType())) {

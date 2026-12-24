@@ -916,7 +916,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = CACHE_PRODUCT_DETAIL, key = "#slug + ':' + #language + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).clave() + ':' + T(com.nx036.dropshipping.common.infrastructure.security.SecurityUtils).isAdmin()")
+    @Cacheable(value = CACHE_PRODUCT_DETAIL, key = "#slug + ':' + #language + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).key() + ':' + T(com.nx036.dropshipping.common.infrastructure.security.SecurityUtils).isAdmin()")
     public ProductDetailView getProductBySlug(String slug, String language) {
         ProductEntity p = productJpaRepository.findWithDetailsBySlug(slug).orElseThrow(
                 () -> new NotFoundException(CatalogErrorCode.PRODUCT_NOT_FOUND).because(String.valueOf(slug)));
@@ -939,7 +939,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
 
     @Override
     @Transactional(readOnly = true)
-    @Cacheable(value = CACHE_PRODUCT_DETAIL, key = "'id:' + #id + ':' + #language + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).clave() + ':' + T(com.nx036.dropshipping.common.infrastructure.security.SecurityUtils).isAdmin()")
+    @Cacheable(value = CACHE_PRODUCT_DETAIL, key = "'id:' + #id + ':' + #language + ':' + T(com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingChannelHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.PricingCountryHolder).get() + ':' + T(com.nx036.dropshipping.common.application.service.RequestClient).key() + ':' + T(com.nx036.dropshipping.common.infrastructure.security.SecurityUtils).isAdmin()")
     public ProductDetailView getProductById(UUID id, String language) {
         return detailById(id, language);
     }

@@ -15,7 +15,7 @@ import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
  * estado del pedido.
  *
  * <p><b>Pero la incidencia NO la decide el tramo: la decide el código completo.</b> En
- * {@link #ADUANA_DE_EXPORTACION} conviven las dos cosas: catorce códigos que denuncian <b>nuestros</b>
+ * {@link #EXPORT_CUSTOMS} conviven las dos cosas: catorce códigos que denuncian <b>nuestros</b>
  * datos —marca ajena, partida incompleta, valor anómalo— y <b>cuatro que son tránsito perfectamente
  * normal</b>: {@code FPX_Q_UEPC} (en trámite), {@code FPX_Q_AAEC} (llegada al puerto de salida),
  * {@code FPX_Q_ECC} (<b>despachado</b>) y {@code FPX_Q_DFEC} (salida del puerto). Dar el tramo entero

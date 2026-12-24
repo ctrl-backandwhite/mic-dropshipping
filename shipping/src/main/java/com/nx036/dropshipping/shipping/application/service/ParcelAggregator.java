@@ -96,7 +96,7 @@ public final class ParcelAggregator {
      *
      * @param maxPesoGramos       peso máximo por bulto; 0 = sin tope
      * @param maxValorCentimos    valor declarado máximo por bulto; 0 = sin tope
-     * @param divisorVolumetrico  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real. La
+     * @param volumetricDivisor  divisor del peso volumétrico (mm³/g); 0 = el reparto solo mira el peso real. La
      *                            cotización usa el MÁS restrictivo de las líneas contratadas
      *                            ({@code nexadrop.envio.divisor-volumetrico-por-bulto}, 8000)
      */

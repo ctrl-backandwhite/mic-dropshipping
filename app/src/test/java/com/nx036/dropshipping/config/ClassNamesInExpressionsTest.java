@@ -5,18 +5,24 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.cache.annotation.Cacheable;
 import org.springframework.context.annotation.AnnotationBeanNameGenerator;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.regex.MatchResult;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -30,10 +36,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ClassNamesInExpressionsTest {
 
     private static final Pattern TYPE = Pattern.compile("\\bT\\((\\w+\\.[\\w.$]+)\\)(?:\\.(\\w+)\\()?");
+    private static final Pattern ARGUMENT = Pattern.compile("#([a-z]\\w*)");
+    private static final Pattern QUERY_PARAMETER = Pattern.compile("(?<![:\\w]):([a-z]\\w*)");
+    private static final Set<String> SPRING_VARIABLES = Set.of("result", "root", "authentication", "this");
     private static final Pattern BEAN = Pattern.compile("@([a-z]\\w*)\\.(\\w+)\\(");
 
     private final Map<String, Class<?>> beans = new HashMap<>();
     private final Set<String> expressions = new TreeSet<>();
+    private final List<Method> methods = new ArrayList<>();
 
     ClassNamesInExpressionsTest() throws ClassNotFoundException {
         // Todas las clases, también las interfaces: las consultas viven en los repositorios, que no son componentes.
@@ -49,6 +59,7 @@ class ClassNamesInExpressionsTest {
             if (!type.isInterface()) {
                 beans.putIfAbsent(AnnotationBeanNameGenerator.INSTANCE.generateBeanName(definition, null), type);
             }
+            methods.addAll(List.of(type.getDeclaredMethods()));
             Stream.concat(Stream.of(type.getAnnotations()),
                     Stream.of(type.getDeclaredMethods()).map(Method::getAnnotations).flatMap(Stream::of))
                     .filter(annotation -> !(annotation instanceof DisplayName)).map(Annotation::toString)
@@ -88,6 +99,35 @@ class ClassNamesInExpressionsTest {
 
         assertThat(found).as("si no encuentra ninguno, la prueba ha dejado de mirar").isGreaterThan(3);
         assertThat(missing).as("beans o métodos que no existen").isEmpty();
+    }
+
+    @Test
+    @DisplayName("todo #argumento de una clave de caché y todo :parámetro de una consulta es un parámetro de su método")
+    void everyArgumentNamedInAnExpressionIsAParameter() {
+        Set<String> missing = new TreeSet<>();
+        int found = 0;
+        for (Method method : methods) {
+            Set<String> parameters = Stream.of(method.getParameters())
+                    .map(p -> p.isAnnotationPresent(Param.class) ? p.getAnnotation(Param.class).value() : p.getName())
+                    .collect(Collectors.toSet());
+            Cacheable cached = method.getAnnotation(Cacheable.class);
+            Query query = method.getAnnotation(Query.class);
+            Stream<MatchResult> named = Stream.concat(
+                    cached == null ? Stream.empty()
+                            : ARGUMENT.matcher(cached.key() + cached.condition() + cached.unless()).results(),
+                    // Lo que va entre comillas es dato, no parámetro.
+                    query == null ? Stream.empty()
+                            : QUERY_PARAMETER.matcher(query.value().replaceAll("'[^']*'", "''")).results());
+            for (String name : named.map(m -> m.group(1)).filter(n -> !SPRING_VARIABLES.contains(n)).toList()) {
+                found++;
+                if (!parameters.contains(name)) {
+                    missing.add(method.getDeclaringClass().getSimpleName() + "." + method.getName() + ": " + name);
+                }
+            }
+        }
+
+        assertThat(found).as("si no encuentra ninguno, la prueba ha dejado de mirar").isGreaterThan(100);
+        assertThat(missing).as("parámetros que no existen").isEmpty();
     }
 
     private Iterable<MatchResult> matches(Pattern pattern) {

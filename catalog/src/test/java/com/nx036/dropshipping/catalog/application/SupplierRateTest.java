@@ -164,7 +164,7 @@ class SupplierRateTest {
      *
      * <p>Lo destapó la mutación. Sin este control, la simetría del método era una apariencia:
      * una mitad estaba protegida por su test y la otra no, y una tarifa con la primera unidad a
-     * nulo no se puede calcular — {@code porteDe} devuelve nulo y el pedido se cotiza sin flete.
+     * nulo no se puede calcular — {@code freightOf} devuelve nulo y el pedido se cotiza sin flete.
      */
     @Test
     void a_bulk_sending_only_the_increment_does_not_erase_the_first() {
