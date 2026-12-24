@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;

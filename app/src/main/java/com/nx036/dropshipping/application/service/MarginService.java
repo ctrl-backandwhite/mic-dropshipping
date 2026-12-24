@@ -1,5 +1,10 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
@@ -8,13 +13,8 @@ import com.nx036.dropshipping.domain.enums.PriceRuleScope;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MoqMarginSettingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PriceRuleEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

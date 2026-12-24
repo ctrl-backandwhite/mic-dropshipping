@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.application.usecase;
 
-import com.nx036.dropshipping.domain.model.AdminOAuthClient;
-import com.nx036.dropshipping.domain.model.AdminOAuthClientCreated;
 import com.nx036.dropshipping.domain.model.AdminPartnerApp;
 import com.nx036.dropshipping.domain.model.AdminPartnerWebhook;
 import com.nx036.dropshipping.domain.model.AdminShopConnection;
+import com.nx036.dropshipping.identity.domain.model.AdminOAuthClient;
+import com.nx036.dropshipping.identity.domain.model.AdminOAuthClientCreated;
 
 import java.util.List;
 import java.util.UUID;

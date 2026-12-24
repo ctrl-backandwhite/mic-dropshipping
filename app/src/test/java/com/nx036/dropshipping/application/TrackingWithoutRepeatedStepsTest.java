@@ -1,17 +1,17 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.OperatorCommissionService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderTrackingEventEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

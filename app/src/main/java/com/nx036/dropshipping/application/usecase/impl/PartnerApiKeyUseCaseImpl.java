@@ -6,7 +6,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.ApiKey;
-import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
+import com.nx036.dropshipping.identity.infrastructure.security.oauth.JwtRevocationService;
 import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
 import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.extern.slf4j.Slf4j;

@@ -5,11 +5,11 @@ import com.nx036.dropshipping.domain.model.AcademyEnrollment;
 import com.nx036.dropshipping.domain.repository.AcademyEnrollmentRepository;
 import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AcademyEnrollmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.AcademyEnrollmentEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AcademyCourseJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AcademyEnrollmentJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 

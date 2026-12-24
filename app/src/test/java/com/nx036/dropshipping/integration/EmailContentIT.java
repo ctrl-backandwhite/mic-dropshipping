@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.usecase.UserUseCase;
-import com.nx036.dropshipping.domain.enums.AuthEmailLabel;
-import com.nx036.dropshipping.domain.model.User;
-import com.nx036.dropshipping.infrastructure.campaign.MarketingUnsubscribeService;
+import com.nx036.dropshipping.identity.application.usecase.UserUseCase;
+import com.nx036.dropshipping.identity.domain.enums.AuthEmailLabel;
+import com.nx036.dropshipping.identity.domain.model.User;
+import com.nx036.dropshipping.messaging.infrastructure.campaign.MarketingUnsubscribeService;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

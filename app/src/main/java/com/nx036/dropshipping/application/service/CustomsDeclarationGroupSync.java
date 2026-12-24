@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CustomsTripleRow;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.enums.Hs6DeclarationText;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTripleRow;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;

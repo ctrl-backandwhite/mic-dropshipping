@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantOptionEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import org.junit.jupiter.api.Test;
 import org.mapstruct.factory.Mappers;
 

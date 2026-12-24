@@ -1,6 +1,10 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.exception.GlobalExceptionHandler;
+import com.nx036.dropshipping.catalog.api.controller.AdminCatalogController;
+import com.nx036.dropshipping.catalog.api.controller.AdminSupplierController;
+import com.nx036.dropshipping.identity.api.controller.AdminUsersListController;
+import com.nx036.dropshipping.messaging.api.controller.AdminLegalController;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;

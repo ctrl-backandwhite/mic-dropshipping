@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.api.mapper;
 
-import com.nx036.dropshipping.api.dto.out.AdminOAuthClientDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerAppDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerWebhookDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminShopConnectionDtoOut;
-import com.nx036.dropshipping.domain.model.AdminOAuthClient;
 import com.nx036.dropshipping.domain.model.AdminPartnerApp;
 import com.nx036.dropshipping.domain.model.AdminPartnerWebhook;
 import com.nx036.dropshipping.domain.model.AdminShopConnection;
+import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientDtoOut;
+import com.nx036.dropshipping.identity.domain.model.AdminOAuthClient;
 import org.mapstruct.Mapper;
 
 import java.util.List;

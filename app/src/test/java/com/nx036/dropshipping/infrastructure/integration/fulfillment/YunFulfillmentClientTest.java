@@ -2,7 +2,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
+import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.CreateRequest;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.Outcome;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunFulfillmentClient.RemoteOrder;

@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.infrastructure.persistence.entity.AppReleaseEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserDeviceEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.AppReleaseRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserDeviceJpaRepositoryAdapter;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserDeviceEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserDeviceJpaRepositoryAdapter;
+import com.nx036.dropshipping.messaging.infrastructure.persistence.entity.AppReleaseEntity;
+import com.nx036.dropshipping.messaging.infrastructure.persistence.repository.AppReleaseRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
 import com.nx036.dropshipping.domain.enums.TaxMode;
-import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CountryCustomsRuleRepository;
 import lombok.RequiredArgsConstructor;
@@ -358,7 +358,7 @@ public class CustomsValuationService {
      * pintar un listado de veinticuatro fichas son veinticuatro consultas — la misma forma que llevó un
      * listado a 78 segundos. La regla cambia casi nunca y el panel invalida la caché al editarla.
      */
-    @Cacheable(cacheNames = CacheConfig.CACHE_CUSTOMS_RULE, key = "'perArticle:' + #countryCode")
+    @Cacheable(cacheNames = CacheNames.CACHE_CUSTOMS_RULE, key = "'perArticle:' + #countryCode")
     @Transactional(readOnly = true)
     public int perArticleFeeUsdCents(String countryCode) {
         return activeRule(countryCode).map(r -> toUsdCents(r.getPerArticleFeeAmount(), r.getPerArticleFeeCurrency()))
@@ -571,7 +571,7 @@ public class CustomsValuationService {
      * durante media hora. Son ochenta y seis filas que se editan a mano muy de vez en cuando; releerlas
      * todas no cuesta nada y quita de en medio una clase entera de error.
      */
-    @CacheEvict(cacheNames = CacheConfig.CACHE_CUSTOMS_RULE, allEntries = true)
+    @CacheEvict(cacheNames = CacheNames.CACHE_CUSTOMS_RULE, allEntries = true)
     @Transactional
     public CountryCustomsRuleEntity upsert(CountryCustomsRuleEntity input, Integer vatPrepayPercentBps,
             BigDecimal perArticleFeeAmount, String perArticleFeeCurrency, Boolean deMinimisApplies) {

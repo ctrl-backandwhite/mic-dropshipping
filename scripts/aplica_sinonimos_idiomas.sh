@@ -29,7 +29,7 @@ esac
 
 RAIZ="$(cd "$(dirname "$0")/../.." && pwd)"
 SSH="$RAIZ/infra/vps/ssh.sh"
-ESQUEMA="$RAIZ/backend/app/src/main/resources/opensearch/products-index.json"
+ESQUEMA="$RAIZ/backend/catalog/src/main/resources/opensearch/products-index.json"
 INDICE="products-v6"
 
 [ -f "$ESQUEMA" ] || { echo "no encuentro el esquema en $ESQUEMA"; exit 1; }

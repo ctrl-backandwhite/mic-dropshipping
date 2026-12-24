@@ -2,9 +2,9 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;

@@ -1,32 +1,33 @@
 package com.nx036.dropshipping.api.mapper;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryBreadcrumb;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.SupplierView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.VariantView;
+import com.nx036.dropshipping.catalog.api.mapper.ProductListFilters;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.SupplierSearchService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.SupplierSearchService.IndexedSupplier;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.ProductMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.SupplierRepository;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
-import com.nx036.dropshipping.infrastructure.integration.search.SupplierSearchService;
-import com.nx036.dropshipping.infrastructure.integration.search.SupplierSearchService.IndexedSupplier;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -823,7 +824,7 @@ class Cov06CatalogStorefrontReadServiceTest {
     void noProductListingBuildsItsCacheKeyByHand() {
         for (Method method : CatalogStorefrontReadService.class.getDeclaredMethods()) {
             Cacheable annotation = method.getAnnotation(Cacheable.class);
-            if (annotation == null || !List.of(annotation.value()).contains(CacheConfig.CACHE_PRODUCT_LIST)) {
+            if (annotation == null || !List.of(annotation.value()).contains(CacheNames.CACHE_PRODUCT_LIST)) {
                 continue;
             }
             assertThat(annotation.key())

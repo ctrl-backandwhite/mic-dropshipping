@@ -1,18 +1,20 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.usecase.NotificationUseCase.NoticeText;
 import com.nx036.dropshipping.common.domain.enums.Languages;
-import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.domain.enums.SubscriptionCancelReminderEmailLabel;
 import com.nx036.dropshipping.domain.enums.SubscriptionEmailLabel;
 import com.nx036.dropshipping.domain.enums.SubscriptionPlanLabel;
 import com.nx036.dropshipping.domain.model.CustomerSubscription;
-import com.nx036.dropshipping.domain.model.PlatformNotification;
 import com.nx036.dropshipping.domain.repository.CustomerSubscriptionRepository;
-import com.nx036.dropshipping.domain.repository.NotificationRepository;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.service.EmailFooter;
+import com.nx036.dropshipping.messaging.application.service.LocalizedNotice;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase.NoticeText;
+import com.nx036.dropshipping.messaging.domain.enums.ServiceNoticeLabel;
+import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
+import com.nx036.dropshipping.messaging.domain.repository.NotificationRepository;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

@@ -11,7 +11,7 @@ import java.util.stream.Stream;
 
 /**
  * Convierte cualquier excepción en un mensaje claro y accionable para un usuario no técnico,
- * sin filtrar SQL crudo. Se usa tanto en el {@link GlobalExceptionHandler} (errores individuales)
+ * sin filtrar SQL crudo. Se usa tanto en el {@code GlobalExceptionHandler} (errores individuales)
  * como en los reportes por fila de las cargas masivas.
  *
  * <p>Estrategia:

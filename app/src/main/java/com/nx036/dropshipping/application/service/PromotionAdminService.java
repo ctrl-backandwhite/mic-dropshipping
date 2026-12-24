@@ -1,21 +1,21 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.in.AdminPromotionDtoIn;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.PromotionAudience;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
-import com.nx036.dropshipping.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.messaging.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.pricing.domain.enums.PricingErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,12 +32,12 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_SEARCH;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_HOME_SECTIONS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRICING_AMOUNT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SEARCH;
 
 /**
  * Alta, edición y anuncio de promociones.

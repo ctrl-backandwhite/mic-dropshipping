@@ -1,17 +1,17 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.IntelligenceAlert;
 import com.nx036.dropshipping.domain.repository.IntelligenceAlertRepository;
 import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.IntelligenceAlertEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.IntelligenceAlertEntityMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.IntelligenceAlertJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 

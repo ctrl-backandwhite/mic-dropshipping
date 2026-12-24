@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageCompressor;
+import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.integration.storage.ImageCompressor;
-import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
-import com.nx036.dropshipping.infrastructure.integration.storage.TestPhotos;
+import com.nx036.dropshipping.testsupport.TestPhotos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

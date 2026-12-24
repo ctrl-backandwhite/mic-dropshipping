@@ -6,12 +6,12 @@ import com.nx036.dropshipping.application.service.CustomsDeclarationGroupService
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.ProductSubsidyService;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;

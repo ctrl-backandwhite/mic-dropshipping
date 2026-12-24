@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.config;
 
-import com.nx036.dropshipping.infrastructure.security.jwk.JwkKeyService;
+import com.nx036.dropshipping.identity.infrastructure.security.jwk.JwkKeyService;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.security.oauth2.jose.jws.SignatureAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;

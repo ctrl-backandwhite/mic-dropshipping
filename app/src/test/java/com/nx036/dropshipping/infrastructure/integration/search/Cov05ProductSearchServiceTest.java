@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.search;
 
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

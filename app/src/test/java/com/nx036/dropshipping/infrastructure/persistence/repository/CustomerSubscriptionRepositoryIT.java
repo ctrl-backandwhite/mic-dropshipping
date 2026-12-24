@@ -2,10 +2,11 @@ package com.nx036.dropshipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
 import com.nx036.dropshipping.domain.enums.SubscriptionStatus;
-import com.nx036.dropshipping.domain.enums.UserRole;
+import com.nx036.dropshipping.identity.domain.enums.UserRole;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

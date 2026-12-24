@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.application.service.YunfulfillmentPackOrderService;
+import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentSyncScheduler;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseOrderStatus;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.WarehouseUnreachableException;

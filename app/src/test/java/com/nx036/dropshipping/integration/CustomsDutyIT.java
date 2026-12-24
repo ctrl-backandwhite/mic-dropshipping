@@ -8,7 +8,7 @@ import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;

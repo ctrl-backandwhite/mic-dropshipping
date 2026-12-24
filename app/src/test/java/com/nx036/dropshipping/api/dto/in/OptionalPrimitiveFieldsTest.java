@@ -3,6 +3,7 @@ package com.nx036.dropshipping.api.dto.in;
 import com.fasterxml.jackson.databind.DeserializationFeature;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.json.JsonMapper;
+import com.nx036.dropshipping.identity.api.dto.in.LoginDtoIn;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;

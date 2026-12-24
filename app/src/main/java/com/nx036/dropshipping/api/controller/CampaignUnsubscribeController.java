@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.domain.enums.UnsubscribeLabel;
-import com.nx036.dropshipping.infrastructure.campaign.MarketingUnsubscribeService;
-import com.nx036.dropshipping.infrastructure.email.EmailTemplate;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.messaging.domain.enums.UnsubscribeLabel;
+import com.nx036.dropshipping.messaging.infrastructure.campaign.MarketingUnsubscribeService;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailTemplate;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.application.service.ProductFavoriteService;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.application.service.ProductFavoriteService;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;

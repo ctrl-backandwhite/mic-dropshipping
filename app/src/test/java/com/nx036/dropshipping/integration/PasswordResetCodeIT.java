@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.usecase.UserUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.identity.application.usecase.UserUseCase;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

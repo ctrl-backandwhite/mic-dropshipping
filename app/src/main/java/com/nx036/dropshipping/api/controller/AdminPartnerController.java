@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.AdminPartnerApi;
-import com.nx036.dropshipping.api.dto.in.AdminOAuthClientCreateDtoIn;
-import com.nx036.dropshipping.api.dto.out.AdminOAuthClientCreatedDtoOut;
-import com.nx036.dropshipping.api.dto.out.AdminOAuthClientDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerAppDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerWebhookDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminShopConnectionDtoOut;
 import com.nx036.dropshipping.api.mapper.AdminPartnerMapper;
 import com.nx036.dropshipping.application.service.PartnerWebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.AdminPartnerUseCase;
-import com.nx036.dropshipping.domain.model.AdminOAuthClientCreated;
+import com.nx036.dropshipping.identity.api.dto.in.AdminOAuthClientCreateDtoIn;
+import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientCreatedDtoOut;
+import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientDtoOut;
+import com.nx036.dropshipping.identity.domain.model.AdminOAuthClientCreated;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;

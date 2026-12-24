@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.VariantView;
+import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import org.junit.jupiter.api.AfterEach;

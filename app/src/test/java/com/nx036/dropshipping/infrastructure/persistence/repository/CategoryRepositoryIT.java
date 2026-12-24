@@ -1,8 +1,10 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryJpaRepositoryAdapter;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

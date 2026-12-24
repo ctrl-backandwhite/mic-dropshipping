@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 
 /**
  * Arma el bulto que se manda a cotizar a partir de las líneas del carrito o del pedido: peso, medidas

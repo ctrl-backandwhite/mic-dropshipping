@@ -4,7 +4,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.OrderDeclaration;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingIncident;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;

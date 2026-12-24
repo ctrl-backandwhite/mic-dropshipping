@@ -1,14 +1,16 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
+import com.nx036.dropshipping.catalog.domain.enums.MirrorStatus;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductAttributeEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductImageEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductJpaRepositoryAdapter;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.domain.enums.MirrorStatus;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductAttributeEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;

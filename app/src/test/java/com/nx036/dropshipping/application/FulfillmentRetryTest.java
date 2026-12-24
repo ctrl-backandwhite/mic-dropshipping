@@ -3,7 +3,6 @@ package com.nx036.dropshipping.application;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.api.mapper.TrackingViewMapper;
 import com.nx036.dropshipping.application.service.FulfillmentService;
-import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService;
 import com.nx036.dropshipping.application.service.ShipmentPhaseNotifier;
@@ -11,7 +10,7 @@ import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
-import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentFailure;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
@@ -19,6 +18,7 @@ import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressE
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentItemRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

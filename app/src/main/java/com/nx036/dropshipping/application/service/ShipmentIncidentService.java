@@ -10,6 +10,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ShipmentIncident
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShipmentIncidentRepository;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;

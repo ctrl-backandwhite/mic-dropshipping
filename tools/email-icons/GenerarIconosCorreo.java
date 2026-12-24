@@ -15,7 +15,7 @@ import java.util.regex.Pattern;
 import javax.imageio.ImageIO;
 
 /**
- * Genera los PNG de {@code src/main/resources/email-icons/} a partir de los glifos oficiales de
+ * Genera los PNG de {@code messaging/src/main/resources/email-icons/} a partir de los glifos oficiales de
  * FontAwesome Free (CC BY 4.0) guardados en {@code glifos.tsv}.
  *
  * <p>Se ejecuta con el JDK, sin dependencias, desde la carpeta {@code backend/}:
@@ -51,7 +51,7 @@ public final class GenerarIconosCorreo {
 
     public static void main(String[] args) throws IOException {
         Path herramientas = Path.of("tools/email-icons");
-        Path destino = Path.of("src/main/resources/email-icons");
+        Path destino = Path.of("messaging/src/main/resources/email-icons");
         List<String> lineas = Files.readAllLines(herramientas.resolve("glifos.tsv"));
         for (String linea : lineas) {
             if (linea.isBlank()) {

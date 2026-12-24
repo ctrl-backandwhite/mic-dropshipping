@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -43,7 +43,7 @@ class CountriesWhereTheProductIsIT extends BaseIntegration {
     private ProductRepository productRepository;
 
     @Autowired
-    private com.nx036.dropshipping.application.service.AppHiddenCategories hiddenInAppOnes;
+    private com.nx036.dropshipping.catalog.application.service.AppHiddenCategories hiddenInAppOnes;
 
     private String adminToken;
     private String userToken;

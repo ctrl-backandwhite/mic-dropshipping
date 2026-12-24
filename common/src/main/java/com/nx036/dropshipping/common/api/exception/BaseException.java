@@ -7,7 +7,7 @@ import java.util.List;
 
 /**
  * Base de las excepciones propias. El texto es SIEMPRE un {@link MessageCode} con sus datos, nunca una cadena suelta: así sale
- * en el idioma de quien lo lee. El estado HTTP lo decide {@link GlobalExceptionHandler} según el tipo.
+ * en el idioma de quien lo lee. El estado HTTP lo decide {@code GlobalExceptionHandler} según el tipo.
  */
 @Getter
 public class BaseException extends RuntimeException {

@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.security.RateLimitFilter;
+import com.nx036.dropshipping.identity.infrastructure.security.RateLimitFilter;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.Attribute;
 import jakarta.persistence.metamodel.EntityType;

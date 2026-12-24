@@ -1,5 +1,8 @@
 package com.nx036.dropshipping.domain.enums;
 
+import com.nx036.dropshipping.identity.domain.enums.AuthEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.InvoiceLabel;
+import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;

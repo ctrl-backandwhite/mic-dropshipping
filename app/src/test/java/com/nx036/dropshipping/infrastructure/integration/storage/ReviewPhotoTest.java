@@ -1,7 +1,10 @@
 package com.nx036.dropshipping.infrastructure.integration.storage;
 
 import com.nx036.dropshipping.api.exception.ReviewImageException;
+import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageCompressor;
+import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.domain.model.StoredReviewImage;
+import com.nx036.dropshipping.testsupport.TestPhotos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

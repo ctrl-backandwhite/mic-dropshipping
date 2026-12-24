@@ -2,6 +2,14 @@ package com.nx036.dropshipping.domain.enums;
 
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.domain.enums.LocalizedText;
+import com.nx036.dropshipping.identity.domain.enums.AuthEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.AppUpdateLabel;
+import com.nx036.dropshipping.messaging.domain.enums.InvoiceLabel;
+import com.nx036.dropshipping.messaging.domain.enums.LegalUpdateEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.NewProductsEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.UnsubscribeLabel;
+import com.nx036.dropshipping.messaging.domain.enums.ViewedProductsEmailLabel;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.AnnotatedBeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;

@@ -5,11 +5,11 @@ import com.nx036.dropshipping.application.service.CarrierChannelLimitService.Ori
 import com.nx036.dropshipping.application.service.ParcelSplitter.Bin;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Limits;
 import com.nx036.dropshipping.application.service.ParcelSplitter.Unit;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;

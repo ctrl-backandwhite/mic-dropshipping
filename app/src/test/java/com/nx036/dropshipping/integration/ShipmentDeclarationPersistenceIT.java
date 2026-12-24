@@ -2,7 +2,7 @@ package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.infrastructure.persistence.entity.AddressEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.AddressEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierChannelRuleEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierChannelRuleRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierDestinationTermsRepository;

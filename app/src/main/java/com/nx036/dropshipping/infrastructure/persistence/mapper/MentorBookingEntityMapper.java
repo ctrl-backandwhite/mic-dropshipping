@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
 import com.nx036.dropshipping.domain.model.MentorBooking;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MentorBookingEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

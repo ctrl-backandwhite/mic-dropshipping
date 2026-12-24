@@ -10,6 +10,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.api.exception.RateLimitExceededException;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.identity.api.exception.GoogleSignInRejectedException;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import jakarta.validation.ConstraintViolation;

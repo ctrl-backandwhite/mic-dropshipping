@@ -2,7 +2,8 @@ package com.nx036.dropshipping.infrastructure.integration.search;
 
 import com.nx036.dropshipping.api.dto.out.SearchHitDtoOut;
 import com.nx036.dropshipping.api.dto.out.SearchResultDtoOut;
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.opensearch.client.opensearch.OpenSearchClient;
@@ -22,7 +23,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_SEARCH;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SEARCH;
 
 /**
  * Motor de búsqueda de texto libre del catálogo (OpenSearch).
@@ -286,7 +287,7 @@ public class ProductSearchService {
     // y las consultas populares se repiten. Clave = keyword+idioma+page+size+cliente (app/web: la app no ve las
     // categorías ocultas). NO depende de la moneda (los hits devuelven el documento indexado, sin precio
     // convertido). Solo se cachean keywords no vacías.
-    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.application.service.AppHiddenCategories).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
+    @Cacheable(value = CACHE_SEARCH, key = "#keyword + ':' + #language + ':' + #page + ':' + #size + ':' + T(com.nx036.dropshipping.catalog.application.service.AppHiddenCategories).claveDeCacheActual()", condition = "#keyword != null && !#keyword.isBlank()")
     public SearchResultDtoOut searchTyped(String keyword, String language, int page, int size) {
         // Se acota el tamaño por arriba para proteger al motor de búsqueda y también POR ABAJO: un
         // `size` o `page` negativos llegaban tal cual a OpenSearch, que respondía con un error y salía

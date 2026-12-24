@@ -1,15 +1,15 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductGroupEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductGroupMemberEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupMemberRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupMemberEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InOrder;

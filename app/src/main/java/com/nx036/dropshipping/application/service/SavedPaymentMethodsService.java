@@ -7,13 +7,15 @@ import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.domain.enums.PaymentMethodEmailLabel;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PayPalPaymentMethodEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserDefaultPaymentEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PayPalPaymentMethodRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserDefaultPaymentRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.service.EmailFooter;
+import com.nx036.dropshipping.messaging.application.service.MaskedEmail;
 import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import com.stripe.exception.StripeException;
@@ -53,7 +55,7 @@ public class SavedPaymentMethodsService {
     private final UserDefaultPaymentRepository defaultRepository;
     private final UserRepository userRepository;
     private final TokenCryptoService crypto;
-    private final com.nx036.dropshipping.infrastructure.email.EmailQueueService emailQueue;
+    private final com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService emailQueue;
     private static final java.security.SecureRandom SECURE_RANDOM = new java.security.SecureRandom();
 
     /** Lista todos los métodos guardados del usuario (tarjetas + PayPal) con el predeterminado marcado. */

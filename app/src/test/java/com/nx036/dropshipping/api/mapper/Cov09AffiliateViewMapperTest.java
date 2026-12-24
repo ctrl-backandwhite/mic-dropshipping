@@ -5,12 +5,12 @@ import com.nx036.dropshipping.api.dto.AffiliateDtos.AffiliateStats;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.CommissionView;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.ProgramConfigView;
 import com.nx036.dropshipping.api.dto.AffiliateDtos.ReferralCodeView;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateCommissionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateConversionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateReferralCodeEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

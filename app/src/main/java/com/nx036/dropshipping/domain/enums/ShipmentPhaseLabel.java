@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.domain.enums.OrderEmailLabel.Translations;
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel.Translations;
 
 /**
  * El nombre corto de cada paso del seguimiento, en los 8 idiomas. Es lo que lee el comprador en lugar de la frase del

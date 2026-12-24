@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MoqMarginSettingRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 

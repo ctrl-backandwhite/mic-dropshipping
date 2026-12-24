@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.OrderAmounts;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
+import com.nx036.dropshipping.currency.infrastructure.persistence.repository.CurrencyRateRepository;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CurrencyRateRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

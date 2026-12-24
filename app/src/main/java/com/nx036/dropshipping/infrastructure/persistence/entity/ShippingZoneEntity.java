@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.persistence.entity;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
 import jakarta.persistence.*;
 import lombok.*;
 import org.springframework.data.annotation.CreatedDate;

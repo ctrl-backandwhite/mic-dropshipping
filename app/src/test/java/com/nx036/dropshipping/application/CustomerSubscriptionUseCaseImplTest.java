@@ -57,9 +57,9 @@ class CustomerSubscriptionUseCaseImplTest {
     @Mock
     StripeService stripeService;
     @Mock
-    com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository userRepository;
+    com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository userRepository;
     @Mock
-    com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currencyService;
+    com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService currencyService;
     @Mock
     com.nx036.dropshipping.application.service.CountryTaxService countryTaxService;
     @Mock
@@ -159,7 +159,7 @@ class CustomerSubscriptionUseCaseImplTest {
         planEntity.setId(planId);
         when(planRepository.findByCode("pro")).thenReturn(Optional.of(planEntity));
         when(userRepository.findById(userId)).thenReturn(
-                Optional.of(mock(com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity.class)));
+                Optional.of(mock(com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity.class)));
         when(stripeService.isEnabled()).thenReturn(false);
         var saved = CustomerSubscription.builder().id(subId).planId(planId).userId(userId)
                 .status(SubscriptionStatus.ACTIVE).build();

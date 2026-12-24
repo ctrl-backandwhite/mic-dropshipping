@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.PodDesignUseCaseImpl;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.PodAiResult;
 import com.nx036.dropshipping.domain.model.PodDesign;
 import com.nx036.dropshipping.domain.repository.PodDesignRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

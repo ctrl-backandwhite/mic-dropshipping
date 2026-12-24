@@ -1,14 +1,14 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.ShopProductListing;
 import com.nx036.dropshipping.domain.repository.ShopProductListingRepository;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ShopConnectionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ShopProductListingEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.ShopProductListingEntityMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopProductListingJpaRepositoryAdapter;
 import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;

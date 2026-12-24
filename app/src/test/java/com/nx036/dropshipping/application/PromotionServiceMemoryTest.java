@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;

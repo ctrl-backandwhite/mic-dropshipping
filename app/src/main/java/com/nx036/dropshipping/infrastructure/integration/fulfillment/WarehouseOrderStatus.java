@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
+import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 
 import java.time.Instant;
 import java.util.List;

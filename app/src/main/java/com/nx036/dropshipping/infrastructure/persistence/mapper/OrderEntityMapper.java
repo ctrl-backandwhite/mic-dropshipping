@@ -1,6 +1,11 @@
 package com.nx036.dropshipping.infrastructure.persistence.mapper;
 
-import com.nx036.dropshipping.application.service.SupplierText;
+import com.nx036.dropshipping.catalog.application.service.SupplierText;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductImageEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.VariantOptionTranslator;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
@@ -8,10 +13,6 @@ import com.nx036.dropshipping.domain.model.OrderShippingGroup;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShippingGroupEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import org.mapstruct.Builder;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;

@@ -2,7 +2,6 @@ package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.service.CartService;
-import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.OrderChargeService;
 import com.nx036.dropshipping.application.service.OrderEmailService;
@@ -11,7 +10,6 @@ import com.nx036.dropshipping.application.service.StockService;
 import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
 import com.nx036.dropshipping.application.service.SupplierPurchaseService;
 import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -20,6 +18,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AfterCommitEffects;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.domain.enums.PaymentStatus;
@@ -28,12 +27,13 @@ import com.nx036.dropshipping.domain.model.Payment;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.domain.repository.PaymentRepository;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentGateway;
 import com.nx036.dropshipping.infrastructure.integration.payment.StripeGateway;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -364,7 +364,7 @@ class PaymentSettlementInvariantsTest {
         wallet.setId(UUID.randomUUID());
         when(walletUseCase.getOrCreate(userId)).thenReturn(wallet);
         when(userRepository.findById(userId)).thenReturn(
-                Optional.of(mock(com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity.class)));
+                Optional.of(mock(com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity.class)));
         when(paymentRepository.save(any())).thenAnswer(i -> {
             Payment saved = i.getArgument(0);
             if (saved.getId() == null) {
@@ -393,7 +393,7 @@ class PaymentSettlementInvariantsTest {
         wallet.setId(UUID.randomUUID());
         when(walletUseCase.getOrCreate(userId)).thenReturn(wallet);
         when(userRepository.findById(userId)).thenReturn(
-                Optional.of(mock(com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity.class)));
+                Optional.of(mock(com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity.class)));
         doThrow(new BusinessException(ErrorCode.WALLET_INSUFFICIENT_BALANCE)).when(walletUseCase).charge(any(),
                 anyLong(), any(), anyString(), anyString());
 

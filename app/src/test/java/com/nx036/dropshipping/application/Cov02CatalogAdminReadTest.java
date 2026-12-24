@@ -1,38 +1,38 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.in.AdminProductQuickEditDtoIn;
-import com.nx036.dropshipping.api.mapper.CatalogStorefrontMapper;
-import com.nx036.dropshipping.api.mapper.ProductBulkExportMapper;
-import com.nx036.dropshipping.application.service.CustomsProfileService;
-import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.in.AdminProductQuickEditDtoIn;
+import com.nx036.dropshipping.catalog.api.mapper.CatalogStorefrontMapper;
+import com.nx036.dropshipping.catalog.api.mapper.ProductBulkExportMapper;
+import com.nx036.dropshipping.catalog.application.service.CustomsProfileService;
+import com.nx036.dropshipping.catalog.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.enums.BusAnnouncementStatus;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.domain.model.Product;
+import com.nx036.dropshipping.catalog.infrastructure.integration.bus.CatalogoBusService;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.CategoryIndexer;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
+import com.nx036.dropshipping.catalog.infrastructure.integration.storage.ImageMirrorService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.ProductMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Category1688MappingRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryAttributeSchemaRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductAttributeRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductImageRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductSpecificationRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.SupplierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.VariantValueRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.enums.BusAnnouncementStatus;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.domain.model.Product;
+import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
-import com.nx036.dropshipping.infrastructure.integration.search.CategoryIndexer;
-import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
-import com.nx036.dropshipping.infrastructure.integration.storage.ImageMirrorService;
-import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.Category1688MappingRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryAttributeSchemaRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductAttributeRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductImageRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductReviewJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductSpecificationRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.VariantValueRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -82,7 +82,7 @@ import static org.mockito.Mockito.when;
 class Cov02CatalogAdminReadTest {
 
     @Mock
-    com.nx036.dropshipping.domain.repository.ProductRepository productRepository;
+    com.nx036.dropshipping.catalog.domain.repository.ProductRepository productRepository;
     @Mock
     SupplierRepository supplierRepository;
     @Mock

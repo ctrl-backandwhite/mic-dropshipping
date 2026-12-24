@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
+import com.nx036.dropshipping.common.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
-import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import jakarta.mail.BodyPart;
 import jakarta.mail.Multipart;
 import jakarta.mail.Part;

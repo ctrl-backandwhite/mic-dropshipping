@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.ShippingQuote;

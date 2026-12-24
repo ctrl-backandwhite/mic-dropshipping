@@ -2,8 +2,8 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;

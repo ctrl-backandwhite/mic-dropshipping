@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.config;
 
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.common.config.AuditingConfig;
 import com.nx036.dropshipping.common.infrastructure.security.crypto.TokenCryptoService;
 import com.nx036.dropshipping.testsupport.TestContainersConfiguration;
 import org.springframework.boot.data.jpa.test.autoconfigure.DataJpaTest;

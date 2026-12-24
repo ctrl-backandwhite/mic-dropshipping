@@ -2,13 +2,13 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.application.service.Texts;
 import com.nx036.dropshipping.common.domain.enums.EmailNote;
-import com.nx036.dropshipping.domain.enums.InvoiceLabel;
-import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.PaymentMethodLabel;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
-import com.nx036.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.messaging.domain.enums.InvoiceLabel;
+import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel;
+import com.nx036.dropshipping.messaging.domain.enums.ShipmentPhaseMessage;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

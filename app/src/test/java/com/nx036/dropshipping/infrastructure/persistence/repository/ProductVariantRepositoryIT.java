@@ -1,12 +1,14 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.application.service.StockService;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductJpaRepositoryAdapter;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;

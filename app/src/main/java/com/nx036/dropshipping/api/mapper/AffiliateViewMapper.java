@@ -1,7 +1,11 @@
 package com.nx036.dropshipping.api.mapper;
 
 import com.nx036.dropshipping.api.dto.AffiliateDtos.*;
-import com.nx036.dropshipping.infrastructure.persistence.entity.*;
+import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateCommissionEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateConversionEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
+import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateReferralCodeEntity;
 import org.springframework.stereotype.Component;
 
 import java.time.Duration;

@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupSync;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CustomsTripleRow;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsDeclarationGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CustomsTripleRow;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

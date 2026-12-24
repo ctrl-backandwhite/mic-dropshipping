@@ -1,9 +1,10 @@
 package com.nx036.dropshipping.infrastructure.cache;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.HomeSectionsResponse;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.cache.Cache;
@@ -69,9 +70,9 @@ class CachedValuesComeBackFromRedisTest {
         List<CategoryView> original = List
                 .of(new CategoryView(UUID.randomUUID(), "moda-muj", "Mujer", "女装", null, 1, "icono", 42, List.of()));
 
-        assertThatCode(() -> roundTrip(CacheConfig.CACHE_CATEGORY_TREE, original)).doesNotThrowAnyException();
-        assertThat(roundTrip(CacheConfig.CACHE_CATEGORY_TREE, original)).isEqualTo(original);
-        assertThat(roundTrip(CacheConfig.CACHE_CATEGORIES_FLAT, original)).isEqualTo(original);
+        assertThatCode(() -> roundTrip(CacheNames.CACHE_CATEGORY_TREE, original)).doesNotThrowAnyException();
+        assertThat(roundTrip(CacheNames.CACHE_CATEGORY_TREE, original)).isEqualTo(original);
+        assertThat(roundTrip(CacheNames.CACHE_CATEGORIES_FLAT, original)).isEqualTo(original);
     }
 
     @Test
@@ -79,19 +80,19 @@ class CachedValuesComeBackFromRedisTest {
     void homePageSectionsComeBack() {
         HomeSectionsResponse original = new HomeSectionsResponse(List.of(), List.of(), 1234L);
 
-        assertThatCode(() -> roundTrip(CacheConfig.CACHE_HOME_SECTIONS, original)).doesNotThrowAnyException();
-        assertThat(roundTrip(CacheConfig.CACHE_HOME_SECTIONS, original)).isEqualTo(original);
+        assertThatCode(() -> roundTrip(CacheNames.CACHE_HOME_SECTIONS, original)).doesNotThrowAnyException();
+        assertThat(roundTrip(CacheNames.CACHE_HOME_SECTIONS, original)).isEqualTo(original);
     }
 
     @Test
     @DisplayName("el recuento de países vuelve igual — /api/catalog/stock-countries")
     void countryCountComesBack() {
-        List<com.nx036.dropshipping.api.dto.CatalogDtos.StockCountryView> original = List.of(
-                new com.nx036.dropshipping.api.dto.CatalogDtos.StockCountryView("CN", 120L),
-                new com.nx036.dropshipping.api.dto.CatalogDtos.StockCountryView("ES", 12L));
+        List<com.nx036.dropshipping.catalog.api.dto.CatalogDtos.StockCountryView> original = List.of(
+                new com.nx036.dropshipping.catalog.api.dto.CatalogDtos.StockCountryView("CN", 120L),
+                new com.nx036.dropshipping.catalog.api.dto.CatalogDtos.StockCountryView("ES", 12L));
 
-        assertThatCode(() -> roundTrip(CacheConfig.CACHE_STOCK_COUNTRIES, original)).doesNotThrowAnyException();
-        assertThat(roundTrip(CacheConfig.CACHE_STOCK_COUNTRIES, original)).isEqualTo(original);
+        assertThatCode(() -> roundTrip(CacheNames.CACHE_STOCK_COUNTRIES, original)).doesNotThrowAnyException();
+        assertThat(roundTrip(CacheNames.CACHE_STOCK_COUNTRIES, original)).isEqualTo(original);
     }
 
     @Test
@@ -99,8 +100,8 @@ class CachedValuesComeBackFromRedisTest {
     void aPageComesBack() {
         PageResponse<ProductSummaryView> original = new PageResponse<>(List.of(), 0, 12, 0L, 0);
 
-        assertThatCode(() -> roundTrip(CacheConfig.CACHE_PRODUCT_LIST, original)).doesNotThrowAnyException();
-        assertThat(roundTrip(CacheConfig.CACHE_PRODUCT_LIST, original)).isEqualTo(original);
+        assertThatCode(() -> roundTrip(CacheNames.CACHE_PRODUCT_LIST, original)).doesNotThrowAnyException();
+        assertThat(roundTrip(CacheNames.CACHE_PRODUCT_LIST, original)).isEqualTo(original);
     }
 
     @Test
@@ -108,7 +109,7 @@ class CachedValuesComeBackFromRedisTest {
     void aListOfTextsComesBack() {
         List<String> original = List.of("No apto para menores de 3 años", "Contiene piezas pequeñas");
 
-        assertThatCode(() -> roundTrip(CacheConfig.CACHE_EU_WARNINGS, original)).doesNotThrowAnyException();
-        assertThat(roundTrip(CacheConfig.CACHE_EU_WARNINGS, original)).isEqualTo(original);
+        assertThatCode(() -> roundTrip(CacheNames.CACHE_EU_WARNINGS, original)).doesNotThrowAnyException();
+        assertThat(roundTrip(CacheNames.CACHE_EU_WARNINGS, original)).isEqualTo(original);
     }
 }

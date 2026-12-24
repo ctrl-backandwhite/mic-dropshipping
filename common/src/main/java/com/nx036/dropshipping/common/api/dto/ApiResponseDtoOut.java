@@ -13,7 +13,7 @@ import java.util.List;
 /**
  * Canonical response envelope (mirrors the core's {@code ApiResponseDtoOut}):
  * a typed {@code data} payload plus code/message/details/timestamp. Also used
- * as the body for error responses by {@link com.nx036.dropshipping.api.exception.GlobalExceptionHandler}.
+ * as the body for error responses by {@code GlobalExceptionHandler}.
  */
 @Data
 @Builder

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.model.UserDevice;
-import com.nx036.dropshipping.infrastructure.integration.push.FcmPushSender;
+import com.nx036.dropshipping.identity.domain.model.UserDevice;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.messaging.infrastructure.integration.push.FcmPushSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

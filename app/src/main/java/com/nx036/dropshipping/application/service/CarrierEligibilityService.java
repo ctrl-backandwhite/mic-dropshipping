@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.CarrierContractService.ChannelRule;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.domain.enums.LineType;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

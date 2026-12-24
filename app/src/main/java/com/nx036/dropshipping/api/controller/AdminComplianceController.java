@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.application.service.EuComplianceService;
-import com.nx036.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
-import com.nx036.dropshipping.application.service.EuComplianceService.SafetyWarningView;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService.ResponsiblePersonView;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService.SafetyWarningView;
+import com.nx036.dropshipping.catalog.domain.enums.EuOperatorRole;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductComplianceRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductComplianceRepository.ProductWithoutManufacturer;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
-import com.nx036.dropshipping.domain.enums.EuOperatorRole;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductComplianceRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductComplianceRepository.ProductWithoutManufacturer;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

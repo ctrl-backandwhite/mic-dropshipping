@@ -1,18 +1,19 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.application.service.SupplierImage;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.integration.shop.ShopProductData;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

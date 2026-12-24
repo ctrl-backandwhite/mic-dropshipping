@@ -2,7 +2,6 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.in.MeCheckoutDtoIn;
-import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CartService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
@@ -21,25 +20,26 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.OrderSearchService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderTrackingEventRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -147,12 +147,12 @@ class CheckoutCartEmptiedTest {
     void setUp() {
         subject = new OrderUseCaseImpl(orderRepository, orderEntityRepository, productRepository, variantRepository,
                 userRepository, shopConnectionRepository, userAddressRepository, webhooks, walletUseCase,
-                notificationsPublisher, mock(com.nx036.dropshipping.application.usecase.NotificationUseCase.class),
-                pricingService, tiers, affiliateProgramService, stockService, paymentUseCase,
-                mock(OrderChargeService.class), orderEmailService, router, mock(FulfillmentProviderSelector.class),
-                checkoutTotalsService, subsidies(), new CustomsDutyLinesService(null),
-                mock(UnserviceableZoneService.class), operatorCommissionService, promotionService,
-                supplierPurchaseService,
+                notificationsPublisher,
+                mock(com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase.class), pricingService,
+                tiers, affiliateProgramService, stockService, paymentUseCase, mock(OrderChargeService.class),
+                orderEmailService, router, mock(FulfillmentProviderSelector.class), checkoutTotalsService, subsidies(),
+                new CustomsDutyLinesService(null), mock(UnserviceableZoneService.class), operatorCommissionService,
+                promotionService, supplierPurchaseService,
                 mock(com.nx036.dropshipping.application.service.CustomsDeclarationGroupService.class),
                 trackingRepository, orderIndexer, orderSearchService, cartService);
 
@@ -284,8 +284,8 @@ class CheckoutCartEmptiedTest {
 
     /** La bolsa de subvención del envío, real y con su suelo puesto (mide importes, no puede ser un cero). */
     private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
-                .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
+        com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
+                .mock(com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
                 .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));

@@ -1,23 +1,23 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryBreadcrumb;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.SupplierSearchService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.ProductMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.SupplierRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.integration.search.SupplierSearchService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -74,9 +74,8 @@ class StorefrontCatalogReadTest {
                 .mock(com.nx036.dropshipping.catalog.domain.model.PricedAmount.class);
         org.mockito.Mockito.lenient().when(sale.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
         org.mockito.Mockito.lenient()
-                .when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(),
-                        org.mockito.ArgumentMatchers.any(
-                                com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity.class)))
+                .when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any(
+                        com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity.class)))
                 .thenReturn(sale);
     }
 

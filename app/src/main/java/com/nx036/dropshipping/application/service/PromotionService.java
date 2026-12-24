@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.application.service.RequestClient;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionRedemptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRedemptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
@@ -60,7 +60,7 @@ public class PromotionService {
     private final PromotionTargetRepository targetRepository;
     private final CategoryRepository categoryRepository;
     private final PromotionRedemptionRepository redemptionRepository;
-    private final com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository productRepository;
+    private final com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository productRepository;
 
     /**
      * Claves con las que se guarda, DENTRO de la petición en curso, lo que no cambia durante ella.

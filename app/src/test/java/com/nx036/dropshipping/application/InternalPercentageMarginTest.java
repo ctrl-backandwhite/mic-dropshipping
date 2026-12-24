@@ -6,9 +6,9 @@ import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -130,10 +130,10 @@ class InternalPercentageMarginTest {
         // volumen, el margen absoluto bajaba con él solo si alguien lo recalculaba.
         ProductEntity p = producto(new BigDecimal("50"));
         var ladder = List.of(
-                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder().product(p)
-                        .minQty(1).unitPrice(new BigDecimal("18")).build(),
-                com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder().product(p)
-                        .minQty(100).unitPrice(new BigDecimal("9")).build());
+                com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity.builder()
+                        .product(p).minQty(1).unitPrice(new BigDecimal("18")).build(),
+                com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity.builder()
+                        .product(p).minQty(100).unitPrice(new BigDecimal("9")).build());
 
         PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.enums.LineType;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierChannelRuleEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CarrierDestinationTermsEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CarrierChannelRuleRepository;

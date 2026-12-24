@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
 
 /**
  * Nodos de trazabilidad de YunExpress (轨迹节点表) y su equivalencia con {@link OrderStatus}.

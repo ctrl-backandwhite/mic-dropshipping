@@ -1,15 +1,15 @@
 package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.api.PartnerCatalogApi;
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.SupplierView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.VariantView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.api.mapper.ProductListFilters;
-import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryBreadcrumb;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.SupplierView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.VariantView;
+import com.nx036.dropshipping.catalog.api.mapper.ProductListFilters;
+import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;

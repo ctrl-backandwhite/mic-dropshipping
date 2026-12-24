@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.identity.infrastructure.security.oauth.JwtRevocationService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
-import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.jdbc.core.JdbcTemplate;

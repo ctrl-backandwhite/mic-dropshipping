@@ -30,12 +30,12 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Collectors;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_CUSTOMS_RULE;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CUSTOMS_RULE;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_HOME_SECTIONS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRICING_AMOUNT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
 
 /**
  * Hace que un cambio de PRECIO llegue a TODAS las réplicas en segundos (28-nov-2026).

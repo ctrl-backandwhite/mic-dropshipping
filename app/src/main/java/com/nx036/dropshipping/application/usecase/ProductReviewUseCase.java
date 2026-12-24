@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.usecase;
 
+import com.nx036.dropshipping.catalog.domain.model.ProductReview;
+import com.nx036.dropshipping.catalog.domain.model.ProductReviewPage;
 import com.nx036.dropshipping.common.application.BaseUseCase;
-import com.nx036.dropshipping.domain.model.ProductReview;
-import com.nx036.dropshipping.domain.model.ProductReviewPage;
 
 import java.util.List;
 import java.util.UUID;

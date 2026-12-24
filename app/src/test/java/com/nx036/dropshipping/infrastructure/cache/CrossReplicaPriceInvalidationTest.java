@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -186,7 +187,7 @@ class CrossReplicaPriceInvalidationTest {
     @DisplayName("invalidarEnTodas limpia también lo de este proceso, que ignora su propio aviso")
     void invalidateEverywhereClearsOwnCache() {
         Cache sheet = mock(Cache.class);
-        when(cacheManager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).thenReturn(sheet);
+        when(cacheManager.getCache(CacheNames.CACHE_PRODUCT_DETAIL)).thenReturn(sheet);
 
         invalidation.invalidateEverywhere();
 
@@ -233,7 +234,7 @@ class CrossReplicaPriceInvalidationTest {
     void aPhotoDoesNotTouchPrices() {
         CaffeineCache prices = pricesOf(UUID.randomUUID(), UUID.randomUUID());
         Cache sheet = mock(Cache.class);
-        when(cacheManager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).thenReturn(sheet);
+        when(cacheManager.getCache(CacheNames.CACHE_PRODUCT_DETAIL)).thenReturn(sheet);
 
         invalidation.invalidateProductSheets();
         invalidation.receive("otra-replica|fichas");
@@ -248,7 +249,7 @@ class CrossReplicaPriceInvalidationTest {
     @DisplayName("un aviso general tira también la regla de aduana")
     void theGeneralNoticeDropsCustoms() {
         Cache customs = mock(Cache.class);
-        when(cacheManager.getCache(CacheConfig.CACHE_CUSTOMS_RULE)).thenReturn(customs);
+        when(cacheManager.getCache(CacheNames.CACHE_CUSTOMS_RULE)).thenReturn(customs);
 
         invalidation.receive("otra-replica");
 

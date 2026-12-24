@@ -3,7 +3,6 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.api.dto.PartnerDtos.AddressInput;
 import com.nx036.dropshipping.api.dto.PartnerDtos.CreateOrderRequest;
 import com.nx036.dropshipping.api.dto.PartnerDtos.OrderItemInput;
-import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.service.AffiliateProgramService;
 import com.nx036.dropshipping.application.service.CheckoutTotalsService;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
@@ -17,26 +16,27 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.enums.OverThresholdPolicy;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.enums.TaxMode;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShopConnectionRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -87,7 +87,7 @@ class OrderUseCaseImplTest {
     @Mock
     NotificationsPublisher notificationsPublisher;
     @Mock
-    com.nx036.dropshipping.application.usecase.NotificationUseCase notificationUseCase;
+    com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase notificationUseCase;
     @Mock
     PricingService pricingService;
     /** Sin escalera de cantidades: estas pruebas miden otra cosa y un tramo la falsearía. */
@@ -511,7 +511,7 @@ class OrderUseCaseImplTest {
         com.nx036.dropshipping.domain.model.Payment refunded = com.nx036.dropshipping.domain.model.Payment.builder()
                 .id(paymentId).status(com.nx036.dropshipping.domain.enums.PaymentStatus.REFUNDED).provider("stripe")
                 .method(com.nx036.dropshipping.domain.enums.PaymentMethod.CARD).settlementCurrency("EUR").build();
-        com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity();
+        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
         comprador.setEmail("comprador@example.com");
         comprador.setLanguage("es");
         when(orderRepository.findById(id)).thenReturn(Optional.of(order));
@@ -536,7 +536,7 @@ class OrderUseCaseImplTest {
         Order order = Order.builder().status(OrderStatus.PAID).userId(buyer).orderNumber("NX-20").totalCents(1000)
                 .currency("USD").build();
         order.setId(id);
-        com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity();
+        com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity comprador = new com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity();
         comprador.setEmail("comprador@example.com");
         comprador.setLanguage("es");
         when(orderChargeService.paidWithBalance(id)).thenReturn(true);

@@ -1,13 +1,13 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateCommissionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliatePayoutEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateAttributionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateCommissionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateConversionRepository;
@@ -15,8 +15,8 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateJpa
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
+import com.nx036.dropshipping.messaging.infrastructure.persistence.repository.NotificationJpaRepositoryAdapter;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

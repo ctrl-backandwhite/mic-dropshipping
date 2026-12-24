@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.ProductReviewUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.ProductReview;
+import com.nx036.dropshipping.catalog.domain.model.ProductReviewPage;
+import com.nx036.dropshipping.catalog.domain.repository.ProductReviewRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.model.ProductReview;
-import com.nx036.dropshipping.domain.model.ProductReviewPage;
-import com.nx036.dropshipping.domain.repository.ProductReviewRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

@@ -21,8 +21,8 @@ public interface AffiliateJpaRepositoryAdapter extends JpaRepository<AffiliateEn
      * DROP-643: admin/operator accounts are never affiliates — excluded defensively.
      */
     @Query("select a from AffiliateEntity a join fetch a.user u "
-            + "where u.role <> com.nx036.dropshipping.domain.enums.UserRole.ADMIN "
-            + "and u.role <> com.nx036.dropshipping.domain.enums.UserRole.OPERATOR "
+            + "where u.role <> com.nx036.dropshipping.identity.domain.enums.UserRole.ADMIN "
+            + "and u.role <> com.nx036.dropshipping.identity.domain.enums.UserRole.OPERATOR "
             + "order by a.earningsUsdCents desc")
     List<AffiliateEntity> findAllWithUser();
 

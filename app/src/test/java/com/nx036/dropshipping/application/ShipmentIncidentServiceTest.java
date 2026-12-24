@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService.IncidentView;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -12,6 +11,7 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ShipmentIncident
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShipmentIncidentRepository;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

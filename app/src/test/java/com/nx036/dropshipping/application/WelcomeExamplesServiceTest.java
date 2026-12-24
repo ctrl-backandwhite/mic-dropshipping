@@ -2,10 +2,10 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.CustomsDeclarationGroupService;
 import com.nx036.dropshipping.application.service.WelcomeExamplesService;
-import com.nx036.dropshipping.domain.enums.ProductStatus;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.domain.enums.ProductStatus;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WelcomeExampleSettingEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.WelcomeExampleSettingRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

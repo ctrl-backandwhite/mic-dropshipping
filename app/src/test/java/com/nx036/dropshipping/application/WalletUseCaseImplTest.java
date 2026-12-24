@@ -2,11 +2,11 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.WalletUseCaseImpl;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.domain.model.Wallet;
 import com.nx036.dropshipping.domain.model.WalletTransaction;
 import com.nx036.dropshipping.domain.repository.WalletRepository;
 import com.nx036.dropshipping.domain.repository.WalletTransactionRepository;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;

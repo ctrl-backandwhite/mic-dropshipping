@@ -2,7 +2,7 @@ package com.nx036.dropshipping.api.mapper;
 
 import com.nx036.dropshipping.api.dto.out.BillingInvoiceDtoOut;
 import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase.InvoiceView;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

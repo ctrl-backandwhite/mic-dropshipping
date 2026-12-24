@@ -1,7 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.application.service.CatalogReindexRunner;
+import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductIndexer;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;

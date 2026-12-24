@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.infrastructure.integration.search;
 
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateJpaRepositoryAdapter;
 import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;

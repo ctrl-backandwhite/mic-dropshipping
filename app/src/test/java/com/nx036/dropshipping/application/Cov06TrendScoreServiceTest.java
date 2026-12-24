@@ -38,7 +38,7 @@ class Cov06TrendScoreServiceTest {
     @Mock
     private JdbcTemplate jdbcTemplate;
     @Mock
-    private com.nx036.dropshipping.application.service.CatalogReindexRunner reindexRunner;
+    private com.nx036.dropshipping.catalog.application.service.CatalogReindexRunner reindexRunner;
 
     @InjectMocks
     private TrendScoreService service;

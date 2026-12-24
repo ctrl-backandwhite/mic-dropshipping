@@ -1,16 +1,18 @@
 package com.nx036.dropshipping.infrastructure.campaign;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
-import com.nx036.dropshipping.application.service.CountryCurrencyService;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.infrastructure.campaign.NoticeProducts;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
-import com.nx036.dropshipping.domain.enums.ViewedProductsEmailLabel;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.OutboundEmailRepository;
+import com.nx036.dropshipping.currency.application.service.CountryCurrencyService;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ProductViewRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.messaging.domain.enums.ViewedProductsEmailLabel;
+import com.nx036.dropshipping.messaging.infrastructure.campaign.MarketingUnsubscribeService;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.messaging.infrastructure.persistence.repository.OutboundEmailRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;

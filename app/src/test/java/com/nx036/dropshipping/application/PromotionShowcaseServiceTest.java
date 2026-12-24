@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.LivePromotionView;
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.LivePromotionView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;

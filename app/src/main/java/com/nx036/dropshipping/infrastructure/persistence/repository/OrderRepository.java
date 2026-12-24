@@ -27,4 +27,7 @@ public interface OrderRepository extends JpaRepository<CustomerOrderEntity, UUID
     /** Pone en fila las peticiones con la misma clave hasta el final de la transacción. */
     @Query(value = "SELECT CAST(pg_advisory_xact_lock(hashtextextended(:clave, 0)) AS text)", nativeQuery = true)
     String awaitTurn(@Param("clave") String clave);
+
+    /** Si el pedido es de esa persona. */
+    boolean existsByIdAndUserId(UUID id, UUID userId);
 }

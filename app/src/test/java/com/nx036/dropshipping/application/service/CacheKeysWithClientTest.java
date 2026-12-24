@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.catalog.application.usecase.impl.CatalogUseCaseImpl;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentClientHolder;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

@@ -2,11 +2,11 @@ package com.nx036.dropshipping.application;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.application.service.PartnerPlanSyncService;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.security.oauth.JwtRevocationService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SubscriptionPlanEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
-import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;

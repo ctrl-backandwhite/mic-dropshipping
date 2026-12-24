@@ -1,10 +1,10 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.AdminPartnerUseCaseImpl;
-import com.nx036.dropshipping.domain.model.AdminOAuthClient;
 import com.nx036.dropshipping.domain.model.AdminPartnerApp;
 import com.nx036.dropshipping.domain.model.AdminPartnerWebhook;
 import com.nx036.dropshipping.domain.model.AdminShopConnection;
+import com.nx036.dropshipping.identity.domain.model.AdminOAuthClient;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

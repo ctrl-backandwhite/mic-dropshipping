@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.api;
 
-import com.nx036.dropshipping.api.dto.in.AdminOAuthClientCreateDtoIn;
-import com.nx036.dropshipping.api.dto.out.AdminOAuthClientCreatedDtoOut;
-import com.nx036.dropshipping.api.dto.out.AdminOAuthClientDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerAppDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminPartnerWebhookDtoOut;
 import com.nx036.dropshipping.api.dto.out.AdminShopConnectionDtoOut;
+import com.nx036.dropshipping.identity.api.dto.in.AdminOAuthClientCreateDtoIn;
+import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientCreatedDtoOut;
+import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;

@@ -1,20 +1,20 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.CategoryEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryGroupMemberRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.domain.enums.MarginType;
 import com.nx036.dropshipping.domain.enums.PriceRuleScope;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PriceRuleEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryGroupMemberRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PriceRuleRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

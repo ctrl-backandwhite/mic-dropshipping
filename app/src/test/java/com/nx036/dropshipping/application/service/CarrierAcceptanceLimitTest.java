@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.CustomsValuationService.CustomsValuation;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CountryCustomsRuleEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CurrencyRateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CountryCustomsRuleRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

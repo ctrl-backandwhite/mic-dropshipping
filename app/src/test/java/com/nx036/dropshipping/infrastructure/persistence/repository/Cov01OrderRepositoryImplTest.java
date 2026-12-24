@@ -1,14 +1,17 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductVariantRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
-import com.nx036.dropshipping.infrastructure.persistence.entity.AddressEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.AddressEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.AddressRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderItemEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.OrderEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.impl.OrderRepositoryImpl;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;

@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.infrastructure.integration.payment.PayPalGateway;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

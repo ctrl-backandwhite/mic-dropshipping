@@ -2,7 +2,7 @@ package com.nx036.dropshipping.common.api.exception;
 
 import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
-/** Cuota de peticiones superada. HTTP 429 en {@link GlobalExceptionHandler}. */
+/** Cuota de peticiones superada. HTTP 429 en {@code GlobalExceptionHandler}. */
 public class RateLimitExceededException extends BaseException {
 
     private static final String FAMILY = "RL001";

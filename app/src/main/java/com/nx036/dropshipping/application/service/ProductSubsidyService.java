@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -210,8 +210,8 @@ class CheckoutPreviewQuantityTest {
      * escondería justo el descuento que hoy forma parte del desglose.
      */
     private static com.nx036.dropshipping.application.service.ProductSubsidyService subsidies() {
-        com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
-                .mock(com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService.class);
+        com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService currency = org.mockito.Mockito
+                .mock(com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService.class);
         org.mockito.Mockito.lenient()
                 .when(currency.toUsd(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyString()))
                 .thenReturn(new java.math.BigDecimal("5.85"));

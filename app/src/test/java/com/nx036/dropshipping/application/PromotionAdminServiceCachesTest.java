@@ -2,15 +2,15 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.api.dto.in.AdminPromotionDtoIn;
 import com.nx036.dropshipping.application.service.PromotionAdminService;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import com.nx036.dropshipping.domain.enums.PromotionKind;
 import com.nx036.dropshipping.domain.enums.PromotionScope;
-import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -66,9 +66,9 @@ class PromotionAdminServiceCachesTest {
     @DisplayName("crear, editar, pausar y borrar vacían también la portada")
     void clearTheHomePage() {
         for (String method : List.of("create", "update", "toggle", "delete")) {
-            assertThat(cachesItClears(method)).as(method).contains(CacheConfig.CACHE_HOME_SECTIONS,
-                    CacheConfig.CACHE_PRICING_AMOUNT, CacheConfig.CACHE_PRODUCT_DETAIL,
-                    CacheConfig.CACHE_PRODUCT_SUMMARY, CacheConfig.CACHE_PRODUCT_LIST, CacheConfig.CACHE_SEARCH);
+            assertThat(cachesItClears(method)).as(method).contains(CacheNames.CACHE_HOME_SECTIONS,
+                    CacheNames.CACHE_PRICING_AMOUNT, CacheNames.CACHE_PRODUCT_DETAIL, CacheNames.CACHE_PRODUCT_SUMMARY,
+                    CacheNames.CACHE_PRODUCT_LIST, CacheNames.CACHE_SEARCH);
         }
     }
 

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

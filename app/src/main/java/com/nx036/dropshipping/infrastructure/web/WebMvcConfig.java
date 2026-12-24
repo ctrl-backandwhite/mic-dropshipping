@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.web;
 
+import com.nx036.dropshipping.identity.infrastructure.security.captcha.CaptchaService;
+import com.nx036.dropshipping.identity.infrastructure.security.captcha.CaptchaVerificationInterceptor;
 import com.nx036.dropshipping.infrastructure.security.ReviewRateLimitInterceptor;
 import com.nx036.dropshipping.infrastructure.security.ReviewRateLimiter;
-import com.nx036.dropshipping.infrastructure.security.captcha.CaptchaService;
-import com.nx036.dropshipping.infrastructure.security.captcha.CaptchaVerificationInterceptor;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;

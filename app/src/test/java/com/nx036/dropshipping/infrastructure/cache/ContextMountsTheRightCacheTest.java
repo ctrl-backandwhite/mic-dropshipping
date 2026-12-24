@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.cache;
 
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -56,8 +57,8 @@ class ContextMountsTheRightCacheTest {
         context.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
             CacheManager manager = ctx.getBean(CacheManager.class);
 
-            assertThat(manager.getCache(CacheConfig.CACHE_SEARCH)).isNotNull();
-            assertThat(manager.getCache(CacheConfig.CACHE_SEARCH).getNativeCache())
+            assertThat(manager.getCache(CacheNames.CACHE_SEARCH)).isNotNull();
+            assertThat(manager.getCache(CacheNames.CACHE_SEARCH).getNativeCache())
                     .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
         });
     }
@@ -74,8 +75,8 @@ class ContextMountsTheRightCacheTest {
         context.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
             CacheManager manager = ctx.getBean(CacheManager.class);
 
-            assertThat(manager.getCache(CacheConfig.CACHE_PRICING_AMOUNT)).isNotNull();
-            assertThat(manager.getCache(CacheConfig.CACHE_PRICING_AMOUNT).getNativeCache())
+            assertThat(manager.getCache(CacheNames.CACHE_PRICING_AMOUNT)).isNotNull();
+            assertThat(manager.getCache(CacheNames.CACHE_PRICING_AMOUNT).getNativeCache())
                     .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
         });
     }
@@ -86,7 +87,7 @@ class ContextMountsTheRightCacheTest {
     void theCustomsRuleStaysInMemory() {
         context.withPropertyValues("nexadrop.cache.distributed=true")
                 .run(ctx -> assertThat(
-                        ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_CUSTOMS_RULE).getNativeCache())
+                        ctx.getBean(CacheManager.class).getCache(CacheNames.CACHE_CUSTOMS_RULE).getNativeCache())
                         .isInstanceOf(com.github.benmanes.caffeine.cache.Cache.class));
     }
 
@@ -100,7 +101,7 @@ class ContextMountsTheRightCacheTest {
          * preproducción, 68.000 desalojos por caducidad con la caché a un 7 % de su tamaño y la
          * primera petición a 16 s. */
         context.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
-            Object nativeCache = ctx.getBean(CacheManager.class).getCache(CacheConfig.CACHE_PRICING_AMOUNT)
+            Object nativeCache = ctx.getBean(CacheManager.class).getCache(CacheNames.CACHE_PRICING_AMOUNT)
                     .getNativeCache();
             com.github.benmanes.caffeine.cache.Cache<Object, Object> caffeine = (com.github.benmanes.caffeine.cache.Cache<Object, Object>) nativeCache;
 
@@ -120,8 +121,8 @@ class ContextMountsTheRightCacheTest {
             // El ejemplo era `pricing` y dejó de valer el 22-oct-2026: se mudó a memoria porque se lee
             // 5.000 veces por petición. Sirve cualquiera de las que SÍ viajan, y la ficha es la más
             // representativa: se lee UNA vez y cuesta mucho de construir, que es el criterio.
-            assertThat(manager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL)).isNotNull();
-            assertThat(manager.getCache(CacheConfig.CACHE_PRODUCT_DETAIL).getNativeCache())
+            assertThat(manager.getCache(CacheNames.CACHE_PRODUCT_DETAIL)).isNotNull();
+            assertThat(manager.getCache(CacheNames.CACHE_PRODUCT_DETAIL).getNativeCache())
                     .isNotInstanceOf(com.github.benmanes.caffeine.cache.Cache.class);
         });
     }
@@ -135,12 +136,12 @@ class ContextMountsTheRightCacheTest {
         context.withPropertyValues("nexadrop.cache.distributed=true").run(ctx -> {
             CacheManager manager = ctx.getBean(CacheManager.class);
 
-            for (String name : new String[]{CacheConfig.CACHE_PRODUCT_DETAIL, CacheConfig.CACHE_PRODUCT_SUMMARY,
-                    CacheConfig.CACHE_PRODUCT_LIST, CacheConfig.CACHE_CATEGORY_TREE, CacheConfig.CACHE_CATEGORIES_FLAT,
-                    CacheConfig.CACHE_SUPPLIERS_FLAT, CacheConfig.CACHE_PRICING_AMOUNT,
-                    CacheConfig.CACHE_CURRENCY_RATES, CacheConfig.CACHE_PRODUCT_SPECS, CacheConfig.CACHE_PRODUCT_ATTRS,
-                    CacheConfig.CACHE_SEARCH, CacheConfig.CACHE_HOME_SECTIONS, CacheConfig.CACHE_EU_RESPONSIBLE,
-                    CacheConfig.CACHE_EU_WARNINGS, CacheConfig.CACHE_CUSTOMS_RULE, CacheConfig.CACHE_STOCK_COUNTRIES}) {
+            for (String name : new String[]{CacheNames.CACHE_PRODUCT_DETAIL, CacheNames.CACHE_PRODUCT_SUMMARY,
+                    CacheNames.CACHE_PRODUCT_LIST, CacheNames.CACHE_CATEGORY_TREE, CacheNames.CACHE_CATEGORIES_FLAT,
+                    CacheNames.CACHE_SUPPLIERS_FLAT, CacheNames.CACHE_PRICING_AMOUNT, CacheNames.CACHE_CURRENCY_RATES,
+                    CacheNames.CACHE_PRODUCT_SPECS, CacheNames.CACHE_PRODUCT_ATTRS, CacheNames.CACHE_SEARCH,
+                    CacheNames.CACHE_HOME_SECTIONS, CacheNames.CACHE_EU_RESPONSIBLE, CacheNames.CACHE_EU_WARNINGS,
+                    CacheNames.CACHE_CUSTOMS_RULE, CacheNames.CACHE_STOCK_COUNTRIES}) {
                 assertThat(manager.getCache(name)).as("caché %s", name).isNotNull();
             }
         });

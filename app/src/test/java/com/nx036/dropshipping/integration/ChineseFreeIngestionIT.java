@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.api.dto.in.BulkProductDtoIn;
-import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn;
+import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;

@@ -4,6 +4,10 @@ FROM maven:3.9-eclipse-temurin-25@sha256:93b8a14ea2f412782e4e842651273b4d903e35c
 WORKDIR /app
 COPY pom.xml .
 COPY common/pom.xml common/
+COPY currency/pom.xml currency/
+COPY identity/pom.xml identity/
+COPY messaging/pom.xml messaging/
+COPY catalog/pom.xml catalog/
 COPY app/pom.xml app/
 COPY test-support/pom.xml test-support/
 # Las dependencias, en su propia capa: así se reutiliza entre construcciones
@@ -19,6 +23,10 @@ RUN --mount=type=cache,target=/root/.m2/repository \
 # -N: solo el padre, que es quien declara las bibliotecas de todos los módulos. Sin él, Maven buscaría
 # en internet los módulos propios, que todavía no están construidos.
 COPY common/src common/src
+COPY currency/src currency/src
+COPY identity/src identity/src
+COPY messaging/src messaging/src
+COPY catalog/src catalog/src
 COPY app/src app/src
 # El empaquetado, con el mismo repositorio montado.
 #

@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.model.User;
-import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.model.User;
+import com.nx036.dropshipping.identity.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.security.oauth.StoredRevocations;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ShopConnectionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.WebhookSubscriptionEntity;
-import com.nx036.dropshipping.infrastructure.security.oauth.StoredRevocations;
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -32,7 +32,7 @@ class SecretsAndAccessAttemptsIT extends BaseIntegration {
     @Autowired
     private UserRepository users;
     @Autowired
-    private com.nx036.dropshipping.application.usecase.UserUseCase userUseCase;
+    private com.nx036.dropshipping.identity.application.usecase.UserUseCase userUseCase;
     @Autowired
     private StoredRevocations revocations;
 

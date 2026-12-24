@@ -13,14 +13,14 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 
 import java.time.Duration;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_CATEGORIES_FLAT;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_CATEGORY_TREE;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_CURRENCY_RATES;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_SEARCH;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_SUPPLIERS_FLAT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CATEGORIES_FLAT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CATEGORY_TREE;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CURRENCY_RATES;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SEARCH;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SUPPLIERS_FLAT;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 

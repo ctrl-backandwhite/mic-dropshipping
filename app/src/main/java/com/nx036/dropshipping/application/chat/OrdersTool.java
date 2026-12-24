@@ -6,7 +6,9 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.infrastructure.integration.chat.ChatToolSpec;
+import com.nx036.dropshipping.messaging.application.chat.ChatContext;
+import com.nx036.dropshipping.messaging.application.chat.ChatTool;
+import com.nx036.dropshipping.messaging.infrastructure.integration.chat.ChatToolSpec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

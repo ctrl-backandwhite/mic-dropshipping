@@ -3,7 +3,7 @@ package com.nx036.dropshipping.infrastructure.integration.fulfillment;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.nx036.dropshipping.domain.enums.WarehouseStatus;
+import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;

@@ -22,6 +22,10 @@
     <modules>
         <module>test-support</module>
         <module>common</module>
+        <module>currency</module>
+        <module>identity</module>
+        <module>messaging</module>
+        <module>catalog</module>
         <module>app</module>
     </modules>
 

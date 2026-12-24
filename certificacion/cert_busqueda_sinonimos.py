@@ -35,7 +35,7 @@ import urllib.request
 API = os.environ.get("API", "http://localhost:18082")
 INDICE_JSON = os.environ.get(
     "INDEX_JSON",
-    "/home/nexaplaform/Escritorio/dropshipping/backend/app/src/main/resources/opensearch/products-index.json")
+    "/home/nexaplaform/Escritorio/dropshipping/backend/catalog/src/main/resources/opensearch/products-index.json")
 
 _ip = [0]
 

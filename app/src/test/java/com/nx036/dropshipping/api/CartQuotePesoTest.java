@@ -1,17 +1,17 @@
 package com.nx036.dropshipping.api;
 
 import com.nx036.dropshipping.api.controller.StorefrontCatalogController;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CartQuoteItemIn;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CartQuoteOut;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CartQuoteItemIn;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CartQuoteOut;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductPriceTierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductPriceTierRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -2,15 +2,15 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.usecase.impl.AdminDashboardUseCaseImpl;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.SupplierRepository;
 import com.nx036.dropshipping.domain.model.DashboardRecentOrder;
 import com.nx036.dropshipping.domain.model.DashboardSeries;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CustomerSubscriptionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OrderRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SubscriptionPlanRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

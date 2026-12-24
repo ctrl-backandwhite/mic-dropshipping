@@ -1,11 +1,11 @@
 package com.nx036.dropshipping.domain.repository;
 
+import com.nx036.dropshipping.catalog.domain.model.Warehouse;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.WarehouseEntityMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.WarehouseJpaRepositoryAdapter;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.impl.WarehouseRepositoryImpl;
 import com.nx036.dropshipping.common.domain.repository.BaseRepository;
 import com.nx036.dropshipping.domain.model.PodDesign;
-import com.nx036.dropshipping.domain.model.Warehouse;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.WarehouseEntityMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.WarehouseJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.impl.WarehouseRepositoryImpl;
 import org.junit.jupiter.api.Test;
 
 import java.lang.reflect.Method;
@@ -38,7 +38,7 @@ class BaseRepositoryUpdateContractTest {
         Warehouse model = new Warehouse();
         model.setId(UUID.randomUUID());
         model.setCode("ES-MAD");
-        var entity = new com.nx036.dropshipping.infrastructure.persistence.entity.WarehouseEntity();
+        var entity = new com.nx036.dropshipping.catalog.infrastructure.persistence.entity.WarehouseEntity();
         when(mapper.toEntity(model)).thenReturn(entity);
         when(jpa.save(entity)).thenReturn(entity);
         when(mapper.toDomain(entity)).thenReturn(model);

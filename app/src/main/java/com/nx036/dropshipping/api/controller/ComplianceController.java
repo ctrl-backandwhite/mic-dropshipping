@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.application.service.EuComplianceService;
-import com.nx036.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService.ResponsiblePersonView;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;

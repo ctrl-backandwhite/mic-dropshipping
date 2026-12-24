@@ -3,7 +3,7 @@ package com.nx036.dropshipping.api;
 import com.nx036.dropshipping.api.dto.in.AlertRequestDtoIn;
 import com.nx036.dropshipping.api.dto.out.AlertViewDtoOut;
 import com.nx036.dropshipping.api.dto.out.TrendRowDtoOut;
-import com.nx036.dropshipping.api.dto.out.WinningProductDtoOut;
+import com.nx036.dropshipping.catalog.api.dto.out.WinningProductDtoOut;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;

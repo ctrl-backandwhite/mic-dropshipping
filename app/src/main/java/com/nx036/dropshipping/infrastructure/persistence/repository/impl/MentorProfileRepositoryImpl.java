@@ -5,10 +5,10 @@ import com.nx036.dropshipping.domain.model.MentorProfile;
 import com.nx036.dropshipping.domain.repository.MentorProfileRepository;
 import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.MentorProfileEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.MentorProfileEntityMapper;
 import com.nx036.dropshipping.infrastructure.persistence.repository.MentorProfileJpaRepositoryAdapter;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
 

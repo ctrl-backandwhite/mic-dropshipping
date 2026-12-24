@@ -3,9 +3,9 @@ package com.nx036.dropshipping.api.mapper;
 import com.nx036.dropshipping.api.dto.out.ReviewImageDtoOut;
 import com.nx036.dropshipping.api.dto.out.ReviewItemDtoOut;
 import com.nx036.dropshipping.api.dto.out.ReviewListDtoOut;
-import com.nx036.dropshipping.domain.model.ProductReview;
-import com.nx036.dropshipping.domain.model.ProductReviewPage;
-import com.nx036.dropshipping.domain.model.ReviewImage;
+import com.nx036.dropshipping.catalog.domain.model.ProductReview;
+import com.nx036.dropshipping.catalog.domain.model.ProductReviewPage;
+import com.nx036.dropshipping.catalog.domain.model.ReviewImage;
 import org.mapstruct.Mapper;
 import org.mapstruct.Mapping;
 

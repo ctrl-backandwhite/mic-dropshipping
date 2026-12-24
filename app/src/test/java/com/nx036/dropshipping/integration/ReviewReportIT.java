@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.OpsAlertService;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.infrastructure.security.ReviewReportRateLimiter;
+import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

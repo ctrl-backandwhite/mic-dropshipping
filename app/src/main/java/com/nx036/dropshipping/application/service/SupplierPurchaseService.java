@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -9,10 +11,8 @@ import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.repository.OrderRepository;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupplierPurchaseItemEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseItemRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupplierPurchaseRepository.OrderBuyer;

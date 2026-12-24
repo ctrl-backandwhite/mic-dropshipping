@@ -6,8 +6,10 @@ import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.nx036.dropshipping.api.dto.out.SearchHitDtoOut;
 import com.nx036.dropshipping.api.dto.out.SearchResultDtoOut;
-import com.nx036.dropshipping.infrastructure.integration.chat.ChatToolSpec;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductSearchService;
+import com.nx036.dropshipping.messaging.application.chat.ChatContext;
+import com.nx036.dropshipping.messaging.application.chat.ChatTool;
+import com.nx036.dropshipping.messaging.infrastructure.integration.chat.ChatToolSpec;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 

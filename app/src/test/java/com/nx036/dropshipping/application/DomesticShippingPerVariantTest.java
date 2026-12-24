@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application;
 
-import com.nx036.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.SupplierMapper;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.VariantView;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.ProductMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.SupplierMapper;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -63,7 +63,7 @@ class DomesticShippingPerVariantTest {
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
 
         productMapper = new ProductMapper(supplierMapper, pricingService, currencyService,
-                mock(com.nx036.dropshipping.application.service.EuComplianceService.class));
+                mock(com.nx036.dropshipping.catalog.application.service.EuComplianceService.class));
     }
 
     @Test
@@ -120,7 +120,7 @@ class DomesticShippingPerVariantTest {
         // factura del transportista.
         ProductVariantEntity v = variantWith(new java.math.BigDecimal("16"), 1200);
 
-        com.nx036.dropshipping.api.dto.in.BulkProductDtoIn exported = new com.nx036.dropshipping.api.mapper.ProductBulkExportMapper()
+        com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn exported = new com.nx036.dropshipping.catalog.api.mapper.ProductBulkExportMapper()
                 .toBulk(v.getProduct(), List.of(), List.of(), List.of(), List.of());
 
         assertThat(exported.getVariants().get(0).getShippingCny()).isEqualByComparingTo("16");

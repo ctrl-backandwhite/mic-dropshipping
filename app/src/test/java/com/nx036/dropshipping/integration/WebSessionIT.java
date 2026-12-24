@@ -1,8 +1,8 @@
 package com.nx036.dropshipping.integration;
 
-import com.nx036.dropshipping.application.service.WebSessionService;
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
+import com.nx036.dropshipping.identity.application.service.WebSessionService;
+import com.nx036.dropshipping.identity.infrastructure.security.oauth.JwtRevocationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

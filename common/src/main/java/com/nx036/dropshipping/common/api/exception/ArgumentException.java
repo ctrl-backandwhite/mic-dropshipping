@@ -2,7 +2,7 @@ package com.nx036.dropshipping.common.api.exception;
 
 import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
-/** Dato no válido, comprobado por código. HTTP 400 en {@link GlobalExceptionHandler}. */
+/** Dato no válido, comprobado por código. HTTP 400 en {@code GlobalExceptionHandler}. */
 public class ArgumentException extends BaseException {
 
     private static final String FAMILY = "AE001";

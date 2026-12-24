@@ -2,6 +2,7 @@ package com.nx036.dropshipping.infrastructure.persistence.entity;
 
 import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntity;
 import com.nx036.dropshipping.domain.enums.SubscriptionStatus;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;

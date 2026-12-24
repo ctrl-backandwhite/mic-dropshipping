@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.payment;
 
+import com.nx036.dropshipping.common.infrastructure.integration.payment.ProdLikeProfile;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.infrastructure.integration.stripe.StripeService;
 import org.springframework.beans.factory.annotation.Value;

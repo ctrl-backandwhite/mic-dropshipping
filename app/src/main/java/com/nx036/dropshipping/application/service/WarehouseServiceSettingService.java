@@ -14,11 +14,11 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.concurrent.TimeUnit;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_HOME_SECTIONS;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_HOME_SECTIONS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRICING_AMOUNT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
 
 /**
  * Importe GLOBAL de los servicios de almacén de YunExpress (etiquetado y reempaquetado), en CNY por

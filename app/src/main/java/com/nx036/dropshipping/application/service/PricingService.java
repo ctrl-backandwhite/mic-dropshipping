@@ -3,15 +3,15 @@ package com.nx036.dropshipping.application.service;
 import com.nx036.dropshipping.application.service.MarginService.PriceWithMargin;
 import com.nx036.dropshipping.catalog.application.port.ProductPricing;
 import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductPriceTierEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
+import com.nx036.dropshipping.common.infrastructure.cache.CacheNames;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
-import com.nx036.dropshipping.infrastructure.cache.CacheConfig;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CachePut;
 import org.springframework.cache.annotation.Cacheable;
@@ -675,7 +675,7 @@ public class PricingService implements ProductPricing {
      * depende si se cobra la bolsa de arancel— y el canal, que decide que promocion se aplica, y el cliente (app o web), que tambien la decide.
      * Dejarse cualquiera de ellos serviria el precio de un contexto en otro.
      */
-    @Cacheable(value = CacheConfig.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
+    @Cacheable(value = CacheNames.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
     @Override
     public PricedAmount priceFor(ProductEntity product) {
         return priceFor(product, null);
@@ -704,7 +704,7 @@ public class PricingService implements ProductPricing {
      * 7 % de su tamaño. Es el mismo defecto que el precalentado de la portada resolvió en septiembre
      * tirando la entrada antes de pedirla; aquí se resuelve con {@code @CachePut}.
      */
-    @CachePut(value = CacheConfig.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
+    @CachePut(value = CacheNames.CACHE_PRICING_AMOUNT, key = PRICE_KEY, condition = WITH_PRODUCT)
     public PricedAmount repriceFor(ProductEntity product) {
         return priceFor(product, null);
     }

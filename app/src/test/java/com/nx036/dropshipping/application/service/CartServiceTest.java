@@ -1,16 +1,16 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.CartItemDto;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductImageEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductImageRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CartItemEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CartItemJpaRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductImageRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

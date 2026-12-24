@@ -3,13 +3,13 @@ package com.nx036.dropshipping.infrastructure.cache;
 import com.fasterxml.jackson.annotation.JsonAutoDetect;
 import com.fasterxml.jackson.annotation.PropertyAccessor;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductDetailView;
-import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
-import com.nx036.dropshipping.api.dto.CatalogDtos.StockCountryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.AttributeKeyView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryView;
-import com.nx036.dropshipping.api.dto.StorefrontViews.HomeSectionsResponse;
-import com.nx036.dropshipping.application.service.EuComplianceService.ResponsiblePersonView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductDetailView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.ProductSummaryView;
+import com.nx036.dropshipping.catalog.api.dto.CatalogDtos.StockCountryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.AttributeKeyView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.CategoryView;
+import com.nx036.dropshipping.catalog.api.dto.StorefrontViews.HomeSectionsResponse;
+import com.nx036.dropshipping.catalog.application.service.EuComplianceService.ResponsiblePersonView;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.cache.CacheManager;
@@ -36,8 +36,24 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.TimeUnit;
 
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_ATTRIBUTE_KEYS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CATEGORIES_FLAT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CATEGORY_TREE;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CURRENCY_RATES;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_CUSTOMS_RULE;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_EU_RESPONSIBLE;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_EU_WARNINGS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_HOME_SECTIONS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRICING_AMOUNT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_ATTRS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SPECS;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SEARCH;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_STOCK_COUNTRIES;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_SUPPLIERS_FLAT;
 import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.*;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_ATTRIBUTE_KEYS;
 
 /**
  * Cache distribuido en Redis. Se activa SOLO cuando {@code nexadrop.cache.distributed=true}

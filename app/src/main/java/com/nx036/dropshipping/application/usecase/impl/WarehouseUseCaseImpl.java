@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application.usecase.impl;
 
-import com.nx036.dropshipping.application.usecase.WarehouseUseCase;
+import com.nx036.dropshipping.catalog.application.usecase.WarehouseUseCase;
+import com.nx036.dropshipping.catalog.domain.model.Warehouse;
+import com.nx036.dropshipping.catalog.domain.model.WarehouseStock;
+import com.nx036.dropshipping.catalog.domain.repository.ProductWarehouseStockRepository;
+import com.nx036.dropshipping.catalog.domain.repository.WarehouseRepository;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.model.Warehouse;
-import com.nx036.dropshipping.domain.model.WarehouseStock;
-import com.nx036.dropshipping.domain.repository.ProductWarehouseStockRepository;
-import com.nx036.dropshipping.domain.repository.WarehouseRepository;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;

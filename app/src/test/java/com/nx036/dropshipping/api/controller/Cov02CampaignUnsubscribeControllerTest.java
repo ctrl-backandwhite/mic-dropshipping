@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.api.controller;
 
-import com.nx036.dropshipping.infrastructure.campaign.MarketingUnsubscribeService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.messaging.infrastructure.campaign.MarketingUnsubscribeService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

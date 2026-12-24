@@ -5,12 +5,12 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductImageEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.ProductMapper;
-import com.nx036.dropshipping.infrastructure.persistence.mapper.SupplierMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductImageEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.ProductMapper;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.mapper.SupplierMapper;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mockito;
@@ -59,7 +59,7 @@ class ProductMapperTest {
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
 
         productMapper = new ProductMapper(supplierMapper, pricingService, currencyService,
-                mock(com.nx036.dropshipping.application.service.EuComplianceService.class));
+                mock(com.nx036.dropshipping.catalog.application.service.EuComplianceService.class));
     }
 
     @Test

@@ -14,7 +14,7 @@ class SupportTicketOrders implements TicketOrders {
     private final OrderRepository orders;
 
     @Override
-    public boolean exists(UUID orderId) {
-        return orders.existsById(orderId);
+    public boolean belongsTo(UUID orderId, UUID userId) {
+        return orders.existsByIdAndUserId(orderId, userId);
     }
 }

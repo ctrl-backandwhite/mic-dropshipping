@@ -1,10 +1,9 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.application.service.MarginService;
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
-import com.nx036.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nx036.dropshipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
@@ -13,6 +12,7 @@ import com.nx036.dropshipping.infrastructure.integration.fulfillment.Fulfillment
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingSnapshot;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.TrackingStep;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.YunExpressFulfillmentService;
+import com.nx036.dropshipping.messaging.domain.enums.ShipmentPhaseMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

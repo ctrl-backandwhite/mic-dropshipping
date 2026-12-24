@@ -2,6 +2,7 @@ package com.nx036.dropshipping.api;
 
 import com.nx036.dropshipping.api.dto.in.SubscriptionPlanDtoIn;
 import com.nx036.dropshipping.api.dto.out.SubscriptionPlanDtoOut;
+import com.nx036.dropshipping.common.api.BaseApi;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.tags.Tag;

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.domain.enums.UserRole;
-import com.nx036.dropshipping.domain.model.User;
-import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.identity.domain.enums.UserRole;
+import com.nx036.dropshipping.identity.domain.model.User;
+import com.nx036.dropshipping.identity.domain.repository.UserRepository;
+import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;

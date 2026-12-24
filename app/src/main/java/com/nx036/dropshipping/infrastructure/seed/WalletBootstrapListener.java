@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.infrastructure.seed;
 
-import com.nx036.dropshipping.application.service.MaskedEmail;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.service.MaskedEmail;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.context.event.ApplicationReadyEvent;

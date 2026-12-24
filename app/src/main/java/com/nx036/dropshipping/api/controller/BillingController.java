@@ -7,7 +7,7 @@ import com.nx036.dropshipping.api.dto.out.SubscribeDtoOut;
 import com.nx036.dropshipping.api.mapper.BillingDtoMapper;
 import com.nx036.dropshipping.application.usecase.CustomerSubscriptionUseCase;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
-import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
+import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.stripe.exception.StripeException;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

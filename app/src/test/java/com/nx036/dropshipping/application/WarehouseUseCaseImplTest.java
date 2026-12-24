@@ -1,12 +1,12 @@
 package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.usecase.impl.WarehouseUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.Warehouse;
+import com.nx036.dropshipping.catalog.domain.model.WarehouseStock;
+import com.nx036.dropshipping.catalog.domain.repository.ProductWarehouseStockRepository;
+import com.nx036.dropshipping.catalog.domain.repository.WarehouseRepository;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.domain.model.Warehouse;
-import com.nx036.dropshipping.domain.model.WarehouseStock;
-import com.nx036.dropshipping.domain.repository.ProductWarehouseStockRepository;
-import com.nx036.dropshipping.domain.repository.WarehouseRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;

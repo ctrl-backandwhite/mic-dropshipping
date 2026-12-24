@@ -3,13 +3,13 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.ShipmentIncidentService;
 import com.nx036.dropshipping.application.service.ShipmentPhaseNotifier;
-import com.nx036.dropshipping.application.usecase.NotificationUseCase;
-import com.nx036.dropshipping.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.model.Order;
-import com.nx036.dropshipping.domain.model.User;
-import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.domain.model.User;
+import com.nx036.dropshipping.identity.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.ShipmentPhaseNoticeRepository;
+import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 

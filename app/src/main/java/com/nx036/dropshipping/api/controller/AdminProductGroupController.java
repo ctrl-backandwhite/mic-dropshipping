@@ -2,16 +2,16 @@ package com.nx036.dropshipping.api.controller;
 
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductGroupEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductGroupMemberEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupMemberRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductGroupRepository;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductGroupMemberEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupMemberRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductGroupRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Caching;
@@ -31,10 +31,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRICING_AMOUNT;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_DETAIL;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_LIST;
-import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PRODUCT_SUMMARY;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRICING_AMOUNT;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_DETAIL;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_LIST;
+import static com.nx036.dropshipping.common.infrastructure.cache.CacheNames.CACHE_PRODUCT_SUMMARY;
 
 /**
  * Admin CRUD for product groups (collections of products that share a margin rule via the

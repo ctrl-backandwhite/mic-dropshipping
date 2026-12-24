@@ -1,14 +1,12 @@
 package com.nx036.dropshipping.application.service;
 
-import com.nx036.dropshipping.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
-import com.nx036.dropshipping.domain.enums.UserRole;
-import com.nx036.dropshipping.domain.model.PlatformNotification;
-import com.nx036.dropshipping.domain.repository.NotificationRepository;
+import com.nx036.dropshipping.identity.domain.enums.UserRole;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AffiliateProgramConfigEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateAttributionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateCommissionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateConversionRepository;
@@ -16,8 +14,11 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateJpa
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;
 import com.nx036.dropshipping.messaging.application.port.CatalogNames;
+import com.nx036.dropshipping.messaging.application.service.LocalizedNotice;
+import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
+import com.nx036.dropshipping.messaging.domain.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;

@@ -7,7 +7,7 @@ import com.nx036.dropshipping.api.dto.out.ReviewListDtoOut;
 import com.nx036.dropshipping.api.exception.ReviewImageException;
 import com.nx036.dropshipping.api.mapper.ReviewDtoMapper;
 import com.nx036.dropshipping.application.usecase.ProductReviewUseCase;
-import com.nx036.dropshipping.domain.model.ProductReview;
+import com.nx036.dropshipping.catalog.domain.model.ProductReview;
 import com.nx036.dropshipping.domain.port.ReviewImageStore;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;

@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.domain.enums;
 
-import com.nx036.dropshipping.domain.enums.InvoiceLabel.Translations;
+import com.nx036.dropshipping.messaging.domain.enums.InvoiceLabel.Translations;
 
 /**
  * Nombres de plan y periodo de facturación traducidos a los 8 idiomas, para que la LÍNEA de la factura del

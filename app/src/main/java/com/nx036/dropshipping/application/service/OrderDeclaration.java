@@ -1,15 +1,17 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.application.service.CustomsDataCheck;
+import com.nx036.dropshipping.catalog.application.service.ProductIdentifiers;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantOptionEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueTranslationEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantOptionEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.VariantValueTranslationEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;

@@ -1,9 +1,9 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
-import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
-import com.nx036.dropshipping.domain.model.PlatformNotification;
-import com.nx036.dropshipping.domain.repository.NotificationRepository;
+import com.nx036.dropshipping.messaging.domain.enums.OrderEmailLabel;
+import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
+import com.nx036.dropshipping.messaging.domain.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

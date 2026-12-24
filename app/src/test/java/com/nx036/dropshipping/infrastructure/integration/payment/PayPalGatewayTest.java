@@ -2,10 +2,10 @@ package com.nx036.dropshipping.infrastructure.integration.payment;
 
 import com.nx036.dropshipping.common.domain.enums.PaymentClientTarget;
 import com.nx036.dropshipping.domain.enums.PaymentMethod;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentGateway.ConfirmResult;
 import com.nx036.dropshipping.infrastructure.integration.payment.PaymentGateway.InitiateResult;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PaymentEntity;
-import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;

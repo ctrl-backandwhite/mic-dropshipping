@@ -2,7 +2,7 @@ package com.nx036.dropshipping.common.api.exception;
 
 /**
  * Sin sesión solo se enseña la primera página del catálogo. Mapeada a HTTP 401 por
- * {@link GlobalExceptionHandler}, con su propio código para que quien la reciba sepa que basta con entrar.
+ * {@code GlobalExceptionHandler}, con su propio código para que quien la reciba sepa que basta con entrar.
  */
 public class SessionRequiredException extends BaseException {
 

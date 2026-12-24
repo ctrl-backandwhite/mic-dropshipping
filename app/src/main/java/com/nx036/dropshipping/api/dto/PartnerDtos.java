@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.api.dto;
 
-import com.nx036.dropshipping.api.validation.NoMarkup;
+import com.nx036.dropshipping.common.api.validation.NoMarkup;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.NotBlank;

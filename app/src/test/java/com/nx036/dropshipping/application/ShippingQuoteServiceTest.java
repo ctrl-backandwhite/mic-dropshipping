@@ -2,11 +2,11 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.FulfillmentRouter;
 import com.nx036.dropshipping.application.service.ShippingQuoteService;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
+import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
-import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -291,9 +291,9 @@ class ShippingQuoteServiceTest {
     void if_a_supplier_spans_both_classes_no_split_is_offered_only_joint_shipping() {
         // Decisión del titular (19-dic-2026): el proveedor A lleva bolso y reloj y el B otro bolso; el reparto por clase
         // dejaría un pedido de almacén «varios paquetes → varias guías», que el almacén no prepara.
-        com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity a = new com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity();
+        com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity a = new com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity();
         a.setId(UUID.randomUUID());
-        com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity b = new com.nx036.dropshipping.infrastructure.persistence.entity.SupplierEntity();
+        com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity b = new com.nx036.dropshipping.catalog.infrastructure.persistence.entity.SupplierEntity();
         b.setId(UUID.randomUUID());
         ProductEntity bagA = bag();
         bagA.setSupplier(a);
