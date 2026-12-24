@@ -1,7 +1,5 @@
 package com.nx036.dropshipping.common.domain.enums;
 
-import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
-
 import java.util.Locale;
 
 /**
@@ -25,26 +23,21 @@ public final class CountryName {
     private CountryName() {
     }
 
-    /** En el idioma de la petición en curso; si no hay ninguno, en el idioma por defecto del proyecto. */
-    public static String de(String iso) {
-        return de(iso, LocaleHolder.get());
-    }
-
-    /** En un idioma concreto, que es como lo necesitan las pruebas y los procesos sin petición. */
-    public static String de(String iso, String language) {
+    /** El idioma lo pone quien llama: el dominio no sabe de peticiones. */
+    public static String of(String iso, String language) {
         if (iso == null || iso.isBlank()) {
             return "";
         }
-        String codigo = iso.trim().toUpperCase(Locale.ROOT);
+        String code = iso.trim().toUpperCase(Locale.ROOT);
         // Lo que no es un ISO de dos letras se devuelve intacto. `carrier_channel_limit` usa `*` para
         // «resto de paises», y pasarselo a `Locale.of` revienta la peticion entera por una celda.
-        if (!codigo.matches("[A-Z]{2}")) {
-            return codigo;
+        if (!code.matches("[A-Z]{2}")) {
+            return code;
         }
         // `getDisplayCountry` devuelve el propio código cuando no lo conoce, que es justo lo que se
         // quiere. Devuelve además el código si el Locale se construye con un país vacío, por eso se
         // comprueba antes que haya algo.
-        String name = Locale.of("", codigo).getDisplayCountry(Locale.forLanguageTag(language));
-        return name == null || name.isBlank() ? codigo : name;
+        String name = Locale.of("", code).getDisplayCountry(Locale.forLanguageTag(language));
+        return name == null || name.isBlank() ? code : name;
     }
 }

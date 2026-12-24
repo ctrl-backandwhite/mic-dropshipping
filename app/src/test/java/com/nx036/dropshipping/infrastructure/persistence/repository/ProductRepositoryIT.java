@@ -11,6 +11,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.Supplier
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductJpaRepositoryAdapter;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -36,6 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * findWithDetailsById (fetch joins), findByStatus, findTopByTrendScore (orden + filtro de imagen
  * espejada), findByCategoryOrderByTrend y searchStorefront (needle + filtros + EXISTS imagen cdn).
  */
+@Tag("catalog")
 class ProductRepositoryIT extends PersistenceITBase {
 
     @Autowired

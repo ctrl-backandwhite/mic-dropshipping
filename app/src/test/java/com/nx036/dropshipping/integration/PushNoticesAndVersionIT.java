@@ -6,6 +6,7 @@ import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.messaging.infrastructure.integration.push.FcmPushSender;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import static org.mockito.Mockito.when;
  * a todos, y el push de marketing saldría a quien lo apagó.
  */
 @DisplayName("Avisos push y versión de la app · API")
+@Tag("messaging")
 class PushNoticesAndVersionIT extends BaseIntegration {
 
     private static final String URL = "https://play.google.com/store/apps/details?id=com.nx036.app";

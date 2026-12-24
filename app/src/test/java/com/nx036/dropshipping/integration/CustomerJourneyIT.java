@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.DynamicTest;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.function.Executable;
@@ -71,6 +72,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * nunca se omite en silencio.
  */
 @DisplayName("Certificación e2e · recorrido completo del cliente")
+@Tag("identity")
+@Tag("storefront")
+@Tag("orders")
 class CustomerJourneyIT extends BaseIntegration {
 
     private static final ObjectMapper MAPPER = new ObjectMapper();

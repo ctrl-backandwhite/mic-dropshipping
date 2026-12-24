@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -30,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * token. Por eso los casos "permitido con scope" pueden afirmar {@code isNotIn(401, 403)} sin caer en
  * un 401 espurio del decoder.
  */
+@Tag("partners")
+@Tag("app")
 class PartnerAndEdgeAuthorizationIT extends BaseIntegration {
 
     private static final String PARTNER_CATALOG_PRODUCTS = "/api/v1/partner/catalog/products";

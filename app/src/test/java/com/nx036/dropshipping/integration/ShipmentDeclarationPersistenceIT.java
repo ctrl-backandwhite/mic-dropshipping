@@ -6,6 +6,7 @@ import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OrderShipmentEntity;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -30,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Se fija también el caso del envío SIN declaración (los anteriores a v139): la columna admite nulos
  * a propósito y el alta del bulto no puede depender de ella.
  */
+@Tag("orders")
+@Tag("fulfillment")
 class ShipmentDeclarationPersistenceIT extends PersistenceITBase {
 
     @Autowired

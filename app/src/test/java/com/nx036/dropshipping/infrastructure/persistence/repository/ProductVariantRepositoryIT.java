@@ -10,6 +10,7 @@ import com.nx036.dropshipping.orders.application.service.StockService;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -26,6 +27,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * espejar ({@code findNeedingImageMirror}) y los {@code @Modifying} (markImageCdn / markImageFailed)
  * contra Postgres real. Cada variante necesita un {@link ProductEntity} padre (FK NOT NULL).
  */
+@Tag("catalog")
+@Tag("orders")
 class ProductVariantRepositoryIT extends PersistenceITBase {
 
     private static final String PUBLIC_PREFIX = "https://cdn.nexa.local/%";

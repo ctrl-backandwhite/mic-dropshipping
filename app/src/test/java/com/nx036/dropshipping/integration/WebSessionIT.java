@@ -5,6 +5,7 @@ import com.nx036.dropshipping.identity.application.service.WebSessionService;
 import com.nx036.dropshipping.identity.infrastructure.security.oauth.JwtRevocationService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -28,6 +29,7 @@ import java.util.stream.IntStream;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** La sesión web de punta a punta: por HTTP, con la cadena de seguridad real y sobre Postgres. */
+@Tag("identity")
 class WebSessionIT extends BaseIntegration {
 
     private static final String SESION = "__Host-nx_sesion";

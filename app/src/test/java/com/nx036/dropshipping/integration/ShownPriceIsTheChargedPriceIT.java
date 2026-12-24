@@ -13,6 +13,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -53,6 +54,10 @@ import static org.mockito.Mockito.when;
  * redondeo que la vista previa, estas cuatro lo delatan antes que el dólar.
  */
 @DisplayName("Certificación de importes · lo enseñado es lo cobrado, en toda divisa")
+@Tag("pricing")
+@Tag("shipping")
+@Tag("orders")
+@Tag("currency")
 class ShownPriceIsTheChargedPriceIT extends BaseIntegration {
 
     /** Destino del paquete: fija el IVA y el arancel, nunca el margen. */

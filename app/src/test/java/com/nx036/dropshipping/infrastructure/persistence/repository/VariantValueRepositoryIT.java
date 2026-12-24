@@ -8,6 +8,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.VariantValueRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link VariantOptionEntity} (FK option_id NOT NULL) que a su vez cuelga de un {@link ProductEntity};
  * como no hay adapter de option, se persisten ambos vía {@link TestEntityManager}.
  */
+@Tag("catalog")
 class VariantValueRepositoryIT extends PersistenceITBase {
 
     private static final String PUBLIC_PREFIX = "https://cdn.nexa.local/%";

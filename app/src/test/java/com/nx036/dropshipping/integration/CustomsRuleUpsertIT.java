@@ -2,6 +2,7 @@ package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>El valor por defecto de una columna solo lo aplica la base cuando la sentencia NO nombra esa
  * columna. Con un ORM que las nombra todas, el defecto hay que ponerlo también en el código.
  */
+@Tag("customs")
 class CustomsRuleUpsertIT extends BaseIntegration {
 
     private static final String PATH = "/api/admin/customs-rules/";

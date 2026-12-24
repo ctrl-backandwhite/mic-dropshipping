@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import tools.jackson.databind.JsonNode;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * acabaran con el mismo valor truncado. La tabla hermana {@code product_specification} ya guarda
  * {@code varchar(800)} para lo mismo, así que la columna estrecha era la excepción, no la regla.
  */
+@Tag("catalog")
 class LongAttributeFitsIT extends BaseIntegration {
 
     private static final String ADMIN_CATALOG = "/api/admin/catalog";

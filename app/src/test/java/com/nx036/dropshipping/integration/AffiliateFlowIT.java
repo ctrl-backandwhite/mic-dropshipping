@@ -7,6 +7,7 @@ import com.nx036.dropshipping.pricing.application.service.MarginService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -43,6 +44,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * sobre el método real del servicio, porque ningún endpoint permite fijar el importe de un pedido al
  * céntimo, y ese redondeo es justo donde se pierde o se regala dinero.
  */
+@Tag("partners")
+@Tag("pricing")
 class AffiliateFlowIT extends BaseIntegration {
 
     /* ---------------------------- Rutas reales del API ---------------------------- */

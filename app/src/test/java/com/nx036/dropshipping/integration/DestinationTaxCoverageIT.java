@@ -2,6 +2,7 @@ package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -30,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * comprobar —y la prueba pasaría a comprobarse a sí misma—. Este contexto arranca con el esquema tal y como
  * lo deja Liquibase, que es exactamente el estado que se despliega.
  */
+@Tag("customs")
+@Tag("shipping")
 class DestinationTaxCoverageIT extends PersistenceITBase {
 
     @Autowired

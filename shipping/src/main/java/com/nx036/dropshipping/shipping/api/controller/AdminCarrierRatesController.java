@@ -64,7 +64,7 @@ public class AdminCarrierRatesController {
         static CarrierRateDtoOut from(CarrierRateEntity e, boolean oldOne) {
             BigDecimal example = exampleOf(e);
             return new CarrierRateDtoOut(e.getId(), e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
-                    CountryName.de(e.getCountryCode()), e.getChannelName(), e.getUpToGrams(), e.getRegistrationRmb(),
+                    CountryName.of(e.getCountryCode(), LocaleHolder.get()), e.getChannelName(), e.getUpToGrams(), e.getRegistrationRmb(),
                     e.getPricePerKgRmb(), e.getMinGrams(), e.getMinDays(), e.getMaxDays(), e.getDeviationRmb(),
                     e.isActive(), e.getMeasuredAt(), example, oldOne);
         }

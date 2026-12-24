@@ -6,6 +6,7 @@ import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
 import com.nx036.dropshipping.messaging.domain.repository.NotificationRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** El buzón contra Postgres real: guarda 300 avisos por usuario y los enseña en el idioma de la petición. */
 @DisplayName("Buzón de avisos · tope e idioma")
+@Tag("messaging")
 class NoticeInboxIT extends BaseIntegration {
 
     @Autowired

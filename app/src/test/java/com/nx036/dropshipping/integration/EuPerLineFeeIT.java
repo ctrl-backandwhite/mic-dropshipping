@@ -2,6 +2,7 @@ package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -25,6 +26,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link DestinationTaxCoverageIT}: aquí se comprueba el estado que deja Liquibase, que es el que se
  * despliega.
  */
+@Tag("customs")
+@Tag("shipping")
 class EuPerLineFeeIT extends PersistenceITBase {
 
     /** Los 27 Estados miembros: lista LEGAL. */

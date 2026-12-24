@@ -5,6 +5,7 @@ import com.nx036.dropshipping.fulfillment.domain.enums.PackOrderRegistrationStat
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * UPDATE condicional, y esos solo se prueban en la base.
  */
 @DisplayName("Registro en Yunfulfillment · índice único y reserva atómica")
+@Tag("fulfillment")
 class PackOrderRegistrationRepositoryIT extends BaseIntegration {
 
     @Autowired

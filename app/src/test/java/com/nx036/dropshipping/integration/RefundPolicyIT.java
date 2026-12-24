@@ -4,6 +4,7 @@ import com.nx036.dropshipping.orders.application.service.RefundPolicy;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -43,6 +44,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * de la Comisión, 6-oct-2026). Total <b>70,18 $</b>, de los cuales <b>3,00 $</b> son el arancel
  * que la política puede llegar a retener. Si el abono difiere en un céntimo, es un fallo de dinero.
  */
+@Tag("orders")
 class RefundPolicyIT extends OrderLifecycleSupport {
 
     private static final String ADMIN = "ADMIN";

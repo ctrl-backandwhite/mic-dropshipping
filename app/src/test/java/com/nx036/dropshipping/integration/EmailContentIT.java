@@ -6,6 +6,7 @@ import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.messaging.infrastructure.campaign.MarketingUnsubscribeService;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -37,6 +38,8 @@ import static org.mockito.Mockito.verify;
  * <p>Los correos del ciclo de vida del pedido (factura, envío, reembolso) van en
  * {@link EmailOrderContentIT}.
  */
+@Tag("messaging")
+@Tag("identity")
 class EmailContentIT extends EmailITSupport {
 
     private static final String REGISTRATION = "/api/auth/register";

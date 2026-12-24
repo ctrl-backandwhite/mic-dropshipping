@@ -14,6 +14,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -63,6 +64,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * leerían precios de la semilla de Liquibase y darían verde con números inventados.
  */
 @DisplayName("Cambio de moneda: conversión exacta, formateo y coherencia de importes")
+@Tag("currency")
+@Tag("pricing")
+@Tag("orders")
 class CurrencyConversionIT extends BaseIntegration {
 
     /* ============================ Tasas de laboratorio (vs USD) ============================ */

@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -27,6 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Lo que se rompería en producción si fallara: los 37 CNY generales (5,14 EUR al tipo del 13-dic) se
  * quedarían por encima del cargo que cubren, o los subsidios menores se perderían en vez de convertirse.
  */
+@Tag("pricing")
 class DutySubsidyInEurosIT extends PersistenceITBase {
 
     private static final String MIGRATION = "db/changelog/schema-v198-subsidio-de-arancel-en-euros.sql";

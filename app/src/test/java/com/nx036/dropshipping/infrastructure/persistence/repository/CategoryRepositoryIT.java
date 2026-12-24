@@ -6,6 +6,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Cate
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.CategoryRepository;
 import com.nx036.dropshipping.config.PersistenceITBase;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code @DataJpaTest} no carga mappers ni servicios. Cada test corre en su propia transacción con
  * rollback al terminar.
  */
+@Tag("catalog")
 class CategoryRepositoryIT extends PersistenceITBase {
 
     @Autowired

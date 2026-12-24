@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -29,6 +30,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Los importes de referencia salen de {@link OrderLifecycleSupport#expectedTotalCents(int)}: producto
  * (25,00 $/ud) + porte plano (5,00 $) + IVA del 21% sobre la suma. Una unidad = 36,30 $; dos = 66,55 $.
  */
+@Tag("orders")
+@Tag("partners")
 class OrderMoneyLifecycleIT extends OrderLifecycleSupport {
 
     private static final String ADMIN = "ADMIN";

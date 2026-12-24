@@ -31,6 +31,13 @@
             <version>${project.version}</version>
             <scope>test</scope>
         </dependency>
+        <!-- Vigila las capas y lo que un módulo toca de otro: ModuleArchitectureTest. -->
+        <dependency>
+            <groupId>com.tngtech.archunit</groupId>
+            <artifactId>archunit</artifactId>
+            <version>${archunit.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <build>

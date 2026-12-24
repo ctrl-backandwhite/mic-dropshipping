@@ -7,6 +7,7 @@ import com.nx036.dropshipping.currency.infrastructure.integration.currency.Curre
 import com.nx036.dropshipping.orders.application.usecase.WalletUseCase;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -46,6 +47,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * leer-comprobar-escribir, estas pruebas se caen. El flujo completo de compra (catálogo, checkout,
  * reembolso) se certifica en {@code AffiliateFlowIT}, que sí lo necesita entero.
  */
+@Tag("orders")
 class WalletFlowIT extends BaseIntegration {
 
     /* ---------------------------- Rutas reales del API ---------------------------- */

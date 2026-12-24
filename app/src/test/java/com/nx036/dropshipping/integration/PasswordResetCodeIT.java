@@ -5,6 +5,7 @@ import com.nx036.dropshipping.identity.application.usecase.UserUseCase;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,6 +35,8 @@ import static org.mockito.Mockito.verify;
  * contador se deshacía y el límite de 5 no limitaba nada.
  */
 @DisplayName("Recuperar contraseña con código · persistencia de intentos y consumo")
+@Tag("identity")
+@Tag("messaging")
 class PasswordResetCodeIT extends BaseIntegration {
 
     private static final String CONFIRM = "/api/auth/password-reset/confirm";

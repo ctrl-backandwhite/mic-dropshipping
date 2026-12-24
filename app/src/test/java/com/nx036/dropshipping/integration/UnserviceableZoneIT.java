@@ -4,6 +4,7 @@ import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.shipping.application.service.UnserviceableZoneService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * en vez de «35000-35999»— impediría vender a media España sin que nadie se enterase hasta recibir la
  * queja.
  */
+@Tag("shipping")
 class UnserviceableZoneIT extends BaseIntegration {
 
     /** El fichero que de verdad se despliega. Ver {@link #restoreTheCarrierList()}. */

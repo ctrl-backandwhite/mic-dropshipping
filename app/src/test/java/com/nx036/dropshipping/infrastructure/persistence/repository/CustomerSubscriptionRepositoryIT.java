@@ -11,6 +11,7 @@ import com.nx036.dropshipping.partners.infrastructure.persistence.repository.Cus
 import com.nx036.dropshipping.partners.infrastructure.persistence.repository.CustomerSubscriptionRepository;
 import com.nx036.dropshipping.partners.infrastructure.persistence.repository.SubscriptionPlanJpaRepositoryAdapter;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Postgres. Builds the NOT NULL FK graph (UserEntity + SubscriptionPlanEntity) before each test, as
  * {@code customer_subscription.user_id} / {@code plan_id} are {@code optional = false}.
  */
+@Tag("partners")
 class CustomerSubscriptionRepositoryIT extends PersistenceITBase {
 
     @Autowired

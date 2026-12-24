@@ -6,6 +6,7 @@ import com.nx036.dropshipping.pricing.application.service.MarginService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -60,6 +61,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 // SplitIntoParcelsOf2KgTest.
 @org.springframework.test.context.TestPropertySource(properties = {"nexadrop.yunexpress.max-parcel-weight-grams=0",
         "nexadrop.envio.max-peso-por-bulto-gramos=0"})
+@Tag("currency")
+@Tag("pricing")
+@Tag("orders")
 class LineRoundingIT extends BaseIntegration {
 
     private static final String CHECKOUT = "/api/me/orders/checkout";

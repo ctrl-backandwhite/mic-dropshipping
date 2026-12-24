@@ -15,6 +15,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -72,6 +73,9 @@ import static org.mockito.Mockito.when;
 // dependería del reloj. Aquí cada sincronización la provoca el administrador, que es como se quiere medir.
 @TestPropertySource(properties = {"nexadrop.fulfillment.sync-enabled=false",
         "nexadrop.fulfillment.track-enabled=false"})
+@Tag("shipping")
+@Tag("orders")
+@Tag("fulfillment")
 class PurchaseEndToEndIT extends BaseIntegration {
 
     /* ---------- Endpoints del recorrido ---------- */

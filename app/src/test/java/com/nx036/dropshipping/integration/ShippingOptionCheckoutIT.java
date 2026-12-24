@@ -8,6 +8,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -45,6 +46,8 @@ import static org.mockito.Mockito.when;
  * credenciales de producción, y un test no puede depender de una red ajena ni —menos aún— gastar saldo
  * de una cuenta real. Lo que se prueba es NUESTRO camino desde que llegan las tarifas.
  */
+@Tag("shipping")
+@Tag("orders")
 class ShippingOptionCheckoutIT extends BaseIntegration {
 
     private static final String CHECKOUT = "/api/me/orders/checkout";

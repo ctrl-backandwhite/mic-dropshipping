@@ -6,6 +6,7 @@ import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -31,6 +32,8 @@ import static org.mockito.Mockito.when;
  * viajan DENTRO del mensaje y no como enlaces que el cliente de correo va a bloquear.
  */
 @DisplayName("Historial de visitas · lo que has visto, y el recordatorio de cada tres días")
+@Tag("storefront")
+@Tag("messaging")
 class ProductHistoryFlowIT extends EmailITSupport {
 
     private static final String VIEWS = "/api/me/product-views";

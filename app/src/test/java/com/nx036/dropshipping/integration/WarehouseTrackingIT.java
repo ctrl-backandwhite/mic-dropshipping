@@ -10,6 +10,7 @@ import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.PackOrderRegistrationRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.TestPropertySource;
@@ -35,6 +36,7 @@ import static org.mockito.Mockito.when;
  */
 @DisplayName("Seguimiento del almacén · migración v195 y ciclo completo")
 @TestPropertySource(properties = "nexadrop.yunfulfillment.enabled=true")
+@Tag("fulfillment")
 class WarehouseTrackingIT extends BaseIntegration {
 
     @MockitoBean

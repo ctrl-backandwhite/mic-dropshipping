@@ -6,6 +6,7 @@ import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitSe
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService.Origen;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -34,6 +35,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@code NOT NULL}: es exactamente la forma del fallo que costó una certificación en
  * {@code country_customs_rule} —409 al crear, y editar funcionando— y conviene no repetirla.
  */
+@Tag("shipping")
 class CarrierChannelLimitIT extends BaseIntegration {
 
     /** El fichero que de verdad se despliega. Ver {@link #restoreCarrierLimits()}. */

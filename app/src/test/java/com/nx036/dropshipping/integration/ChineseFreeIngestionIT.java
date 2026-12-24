@@ -5,6 +5,7 @@ import com.nx036.dropshipping.catalog.application.usecase.CatalogUseCase;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * chinas que en vez de chino guardaban el JSON de un widget de 1688. El barrido lo limpia, pero cada carga lo
  * volvía a meter.
  */
+@Tag("catalog")
 class ChineseFreeIngestionIT extends BaseIntegration {
 
     private static final String FACTORY = "商丘市睢阳区时隅服装厂";

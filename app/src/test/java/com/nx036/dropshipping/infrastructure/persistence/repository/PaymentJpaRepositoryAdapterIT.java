@@ -11,6 +11,7 @@ import com.nx036.dropshipping.orders.infrastructure.persistence.entity.WalletEnt
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.PaymentJpaRepositoryAdapter;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -26,6 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * optional WalletEntity. Verifies idempotency/provider lookups, the user/order ordered listings and
  * the settlement-currency projection.
  */
+@Tag("orders")
 class PaymentJpaRepositoryAdapterIT extends PersistenceITBase {
 
     @Autowired

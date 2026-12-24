@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.infrastructure.persistence.repository;
 
 import com.nx036.dropshipping.config.PersistenceITBase;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -14,6 +15,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * verdad. El 13-dic-2026 el almacén interceptó unas botas de piel (640391): el contrato solo admite calzado de
  * tela o de piel sintética, y la migración v186 dejaba entrar el capítulo 64 entero.
  */
+@Tag("shipping")
 class ClothingLineRuleIT extends PersistenceITBase {
 
     @Autowired

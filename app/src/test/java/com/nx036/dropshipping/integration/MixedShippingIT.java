@@ -7,6 +7,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -40,6 +41,9 @@ import static org.mockito.Mockito.when;
  * YunExpress con credenciales de producción), y las líneas y reglas de mercancía sí son las reales del contrato. La
  * emisión por canal de cada bulto la prueba {@code YunExpressSplitOrderTest}, y la certificación en PRE la guía real.
  */
+@Tag("shipping")
+@Tag("orders")
+@Tag("fulfillment")
 class MixedShippingIT extends BaseIntegration {
 
     private static final String CHECKOUT = "/api/me/orders/checkout";

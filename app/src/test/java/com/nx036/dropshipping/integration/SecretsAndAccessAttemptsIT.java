@@ -10,6 +10,7 @@ import com.nx036.dropshipping.partners.infrastructure.persistence.entity.Webhook
 import jakarta.persistence.EntityManager;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -23,6 +24,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Lo que de la v215 solo se puede probar contra Postgres: columnas cifradas, intentos reservados y revocaciones. */
 @DisplayName("Secretos cifrados, intentos del código de baja y revocaciones que no se olvidan (Postgres)")
+@Tag("identity")
+@Tag("partners")
 class SecretsAndAccessAttemptsIT extends BaseIntegration {
 
     @Autowired

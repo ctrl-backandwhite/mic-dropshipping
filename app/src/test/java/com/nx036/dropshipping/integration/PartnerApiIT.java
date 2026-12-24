@@ -5,6 +5,7 @@ import com.nx036.dropshipping.identity.infrastructure.security.RateLimitFilter;
 import com.nx036.dropshipping.partners.application.service.WebhookDispatcherService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -49,6 +50,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * existe, responde 422. Ese 422 es la prueba de que la firma se aceptó: sin ella la petición muere antes, en
  * el 401. Es el discriminante que se usa en toda la matriz.
  */
+@Tag("partners")
 class PartnerApiIT extends BaseIntegration {
 
     private static final String API_KEYS = "/api/me/api-keys";

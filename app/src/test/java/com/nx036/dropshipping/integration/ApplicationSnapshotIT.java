@@ -6,6 +6,7 @@ import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.metamodel.Attribute;
 import jakarta.persistence.metamodel.EntityType;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.springdoc.core.models.GroupedOpenApi;
@@ -60,6 +61,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
  * <pre>mvn verify -Dit.test=ApplicationSnapshotIT -Dtest=ZZZ -Dsurefire.failIfNoSpecifiedTests=false -Dsnapshot=/ruta</pre>
  */
 @EnabledIfSystemProperty(named = "snapshot", matches = ".+")
+@Tag("app")
 class ApplicationSnapshotIT extends BaseIntegration {
 
     private static final String OWN_PACKAGE = "com\\.(nexaplatform|nx036)\\.dropshipping\\.(?:[a-z0-9]+\\.)*";

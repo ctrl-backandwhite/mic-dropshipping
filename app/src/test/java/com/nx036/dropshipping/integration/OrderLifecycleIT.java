@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -28,6 +29,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * "reembolsar lo reembolsado" cuesta un pedido entero). En esos casos el estado se escribe directamente
  * en la base y se documenta: es preferible a dejar la casilla sin probar.
  */
+@Tag("orders")
+@Tag("fulfillment")
 class OrderLifecycleIT extends OrderLifecycleSupport {
 
     private static final String ADMIN = "ADMIN";

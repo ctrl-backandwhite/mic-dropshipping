@@ -18,6 +18,7 @@ import com.nx036.dropshipping.partners.domain.enums.SubscriptionEmailLabel;
 import jakarta.mail.Part;
 import jakarta.mail.internet.MimeMessage;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -48,6 +49,9 @@ import static org.mockito.Mockito.when;
  * Todo lo demás —modelo de la factura, plantillas, cola de salida y composición MIME— es el de
  * producción.
  */
+@Tag("messaging")
+@Tag("orders")
+@Tag("partners")
 class EmailOrderContentIT extends EmailITSupport {
 
     /** Divisa USD: sin filas de tipos de cambio en la base, la factura se emite y formatea en en-US. */

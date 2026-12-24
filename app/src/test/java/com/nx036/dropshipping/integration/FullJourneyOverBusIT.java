@@ -21,6 +21,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.kafka.core.KafkaTemplate;
@@ -52,6 +53,7 @@ import static org.mockito.Mockito.when;
  * y el upsert destructivo llevándose reseñas y listados.
  */
 @DisplayName("Viaje completo PRE -> bus -> PRO")
+@Tag("catalog")
 class FullJourneyOverBusIT extends BaseIntegration {
 
     private static final String EXTERNAL_ID = "BUS-IT-1";

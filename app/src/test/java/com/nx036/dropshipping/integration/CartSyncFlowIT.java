@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpHeaders;
@@ -28,6 +29,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * hubo IDOR reales (pago, Academy, partner), así que aquí queda fijada con pruebas.
  */
 @DisplayName("Carrito sincronizado · la cesta sigue a la persona, no al dispositivo")
+@Tag("orders")
 class CartSyncFlowIT extends BaseIntegration {
 
     private static final String CART = "/api/me/cart";

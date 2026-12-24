@@ -14,6 +14,7 @@ import com.nx036.dropshipping.orders.infrastructure.persistence.repository.Order
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderShipmentRepository;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OrderTrackingEventRepository;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -34,6 +35,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * el mismo hito en cada vuelta— abriría una incidencia nueva cada minuto, y dos réplicas mandarían el mismo
  * aviso dos veces.
  */
+@Tag("fulfillment")
+@Tag("orders")
 class ShipmentPhasesPersistenceIT extends PersistenceITBase {
 
     @Autowired

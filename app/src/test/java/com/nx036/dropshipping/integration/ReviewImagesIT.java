@@ -7,6 +7,7 @@ import com.nx036.dropshipping.config.BaseIntegration;
 import com.nx036.dropshipping.testsupport.TestPhotos;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ByteArrayResource;
@@ -44,6 +45,8 @@ import static org.mockito.Mockito.when;
  * en las pruebas) pero guarda los bytes subidos para poder abrirlos y comprobar que salen sin EXIF y derechos.
  */
 @DisplayName("Reseñas con fotos · multipart, errores, moderación")
+@Tag("storefront")
+@Tag("catalog")
 class ReviewImagesIT extends BaseIntegration {
 
     private static final String REVIEW_JSON = "{\"rating\":5,\"title\":\"Genial\",\"body\":\"Muy bien\",\"language\":\"es\"}";

@@ -6,6 +6,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -30,6 +31,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Se siembra con SQL (no por API) porque el alta pasa por el espejado y el indexador, que en un test no
  * tienen ni MinIO ni OpenSearch detrás; así el escenario es exacto.
  */
+@Tag("catalog")
+@Tag("storefront")
 class CountriesWhereTheProductIsIT extends BaseIntegration {
 
     private static final String PRODUCTS = "/api/catalog/products";

@@ -5,6 +5,7 @@ import com.nx036.dropshipping.fulfillment.application.service.YunfulfillmentPack
 import com.nx036.dropshipping.fulfillment.application.service.YunfulfillmentPackOrderService.PackOrderItem;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackOrderRegistrationStatus;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -24,6 +25,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * repositorios no se ve, porque no hay sesión de Hibernate que perder.
  */
 @DisplayName("Bandeja del almacén · se lista con pedidos reales")
+@Tag("fulfillment")
 class WarehouseInboxIT extends BaseIntegration {
 
     @Autowired

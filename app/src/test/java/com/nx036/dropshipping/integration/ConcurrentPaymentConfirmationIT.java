@@ -4,6 +4,7 @@ import com.nx036.dropshipping.orders.application.service.OrderEmailService;
 import com.nx036.dropshipping.orders.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.verify;
  * se demora; en el código ya corregido el correo sale tras el commit, así que ese retraso ya no sostiene
  * ningún cerrojo y la prueba termina igual de rápido.
  */
+@Tag("orders")
 class ConcurrentPaymentConfirmationIT extends OrderLifecycleSupport {
 
     @Autowired

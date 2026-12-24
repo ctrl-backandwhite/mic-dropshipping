@@ -7,6 +7,7 @@ import com.nx036.dropshipping.identity.infrastructure.persistence.repository.Use
 import com.nx036.dropshipping.messaging.infrastructure.persistence.entity.AppReleaseEntity;
 import com.nx036.dropshipping.messaging.infrastructure.persistence.repository.AppReleaseRepository;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -25,6 +26,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * despliegue; y una consulta de «desactualizados» mal escrita avisaría a quien ya está al día.
  */
 @DisplayName("Migración v208 · avisos push y versión de la app")
+@Tag("messaging")
 class PushNoticesMigrationIT extends PersistenceITBase {
 
     @Autowired

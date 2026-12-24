@@ -17,6 +17,7 @@ import com.nx036.dropshipping.pricing.application.service.PricingService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -47,6 +48,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>El coste del proveedor —en yuanes— es información interna: no puede viajar en ninguna respuesta que
  * vea un cliente, porque revela el margen y con él la lista de proveedores.
  */
+@Tag("pricing")
 class PricingCalculationIT extends BaseIntegration {
 
     /** 72,40 CNY ÷ 7,24 = 10,00 $ de coste. Todo el resto de importes de la clase deriva de aquí. */

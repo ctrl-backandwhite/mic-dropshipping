@@ -8,6 +8,7 @@ import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -70,6 +71,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         "nexadrop.yunexpress.source-key=it-source",
         // Sin sondeo ni seguimiento de fondo: la emisión la lanza la prueba, no un planificador en carrera.
         "nexadrop.fulfillment.sync-enabled=false", "nexadrop.fulfillment.track-enabled=false"})
+@Tag("fulfillment")
+@Tag("orders")
+@Tag("shipping")
 class WaybillsFromCheckoutIT extends BaseIntegration {
 
     private static final String CHECKOUT = "/api/me/orders/checkout";

@@ -8,6 +8,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductJpaRepositoryAdapter;
 import com.nx036.dropshipping.config.PersistenceITBase;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.jpa.test.autoconfigure.TestEntityManager;
@@ -23,6 +24,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * el JPQL {@code @Modifying} (markMirrored / markStatus / requeueNotMirrored) contra Postgres real.
  * Cada imagen necesita un {@link ProductEntity} padre (FK product_id NOT NULL): se persiste primero.
  */
+@Tag("catalog")
 class ProductImageRepositoryIT extends PersistenceITBase {
 
     private static final String PUBLIC_PREFIX = "https://cdn.nexa.local/%";

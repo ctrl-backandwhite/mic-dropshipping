@@ -4,6 +4,7 @@ import com.nx036.dropshipping.config.PersistenceITBase;
 import com.nx036.dropshipping.partners.infrastructure.persistence.entity.CustomerSubscriptionEntity;
 import com.nx036.dropshipping.partners.infrastructure.persistence.repository.CustomerSubscriptionJpaRepositoryAdapter;
 import com.nx036.dropshipping.partners.infrastructure.persistence.repository.SubscriptionPlanJpaRepositoryAdapter;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -16,6 +17,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * que Hibernate lo VALIDA (ddl-auto=validate ⇒ si una entidad no casa con las migraciones, el
  * contexto ni arranca). También ejercita un finder derivado contra el motor real.
  */
+@Tag("app")
 class SchemaMigrationIT extends PersistenceITBase {
 
     @Autowired

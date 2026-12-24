@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.PersistenceITBase;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.WalletJpaRepositoryAdapter;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -37,6 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 // de una transacción que nunca se confirma (el primer intento devolvió cero débitos aplicados justo por
 // eso). Los datos quedan escritos, pero el contenedor de Testcontainers muere con la prueba.
 @Transactional(propagation = Propagation.NOT_SUPPORTED)
+@Tag("orders")
 class WalletConcurrencyIT extends PersistenceITBase {
 
     private static final long INITIAL_BALANCE = 2000L;

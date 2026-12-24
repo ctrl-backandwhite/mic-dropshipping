@@ -8,6 +8,7 @@ import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -39,6 +40,8 @@ import static org.mockito.Mockito.verify;
  * devolvía los intentos, así que reenviando sin fin se probaban 5 de cada correo nuevo.
  */
 @DisplayName("Activar el alta con código · topes por código, por día y con peticiones a la vez")
+@Tag("identity")
+@Tag("messaging")
 class ActivationWithCodeIT extends BaseIntegration {
 
     private static final String PASSWORD = "Str0ngP@ssword!";

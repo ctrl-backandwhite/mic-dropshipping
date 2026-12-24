@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -14,6 +15,7 @@ import java.util.UUID;
  * El numero de casa y el email son campos propios de la direccion guardada: se guardan y se devuelven, son
  * opcionales, el numero no pasa de 50 caracteres y, sin email, se rellena con el de la cuenta.
  */
+@Tag("identity")
 class HouseNumberIT extends BaseIntegration {
 
     private static final String ADDRESSES = "/api/me/addresses";

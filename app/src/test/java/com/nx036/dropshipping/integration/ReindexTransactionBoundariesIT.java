@@ -4,6 +4,7 @@ import com.nx036.dropshipping.catalog.infrastructure.integration.search.ProductI
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.opensearch.client.opensearch.OpenSearchClient;
 import org.opensearch.client.opensearch.core.IndexRequest;
@@ -47,6 +48,7 @@ import static org.mockito.Mockito.when;
  * en el código; el freno del servidor viene después, como red por debajo.
  */
 @DisplayName("Reindexado: fronteras de transacción")
+@Tag("catalog")
 class ReindexTransactionBoundariesIT extends BaseIntegration {
 
     @Autowired

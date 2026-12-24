@@ -13,6 +13,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -59,6 +60,10 @@ import static org.mockito.Mockito.when;
         // cuántas veces se cobra el derecho— ya lo certifica CustomsDutyIT; aquí se mide la AGRUPACIÓN.
         "nexadrop.yunexpress.max-parcel-weight-grams=0", "nexadrop.yunexpress.max-parcel-value-cents=0",
         "nexadrop.yunexpress.max-parcel-units=0"})
+@Tag("customs")
+@Tag("shipping")
+@Tag("orders")
+@Tag("fulfillment")
 class GroupedDeclarationIT extends BaseIntegration {
 
     private static final String QUOTE = "/api/shipping/quote";

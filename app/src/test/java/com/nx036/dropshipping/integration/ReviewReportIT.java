@@ -5,6 +5,7 @@ import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import com.nx036.dropshipping.storefront.infrastructure.security.ReviewReportRateLimiter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -26,6 +27,8 @@ import static org.mockito.Mockito.verify;
  * servidor y «ocultar» usa la moderación de siempre y cierra todas las denuncias abiertas de esa reseña.
  */
 @DisplayName("Denunciar reseñas · alta idempotente, bandeja de admin y moderación")
+@Tag("storefront")
+@Tag("messaging")
 class ReviewReportIT extends BaseIntegration {
 
     @MockitoSpyBean

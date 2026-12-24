@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.persistence.repository;
 import com.nx036.dropshipping.config.PersistenceITBase;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.OperatorOrderActionEntity;
 import com.nx036.dropshipping.orders.infrastructure.persistence.repository.OperatorOrderActionRepository;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -18,6 +19,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * existence check and the COALESCE(SUM(...)) aggregation against a real Postgres. The entity has no
  * FKs to other rows; only its own NOT NULL columns must be filled.
  */
+@Tag("orders")
+@Tag("fulfillment")
 class OperatorOrderActionRepositoryIT extends PersistenceITBase {
 
     @Autowired

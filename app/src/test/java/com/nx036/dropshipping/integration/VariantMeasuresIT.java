@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -13,6 +14,8 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** La báscula se corrige desde la ficha: lo que se guarda es lo que cotiza el envío, y solo lo guarda un admin. */
+@Tag("catalog")
+@Tag("shipping")
 class VariantMeasuresIT extends BaseIntegration {
 
     private UUID product;

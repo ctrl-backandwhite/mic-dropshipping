@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 /**
@@ -8,6 +9,7 @@ import org.junit.jupiter.api.Test;
  * real + Postgres de Testcontainers y que {@link BaseIntegration} expone un {@code WebTestClient}
  * funcional. Sirve de cimiento para los tests endpoint×rol de la Fase 4.
  */
+@Tag("app")
 class ContextBootIT extends BaseIntegration {
 
     @Test

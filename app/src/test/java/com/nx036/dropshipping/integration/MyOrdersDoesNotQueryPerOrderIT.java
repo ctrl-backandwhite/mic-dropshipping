@@ -5,6 +5,7 @@ import org.hibernate.SessionFactory;
 import org.hibernate.stat.Statistics;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
@@ -19,6 +20,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Cada pedido traía por separado su dirección, sus líneas, el producto y la variante de cada línea, sus grupos de envío
  * y su cobro: con 21 pedidos la pantalla tardaba 0,9 s más que el perfil (PRE, 23-dic-2026), y crecía con cada compra.
  */
+@Tag("orders")
 class MyOrdersDoesNotQueryPerOrderIT extends OrderLifecycleSupport {
 
     @Autowired

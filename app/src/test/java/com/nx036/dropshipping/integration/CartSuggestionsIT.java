@@ -8,6 +8,7 @@ import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -36,6 +37,8 @@ import static org.mockito.Mockito.when;
  * <p>El transportista es un doble que cobra por peso (3,00 $ por bulto y un centavo por gramo); las líneas de mercancía
  * y sus reglas son las reales.
  */
+@Tag("orders")
+@Tag("shipping")
 class CartSuggestionsIT extends BaseIntegration {
 
     private static final String SUGGESTIONS = "/api/catalog/cart-suggestions";

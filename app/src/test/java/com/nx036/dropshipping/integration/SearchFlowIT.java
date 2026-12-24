@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -45,6 +46,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *
  * <p>Ver {@code CatalogFlowIT} para el detalle del sembrado y de las cachés; aquí aplica lo mismo.
  */
+@Tag("storefront")
+@Tag("catalog")
 class SearchFlowIT extends BaseIntegration {
 
     private static final String PRODUCTS = "/api/catalog/products";

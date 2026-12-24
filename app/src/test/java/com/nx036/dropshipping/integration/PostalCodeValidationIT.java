@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
@@ -24,6 +25,8 @@ import java.util.regex.Pattern;
  * el formulario no basta: quien quiera saltárselo llama a la API directamente, que es justo lo que
  * hacen estas pruebas.
  */
+@Tag("identity")
+@Tag("shipping")
 class PostalCodeValidationIT extends BaseIntegration {
 
     private static final String ADDRESSES = "/api/me/addresses";

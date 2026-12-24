@@ -12,6 +12,7 @@ import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.Yu
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -71,6 +72,10 @@ import static org.mockito.Mockito.when;
         // Límite REAL del canal contratado (BPA), para que un pedido de dos unidades se reparta en dos
         // bultos y se pueda comprobar que el prepago viaja en TODAS las guías, no solo en la primera.
         "nexadrop.yunexpress.max-parcel-weight-grams=600"})
+@Tag("customs")
+@Tag("shipping")
+@Tag("orders")
+@Tag("fulfillment")
 class PrepaidVatShipmentIT extends BaseIntegration {
 
     /** Alta de envío en la Open Platform: la petición cuyo cuerpo se captura. */

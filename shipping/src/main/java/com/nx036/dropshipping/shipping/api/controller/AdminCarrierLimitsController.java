@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.shipping.api.controller;
 
 import com.nx036.dropshipping.common.domain.enums.CountryName;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.shipping.application.service.CarrierChannelLimitService;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelLimitEntity;
 import io.swagger.v3.oas.annotations.Operation;
@@ -47,7 +48,7 @@ public class AdminCarrierLimitsController {
 
         static CarrierLimitDtoOut from(CarrierChannelLimitEntity e) {
             return new CarrierLimitDtoOut(e.getCarrier(), e.getChannelCode(), e.getCountryCode(),
-                    CountryName.de(e.getCountryCode()), e.getMaxWeightGrams(), e.getVolumetricDivisor(),
+                    CountryName.of(e.getCountryCode(), LocaleHolder.get()), e.getMaxWeightGrams(), e.getVolumetricDivisor(),
                     e.getMinBillableGrams(), e.getMaxLengthMm(), e.getMaxWidthMm(), e.getMaxHeightMm(),
                     e.isSingleParcelOnly(), e.getNotes(), e.isActive());
         }

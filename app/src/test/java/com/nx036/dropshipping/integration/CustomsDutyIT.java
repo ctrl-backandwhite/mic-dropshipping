@@ -12,6 +12,7 @@ import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesServi
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.Resource;
@@ -66,6 +67,9 @@ import static org.assertj.core.api.Assertions.assertThat;
         // solo bulto y el reparto —que es lo que decide cuántas veces se cobra el derecho— no se probaría.
         "nexadrop.yunexpress.max-parcel-weight-grams=2000", "nexadrop.yunexpress.max-parcel-value-cents=15500",
         "nexadrop.yunexpress.max-parcel-units=0"})
+@Tag("customs")
+@Tag("shipping")
+@Tag("orders")
 class CustomsDutyIT extends BaseIntegration {
 
     /** Los 27 Estados miembros: lista LEGAL, no un importe. Solo ellos llevan el derecho de 5 EUR. */

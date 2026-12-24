@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.integration;
 
 import com.nx036.dropshipping.config.BaseIntegration;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 
@@ -27,6 +28,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  *   <li>GET  /api/admin/dashboard/metrics                             — hasRole ADMIN</li>
  * </ul>
  */
+@Tag("identity")
+@Tag("app")
 class BffEndpointAuthorizationIT extends BaseIntegration {
 
     private static final String CATALOG_PRODUCTS = "/api/catalog/products";

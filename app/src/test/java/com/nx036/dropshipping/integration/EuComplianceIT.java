@@ -4,6 +4,7 @@ import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -23,6 +24,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>Se comprueba tanto lo que SE PUBLICA como lo que NO: un bloque con la dirección a medias aparentaría
  * cumplir sin cumplir, y esa es precisamente la clase de fallo que nadie detecta mirando la página.
  */
+@Tag("catalog")
+@Tag("customs")
+@Tag("storefront")
 class EuComplianceIT extends BaseIntegration {
 
     private static final String PUBLIC_PATH = "/api/compliance/responsible-person";

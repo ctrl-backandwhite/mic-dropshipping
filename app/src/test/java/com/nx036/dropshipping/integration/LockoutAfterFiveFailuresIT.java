@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
@@ -22,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * al tercer intento. Solo se ve contra el contexto real: el unitario no publica eventos.
  */
 @DisplayName("Acceso · la cuenta se bloquea al quinto fallo, no al tercero")
+@Tag("identity")
 class LockoutAfterFiveFailuresIT extends BaseIntegration {
 
     private static final String LOGIN = "/api/auth/login";

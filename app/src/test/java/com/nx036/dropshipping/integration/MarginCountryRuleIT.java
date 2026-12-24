@@ -6,6 +6,7 @@ import com.nx036.dropshipping.pricing.application.service.MarginService;
 import com.nx036.dropshipping.pricing.infrastructure.integration.pricing.PricingCountryFilter;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -37,6 +38,7 @@ import java.util.UUID;
  *   <li>España 104 % → 10,00 × 2,04 = <b>20,40 $</b> (UE).</li>
  * </ul>
  */
+@Tag("pricing")
 class MarginCountryRuleIT extends BaseIntegration {
 
     /** 72,40 CNY ÷ 7,24 = 10,00 $ de coste. Todos los importes de la clase derivan de aquí. */

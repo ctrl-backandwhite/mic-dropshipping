@@ -3,6 +3,7 @@ package com.nx036.dropshipping.integration;
 import com.nx036.dropshipping.config.BaseIntegration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.cache.Cache;
@@ -44,6 +45,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * TRUNCATE deja vacía. Se vuelve a sembrar con los mismos valores que la migración v2 para que el precio
  * mostrado sea estable prueba tras prueba (y para que la conversión no falle si la caché de divisas caduca).
  */
+@Tag("catalog")
+@Tag("storefront")
 class CatalogFlowIT extends BaseIntegration {
 
     private static final String PRODUCTS = "/api/catalog/products";

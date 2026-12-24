@@ -12,6 +12,7 @@ import com.nx036.dropshipping.shipping.application.service.CustomsDutyLinesServi
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.util.AopTestUtils;
@@ -57,6 +58,9 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <b>solo</b> el derecho temporal y se puede comparar al céntimo. El euro se siembra a 1,00 USD para que las
  * cifras de la norma (3 EUR y 150 EUR) se lean literalmente en céntimos: 300 y 15.000.
  */
+@Tag("customs")
+@Tag("shipping")
+@Tag("orders")
 class CustomsRegulationIT extends BaseIntegration {
 
     /** España: Estado miembro de la UE, sujeto al derecho temporal. */

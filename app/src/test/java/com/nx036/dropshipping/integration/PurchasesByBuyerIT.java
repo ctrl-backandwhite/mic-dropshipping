@@ -6,6 +6,7 @@ import com.nx036.dropshipping.fulfillment.application.service.SupplierPurchaseSe
 import com.nx036.dropshipping.fulfillment.domain.enums.SupplierPurchaseStatus;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -22,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * repartidos entre páginas, así que nadie puede procesarlos juntos.
  */
 @DisplayName("Compras · agrupadas por comprador")
+@Tag("fulfillment")
 class PurchasesByBuyerIT extends BaseIntegration {
 
     @Autowired
