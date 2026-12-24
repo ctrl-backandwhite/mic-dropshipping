@@ -11,7 +11,7 @@ import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
@@ -66,7 +66,7 @@ class Cov10UserUseCaseImplTest {
     @Mock
     com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository userJpaRepository;
     @Mock
-    EmailQueueService emailQueueService;
+    AccountMailer accountMailer;
     @Mock
     AuditLogger auditLogger;
     @Mock
@@ -85,7 +85,7 @@ class Cov10UserUseCaseImplTest {
         when(userRepository.reserveDeletionAttempt(any(), anyInt(), anyInt())).thenReturn(true);
         jwtRevocationService = mock(JwtRevocationService.class);
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
-                emailQueueService, auditLogger, userUpdateMapper,
+                accountMailer, auditLogger, userUpdateMapper,
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
                 jwtRevocationService, webSessionRepository);
         Field baseUrl = UserUseCaseImpl.class.getDeclaredField("storefrontBaseUrl");
@@ -153,7 +153,7 @@ class Cov10UserUseCaseImplTest {
 
         useCase.notifyLoginDetected("nadie@x.com");
 
-        verify(emailQueueService, never()).enqueue(anyString(), anyString(), anyString(), anyMap());
+        verify(accountMailer, never()).send(anyString(), anyString(), anyString(), anyMap());
         verify(auditLogger).log(eq("auth.login_notify"), eq("nadie@x.com"), anyMap());
     }
 
@@ -168,8 +168,7 @@ class Cov10UserUseCaseImplTest {
         useCase.requestAccountDeletion(id);
 
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"),
-                data.capture());
+        verify(accountMailer).send(eq("ana@x.com"), anyString(), eq("emails/account-deletion-code"), data.capture());
         String codigo = (String) data.getValue().get("code");
         assertThat(codigo).matches("\\d{6}");
         // En la base, solo su huella: leer la tabla no sirve para dar de baja a nadie.
@@ -227,7 +226,7 @@ class Cov10UserUseCaseImplTest {
 
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         ArgumentCaptor<Map<String, Object>> data = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(eq("ann@x.com"), subject.capture(), eq("emails/account-deletion-code"),
+        verify(accountMailer).send(eq("ann@x.com"), subject.capture(), eq("emails/account-deletion-code"),
                 data.capture());
         assertThat(subject.getValue()).isEqualTo("Confirm your account deletion — NX036");
         assertThat(data.getValue()).containsEntry("title", "Confirm your account deletion");
@@ -640,7 +639,7 @@ class Cov10UserUseCaseImplTest {
     private Map<String, Object> lastEmailVars() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> captor = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(anyString(), anyString(), anyString(), captor.capture());
+        verify(accountMailer).send(anyString(), anyString(), anyString(), captor.capture());
         return captor.getValue();
     }
 }

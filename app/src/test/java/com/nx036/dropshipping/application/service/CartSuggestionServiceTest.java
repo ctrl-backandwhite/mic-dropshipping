@@ -9,6 +9,7 @@ import com.nx036.dropshipping.application.service.CartSuggestionService.Suggesti
 import com.nx036.dropshipping.application.service.CartSuggestionService.Suggestions;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DeclaredLine;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -163,7 +164,7 @@ class CartSuggestionServiceTest {
         ProductEntity p = catalog.get(id);
         ProductVariantEntity v = p.getVariants().stream().filter(x -> x.getId().equals(variant)).findFirst()
                 .orElse(null);
-        return ParcelAggregator.unitWeightGrams(p, v);
+        return ProductWeight.unitGrams(p, v);
     }
 
     /** El pago simulado: registro por bulto + 1 céntimo por gramo, menos las bolsas. */

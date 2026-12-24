@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -113,7 +114,7 @@ class DiscountOnlyOnUnitPriceTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")),
                 tramo(p, 100, new BigDecimal("8.00")));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         // Proporción 8/10 sobre la variante de 10,00 = 8,00 de coste, 3,20 de margen interno: precio
         // base 11,20. Con el 40 % de margen comercial el precio sale 15,68, y los diez puntos de
@@ -140,7 +141,7 @@ class DiscountOnlyOnUnitPriceTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")),
                 tramo(p, 100, new BigDecimal("8.00")));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
         // Precio base 14,00 (10,00 de coste + 4,00 de margen interno), precio 19,60 con el margen
         // comercial, y diez puntos sobre el precio base (1,40) lo dejan en 18,20.
@@ -159,7 +160,7 @@ class DiscountOnlyOnUnitPriceTest {
         // ese camino no puede cambiar por esto.
         ProductEntity p = producto();
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 500, List.of());
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 500, List.of());
 
         assertThat(price.displayAmount()).isEqualByComparingTo("18.20");
         assertThat(price.discounted()).isTrue();
@@ -176,7 +177,7 @@ class DiscountOnlyOnUnitPriceTest {
         wholesale.setSurchargePct(new BigDecimal("10.00"));
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00")), wholesale);
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         // El 10 % del tramo SUSTITUYE al 40 % de margen interno del producto (28-sep-2026, manda el
         // más inmediato), así que el precio base es 11,00 —10,00 de coste más 1,00 de ese 10 %— y no

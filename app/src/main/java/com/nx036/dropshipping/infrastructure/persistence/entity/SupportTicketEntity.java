@@ -4,6 +4,8 @@ import com.nx036.dropshipping.common.infrastructure.persistence.entity.BaseEntit
 import jakarta.persistence.*;
 import lombok.*;
 
+import java.util.UUID;
+
 @Entity
 @Table(name = "support_ticket")
 @Getter
@@ -24,9 +26,9 @@ public class SupportTicketEntity extends BaseEntity {
     @Column(columnDefinition = "TEXT")
     private String body;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "order_id")
-    private CustomerOrderEntity order;
+    /** Solo el identificador: el pedido es de otro módulo. */
+    @Column(name = "order_id")
+    private UUID orderId;
 
     @Column(nullable = false, length = 20)
     @Builder.Default

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.DutyParcel;
 import com.nx036.dropshipping.application.service.CustomsDutyLinesService.Line;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.CustomsDeclarationGroupEntity;
@@ -213,7 +214,7 @@ public class CatalogDutyBadgeService {
      */
     private Line lineaDe(ProductEntity p, String countryCode) {
         return new Line(p.getId(), p.getHsCode(), declarationGroups.describeFor(p, countryCode), p.getCountryOfOrigin(),
-                1, 0, ParcelAggregator.unitWeightGrams(p, null), dimension(p, 0), dimension(p, 1), dimension(p, 2),
+                1, 0, ProductWeight.unitGrams(p, null), dimension(p, 0), dimension(p, 1), dimension(p, 2),
                 ParcelAggregator.hasBattery(p));
     }
 

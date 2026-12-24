@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.infrastructure.integration.fulfillment.FulfillmentProvider.ParcelSpec;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -19,8 +20,6 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEn
  */
 public final class ParcelAggregator {
 
-    /** Peso por unidad cuando ni la variante ni el producto lo traen (no debería ocurrir: el catálogo lo exige). */
-    private static final int FALLBACK_WEIGHT_GRAMS = 500;
     /** Tope de artículos que se expanden para repartir: el mismo que usa la aduana (CustomsDutyLinesService). */
     private static final int MAX_UNIDADES = 10_000;
 
@@ -40,7 +39,7 @@ public final class ParcelAggregator {
     /** Igual, con el valor declarado de cada unidad (céntimos USD): el reparto también parte por valor. */
     public void add(ProductEntity product, ProductVariantEntity variant, int quantity, int unitValueCents) {
         int qty = Math.max(1, quantity);
-        weightGrams = Math.addExact(weightGrams, Math.multiplyExact(unitWeightGrams(product, variant), qty));
+        weightGrams = Math.addExact(weightGrams, Math.multiplyExact(ProductWeight.unitGrams(product, variant), qty));
 
         int length = dimension(product.getLengthMm(), variant != null ? variant.getLengthMm() : null);
         int width = dimension(product.getWidthMm(), variant != null ? variant.getWidthMm() : null);
@@ -53,7 +52,7 @@ public final class ParcelAggregator {
         if (hasBattery(product)) {
             withBattery = true;
         }
-        int peso = unitWeightGrams(product, variant);
+        int peso = ProductWeight.unitGrams(product, variant);
         String group = CustomsDutyLinesService.groupOf(product);
         String clave = CustomsDutyLinesService.claveDeLineaDeDeclaracion(product.getHsCode(),
                 CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(), product.getId());
@@ -69,9 +68,10 @@ public final class ParcelAggregator {
      * peso por defecto en vez de ignorarla: dejarla fuera cotizaría el envío casi gratis.
      */
     public void addUnknown(int quantity) {
-        weightGrams = Math.addExact(weightGrams, Math.multiplyExact(FALLBACK_WEIGHT_GRAMS, Math.max(1, quantity)));
+        weightGrams = Math.addExact(weightGrams,
+                Math.multiplyExact(ProductWeight.FALLBACK_GRAMS, Math.max(1, quantity)));
         for (int q = 0; q < Math.min(Math.max(1, quantity), MAX_UNIDADES - unidades.size()); q++) {
-            unidades.add(new ParcelSplitter.Unit(0, FALLBACK_WEIGHT_GRAMS, 0, 0, 0, 0, false));
+            unidades.add(new ParcelSplitter.Unit(0, ProductWeight.FALLBACK_GRAMS, 0, 0, 0, 0, false));
         }
     }
 
@@ -179,41 +179,6 @@ public final class ParcelAggregator {
     /** El bulto agregado, listo para {@code FulfillmentProvider.quote}. */
     public ParcelSpec build() {
         return new ParcelSpec(Math.max(1, weightGrams), maxLengthMm, maxWidthMm, totalHeightMm, withBattery);
-    }
-
-    /**
-     * Peso a facturar por unidad. El orden de preferencia es lo importante y va de lo más concreto a lo
-     * más general: peso del PAQUETE de la variante (lo que de verdad se factura), su peso neto, los dos
-     * equivalentes del producto y, si nada de eso hay, la variante más pesada del catálogo.
-     */
-    public static int unitWeightGrams(ProductEntity product, ProductVariantEntity variant) {
-        int fromVariant = variant == null
-                ? 0
-                : firstPositive(variant.getPackageWeightGrams(), variant.getWeightGrams());
-        if (fromVariant > 0) {
-            return fromVariant;
-        }
-        int fromProduct = firstPositive(product.getPackageWeightGrams(), product.getWeightGrams());
-        if (fromProduct > 0) {
-            return fromProduct;
-        }
-        // El peso del catálogo vive en las VARIANTES (la báscula es por SKU), no a nivel producto. Si aún
-        // no hay variante elegida —vista previa del envío antes de escoger color/talla— se toma la más
-        // pesada en vez del valor por defecto: es el dato real del producto y no infravalora el flete.
-        int heaviestVariant = heaviestVariantGrams(product);
-        return heaviestVariant > 0 ? heaviestVariant : FALLBACK_WEIGHT_GRAMS;
-    }
-
-    /** Peso de la variante más pesada del producto, o 0 si ninguna lo tiene medido. */
-    private static int heaviestVariantGrams(ProductEntity product) {
-        if (product.getVariants() == null) {
-            return 0;
-        }
-        int heaviest = 0;
-        for (ProductVariantEntity v : product.getVariants()) {
-            heaviest = Math.max(heaviest, firstPositive(v.getPackageWeightGrams(), v.getWeightGrams()));
-        }
-        return heaviest;
     }
 
     /**

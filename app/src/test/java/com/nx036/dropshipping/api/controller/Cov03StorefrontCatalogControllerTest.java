@@ -35,6 +35,7 @@ import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductDetailQueryService;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -207,9 +208,9 @@ class Cov03StorefrontCatalogControllerTest {
      * leen solos. El canónico en dólares no puede faltar: es la base del importe de línea, que se
      * multiplica en dólares y se convierte al final.
      */
-    private static PricingService.PricedAmount precio(BigDecimal display) {
-        return new PricingService.PricedAmount(null, display, display, "EUR", "€", null, null, null, null, null, null,
-                null, null, null);
+    private static PricedAmount precio(BigDecimal display) {
+        return new PricedAmount(null, display, display, "EUR", "€", null, null, null, null, null, null, null, null,
+                null);
     }
 
     private static ProductSummaryView summary(UUID id) {

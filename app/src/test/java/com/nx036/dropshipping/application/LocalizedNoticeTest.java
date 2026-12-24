@@ -6,8 +6,7 @@ import com.nx036.dropshipping.domain.enums.NewProductsEmailLabel;
 import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 import com.nx036.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,9 +30,8 @@ import static org.mockito.Mockito.when;
 @DisplayName("Los avisos se leen en el idioma de la pantalla")
 class LocalizedNoticeTest {
 
-    private final ProductRepository products = mock(ProductRepository.class);
-    private final CategoryRepository categorias = mock(CategoryRepository.class);
-    private final LocalizedNotice notices = new LocalizedNotice(products, categorias);
+    private final CatalogNames names = mock(CatalogNames.class);
+    private final LocalizedNotice notices = new LocalizedNotice(names);
 
     private static PlatformNotification aviso(String kind, Map<String, Object> data) {
         return PlatformNotification.builder().id(UUID.randomUUID()).eventType(kind).title("Título guardado")
@@ -88,15 +86,15 @@ class LocalizedNoticeTest {
 
         assertThat(lee("de", message)).usingRecursiveComparison().isEqualTo(message);
         assertThat(lee("de", aviso(null, null)).getTitle()).isEqualTo("Título guardado");
-        verifyNoInteractions(products, categorias);
+        verifyNoInteractions(names, names);
     }
 
     @Test
     void productsAndCategoryAreReadTranslatedElseStoredRemains() {
         UUID category = UUID.randomUUID();
-        when(products.titlesBySlug(Set.of("a", "b"), "de"))
+        when(names.titlesBySlug(Set.of("a", "b"), "de"))
                 .thenReturn(List.<Object[]>of(new Object[]{"a", "Schwarzes Hemd"}, new Object[]{"b", " "}));
-        when(categorias.namesById(Set.of(category), "de"))
+        when(names.categoryNames(Set.of(category), "de"))
                 .thenReturn(List.<Object[]>of(new Object[]{category, "Kleidung"}));
         Map<String, Object> data = Map.of("groups",
                 List.of(Map.of("categoryId", category.toString(), "name", "Ropa", "products",
@@ -117,7 +115,7 @@ class LocalizedNoticeTest {
 
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", data)).getPayload().toString()).contains("X");
         assertThat(lee("es", aviso("VIEWED_PRODUCTS", Map.of("otra", 1))).getPayload()).containsEntry("otra", 1);
-        verifyNoInteractions(categorias);
+        verifyNoInteractions(names);
     }
 
     /** Una campaña o un aviso de afiliado no se pueden rehacer desde el tipo: por eso guardan sus ocho textos. */

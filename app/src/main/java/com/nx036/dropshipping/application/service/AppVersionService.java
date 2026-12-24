@@ -2,9 +2,9 @@ package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
-import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.AppReleaseEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AppReleaseRepository;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +36,7 @@ public class AppVersionService {
     public AppVersion get(String platform) {
         String clave = normaliza(platform);
         return releases.findById(clave == null ? "" : clave).map(AppVersionService::vista)
-                .orElseThrow(() -> new NotFoundException(ExtrasErrorCode.APP_RELEASE_NOT_FOUND));
+                .orElseThrow(() -> new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
     }
 
     /**
@@ -47,16 +47,16 @@ public class AppVersionService {
     public AppVersion update(String platform, Integer latest, Integer min, String storeUrl, String updatedBy) {
         String clave = normaliza(platform);
         if (clave == null || !PLATFORMS.contains(clave)) {
-            throw new ArgumentException(ExtrasErrorCode.APP_PLATFORM_INVALID);
+            throw new ArgumentException(MessagingErrorCode.APP_PLATFORM_INVALID);
         }
         if (latest == null || min == null || latest < 0 || min < 0) {
-            throw new ArgumentException(ExtrasErrorCode.APP_VERSION_NOT_INTEGER);
+            throw new ArgumentException(MessagingErrorCode.APP_VERSION_NOT_INTEGER);
         }
         if (min > latest) {
-            throw new ArgumentException(ExtrasErrorCode.APP_MINIMUM_ABOVE_LATEST);
+            throw new ArgumentException(MessagingErrorCode.APP_MINIMUM_ABOVE_LATEST);
         }
         if (!esHttps(storeUrl)) {
-            throw new ArgumentException(ExtrasErrorCode.APP_STORE_URL_NOT_HTTPS);
+            throw new ArgumentException(MessagingErrorCode.APP_STORE_URL_NOT_HTTPS);
         }
         AppReleaseEntity fila = releases.findById(clave)
                 .orElseGet(() -> AppReleaseEntity.builder().platform(clave).build());

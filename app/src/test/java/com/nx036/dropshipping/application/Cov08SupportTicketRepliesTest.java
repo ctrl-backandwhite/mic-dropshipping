@@ -14,9 +14,8 @@ import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.domain.repository.SupportTicketRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupportTicketReplyEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupportTicketReplyJpaRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -208,8 +207,8 @@ class Cov08SupportTicketRepliesTest {
         assertThat(notice.getValue().getEventType()).isEqualTo("SUPPORT_REPLY");
         assertThat(notice.getValue().getTitle()).contains("No me llega");
 
-        PlatformNotification inGerman = new LocalizedNotice(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("de", List.of(notice.getValue())).getFirst();
+        PlatformNotification inGerman = new LocalizedNotice(mock(CatalogNames.class))
+                .en("de", List.of(notice.getValue())).getFirst();
         assertThat(inGerman.getTitle())
                 .startsWith(ServiceNoticeLabel.SUPPORT_REPLY_TITLE.of("de", Map.of("subject", "No me llega")));
         assertThat(inGerman.getBody()).as("lo que escribe el agente no se toca").isEqualTo("Ya está en camino");

@@ -31,11 +31,11 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.common.infrastructure.integration.payment.PaymentClientHolder;
 import com.nx036.dropshipping.common.infrastructure.security.CdnGeolocation;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.identity.domain.enums.IdentityMessage;
-import com.nx036.dropshipping.infrastructure.integration.payment.PaymentClientFilter;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleIdTokenVerifier;
 import com.nx036.dropshipping.infrastructure.security.oauth.GoogleOAuth2SuccessHandler;
@@ -268,7 +268,7 @@ public class AuthUseCaseImpl implements AuthUseCase {
 
     /** La web se identifica con {@code X-Client: web}; la app, con {@code mobile}, y los scripts no mandan nada. */
     private static boolean esLaWeb(HttpServletRequest req) {
-        return "web".equalsIgnoreCase(req.getHeader(PaymentClientFilter.HEADER));
+        return "web".equalsIgnoreCase(req.getHeader(PaymentClientHolder.HEADER));
     }
 
     /** Los testigos se quedan en el servidor: al navegador le llegan las cookies y el perfil, nada más. */

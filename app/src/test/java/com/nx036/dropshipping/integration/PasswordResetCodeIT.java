@@ -61,7 +61,7 @@ class PasswordResetCodeIT extends BaseIntegration {
         userUseCase.requestPasswordReset(EMAIL);
 
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueue, atLeastOnce()).enqueue(eq(EMAIL), anyString(), anyString(), vars.capture());
+        verify(emailQueue, atLeastOnce()).send(eq(EMAIL), anyString(), anyString(), vars.capture());
         Matcher m = SIX_DIGITS.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).isTrue();
         codigo = m.group();

@@ -1,6 +1,8 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.domain.model.ShippingOption;
@@ -417,7 +419,7 @@ public class CheckoutPreviewService {
         ProductVariantEntity v = it.variantId() == null
                 ? null
                 : p.getVariants().stream().filter(x -> it.variantId().equals(x.getId())).findFirst().orElse(null);
-        PricingService.PricedAmount priced = withTier(p, v, it, unitsPerProduct, ladders);
+        PricedAmount priced = withTier(p, v, it, unitsPerProduct, ladders);
         BigDecimal original = priced.originalRetailUsd() != null ? priced.originalRetailUsd() : priced.retailUsd();
         return original == null ? null : original.setScale(2, RoundingMode.HALF_UP).movePointRight(2).intValueExact();
     }
@@ -525,8 +527,8 @@ public class CheckoutPreviewService {
      * igual que la cesta y que el cobro. Cuando cada pantalla resolvía el tramo por su cuenta —o no lo
      * resolvía— el resumen del checkout anunciaba un total y la pasarela cobraba otro.
      */
-    private PricingService.PricedAmount withTier(ProductEntity p, ProductVariantEntity v, Line it,
-            Map<UUID, Integer> unitsPerProduct, Map<UUID, List<ProductPriceTierEntity>> ladders) {
+    private PricedAmount withTier(ProductEntity p, ProductVariantEntity v, Line it, Map<UUID, Integer> unitsPerProduct,
+            Map<UUID, List<ProductPriceTierEntity>> ladders) {
         int unidades = unitsPerProduct.getOrDefault(p.getId(), Math.clamp(it.quantity(), 1, MAX_LINE_QUANTITY));
         return pricingService.priceFor(p, v, unidades, ladders.getOrDefault(p.getId(), List.of()));
     }
@@ -574,9 +576,8 @@ public class CheckoutPreviewService {
             valuePerLine.put(it, unit == null ? 0 : unit);
             out.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(),
                     declarationGroups.describeFor(p, country), p.getCountryOfOrigin(), Math.max(1, it.quantity()),
-                    unit == null ? 0 : unit, ParcelAggregator.unitWeightGrams(p, v), dimension(p, v, 0),
-                    dimension(p, v, 1), dimension(p, v, 2), ParcelAggregator.hasBattery(p),
-                    CustomsDutyLinesService.groupOf(p)));
+                    unit == null ? 0 : unit, ProductWeight.unitGrams(p, v), dimension(p, v, 0), dimension(p, v, 1),
+                    dimension(p, v, 2), ParcelAggregator.hasBattery(p), CustomsDutyLinesService.groupOf(p)));
         }
         return out;
     }

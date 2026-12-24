@@ -6,7 +6,7 @@ import com.nx036.dropshipping.api.dto.StorefrontViews.CartQuoteOut;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
 import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;

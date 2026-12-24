@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -72,7 +73,7 @@ class SurchargeOnTopOfDiscountTest {
     @Test
     @DisplayName("el precio base se compone como la hoja del titular: 20 + 1 + 5,20 + 1,72 = 27,92")
     void theBasePriceIsTheSheetOne() {
-        PricingService.PricedAmount price = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
+        PricedAmount price = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
 
         // Se leen las LÍNEAS DEL DESGLOSE, que son las que ve el administrador y las que suman el
         // precio base. Los campos en dólares siguen llevando el margen dentro: son el importe que se
@@ -136,8 +137,8 @@ class SurchargeOnTopOfDiscountTest {
     @Test
     @DisplayName("la campaña regala el margen de ganancia y se para en el precio base")
     void theCampaignOnlyGivesAwayTheProfitMargin() {
-        PricingService.PricedAmount withIt = withCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
-        PricingService.PricedAmount withoutIt = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
+        PricedAmount withIt = withCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
+        PricedAmount withoutIt = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
 
         // Con campaña se paga el precio base pelado; sin ella, el precio base más el margen.
         assertThat(withIt.displayAmount()).isEqualByComparingTo("27.92");
@@ -156,7 +157,7 @@ class SurchargeOnTopOfDiscountTest {
     @Test
     @DisplayName("sin campaña el precio no se mueve ni un céntimo")
     void withoutCampaignNothingChanges() {
-        PricingService.PricedAmount price = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
+        PricedAmount price = withoutCampaign.priceFor(productFromTheSheet(new BigDecimal("8.600")));
 
         // 20 + 1 + 5,20 + 1,72 = 27,92 de precio base, y el margen de ganancia entero encima.
         assertThat(new BigDecimal(price.basePriceFormatted())).isEqualByComparingTo("27.92");

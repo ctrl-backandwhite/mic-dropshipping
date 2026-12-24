@@ -11,8 +11,7 @@ import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.domain.repository.UserRepository;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -290,8 +289,8 @@ class Cov03NotificationMailboxTest {
         verify(notificationRepository).save(created.capture());
         assertThat(created.getValue().getUserId()).isEqualTo(requester);
         assertThat(created.getValue().getEventType()).isEqualTo("SUPPORT_STATUS_RESOLVED");
-        PlatformNotification enFrances = new LocalizedNotice(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("fr", List.of(created.getValue())).getFirst();
+        PlatformNotification enFrances = new LocalizedNotice(mock(CatalogNames.class))
+                .en("fr", List.of(created.getValue())).getFirst();
         assertThat(enFrances.getTitle()).isNotBlank().isNotEqualTo(created.getValue().getTitle());
         assertThat(enFrances.getBody()).isNotBlank().isNotEqualTo(created.getValue().getBody());
         assertThat(created.getValue().getChannel()).isEqualTo("IN_APP");

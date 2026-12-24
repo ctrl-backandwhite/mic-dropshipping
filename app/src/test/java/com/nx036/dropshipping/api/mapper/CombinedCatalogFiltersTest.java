@@ -3,6 +3,7 @@ package com.nx036.dropshipping.api.mapper;
 import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductSearchService;
@@ -268,9 +269,9 @@ class CombinedCatalogFiltersTest {
         return p;
     }
 
-    private static PricingService.PricedAmount precio(BigDecimal displayAmount) {
-        return new PricingService.PricedAmount(null, null, displayAmount, "EUR", "€", null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    private static PricedAmount precio(BigDecimal displayAmount) {
+        return new PricedAmount(null, null, displayAmount, "EUR", "€", null, null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static ProductSummaryView summary(ProductEntity p) {

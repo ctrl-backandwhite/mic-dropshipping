@@ -60,7 +60,7 @@ class ActivationWithCodeIT extends BaseIntegration {
     @SuppressWarnings("unchecked")
     private String lastCode() {
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueue, atLeastOnce()).enqueue(eq(email), anyString(), anyString(), vars.capture());
+        verify(emailQueue, atLeastOnce()).send(eq(email), anyString(), anyString(), vars.capture());
         Matcher m = CODIGO.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).isTrue();
         return m.group(1);

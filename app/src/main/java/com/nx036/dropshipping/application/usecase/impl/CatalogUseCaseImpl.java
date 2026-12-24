@@ -51,6 +51,7 @@ import com.nx036.dropshipping.application.service.TranslatedText;
 import com.nx036.dropshipping.application.service.VariantMeasures;
 import com.nx036.dropshipping.application.service.VariantSignature;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -69,7 +70,6 @@ import com.nx036.dropshipping.domain.enums.ReviewSource;
 import com.nx036.dropshipping.domain.enums.VariantAxis;
 import com.nx036.dropshipping.domain.model.Product;
 import com.nx036.dropshipping.domain.repository.ProductRepository;
-import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
 import com.nx036.dropshipping.infrastructure.integration.bus.CatalogoBusService;
 import com.nx036.dropshipping.infrastructure.integration.search.CategoryIndexer;
 import com.nx036.dropshipping.infrastructure.integration.search.ProductIndexer;
@@ -226,7 +226,7 @@ public class CatalogUseCaseImpl implements CatalogUseCase {
      * Avisa a las demás réplicas de que un precio cambió: sus cachés de precio son locales y sin esto
      * servirían el precio viejo hasta que caducara la entrada.
      */
-    private final CrossReplicaPriceInvalidation priceInvalidation;
+    private final PriceInvalidation priceInvalidation;
     private final CategoryIndexer categoryIndexer;
     private final ProductAttributeRepository productAttributeRepository;
     private final ProductSpecificationRepository productSpecificationRepository;

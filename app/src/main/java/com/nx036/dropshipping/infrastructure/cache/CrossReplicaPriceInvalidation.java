@@ -2,6 +2,7 @@ package com.nx036.dropshipping.infrastructure.cache;
 
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import jakarta.annotation.PostConstruct;
 import jakarta.annotation.PreDestroy;
 import lombok.extern.slf4j.Slf4j;
@@ -67,7 +68,7 @@ import static com.nx036.dropshipping.infrastructure.cache.CacheConfig.CACHE_PROD
  */
 @Slf4j
 @Component
-public class CrossReplicaPriceInvalidation implements MessageListener {
+public class CrossReplicaPriceInvalidation implements MessageListener, PriceInvalidation {
 
     /** Canal pub/sub de Redis. */
     static final String CANAL = "nexadrop:precio:invalidado";
@@ -145,6 +146,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener {
      * Avisa a las demás réplicas de que el precio cambió. Con una transacción en curso espera a su commit;
      * sin ella, avisa en el acto.
      */
+    @Override
     public void publishAfterCommit() {
         afterCommit(this::publish);
     }
@@ -171,6 +173,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener {
      * Para quien edita UN producto: tras el commit tira sus precios y las fichas y listados, aquí y en las demás
      * réplicas. Los precios de los demás productos no dependen de él y se conservan.
      */
+    @Override
     public void invalidateProductAfterCommit(UUID productId) {
         afterCommit(() -> invalidateProducts(Set.of(productId)));
     }
@@ -179,6 +182,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener {
      * Para quien cambia algo que va dentro de la ficha SIN ser un precio, como la dirección de una imagen: tira
      * fichas y listados en todas las réplicas y deja los precios donde están.
      */
+    @Override
     public void invalidateProductSheets() {
         vacia(SHEET_CACHES);
         envia(instance + SEPARATOR + SHEETS_ONLY);
@@ -211,6 +215,7 @@ public class CrossReplicaPriceInvalidation implements MessageListener {
      * Con una transacción en curso la nota espera a su commit: si el volcado corriese antes, las réplicas
      * recargarían el precio viejo y lo volverían a cachear.
      */
+    @Override
     public void recordPriceChange(Collection<UUID> products) {
         List<UUID> cambiados = products.stream().filter(Objects::nonNull).toList();
         if (!cambiados.isEmpty()) {

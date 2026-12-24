@@ -18,6 +18,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.domain.enums.NoShippingReason;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
@@ -167,8 +168,8 @@ class OrderSavesTheCarrierTest {
         p.setStatus(ProductStatus.ACTIVE);
         when(productRepository.findById(PRODUCT)).thenReturn(Optional.of(p));
         when(pricingService.priceFor(any(), any(), anyInt(), any()))
-                .thenReturn(new PricingService.PricedAmount(new BigDecimal("1.34"), new BigDecimal("10.00"),
-                        new BigDecimal("10.00"), "USD", "$", null, null, null, null, null, null, null, null, null));
+                .thenReturn(new PricedAmount(new BigDecimal("1.34"), new BigDecimal("10.00"), new BigDecimal("10.00"),
+                        "USD", "$", null, null, null, null, null, null, null, null, null));
 
         when(router.anyReaches(anyString())).thenReturn(true);
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 767, "Transportista",

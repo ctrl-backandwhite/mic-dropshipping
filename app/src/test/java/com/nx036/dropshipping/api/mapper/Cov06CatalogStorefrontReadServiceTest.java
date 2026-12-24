@@ -9,6 +9,7 @@ import com.nx036.dropshipping.application.service.AppHiddenCategories;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.ProductViewHistoryService;
 import com.nx036.dropshipping.application.service.PromotionService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
@@ -103,7 +104,7 @@ class Cov06CatalogStorefrontReadServiceTest {
         // El listado consulta reachFilter en cada llamada; sin promoción activa devuelve vacío (sin filtro).
         org.mockito.Mockito.lenient().when(promotionService.reachFilter(org.mockito.ArgumentMatchers.any()))
                 .thenReturn(java.util.Optional.empty());
-        PricingService.PricedAmount sale = org.mockito.Mockito.mock(PricingService.PricedAmount.class);
+        PricedAmount sale = org.mockito.Mockito.mock(PricedAmount.class);
         org.mockito.Mockito.lenient().when(sale.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
         org.mockito.Mockito.lenient().when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(),
                 org.mockito.ArgumentMatchers.any(ProductVariantEntity.class))).thenReturn(sale);
@@ -524,8 +525,8 @@ class Cov06CatalogStorefrontReadServiceTest {
         when(pricingService.priceFor(c)).thenReturn(precio(new BigDecimal("10.00")));
         for (ProductEntity p : List.of(a, b, c)) {
             String slug = p.getSlug();
-            when(productMapper.toSummary(eq(p), eq("es"), any())).thenAnswer(
-                    inv -> summary(slug, ((PricingService.PricedAmount) inv.getArgument(2)).displayAmount()));
+            when(productMapper.toSummary(eq(p), eq("es"), any()))
+                    .thenAnswer(inv -> summary(slug, ((PricedAmount) inv.getArgument(2)).displayAmount()));
         }
 
         PageResponse<ProductSummaryView> pagina = service.productListFull(0, 20, "es",
@@ -723,9 +724,9 @@ class Cov06CatalogStorefrontReadServiceTest {
      * <p>El filtro de precio del listado mira el PRECIO, no la vista: desde el 22-oct-2026 se
      * tarifica antes de construir el resumen para no construir 5.000 y quedarse con 36.
      */
-    private static PricingService.PricedAmount precio(BigDecimal displayAmount) {
-        return new PricingService.PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null,
-                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
+    private static PricedAmount precio(BigDecimal displayAmount) {
+        return new PricedAmount(null, null, displayAmount, "EUR", "\u20ac", null, null, null, null, null, null, null,
+                null, null, null, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     private static ProductSummaryView summary(String slug, BigDecimal displayPrice) {
@@ -741,8 +742,7 @@ class Cov06CatalogStorefrontReadServiceTest {
     void theVariantNeverShowsTheSupplierCost() {
         ProductVariantEntity v = variant("SKU-A", true);
         v.setPrice(new java.math.BigDecimal("5.38")); // coste CNY 1688
-        PricingService.PricedAmount sale = org.mockito.Mockito.mock(PricingService.PricedAmount.class,
-                org.mockito.Mockito.RETURNS_DEEP_STUBS);
+        PricedAmount sale = org.mockito.Mockito.mock(PricedAmount.class, org.mockito.Mockito.RETURNS_DEEP_STUBS);
         when(sale.displayAmount()).thenReturn(new java.math.BigDecimal("2.70"));
         when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.eq(v)))
                 .thenReturn(sale);

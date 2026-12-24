@@ -18,6 +18,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.domain.model.Order;
@@ -210,8 +211,8 @@ class OrderMarginCountryTest {
     private void unitPrice(BigDecimal retailUsd) {
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenAnswer(inv -> {
             countriesAtPricing.add(PricingCountryHolder.get());
-            return new PricingService.PricedAmount(new BigDecimal("1.34"), retailUsd, retailUsd, "USD", "$", null, null,
-                    null, null, null, null, null, null, null);
+            return new PricedAmount(new BigDecimal("1.34"), retailUsd, retailUsd, "USD", "$", null, null, null, null,
+                    null, null, null, null, null);
         });
     }
 

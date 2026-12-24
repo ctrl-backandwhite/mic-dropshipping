@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -76,7 +77,7 @@ class InternalPercentageMarginTest {
         // tiene que salir lo mismo, o el cambio de nombre habría movido el precio de 263 productos.
         ProductEntity p = producto(new BigDecimal("50"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
         assertThat(price.displayAmount()).isEqualByComparingTo("37");
     }
@@ -89,7 +90,7 @@ class InternalPercentageMarginTest {
         ProductEntity p = producto(new BigDecimal("50"));
         p.getVariants().get(0).setPrice(new BigDecimal("30"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
         // 30 de coste + 15 de margen (50 %) + 10 de envío = 55.
         assertThat(price.displayAmount()).isEqualByComparingTo("55");
@@ -105,7 +106,7 @@ class InternalPercentageMarginTest {
         // real siempre lo trae; el que no lo traiga se comporta como antes con el importe a nulo.
         ProductEntity p = producto(null);
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
         // 18 de coste + 0 + 10 de envío = 28.
         assertThat(price.displayAmount()).isEqualByComparingTo("28");
@@ -116,7 +117,7 @@ class InternalPercentageMarginTest {
     void zeroPercentIsRespected() {
         ProductEntity p = producto(BigDecimal.ZERO);
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
         // 18 de coste + 0 de margen + 10 de envío = 28.
         assertThat(price.displayAmount()).isEqualByComparingTo("28");
@@ -134,7 +135,7 @@ class InternalPercentageMarginTest {
                 com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity.builder().product(p)
                         .minQty(100).unitPrice(new BigDecimal("9")).build());
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         // Coste 9 (la mitad por el tramo) + 4,50 de margen + 10 de envío = 23,50.
         assertThat(price.displayAmount()).isEqualByComparingTo("23.50");

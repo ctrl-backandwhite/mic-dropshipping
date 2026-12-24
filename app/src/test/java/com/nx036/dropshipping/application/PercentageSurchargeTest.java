@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -101,7 +102,7 @@ class PercentageSurchargeTest {
     void theSurchargeCarriesNoMargin() {
         ProductEntity p = productWith(new BigDecimal("10.00"), new BigDecimal("30.00"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         // 10,00 de base + 3,00 de recargo = 13,00 exactos.
         assertThat(price.surchargeUsd()).isEqualByComparingTo("3.00");
@@ -120,7 +121,7 @@ class PercentageSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
                 tramo(p, 100, new BigDecimal("10.00"), new BigDecimal("5.00")));
 
-        PricingService.PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         // El 5 % del tramo sobre un coste de 10,00 son 0,50; con el 30 % del producto serían 3,00.
         //
@@ -140,7 +141,7 @@ class PercentageSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
                 tramo(p, 100, new BigDecimal("10.00"), null));
 
-        PricingService.PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         assertThat(hundred.surchargeUsd()).isEqualByComparingTo("3.00");
     }
@@ -154,7 +155,7 @@ class PercentageSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
                 tramo(p, 100, new BigDecimal("10.00"), BigDecimal.ZERO));
 
-        PricingService.PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         assertThat(hundred.surchargeUsd()).isEqualByComparingTo("0");
     }
@@ -167,7 +168,7 @@ class PercentageSurchargeTest {
         // que solo pretende cambiar la unidad en la que se guarda un número.
         ProductEntity p = productWith(new BigDecimal("10.00"), null);
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         assertThat(price.surchargeUsd()).isEqualByComparingTo("0");
         assertThat(price.displayAmount()).isEqualByComparingTo("10.00");
@@ -186,8 +187,8 @@ class PercentageSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
                 tramo(p, 100, new BigDecimal("8.00"), null));
 
-        PricingService.PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
-        PricingService.PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
+        PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
+        PricedAmount hundred = pricingService.priceFor(p, p.getVariants().get(0), 100, ladder);
 
         // El coste baja de 10,00 a 8,00 —el 80 %— y el recargo de 3,00 a 2,40, el mismo 80 %.
         assertThat(one.surchargeUsd()).isEqualByComparingTo("3.00");
@@ -210,7 +211,7 @@ class PercentageSurchargeTest {
     void aFourDigitSurcharge() {
         ProductEntity p = productWith(new BigDecimal("7.10"), new BigDecimal("1098.592"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         // El importe que tenía esa ficha eran 78,00, y vuelve a salir 78,00 AL CÉNTIMO. No al bit: el
         // traslado guarda el porcentaje con tres decimales —1.098,592 en vez de 1.098,59154929…— y esa

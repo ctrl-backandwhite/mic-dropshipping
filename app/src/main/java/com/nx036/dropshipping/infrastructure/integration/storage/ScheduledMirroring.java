@@ -1,6 +1,6 @@
 package com.nx036.dropshipping.infrastructure.integration.storage;
 
-import com.nx036.dropshipping.infrastructure.cache.CrossReplicaPriceInvalidation;
+import com.nx036.dropshipping.catalog.application.port.PriceInvalidation;
 import lombok.RequiredArgsConstructor;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -26,7 +26,7 @@ public class ScheduledMirroring {
     static final Duration BETWEEN_NOTICES = Duration.ofSeconds(15);
 
     private final ImageMirrorService mirroring;
-    private final CrossReplicaPriceInvalidation invalidation;
+    private final PriceInvalidation invalidation;
 
     private Instant lastNotice = Instant.EPOCH;
 

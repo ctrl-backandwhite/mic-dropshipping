@@ -62,7 +62,7 @@ class DomesticShippingPerVariantTest {
         PricingService pricingService = new PricingService(currencyService, noPromotions, marginService, customs,
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
 
-        productMapper = new ProductMapper(supplierMapper, pricingService, currencyService, marginService,
+        productMapper = new ProductMapper(supplierMapper, pricingService, currencyService,
                 mock(com.nx036.dropshipping.application.service.EuComplianceService.class));
     }
 

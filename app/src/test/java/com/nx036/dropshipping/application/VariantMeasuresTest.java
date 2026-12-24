@@ -3,8 +3,8 @@ package com.nx036.dropshipping.application;
 import com.nx036.dropshipping.api.dto.in.AdminMedidasDtoIn;
 import com.nx036.dropshipping.api.dto.in.AdminMedidasDtoIn.PackageBox;
 import com.nx036.dropshipping.api.dto.in.AdminMedidasDtoIn.VariantData;
-import com.nx036.dropshipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.application.service.VariantMeasures;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -71,7 +71,7 @@ class VariantMeasuresTest {
 
         aplica(null, peso(l, 420));
 
-        assertThat(ParcelAggregator.unitWeightGrams(product, l)).isEqualTo(420);
+        assertThat(ProductWeight.unitGrams(product, l)).isEqualTo(420);
         assertThat(l.getWeightGrams()).isEqualTo(375);
     }
 

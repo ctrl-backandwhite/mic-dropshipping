@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductVariantEntity;
@@ -76,7 +77,7 @@ class DiscountDoesNotTouchSubsidiesTest {
     void theDiscountDoesNotTouchThePots() {
         ProductEntity p = producto(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         // Precio base = 10 de coste + 5 de margen interno (50 %) = 15. Rebajado un 30 % → 10,50.
         // Más las dos bolsas intactas, 4 + 3 = 7 → 17,50.
@@ -94,7 +95,7 @@ class DiscountDoesNotTouchSubsidiesTest {
     void whatWouldHaveBeenLost() {
         ProductEntity p = producto(new BigDecimal("10.00"), new BigDecimal("4.00"), new BigDecimal("3.00"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         // Lo que daba antes: (15 + 7) × 0,70 = 15,40. Ahora 17,50. La diferencia es justo el 30 % de
         // las bolsas: 7 × 0,30 = 2,10.
@@ -108,7 +109,7 @@ class DiscountDoesNotTouchSubsidiesTest {
         // llevan bolsa, que son la inmensa mayoría del catálogo.
         ProductEntity p = producto(new BigDecimal("10.00"), BigDecimal.ZERO, BigDecimal.ZERO);
 
-        PricingService.PricedAmount price = pricingService.priceFor(p);
+        PricedAmount price = pricingService.priceFor(p);
 
         assertThat(price.displayAmount()).isEqualByComparingTo("10.50");
     }

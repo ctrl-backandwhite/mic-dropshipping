@@ -6,8 +6,8 @@ import com.nx036.dropshipping.api.dto.in.DeleteAccountConfirmDtoIn;
 import com.nx036.dropshipping.api.dto.in.UpdateProfileDtoIn;
 import com.nx036.dropshipping.api.dto.out.MeDtoOut;
 import com.nx036.dropshipping.application.service.DeviceSessionService;
-import com.nx036.dropshipping.application.service.PersonalDataExportService;
 import com.nx036.dropshipping.application.usecase.AuthUseCase;
+import com.nx036.dropshipping.identity.application.port.PersonalDataExport;
 import com.nx036.dropshipping.infrastructure.security.jwt.UserTokenService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +35,7 @@ public class MeController implements MeApi {
 
     private final AuthUseCase authUseCase;
     private final DeviceSessionService deviceSessionService;
-    private final PersonalDataExportService personalDataExportService;
+    private final PersonalDataExport personalDataExport;
 
     @Override
     public ResponseEntity<MeDtoOut> me(Authentication authentication) {
@@ -73,7 +73,7 @@ public class MeController implements MeApi {
         // Descarga como fichero: el derecho de portabilidad pide un formato que la persona pueda
         // llevarse a otro servicio, no una pantalla que mirar.
         return ResponseEntity.ok().header("Content-Disposition", "attachment; filename=\"mis-datos.json\"")
-                .body(personalDataExportService.export(UUID.fromString(authentication.getName())));
+                .body(personalDataExport.export(UUID.fromString(authentication.getName())));
     }
 
     @Override

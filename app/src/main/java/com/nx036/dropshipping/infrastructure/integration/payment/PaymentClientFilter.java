@@ -28,13 +28,11 @@ import java.io.IOException;
 @Order(Ordered.HIGHEST_PRECEDENCE + 31)
 public class PaymentClientFilter extends OncePerRequestFilter {
 
-    public static final String HEADER = "X-Client";
-
     @Override
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         try {
-            PaymentClientHolder.set(req.getHeader(HEADER));
+            PaymentClientHolder.set(req.getHeader(PaymentClientHolder.HEADER));
             chain.doFilter(req, res);
         } finally {
             PaymentClientHolder.clear();

@@ -2,6 +2,7 @@ package com.nx036.dropshipping.application;
 
 import com.nx036.dropshipping.application.service.ExternalShopSheet;
 import com.nx036.dropshipping.application.service.PricingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
@@ -52,7 +53,7 @@ class ExternalShopSheetTest {
         ProductEntity product = producto(ProductStatus.ACTIVE, text("es", "Camisa", "Lino"));
         divisa("MXN");
         List<String> context = new ArrayList<>();
-        PricingService.PricedAmount price = mock(PricingService.PricedAmount.class);
+        PricedAmount price = mock(PricedAmount.class);
         when(price.displayAmount()).thenReturn(new BigDecimal("350.00"));
         when(pricingService.priceFor(product, (ProductVariantEntity) null)).thenAnswer(inv -> {
             context.add(CurrencyHolder.get() + " " + PricingCountryHolder.get() + " " + PricingChannelHolder.get());
@@ -117,7 +118,7 @@ class ExternalShopSheetTest {
 
     private void withPrice(ProductEntity product) {
         divisa("EUR");
-        PricingService.PricedAmount price = mock(PricingService.PricedAmount.class);
+        PricedAmount price = mock(PricedAmount.class);
         when(price.displayAmount()).thenReturn(BigDecimal.TEN);
         when(pricingService.priceFor(product, (ProductVariantEntity) null)).thenReturn(price);
     }

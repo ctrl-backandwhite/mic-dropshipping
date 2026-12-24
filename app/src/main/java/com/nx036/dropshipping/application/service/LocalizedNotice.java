@@ -8,8 +8,7 @@ import com.nx036.dropshipping.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.domain.enums.ShipmentPhaseMessage;
 import com.nx036.dropshipping.domain.enums.ViewedProductsEmailLabel;
 import com.nx036.dropshipping.domain.model.PlatformNotification;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -51,8 +50,7 @@ public class LocalizedNotice {
     private static final String TITLE = "title";
     private static final String BODY = "body";
 
-    private final ProductRepository productRepository;
-    private final CategoryRepository categoryRepository;
+    private final CatalogNames catalogNames;
 
     public List<PlatformNotification> en(String lang, List<PlatformNotification> notices) {
         Map<String, String> titulos = productTitles(lang, notices);
@@ -155,7 +153,7 @@ public class LocalizedNotice {
                 slugs.add(slug);
             }
         }
-        return slugs.isEmpty() ? Map.of() : byKey(productRepository.titlesBySlug(slugs, lang));
+        return slugs.isEmpty() ? Map.of() : byKey(catalogNames.titlesBySlug(slugs, lang));
     }
 
     private Map<String, String> categoryNames(String lang, List<PlatformNotification> notices) {
@@ -166,7 +164,7 @@ public class LocalizedNotice {
                 ids.add(id);
             }
         }
-        return ids.isEmpty() ? Map.of() : byKey(categoryRepository.namesById(ids, lang));
+        return ids.isEmpty() ? Map.of() : byKey(catalogNames.categoryNames(ids, lang));
     }
 
     private static Map<String, String> byKey(List<Object[]> rows) {

@@ -7,7 +7,7 @@ import com.nx036.dropshipping.api.dto.CatalogDtos.VariantValueView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;

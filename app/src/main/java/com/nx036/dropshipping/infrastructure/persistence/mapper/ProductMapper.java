@@ -9,9 +9,8 @@ import com.nx036.dropshipping.api.dto.CatalogDtos.VariantOptionView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.VariantValueView;
 import com.nx036.dropshipping.api.dto.CatalogDtos.VariantView;
 import com.nx036.dropshipping.application.service.EuComplianceService;
-import com.nx036.dropshipping.application.service.MarginService;
-import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
+import com.nx036.dropshipping.catalog.application.port.ProductPricing;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.VariantAxisLabel;
@@ -39,9 +38,8 @@ import java.util.Optional;
 public class ProductMapper {
 
     private final SupplierMapper supplierMapper;
-    private final PricingService pricingService;
+    private final ProductPricing pricingService;
     private final CurrencyRateService currencyRateService;
-    private final MarginService marginService;
     private final EuComplianceService euComplianceService;
 
     public ProductSummaryView toSummary(ProductEntity p, String language) {

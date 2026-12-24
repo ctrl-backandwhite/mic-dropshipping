@@ -5,6 +5,7 @@ import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.application.port.PersonalDataExport;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserAddressEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import lombok.RequiredArgsConstructor;
@@ -30,7 +31,7 @@ import java.util.UUID;
  */
 @Service
 @RequiredArgsConstructor
-public class PersonalDataExportService {
+public class PersonalDataExportService implements PersonalDataExport {
 
     private final UserRepository userRepository;
     private final UserAddressRepository addressRepository;
@@ -38,6 +39,7 @@ public class PersonalDataExportService {
 
     /** Lo que se entrega al usuario. Mapa ordenado para que el fichero se lea de arriba abajo. */
     @Transactional(readOnly = true)
+    @Override
     public Map<String, Object> export(UUID userId) {
         User user = userRepository.getById(userId);
         Map<String, Object> out = new LinkedHashMap<>();

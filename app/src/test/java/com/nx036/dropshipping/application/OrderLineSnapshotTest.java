@@ -21,6 +21,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -167,7 +168,7 @@ class OrderLineSnapshotTest {
     }
 
     private void pricedAt(String retailUsd) {
-        PricingService.PricedAmount priced = new PricingService.PricedAmount(new BigDecimal("10.00"),
+        PricedAmount priced = new PricedAmount(new BigDecimal("10.00"),
                 retailUsd == null ? null : new BigDecimal(retailUsd), null, "USD", "$", null, null, null, null, null,
                 null, null, null, null);
         when(pricingService.priceFor(any(), any(), anyInt(), any())).thenReturn(priced);

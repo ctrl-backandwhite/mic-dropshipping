@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.InvoiceService.PlanInvoiceData
 import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.SubscriptionNotificationService;
 import com.nx036.dropshipping.application.usecase.UserUseCase;
+import com.nx036.dropshipping.common.domain.enums.EmailNote;
 import com.nx036.dropshipping.domain.enums.InvoiceLabel;
 import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -83,7 +84,7 @@ class EmailOrderContentIT extends EmailITSupport {
         String html = htmlBody(message);
         assertThat(subjectOf(message)).isEqualTo(OrderEmailLabel.PLACED_TITLE.of("es"));
         assertThat(html).contains(order.getOrderNumber()).contains(OrderEmailLabel.CTA_VIEW_ORDER.of("es"))
-                .contains("http://localhost:3003/orders/" + order.getId()).contains(OrderEmailLabel.AUTO_NOTE.of("es"));
+                .contains("http://localhost:3003/orders/" + order.getId()).contains(EmailNote.AUTOMATIC.of("es"));
     }
 
     /**

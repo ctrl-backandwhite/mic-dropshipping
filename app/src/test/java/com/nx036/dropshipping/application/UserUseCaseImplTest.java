@@ -8,7 +8,7 @@ import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
@@ -59,7 +59,7 @@ class UserUseCaseImplTest {
     @Mock
     com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository userJpaRepository;
     @Mock
-    EmailQueueService emailQueueService;
+    AccountMailer accountMailer;
     @Mock
     AuditLogger auditLogger;
     @Mock
@@ -77,7 +77,7 @@ class UserUseCaseImplTest {
     void setup() {
         jwtRevocationService = mock(JwtRevocationService.class);
         useCase = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository, encoder, policy,
-                emailQueueService, auditLogger, userUpdateMapper,
+                accountMailer, auditLogger, userUpdateMapper,
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
                 jwtRevocationService, webSessionRepository);
     }
@@ -102,7 +102,7 @@ class UserUseCaseImplTest {
         assertThat(u.getActivationCodeExpiresAt()).isAfter(Instant.now());
         assertThat(encoder.matches("Str0ngP@ssword!", u.getPasswordHash())).isTrue();
 
-        verify(emailQueueService).enqueue(eq("user@example.com"), any(), eq("emails/welcome"), anyMap());
+        verify(accountMailer).send(eq("user@example.com"), any(), eq("emails/welcome"), anyMap());
         verify(auditLogger).log(eq("auth.register"), eq("user@example.com"), anyMap());
     }
 
@@ -405,7 +405,7 @@ class UserUseCaseImplTest {
     void register_duplicate_still_hashes() {
         PasswordEncoder counted = mock(PasswordEncoder.class);
         UserUseCaseImpl withCounter = new UserUseCaseImpl(userRepository, resetTokenRepository, userJpaRepository,
-                counted, policy, emailQueueService, auditLogger, userUpdateMapper,
+                counted, policy, accountMailer, auditLogger, userUpdateMapper,
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository.class),
                 jwtRevocationService, webSessionRepository);
         when(userRepository.existsByEmail("user@example.com")).thenReturn(true);

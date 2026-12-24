@@ -1,6 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
 import com.nx036.dropshipping.api.dto.in.AdminMedidasDtoIn;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BaseException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
@@ -73,7 +74,7 @@ public final class VariantMeasures {
     }
 
     /**
-     * El peso va al campo que MANDA al cotizar ({@link ParcelAggregator#unitWeightGrams}): el del paquete si la
+     * El peso va al campo que MANDA al cotizar ({@link ProductWeight#unitGrams}): el del paquete si la
      * variante lo tiene y, si no, el neto. Escribir siempre el neto dejaría el cambio sin efecto y sin error.
      */
     private static void escribe(ProductVariantEntity variant, AdminMedidasDtoIn.VariantData fila) {
@@ -90,7 +91,7 @@ public final class VariantMeasures {
     /** El peso del producto es el de su variante activa más ligera, el «desde» de la ficha. */
     private static void recalculateProductWeight(ProductEntity product) {
         product.getVariants().stream().filter(ProductVariantEntity::isActive)
-                .map(v -> ParcelAggregator.unitWeightGrams(product, v)).min(Integer::compareTo)
+                .map(v -> ProductWeight.unitGrams(product, v)).min(Integer::compareTo)
                 .ifPresent(product::setWeightGrams);
     }
 

@@ -58,7 +58,7 @@ class ProductMapperTest {
         pricingService = new PricingService(currencyService, withoutPromotions(), marginService, customs,
                 org.mockito.Mockito.mock(WarehouseServiceSettingService.class));
 
-        productMapper = new ProductMapper(supplierMapper, pricingService, currencyService, marginService,
+        productMapper = new ProductMapper(supplierMapper, pricingService, currencyService,
                 mock(com.nx036.dropshipping.application.service.EuComplianceService.class));
     }
 

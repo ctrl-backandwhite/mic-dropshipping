@@ -21,6 +21,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -163,8 +164,8 @@ class CheckoutCartEmptiedTest {
         p.setStatus(ProductStatus.ACTIVE);
         when(productRepository.findById(productId)).thenReturn(Optional.of(p));
         when(pricingService.priceFor(any(), any(), anyInt(), any()))
-                .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("20.00"), null,
-                        "USD", "$", null, null, null, null, null, null, null, null, null));
+                .thenReturn(new PricedAmount(new BigDecimal("10.00"), new BigDecimal("20.00"), null, "USD", "$", null,
+                        null, null, null, null, null, null, null, null));
 
         when(router.anyReaches("ES")).thenReturn(true);
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",

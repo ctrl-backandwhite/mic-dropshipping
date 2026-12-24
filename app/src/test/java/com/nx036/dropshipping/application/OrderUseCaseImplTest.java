@@ -17,6 +17,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -169,10 +170,10 @@ class OrderUseCaseImplTest {
     }
 
     /** DROP-637: the checkout now bills the priced amount (retailUsd) from PricingService. */
-    private static PricingService.PricedAmount priced(String retail) {
+    private static PricedAmount priced(String retail) {
         BigDecimal r = retail == null ? null : new BigDecimal(retail);
-        return new PricingService.PricedAmount(r, r, r, "USD", "$", null, null, BigDecimal.ZERO, r, BigDecimal.ZERO,
-                BigDecimal.ZERO, null, null, null);
+        return new PricedAmount(r, r, r, "USD", "$", null, null, BigDecimal.ZERO, r, BigDecimal.ZERO, BigDecimal.ZERO,
+                null, null, null);
     }
 
     @Test

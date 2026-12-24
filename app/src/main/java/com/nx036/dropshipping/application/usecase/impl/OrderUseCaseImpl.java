@@ -19,7 +19,6 @@ import com.nx036.dropshipping.application.service.OrderEmailService;
 import com.nx036.dropshipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.application.service.PostalCodeCheck;
 import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
 import com.nx036.dropshipping.application.service.ProductSubsidyService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.RefundPolicy;
@@ -33,7 +32,9 @@ import com.nx036.dropshipping.application.usecase.NotificationUseCase;
 import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
@@ -2021,7 +2022,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
                                             : CustomsDutyLinesService.declaredDescriptionOf(p);
             lines.add(new CustomsDutyLinesService.Line(p.getId(), p.getHsCode(), declaredDescription,
                     p.getCountryOfOrigin(), Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ParcelAggregator.unitWeightGrams(p, v),
+                    ProductWeight.unitGrams(p, v),
                     ParcelAggregator.dimension(p.getLengthMm(), v != null ? v.getLengthMm() : null),
                     ParcelAggregator.dimension(p.getWidthMm(), v != null ? v.getWidthMm() : null),
                     ParcelAggregator.dimension(p.getHeightMm(), v != null ? v.getHeightMm() : null),

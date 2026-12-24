@@ -8,8 +8,8 @@ import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
@@ -57,7 +57,7 @@ class PasswordResetCodeTest {
     private final PasswordResetTokenRepository tokens = mock(PasswordResetTokenRepository.class);
     private final com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository userJpa = mock(
             com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository.class);
-    private final EmailQueueService email = mock(EmailQueueService.class);
+    private final AccountMailer email = mock(AccountMailer.class);
     private final AuditLogger audit = mock(AuditLogger.class);
     private final JwtRevocationService revocation = mock(JwtRevocationService.class);
     private final PasswordEncoder encoder = new BCryptPasswordEncoder(4);
@@ -92,7 +92,7 @@ class PasswordResetCodeTest {
         fila = saved.getValue();
         fila.setCreatedAt(Instant.now());
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(email).enqueue(eq(EMAIL), anyString(), anyString(), vars.capture());
+        verify(email).send(eq(EMAIL), anyString(), anyString(), vars.capture());
         String body = (String) vars.getValue().get("bodyHtml");
         Matcher m = SIX_DIGITS.matcher(body);
         assertThat(m.find()).as("el correo lleva el código de 6 cifras bien visible").isTrue();

@@ -78,31 +78,7 @@ public enum ExtrasErrorCode implements MessageCode {
             "Verwijderen kan niet: er is al een offerte geaccepteerd voor dit verzoek."),
     INTELLIGENCE_ALERT_NOT_FOUND("No se ha encontrado la alerta.", "Alert not found.",
             "Não foi possível encontrar o alerta.", "未找到该提醒。", "Alerte introuvable.", "Hinweis nicht gefunden.",
-            "Avviso non trovato.", "Waarschuwing niet gevonden."),
-    APP_RELEASE_NOT_FOUND("No se ha encontrado la versión de la aplicación.", "App version not found.",
-            "Não foi possível encontrar a versão da aplicação.", "未找到该应用版本。", "Version de l'application introuvable.",
-            "App-Version nicht gefunden.", "Versione dell'app non trovata.", "App-versie niet gevonden."),
-    APP_PLATFORM_INVALID("La plataforma debe ser android o ios.", "The platform must be android or ios.",
-            "A plataforma deve ser android ou ios.", "平台必须是 android 或 ios。", "La plateforme doit être android ou ios.",
-            "Die Plattform muss android oder ios sein.", "La piattaforma deve essere android o ios.",
-            "Het platform moet android of ios zijn."),
-    APP_VERSION_NOT_INTEGER("Las versiones deben ser números enteros a partir de 0.",
-            "Versions must be whole numbers from 0.", "As versões devem ser números inteiros a partir de 0.",
-            "版本号必须是大于或等于 0 的整数。", "Les versions doivent être des nombres entiers à partir de 0.",
-            "Versionen müssen ganze Zahlen ab 0 sein.", "Le versioni devono essere numeri interi da 0 in su.",
-            "Versies moeten hele getallen vanaf 0 zijn."),
-    APP_MINIMUM_ABOVE_LATEST("La versión mínima no puede ser mayor que la última.",
-            "The minimum version cannot be higher than the latest one.",
-            "A versão mínima não pode ser superior à mais recente.", "最低版本不能高于最新版本。",
-            "La version minimale ne peut pas être supérieure à la dernière.",
-            "Die Mindestversion darf nicht höher als die neueste sein.",
-            "La versione minima non può essere superiore all'ultima.",
-            "De minimale versie mag niet hoger zijn dan de nieuwste."),
-    APP_STORE_URL_NOT_HTTPS("La dirección de la tienda debe empezar por https.",
-            "The store address must start with https.", "O endereço da loja deve começar por https.",
-            "商店地址必须以 https 开头。", "L'adresse de la boutique doit commencer par https.",
-            "Die Adresse des Stores muss mit https beginnen.", "L'indirizzo dello store deve iniziare con https.",
-            "Het adres van de winkel moet met https beginnen.");
+            "Avviso non trovato.", "Waarschuwing niet gevonden.");
 
     private final LocalizedText text;
 

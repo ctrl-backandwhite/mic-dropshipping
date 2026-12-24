@@ -16,6 +16,9 @@ import com.nx036.dropshipping.common.domain.enums.PaymentClientTarget;
  */
 public final class PaymentClientHolder {
 
+    /** Cabecera con la que cada cliente (web, app) dice quién es. */
+    public static final String HEADER = "X-Client";
+
     private static final ThreadLocal<PaymentClientTarget> CURRENT = ThreadLocal
             .withInitial(() -> PaymentClientTarget.WEB);
 

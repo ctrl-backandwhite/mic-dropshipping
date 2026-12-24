@@ -7,7 +7,7 @@ import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.infrastructure.security.oauth.JwtRevocationService;
@@ -52,7 +52,7 @@ class ActivationWithCodeTest {
     private static final Pattern CODIGO = Pattern.compile(">(\\d{6})</p>");
 
     private UserRepository userRepository;
-    private EmailQueueService emailQueueService;
+    private AccountMailer accountMailer;
     private UserUseCaseImpl useCase;
     /** La cuenta de la prueba y los intentos de su ventana de 24 h: el doble de la reserva atómica de la base. */
     private User account;
@@ -61,10 +61,10 @@ class ActivationWithCodeTest {
     @BeforeEach
     void setUp() {
         userRepository = mock(UserRepository.class);
-        emailQueueService = mock(EmailQueueService.class);
+        accountMailer = mock(AccountMailer.class);
         useCase = new UserUseCaseImpl(userRepository, mock(PasswordResetTokenRepository.class),
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository.class),
-                new BCryptPasswordEncoder(4), new PasswordPolicy(), emailQueueService, mock(AuditLogger.class),
+                new BCryptPasswordEncoder(4), new PasswordPolicy(), accountMailer, mock(AuditLogger.class),
                 mock(UserUpdateMapper.class), mock(UserAddressRepository.class), mock(JwtRevocationService.class),
                 mock(com.nx036.dropshipping.infrastructure.persistence.repository.WebSessionRepository.class));
         when(userRepository.save(any(User.class))).thenAnswer(inv -> {
@@ -97,7 +97,7 @@ class ActivationWithCodeTest {
     private String codeFromEmail() {
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService, atLeastOnce()).enqueue(anyString(), anyString(), anyString(), vars.capture());
+        verify(accountMailer, atLeastOnce()).send(anyString(), anyString(), anyString(), vars.capture());
         Matcher m = CODIGO.matcher((String) vars.getValue().get("bodyHtml"));
         assertThat(m.find()).as("el correo tiene que traer un código de 6 cifras").isTrue();
         return m.group(1);
@@ -111,7 +111,7 @@ class ActivationWithCodeTest {
 
         @SuppressWarnings("unchecked")
         ArgumentCaptor<Map<String, Object>> vars = ArgumentCaptor.forClass(Map.class);
-        verify(emailQueueService).enqueue(anyString(), anyString(), anyString(), vars.capture());
+        verify(accountMailer).send(anyString(), anyString(), anyString(), vars.capture());
         assertThat(vars.getValue()).doesNotContainKeys("ctaUrl", "ctaLabel");
         // La plantilla marca <html lang> con esta variable; sin ella el correo se declaraba español aunque el
         // texto fuera inglés o alemán (PRE, 18-dic-2026), y el traductor de Gmail o un lector de pantalla

@@ -2,13 +2,12 @@ package com.nx036.dropshipping.infrastructure.persistence.repository.impl;
 
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.SupportTicket;
-import com.nx036.dropshipping.infrastructure.persistence.entity.CustomerOrderEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupportTicketEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.SupportTicketEntityMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.OrderRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupportTicketJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.port.TicketOrders;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -45,7 +44,7 @@ class Cov10SupportTicketRepositoryImplTest {
     @Mock
     UserRepository userRepository;
     @Mock
-    OrderRepository orderRepository;
+    TicketOrders ticketOrders;
 
     @InjectMocks
     SupportTicketRepositoryImpl repository;
@@ -100,14 +99,13 @@ class Cov10SupportTicketRepositoryImplTest {
     void theLinkedOrderIsResolvedWhenThePatchCarriesItsId() {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
-        CustomerOrderEntity order = new CustomerOrderEntity();
         when(userRepository.findById(userId)).thenReturn(Optional.of(UserEntity.builder().build()));
-        when(orderRepository.findById(orderId)).thenReturn(Optional.of(order));
+        when(ticketOrders.exists(orderId)).thenReturn(true);
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.save(SupportTicket.builder().userId(userId).orderId(orderId).build());
 
-        assertThat(guardado().getOrder()).isSameAs(order);
+        assertThat(guardado().getOrderId()).isEqualTo(orderId);
     }
 
     @Test
@@ -115,13 +113,13 @@ class Cov10SupportTicketRepositoryImplTest {
         UUID userId = UUID.randomUUID();
         UUID orderId = UUID.randomUUID();
         when(userRepository.findById(userId)).thenReturn(Optional.of(UserEntity.builder().build()));
-        when(orderRepository.findById(orderId)).thenReturn(Optional.empty());
+        when(ticketOrders.exists(orderId)).thenReturn(false);
         when(supportTicketJpaRepositoryAdapter.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
         repository.save(SupportTicket.builder().userId(userId).orderId(orderId).build());
 
         // Comportamiento heredado a propósito: un pedido borrado no puede bloquear la atención al cliente.
-        assertThat(guardado().getOrder()).isNull();
+        assertThat(guardado().getOrderId()).isNull();
     }
 
     @Test
@@ -132,8 +130,8 @@ class Cov10SupportTicketRepositoryImplTest {
 
         repository.save(SupportTicket.builder().userId(userId).build());
 
-        verify(orderRepository, never()).findById(any());
-        assertThat(guardado().getOrder()).isNull();
+        verify(ticketOrders, never()).exists(any());
+        assertThat(guardado().getOrderId()).isNull();
     }
 
     @Test

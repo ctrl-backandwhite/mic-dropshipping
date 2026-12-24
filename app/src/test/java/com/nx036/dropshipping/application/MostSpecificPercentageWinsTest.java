@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -71,8 +72,8 @@ class MostSpecificPercentageWinsTest {
         ProductEntity p = flipFlops();
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "200"));
 
-        PricingService.PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
-        PricingService.PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
+        PricedAmount one = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
+        PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
         // Coste 100 y porte 10. Una unidad: 100 + 10 + 300 % de margen interno = 410.
         assertThat(one.displayAmount()).isEqualByComparingTo("410.00");
@@ -106,7 +107,7 @@ class MostSpecificPercentageWinsTest {
         p.setSurchargePct(new BigDecimal("50"));
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "200"));
 
-        PricingService.PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
+        PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
         // Sigue siendo 310: el 50 % de recargo del producto no entra donde el tramo ya manda.
         assertThat(threeHundred.displayAmount()).isEqualByComparingTo("310.00");
@@ -126,7 +127,7 @@ class MostSpecificPercentageWinsTest {
         p.setSurchargePct(new BigDecimal("50"));
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "80", null));
 
-        PricingService.PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
+        PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
         // Coste 80 (el 80 % del tramo), porte 10, margen interno 300 % = 240 y recargo 50 % = 40.
         assertThat(threeHundred.displayAmount()).isEqualByComparingTo("370.00");
@@ -140,7 +141,7 @@ class MostSpecificPercentageWinsTest {
         p.setSurchargePct(new BigDecimal("50"));
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, "100", null), tramo(p, 300, "100", "0"));
 
-        PricingService.PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
+        PricedAmount threeHundred = pricingService.priceFor(p, p.getVariants().get(0), 300, ladder);
 
         // Solo coste y porte: 100 + 10.
         assertThat(threeHundred.displayAmount()).isEqualByComparingTo("110.00");

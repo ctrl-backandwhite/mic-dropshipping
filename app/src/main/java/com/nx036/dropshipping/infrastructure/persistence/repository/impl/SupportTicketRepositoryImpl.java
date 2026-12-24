@@ -6,9 +6,9 @@ import com.nx036.dropshipping.domain.repository.SupportTicketRepository;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.infrastructure.persistence.entity.SupportTicketEntity;
 import com.nx036.dropshipping.infrastructure.persistence.mapper.SupportTicketEntityMapper;
-import com.nx036.dropshipping.infrastructure.persistence.repository.OrderRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.SupportTicketJpaRepositoryAdapter;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.port.TicketOrders;
 import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Repository;
@@ -31,7 +31,7 @@ public class SupportTicketRepositoryImpl implements SupportTicketRepository {
     private final SupportTicketEntityMapper supportTicketEntityMapper;
     private final SupportTicketJpaRepositoryAdapter supportTicketJpaRepositoryAdapter;
     private final UserRepository userRepository;
-    private final OrderRepository orderRepository;
+    private final TicketOrders ticketOrders;
 
     @Override
     public SupportTicket save(SupportTicket model) {
@@ -98,7 +98,8 @@ public class SupportTicketRepositoryImpl implements SupportTicketRepository {
                     .orElseThrow(() -> new NotFoundException(IdentityErrorCode.USER_NOT_FOUND)));
         }
         // Mirror the legacy "best-effort" order lookup: a missing order id silently clears it.
-        entity.setOrder(model.getOrderId() == null ? null : orderRepository.findById(model.getOrderId()).orElse(null));
+        entity.setOrderId(
+                model.getOrderId() != null && ticketOrders.exists(model.getOrderId()) ? model.getOrderId() : null);
         if (model.getStatus() != null) {
             entity.setStatus(model.getStatus());
         }

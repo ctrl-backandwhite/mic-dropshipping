@@ -5,6 +5,7 @@ import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.PricingService;
 import com.nx036.dropshipping.application.service.PromotionService;
 import com.nx036.dropshipping.application.service.WarehouseServiceSettingService;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductPriceTierEntity;
@@ -72,7 +73,7 @@ class FirstTierSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), new BigDecimal("8.00")),
                 tramo(p, 100, new BigDecimal("8.00"), null));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
         // 10 de base + 0,80 del tramo (el 8 % de 10) = 10,80. Con el 50 % del producto, 15,00.
         assertThat(price.displayAmount()).isEqualByComparingTo("10.80");
@@ -88,7 +89,7 @@ class FirstTierSurchargeTest {
         List<ProductPriceTierEntity> ladder = List.of(tramo(p, 1, new BigDecimal("10.00"), null),
                 tramo(p, 100, new BigDecimal("8.00"), null));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0), 1, ladder);
 
         assertThat(price.displayAmount()).isEqualByComparingTo("15.00");
     }
@@ -105,7 +106,7 @@ class FirstTierSurchargeTest {
         ProductVariantEntity heavy = p.getVariants().get(0);
         heavy.setShippingCny(new BigDecimal("16"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, heavy);
+        PricedAmount price = pricingService.priceFor(p, heavy);
 
         // 10 de base + 16 de envío de la variante = 26. Con el del producto saldrían 16.
         assertThat(price.displayAmount()).isEqualByComparingTo("26");
@@ -119,7 +120,7 @@ class FirstTierSurchargeTest {
         ProductEntity p = productWith(BigDecimal.ZERO);
         p.setShippingCny(new BigDecimal("6"));
 
-        PricingService.PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
+        PricedAmount price = pricingService.priceFor(p, p.getVariants().get(0));
 
         assertThat(price.displayAmount()).isEqualByComparingTo("16");
     }

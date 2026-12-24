@@ -20,6 +20,7 @@ import com.nx036.dropshipping.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.OrderStatus;
@@ -1018,10 +1019,10 @@ class Cov06OrderUseCaseImplTest {
         return new CheckoutTotalsService.CheckoutTotals(shippingCents, 0, shippingCents, 0, 0, customs);
     }
 
-    private static PricingService.PricedAmount precio(String retail) {
+    private static PricedAmount precio(String retail) {
         BigDecimal r = new BigDecimal(retail);
-        return new PricingService.PricedAmount(r, r, r, "USD", "$", null, null, BigDecimal.ZERO, r, BigDecimal.ZERO,
-                BigDecimal.ZERO, null, null, null);
+        return new PricedAmount(r, r, r, "USD", "$", null, null, BigDecimal.ZERO, r, BigDecimal.ZERO, BigDecimal.ZERO,
+                null, null, null);
     }
 
     private static ProductEntity producto(String priceCny) {

@@ -11,9 +11,8 @@ import com.nx036.dropshipping.domain.repository.CustomerSubscriptionRepository;
 import com.nx036.dropshipping.domain.repository.NotificationRepository;
 import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -194,8 +193,8 @@ class Cov10SubscriptionNotificationServiceTest {
 
         ArgumentCaptor<PlatformNotification> notices = ArgumentCaptor.forClass(PlatformNotification.class);
         verify(notificationRepository, times(3)).save(notices.capture());
-        List<PlatformNotification> read = new LocalizedNotice(mock(ProductRepository.class),
-                mock(CategoryRepository.class)).en("de", notices.getAllValues());
+        List<PlatformNotification> read = new LocalizedNotice(mock(CatalogNames.class)).en("de",
+                notices.getAllValues());
         assertThat(read).extracting(PlatformNotification::getTitle).containsExactly(
                 ServiceNoticeLabel.PLANFAIL_TITLE.of("de"), SubscriptionCancelReminderEmailLabel.TITLE.of("de"),
                 SubscriptionEmailLabel.TITLE.of("de"));

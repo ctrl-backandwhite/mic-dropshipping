@@ -16,9 +16,8 @@ import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateJpa
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliatePayoutRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateProgramConfigRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.AffiliateReferralCodeRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -121,7 +120,7 @@ class AffiliateNoticesByLanguageTest {
         PlatformNotification n = savedNotice();
         assertThat(n.getTitle()).isEqualTo("Affiliate-Antrag eingegangen");
         assertThat(n.getBody()).startsWith("Wir haben deinen Antrag");
-        LocalizedNotice lector = new LocalizedNotice(mock(ProductRepository.class), mock(CategoryRepository.class));
+        LocalizedNotice lector = new LocalizedNotice(mock(CatalogNames.class));
         assertThat(lector.en("es", List.of(n)).getFirst().getTitle()).as("si después cambia la web a español")
                 .isEqualTo("Solicitud de afiliado recibida");
     }

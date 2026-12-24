@@ -4,6 +4,7 @@ import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.dto.StorefrontViews.CategoryBreadcrumb;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.application.service.AppHiddenCategories;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.enums.ProductStatus;
 import com.nx036.dropshipping.infrastructure.integration.search.SupplierSearchService;
@@ -69,8 +70,8 @@ class StorefrontCatalogReadTest {
 
     @org.junit.jupiter.api.BeforeEach
     void defaultSalePrice() {
-        com.nx036.dropshipping.application.service.PricingService.PricedAmount sale = org.mockito.Mockito
-                .mock(com.nx036.dropshipping.application.service.PricingService.PricedAmount.class);
+        com.nx036.dropshipping.catalog.domain.model.PricedAmount sale = org.mockito.Mockito
+                .mock(com.nx036.dropshipping.catalog.domain.model.PricedAmount.class);
         org.mockito.Mockito.lenient().when(sale.displayAmount()).thenReturn(java.math.BigDecimal.ONE);
         org.mockito.Mockito.lenient()
                 .when(pricingService.priceFor(org.mockito.ArgumentMatchers.any(),

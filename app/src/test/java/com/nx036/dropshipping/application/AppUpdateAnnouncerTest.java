@@ -6,8 +6,8 @@ import com.nx036.dropshipping.application.service.AppVersionService.AppVersion;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.domain.model.UserDevice;
 import com.nx036.dropshipping.domain.repository.UserDeviceRepository;
-import com.nx036.dropshipping.extras.domain.enums.ExtrasErrorCode;
 import com.nx036.dropshipping.infrastructure.integration.push.FcmPushSender;
+import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
@@ -92,7 +92,7 @@ class AppUpdateAnnouncerTest {
 
     @Test
     void withoutPublishedVersionIs404() {
-        when(versiones.get("ios")).thenThrow(new NotFoundException(ExtrasErrorCode.APP_RELEASE_NOT_FOUND));
+        when(versiones.get("ios")).thenThrow(new NotFoundException(MessagingErrorCode.APP_RELEASE_NOT_FOUND));
 
         assertThatThrownBy(() -> announcer.announce("ios")).isInstanceOf(NotFoundException.class);
     }

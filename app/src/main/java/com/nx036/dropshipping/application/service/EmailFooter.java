@@ -1,7 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.common.domain.enums.EmailNote;
 import com.nx036.dropshipping.common.domain.enums.Languages;
-import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 
 import java.util.Map;
 
@@ -22,7 +22,7 @@ public final class EmailFooter {
     /** Pone {@code footerNote} y {@code lang} si faltan; devuelve el mismo mapa. */
     public static Map<String, Object> inLanguage(Map<String, Object> vars, String lang) {
         String language = Languages.shortened(lang);
-        vars.putIfAbsent("footerNote", OrderEmailLabel.AUTO_NOTE.of(language));
+        vars.putIfAbsent("footerNote", EmailNote.AUTOMATIC.of(language));
         vars.putIfAbsent("lang", language);
         return vars;
     }

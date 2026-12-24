@@ -2,6 +2,7 @@ package com.nx036.dropshipping.api.dto;
 
 import com.nx036.dropshipping.application.service.EuComplianceService.ProductComplianceView;
 import com.nx036.dropshipping.application.service.SupplierImage;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
@@ -148,7 +149,7 @@ public final class CatalogDtos {
      * elegida a 16, la caja enseñaba 0,65 + 0,78 + 0,65 = 2,08 € y un total de 4,96 €. Casi tres euros
      * de diferencia, y seis líneas que el administrador deja de creerse.
      *
-     * <p>No cuesta cálculo: {@code toVariantView} ya pide el {@link PricingService.PricedAmount} de
+     * <p>No cuesta cálculo: {@code toVariantView} ya pide el {@link PricedAmount} de
      * cada variante para poder enseñar su precio, y lo que hacía era tirar el resto.
      *
      * <p>Es SOLO ADMIN, igual que el del producto: nulo para quien compra.

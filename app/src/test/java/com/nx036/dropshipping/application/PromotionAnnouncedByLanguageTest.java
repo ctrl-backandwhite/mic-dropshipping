@@ -18,9 +18,9 @@ import com.nx036.dropshipping.infrastructure.persistence.entity.CategoryTranslat
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PromotionTargetEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.CategoryRepository;
-import com.nx036.dropshipping.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionRepository;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PromotionTargetRepository;
+import com.nx036.dropshipping.messaging.application.port.CatalogNames;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
@@ -146,7 +146,7 @@ class PromotionAnnouncedByLanguageTest {
         // Los ocho textos se calculan una sola vez, no uno por usuario.
         assertThat(calls.get()).isEqualTo(8);
         // Y van guardados: quien cambia la web a francés lee la campaña en francés.
-        LocalizedNotice lector = new LocalizedNotice(mock(ProductRepository.class), categorias);
+        LocalizedNotice lector = new LocalizedNotice(mock(CatalogNames.class));
         assertThat(lector.en("fr", captor.getAllValues())).extracting(PlatformNotification::getBody)
                 .containsOnly("cuerpo-fr");
     }

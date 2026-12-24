@@ -9,16 +9,16 @@ import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.AuditLogger;
+import com.nx036.dropshipping.common.domain.enums.EmailNote;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
 import com.nx036.dropshipping.domain.enums.AuthEmailLabel;
-import com.nx036.dropshipping.domain.enums.InvoiceLabel;
-import com.nx036.dropshipping.domain.enums.OrderEmailLabel;
 import com.nx036.dropshipping.domain.enums.UserRole;
 import com.nx036.dropshipping.domain.model.User;
 import com.nx036.dropshipping.domain.repository.UserRepository;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
-import com.nx036.dropshipping.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.PasswordResetTokenEntity;
 import com.nx036.dropshipping.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.PasswordResetTokenRepository;
@@ -104,7 +104,7 @@ public class UserUseCaseImpl implements UserUseCase {
     private final com.nx036.dropshipping.infrastructure.persistence.repository.UserRepository userJpaRepository;
     private final PasswordEncoder passwordEncoder;
     private final PasswordPolicy passwordPolicy;
-    private final EmailQueueService emailQueueService;
+    private final AccountMailer accountMailer;
     private final AuditLogger auditLogger;
     private final UserUpdateMapper userUpdateMapper;
     private final com.nx036.dropshipping.infrastructure.persistence.repository.UserAddressRepository userAddressJpaRepository;
@@ -161,7 +161,7 @@ public class UserUseCaseImpl implements UserUseCase {
 
         User saved = userRepository.save(user);
 
-        String confirmLang = InvoiceLabel.lang(saved.getLanguage());
+        String confirmLang = Languages.shortened(saved.getLanguage());
         enviaCodigoDeActivacion(email, confirmLang, AuthEmailLabel.CONFIRM_SUBJECT, AuthEmailLabel.CONFIRM_TITLE,
                 AuthEmailLabel.CONFIRM_BODY.of(confirmLang, saved.getDisplayName()), activationCode);
 
@@ -201,7 +201,7 @@ public class UserUseCaseImpl implements UserUseCase {
             }
             String activationCode = newActivationCode(user);
             userRepository.update(user);
-            String confirmLang = InvoiceLabel.lang(user.getLanguage());
+            String confirmLang = Languages.shortened(user.getLanguage());
             enviaCodigoDeActivacion(user.getEmail(), confirmLang, AuthEmailLabel.CONFIRM_SUBJECT,
                     AuthEmailLabel.CONFIRM_TITLE, AuthEmailLabel.CONFIRM_BODY.of(confirmLang, user.getDisplayName()),
                     activationCode);
@@ -305,8 +305,8 @@ public class UserUseCaseImpl implements UserUseCase {
                 + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.ACTIVATION_CODE_EXPIRES.of(lang)
                         .replace("{hours}", String.valueOf(ACTIVATION_TTL_HOURS))
                 + "</p>";
-        emailQueueService.enqueue(to, subject.of(lang), EMAILS_WELCOME, Map.of(TITLE, title.of(lang), BODYHTML,
-                bodyHtml, "icon", CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), "lang", lang));
+        accountMailer.send(to, subject.of(lang), EMAILS_WELCOME, Map.of(TITLE, title.of(lang), BODYHTML, bodyHtml,
+                "icon", CIRCLE_CHECK, FOOTERNOTE, EmailNote.AUTOMATIC.of(lang), "lang", lang));
     }
 
     /* ============ Login-failure tracking ============ */
@@ -347,13 +347,13 @@ public class UserUseCaseImpl implements UserUseCase {
     public void notifyLoginDetected(String email) {
         String normalized = normalizeEmail(email);
         userRepository.findByEmail(normalized).ifPresent(u -> {
-            String lang = InvoiceLabel.lang(u.getLanguage());
+            String lang = Languages.shortened(u.getLanguage());
             String when = LOGIN_DATE_FMT.format(Instant.now());
             String body = AuthEmailLabel.LOGIN_BODY.of(lang, u.getDisplayName()).replace("{date}", when);
-            emailQueueService.enqueue(normalized, AuthEmailLabel.LOGIN_SUBJECT.of(lang), EMAILS_WELCOME,
+            accountMailer.send(normalized, AuthEmailLabel.LOGIN_SUBJECT.of(lang), EMAILS_WELCOME,
                     Map.of(TITLE, AuthEmailLabel.LOGIN_TITLE.of(lang), BODYHTML, body, CTALABEL,
                             AuthEmailLabel.LOGIN_CTA.of(lang), CTAURL, storefrontBaseUrl + "/password-reset", "icon",
-                            CIRCLE_CHECK, FOOTERNOTE, OrderEmailLabel.AUTO_NOTE.of(lang), "lang", lang));
+                            CIRCLE_CHECK, FOOTERNOTE, EmailNote.AUTOMATIC.of(lang), "lang", lang));
         });
         auditLogger.log("auth.login_notify", normalized, Map.of());
     }
@@ -388,18 +388,18 @@ public class UserUseCaseImpl implements UserUseCase {
             resetTokenRepository.save(
                     PasswordResetTokenEntity.builder().user(managed).tokenHash(hash).codeHash(codeHash(hash, code))
                             .expiresAt(Instant.now().plus(RESET_TTL_MINUTES, ChronoUnit.MINUTES)).build());
-            String resetLang = InvoiceLabel.lang(user.getLanguage());
+            String resetLang = Languages.shortened(user.getLanguage());
             String bodyHtml = AuthEmailLabel.RESET_BODY.of(resetLang, user.getDisplayName())
                     + "<p style=\"margin:16px 0 4px;\">" + AuthEmailLabel.RESET_CODE_INTRO.of(resetLang) + "</p>"
                     + "<p style=\"margin:0 0 4px;font-size:30px;font-weight:700;letter-spacing:8px;\">" + code
                     + "</p><p style=\"margin:0;font-size:12px;\">" + AuthEmailLabel.RESET_CODE_EXPIRES.of(resetLang)
                             .replace("{minutes}", String.valueOf(RESET_CODE_TTL_MINUTES))
                     + "</p>";
-            emailQueueService.enqueue(normalized, AuthEmailLabel.RESET_SUBJECT.of(resetLang), EMAILS_WELCOME,
+            accountMailer.send(normalized, AuthEmailLabel.RESET_SUBJECT.of(resetLang), EMAILS_WELCOME,
                     Map.of(TITLE, AuthEmailLabel.RESET_TITLE.of(resetLang), BODYHTML, bodyHtml, CTALABEL,
                             AuthEmailLabel.RESET_CTA.of(resetLang), CTAURL,
                             storefrontBaseUrl + "/password-reset?token=" + raw, "icon", CIRCLE_CHECK, FOOTERNOTE,
-                            OrderEmailLabel.AUTO_NOTE.of(resetLang), "lang", resetLang));
+                            EmailNote.AUTOMATIC.of(resetLang), "lang", resetLang));
         });
         auditLogger.log("auth.password_reset.request", normalized, Map.of());
     }
@@ -512,8 +512,8 @@ public class UserUseCaseImpl implements UserUseCase {
         // EN EL IDIOMA DE LA CUENTA, como el resto de correos: el aviso de borrado salía siempre en
         // español, de modo que quien se registró en inglés recibía instrucciones que no entiende justo
         // en el correo que le pide un código para borrarse.
-        String deleteLang = InvoiceLabel.lang(user.getLanguage());
-        emailQueueService.enqueue(user.getEmail(), AuthEmailLabel.DELETE_SUBJECT.of(deleteLang),
+        String deleteLang = Languages.shortened(user.getLanguage());
+        accountMailer.send(user.getEmail(), AuthEmailLabel.DELETE_SUBJECT.of(deleteLang),
                 "emails/account-deletion-code",
                 Map.of(TITLE, AuthEmailLabel.DELETE_TITLE.of(deleteLang), "greeting",
                         AuthEmailLabel.DELETE_GREETING.of(deleteLang, user.getDisplayName()), "intro",
@@ -521,7 +521,7 @@ public class UserUseCaseImpl implements UserUseCase {
                         AuthEmailLabel.DELETE_EXPIRES.of(deleteLang), "ignoreNote",
                         AuthEmailLabel.DELETE_IGNORE.of(deleteLang), "preheader",
                         AuthEmailLabel.DELETE_PREHEADER.of(deleteLang), "code", code, FOOTERNOTE,
-                        OrderEmailLabel.AUTO_NOTE.of(deleteLang)));
+                        EmailNote.AUTOMATIC.of(deleteLang)));
         auditLogger.log("auth.account.delete.request", user.getEmail(), Map.of(USERID, userId));
     }
 
@@ -914,7 +914,7 @@ public class UserUseCaseImpl implements UserUseCase {
                 .role(r).active(false).language("es").build();
         String activationCode = newActivationCode(user);
         User saved = userRepository.save(user);
-        String inviteLang = InvoiceLabel.lang(saved.getLanguage());
+        String inviteLang = Languages.shortened(saved.getLanguage());
         enviaCodigoDeActivacion(normalized, inviteLang, AuthEmailLabel.INVITE_SUBJECT, AuthEmailLabel.INVITE_TITLE,
                 AuthEmailLabel.INVITE_BODY.of(inviteLang, ""), activationCode);
         auditLogger.log("auth.admin.invite", normalized, Map.of(USERID, saved.getId(), "role", r.name()));

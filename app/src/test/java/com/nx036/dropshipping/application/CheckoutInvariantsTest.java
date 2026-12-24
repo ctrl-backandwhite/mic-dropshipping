@@ -16,6 +16,7 @@ import com.nx036.dropshipping.application.service.WebhookDispatcherService;
 import com.nx036.dropshipping.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.application.usecase.impl.OrderUseCaseImpl;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
@@ -193,8 +194,8 @@ class CheckoutInvariantsTest {
         p.setStatus(ProductStatus.ACTIVE);
         when(productRepository.findById(productId)).thenReturn(Optional.of(p));
         when(pricingService.priceFor(any(), any(), anyInt(), any()))
-                .thenReturn(new PricingService.PricedAmount(new BigDecimal("10.00"), new BigDecimal("40.00"), null,
-                        "USD", "$", null, null, null, null, null, null, null, null, null));
+                .thenReturn(new PricedAmount(new BigDecimal("10.00"), new BigDecimal("40.00"), null, "USD", "$", null,
+                        null, null, null, null, null, null, null, null));
         when(router.quote(anyString(), any(), anyList())).thenReturn(new ShippingQuote(true, "ES", 0, "YunExpress",
                 "Standard", 7, 15, "EU", List.of(new ShippingOption("THPHR", "Global line", 0, 7, 15, "YUNEXPRESS"))));
         when(affiliateProgramService.referralDiscountCents(any(), anyLong())).thenReturn(0L);

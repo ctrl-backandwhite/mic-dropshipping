@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.domain.model.Order;
 import com.nx036.dropshipping.domain.model.OrderItem;
 import com.nx036.dropshipping.infrastructure.persistence.entity.ProductEntity;
@@ -311,9 +312,7 @@ public class OrderDeclaration {
             OrderItem item = items.get(linea);
             ProductEntity product = productOf(item);
             ProductVariantEntity variant = variantOf(product, item);
-            int unitWeight = product != null
-                    ? ParcelAggregator.unitWeightGrams(product, variant)
-                    : UNKNOWN_WEIGHT_GRAMS;
+            int unitWeight = product != null ? ProductWeight.unitGrams(product, variant) : UNKNOWN_WEIGHT_GRAMS;
             boolean bateria = product != null && ParcelAggregator.hasBattery(product);
             // El proveedor (paquete de entrada al almacén) y la línea de declaración: con ellos el reparto
             // respeta lo que el almacén sabe hacer y junta las partidas iguales (13-dic-2026).
@@ -350,7 +349,7 @@ public class OrderDeclaration {
             lineas.add(new CustomsDutyLinesService.Line(product.getId(), product.getHsCode(),
                     CustomsDutyLinesService.declaredDescriptionOf(product), product.getCountryOfOrigin(),
                     Math.max(1, item.getQuantity()), item.getUnitPriceCents(),
-                    ParcelAggregator.unitWeightGrams(product, variant), measure(product, variant, Measure.LARGO),
+                    ProductWeight.unitGrams(product, variant), measure(product, variant, Measure.LARGO),
                     measure(product, variant, Measure.ANCHO), measure(product, variant, Measure.ALTO),
                     ParcelAggregator.hasBattery(product), CustomsDutyLinesService.groupOf(product)));
         }

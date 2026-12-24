@@ -3,6 +3,7 @@ package com.nx036.dropshipping.infrastructure.email;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.nx036.dropshipping.identity.application.port.AccountMailer;
 import com.nx036.dropshipping.infrastructure.integration.storage.ObjectStorageService;
 import com.nx036.dropshipping.infrastructure.persistence.entity.OutboundEmailEntity;
 import com.nx036.dropshipping.infrastructure.persistence.repository.OutboundEmailRepository;
@@ -34,7 +35,7 @@ import java.util.regex.Pattern;
 @Slf4j
 @Service
 @RequiredArgsConstructor
-public class EmailQueueService {
+public class EmailQueueService implements AccountMailer {
 
     private final OutboundEmailRepository repo;
     private final JavaMailSender mailSender;
@@ -64,6 +65,12 @@ public class EmailQueueService {
                 return fromSupport;
         }
         return fromAddress;
+    }
+
+    @Override
+    @Transactional
+    public void send(String to, String subject, String template, Map<String, Object> vars) {
+        doEnqueue(to, null, subject, template, vars, Map.of(), null, null);
     }
 
     @Transactional

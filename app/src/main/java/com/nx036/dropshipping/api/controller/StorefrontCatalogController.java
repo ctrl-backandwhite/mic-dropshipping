@@ -42,15 +42,15 @@ import com.nx036.dropshipping.application.service.CustomsValuationService;
 import com.nx036.dropshipping.application.service.GuestShowcase;
 import com.nx036.dropshipping.application.service.MarginService;
 import com.nx036.dropshipping.application.service.OrderAmounts;
-import com.nx036.dropshipping.application.service.ParcelAggregator;
 import com.nx036.dropshipping.application.service.PricingService;
-import com.nx036.dropshipping.application.service.PricingService.PricedAmount;
 import com.nx036.dropshipping.application.service.ProductCountries;
 import com.nx036.dropshipping.application.service.ProductDetailQueryService;
 import com.nx036.dropshipping.application.service.PromotionShowcaseService;
 import com.nx036.dropshipping.application.service.WelcomeExamplesService;
 import com.nx036.dropshipping.application.usecase.CatalogUseCase;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
+import com.nx036.dropshipping.catalog.domain.model.PricedAmount;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.api.exception.ArgumentException;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
@@ -846,7 +846,7 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
         CheckoutPreviewService.Preview p = checkoutPreview.compute(pais, null, items, null);
         CheckoutTotalsService.CheckoutTotals t = p.totals();
         int weightGrams = items.stream().mapToInt(i -> productRepository.findById(i.productId())
-                .map(pr -> ParcelAggregator.unitWeightGrams(pr, null) * i.quantity()).orElse(0)).sum();
+                .map(pr -> ProductWeight.unitGrams(pr, null) * i.quantity()).orElse(0)).sum();
         return new StorefrontViews.WelcomeSimulationResponse(
                 currencyService.formatDisplay(p.subtotalDisplay(), currency),
                 inCurrency(t.customsHandlingCents(), currency), tariffLinesOf(t, pais),

@@ -4,6 +4,7 @@ import com.nx036.dropshipping.api.dto.CatalogDtos.ProductSummaryView;
 import com.nx036.dropshipping.api.mapper.CatalogStorefrontReadService;
 import com.nx036.dropshipping.api.mapper.ProductListFilters;
 import com.nx036.dropshipping.application.service.CatalogDutyBadgeService.DutyBadge;
+import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
 import com.nx036.dropshipping.common.application.service.PricingCountryHolder;
 import com.nx036.dropshipping.common.infrastructure.integration.currency.CurrencyHolder;
@@ -390,8 +391,8 @@ public class CartSuggestionService {
                     ? List.of()
                     : p.getVariants().stream().filter(ProductVariantEntity::isActive).toList();
             ProductVariantEntity heavy = variants.stream()
-                    .max(Comparator.comparingInt(v -> ParcelAggregator.unitWeightGrams(p, v))).orElse(null);
-            int grams = ParcelAggregator.unitWeightGrams(p, heavy);
+                    .max(Comparator.comparingInt(v -> ProductWeight.unitGrams(p, v))).orElse(null);
+            int grams = ProductWeight.unitGrams(p, heavy);
             if (grams > gap || !fitsByVolume(p, heavy, base)) {
                 continue;
             }
