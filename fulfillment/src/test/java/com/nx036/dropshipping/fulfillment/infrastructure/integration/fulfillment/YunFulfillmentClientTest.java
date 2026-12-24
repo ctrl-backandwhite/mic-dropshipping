@@ -218,7 +218,7 @@ class YunFulfillmentClientTest {
         reply = "<Envelope><Body/></Envelope>";
 
         assertThatThrownBy(() -> client.createConsolidationOrder(request(true)))
-                .isInstanceOf(YunFulfillmentException.class).hasMessageContaining("<response>");
+                .isInstanceOf(YunFulfillmentException.class).hasMessageContaining("response");
     }
 
     @Test

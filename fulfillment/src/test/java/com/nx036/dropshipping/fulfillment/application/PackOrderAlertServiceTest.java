@@ -165,7 +165,6 @@ class PackOrderAlertServiceTest {
     @Test
     void withoutAdminsNothingIsQueued() {
         when(registrations.overduePending()).thenReturn(List.of(pending()));
-        when(registrations.daysPending(any())).thenReturn(5);
         when(userRepository.findAll()).thenReturn(List.of(user(UserRole.USER, "c@x.com")));
 
         assertThat(service.sendDailySummary()).isZero();
