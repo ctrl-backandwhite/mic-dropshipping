@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingMessage;
 import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.FulfillmentFailure.Kind;
 
 /**
@@ -24,55 +26,38 @@ import com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment.Fu
 public enum FourPxErrorCode {
 
     /** {@code 签名验证错误} del gateway. Es un fallo NUESTRO, no suyo: reintentar no lo arregla. */
-    FIRMA_INVALIDA("000012", Kind.PERMANENT,
-            "4PX ha rechazado la firma de la petición. Es un fallo de configuración nuestro: revisa la "
-                    + "AppKey, el App Secret y que el cuerpo que se firma sea exactamente el que se envía."),
+    FIRMA_INVALIDA("000012", Kind.PERMANENT, ShippingMessage.FOURPX_SIGNATURE_REJECTED),
 
     /** {@code 处理中}: el pedido ya se está procesando. NO es un fallo, es un «ya va». */
-    EN_PROCESO("DS000007", Kind.TRANSIENT,
-            "4PX ya está procesando ese pedido. No es un error: se reintentará, y antes de crear de nuevo "
-                    + "hay que consultarlo para no duplicar la guía."),
+    EN_PROCESO("DS000007", Kind.TRANSIENT, ShippingMessage.FOURPX_IN_PROGRESS),
 
     /** {@code 操作太频繁}: límite de ritmo de la API. */
-    DEMASIADAS_LLAMADAS("DS000006", Kind.TRANSIENT,
-            "4PX está limitando el ritmo de llamadas. Se resuelve solo esperando; si se repite, hay que "
-                    + "bajar la cadencia del sondeo de seguimiento."),
+    DEMASIADAS_LLAMADAS("DS000006", Kind.TRANSIENT, ShippingMessage.FOURPX_TOO_MANY_CALLS),
 
     /**
      * {@code 未查询到相关物流轨迹}: el envío aún no tiene trayectoria. MEDIDO contra producción el 24-nov-2026:
      * llega como {@code result="AT014002"}, sin {@code errors} y con {@code data:null}. No es un fallo: es
      * «todavía no hay hitos», y el seguimiento lo trata como sondeo sin datos.
      */
-    SIN_TRAYECTORIA("AT014002", Kind.TRANSIENT,
-            "4PX todavía no tiene hitos de seguimiento para esa guía. No es un error: se volverá a preguntar."),
+    SIN_TRAYECTORIA("AT014002", Kind.TRANSIENT, ShippingMessage.FOURPX_NO_TRACKING_YET),
 
     /** Parámetros de la petición inválidos. */
-    PARAMETROS_INVALIDOS("DS000004", Kind.PERMANENT,
-            "4PX ha rechazado los datos del envío por inválidos. Revisa dirección, declaración aduanera, "
-                    + "monedas y medidas del paquete."),
+    PARAMETROS_INVALIDOS("DS000004", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
 
     /** Datos anómalos: el hermano del anterior, con otro código. */
-    DATOS_ANOMALOS("DS000028", Kind.PERMANENT,
-            "4PX ha rechazado los datos del envío por inválidos. Revisa dirección, declaración aduanera, "
-                    + "monedas y medidas del paquete."),
+    DATOS_ANOMALOS("DS000028", Kind.PERMANENT, ShippingMessage.FOURPX_INVALID_DATA),
 
     /** Falta el número de pedido en la petición. */
-    NUMERO_VACIO("DS000005", Kind.PERMANENT,
-            "La petición a 4PX ha ido sin número de pedido. Es un fallo nuestro al construir la llamada."),
+    NUMERO_VACIO("DS000005", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NUMBER_MISSING),
 
     /** El pedido no existe en su sistema. */
-    PEDIDO_NO_ENCONTRADO("DS000017", Kind.PERMANENT,
-            "4PX no encuentra ese pedido. Conviene comprobar que se mandó el número de 4PX o el nuestro, "
-                    + "no el del proveedor final."),
+    PEDIDO_NO_ENCONTRADO("DS000017", Kind.PERMANENT, ShippingMessage.FOURPX_ORDER_NOT_FOUND),
 
     /** Ese envío ya no se puede cancelar: salió del almacén. */
-    NO_CANCELABLE("DS000014", Kind.PERMANENT,
-            "4PX no permite cancelar ese envío: ya ha salido de su almacén. Hay que gestionarlo como "
-                    + "devolución, no como cancelación."),
+    NO_CANCELABLE("DS000014", Kind.PERMANENT, ShippingMessage.FOURPX_NOT_CANCELLABLE),
 
     /** Cancelar sin motivo: su API lo exige. */
-    FALTA_MOTIVO("DS000016", Kind.PERMANENT,
-            "4PX exige un motivo para cancelar. Es un fallo nuestro al construir la llamada."),
+    FALTA_MOTIVO("DS000016", Kind.PERMANENT, ShippingMessage.FOURPX_REASON_MISSING),
 
     /**
      * {@code Start time of create consignment can not be empty}: la consulta llegó sin número y sin
@@ -84,26 +69,22 @@ public enum FourPxErrorCode {
      * {@code request_no}. PERMANENTE: reintentarlo no va a cambiar la petición, y tratarlo como
      * transitorio deja la idempotencia del alta fallando para siempre en silencio.
      */
-    FALTA_NUMERO_O_RANGO("DS000021", Kind.PERMANENT,
-            "4PX ha rechazado la consulta porque llegó sin número de pedido y sin rango de fechas. Es un "
-                    + "fallo nuestro al construir la llamada: revisa que el número viaje en request_no."),
+    FALTA_NUMERO_O_RANGO("DS000021", Kind.PERMANENT, ShippingMessage.FOURPX_NUMBER_OR_RANGE_MISSING),
 
     /** Una consulta por rango no puede abarcar más de siete días. */
-    RANGO_DEMASIADO_AMPLIO("DS000023", Kind.PERMANENT,
-            "La consulta a 4PX abarca más de siete días, que es su límite. Hay que partir el rango."),
+    RANGO_DEMASIADO_AMPLIO("DS000023", Kind.PERMANENT, ShippingMessage.FOURPX_RANGE_TOO_WIDE),
 
     /** El producto no admite interceptación. */
-    NO_INTERCEPTABLE("DS000031", Kind.PERMANENT, "Ese canal de 4PX no permite interceptar envíos."),
+    NO_INTERCEPTABLE("DS000031", Kind.PERMANENT, ShippingMessage.FOURPX_NOT_INTERCEPTABLE),
 
     /** Solo se puede interceptar mientras está en preaviso. */
-    FUERA_DE_PREAVISO("DS000032", Kind.PERMANENT,
-            "El envío ya no está en preaviso, así que 4PX no lo puede interceptar.");
+    FUERA_DE_PREAVISO("DS000032", Kind.PERMANENT, ShippingMessage.FOURPX_PAST_PRE_ALERT);
 
     private final String code;
     private final Kind kind;
-    private final String message;
+    private final ShippingMessage message;
 
-    FourPxErrorCode(String code, Kind kind, String message) {
+    FourPxErrorCode(String code, Kind kind, ShippingMessage message) {
         this.code = code;
         this.kind = kind;
         this.message = message;
@@ -118,7 +99,7 @@ public enum FourPxErrorCode {
     }
 
     public String message() {
-        return message;
+        return message.of(LocaleHolder.get());
     }
 
     /** ¿El mensaje de un fallo ya clasificado lleva este código? Lo usan quienes solo tienen la excepción. */
@@ -152,7 +133,7 @@ public enum FourPxErrorCode {
     /**
      * Convierte el rechazo en el fallo clasificado que entiende el resto de la plataforma.
      *
-     * <p>El mensaje lleva delante la operación y la explicación en español, y detrás el texto literal de
+     * <p>El mensaje lleva delante la operación y la explicación, y detrás el texto literal de
      * 4PX: lo primero es lo que se le enseña al admin y lo segundo es lo que hace falta si hay que abrir
      * una incidencia con ellos.
      */
@@ -164,14 +145,14 @@ public enum FourPxErrorCode {
     }
 
     /**
-     * Explicación en español del rechazo. Si el código no está catalogado se devuelve un texto genérico:
+     * Explicación del rechazo. Si el código no está catalogado se devuelve un texto genérico:
      * el motivo exacto sigue en el detalle técnico, así que no se pierde información.
      */
     public static String humanize(FourPxResponse response) {
         FourPxErrorCode known = of(response);
         if (known != null) {
-            return known.message;
+            return known.message();
         }
-        return "4PX ha rechazado la operación. Consulta el detalle técnico para ver el motivo exacto.";
+        return ShippingMessage.FOURPX_REJECTED.of(LocaleHolder.get());
     }
 }

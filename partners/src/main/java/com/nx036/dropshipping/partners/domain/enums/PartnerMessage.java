@@ -135,7 +135,7 @@ public enum PartnerMessage implements MessageCode {
             "A encomenda {0} foi devolvida e a sua comissão já estava paga: é preciso descontá-la.",
             "订单 {0} 已退款，而其佣金已经支付：需要扣回。",
             "La commande {0} a été remboursée et sa commission était déjà payée : il faut la déduire.",
-            "Die Bestellung {0} wurde erstattet und die Provision war bereits ausgezahlt: Sie muss abgezogen werden.",
+            "Die Bestellung {0} wurde erstattet und die Provision war bereits ausgezahlt. Der Betrag muss abgezogen werden.",
             "L'ordine {0} è stato rimborsato e la commissione era già stata pagata: va detratta.",
             "Bestelling {0} is terugbetaald en de commissie was al uitbetaald: die moet worden verrekend.");
 

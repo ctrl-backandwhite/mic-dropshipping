@@ -17,7 +17,19 @@ public enum WalletTxMessage {
             "Rückerstattung für Bestellung {order}", "Rimborso dell'ordine {order}",
             "Terugbetaling voor bestelling {order}")),
     ORDER_PAYMENT(new Translations("Pedido {order}", "Order {order}", "Encomenda {order}", "订单 {order}",
-            "Commande {order}", "Bestellung {order}", "Ordine {order}", "Bestelling {order}"));
+            "Commande {order}", "Bestellung {order}", "Ordine {order}", "Bestelling {order}")),
+    MANUAL_TOP_UP(new Translations("Ingreso manual", "Manual top-up", "Carregamento manual", "人工充值", "Crédit manuel",
+            "Manuelle Gutschrift", "Accredito manuale", "Handmatige bijschrijving")),
+    AFFILIATE_PAYOUT(new Translations("Pago de comisiones de afiliado", "Affiliate commission payout",
+            "Pagamento de comissões de afiliado", "联盟佣金付款", "Versement de commissions d'affiliation",
+            "Auszahlung von Affiliate-Provisionen", "Pagamento di commissioni di affiliazione",
+            "Uitbetaling van affiliatecommissies")),
+    HOLD(new Translations("Saldo retenido para un pedido", "Balance held for an order",
+            "Saldo retido para uma encomenda", "为订单冻结的余额", "Solde bloqué pour une commande",
+            "Für eine Bestellung reserviertes Guthaben", "Saldo bloccato per un ordine",
+            "Saldo gereserveerd voor een bestelling")),
+    RELEASE(new Translations("Saldo liberado", "Balance released", "Saldo libertado", "余额已解冻", "Solde débloqué",
+            "Guthaben freigegeben", "Saldo sbloccato", "Saldo vrijgegeven"));
 
     private final Translations translations;
 

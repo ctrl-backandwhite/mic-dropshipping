@@ -168,7 +168,9 @@ class EightLanguageTextsTest {
                 "Medidas", "Estampado", "Fabricante", "Importador", "Representante autorizado", "Altura recomendada",
                 "Cancelada", "Reembolsada", "Pedido {order}", "Ver pedido", "Gratis", "Inicial", "Empresa",
                 "Descripción", "Dropshipping", "NX036 · Support", "1 product", "Description", "Enterprise", "Anual",
-                "EIN", "EIN: ", "Nº de seguimiento: ", "Navegador");
+                "EIN", "EIN: ", "Nº de seguimiento: ", "Navegador", "País: {0}.", "Empresa: {0}.", "Automática: {0}",
+                "{0} % de {1} {2}", "disputa perdida", "Anónimo", "mín. {0}", "min. {0}", "medido", "Moderation: {0}",
+                "Motivo: {0}", "Código: {0}", "Code: {0}", "De: {0}");
         List<String> failures = new ArrayList<>();
         for (Text t : all()) {
             String es = t.languages().get(0);

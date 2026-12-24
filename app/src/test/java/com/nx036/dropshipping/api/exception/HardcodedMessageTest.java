@@ -27,7 +27,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class HardcodedMessageTest {
 
-    private static final String OWN_EXCEPTION = "(?:Base|Business|Argument|Domain|Conflict|NotFound|RateLimitExceeded)Exception";
+    private static final String OWN_EXCEPTION = "(?:(?:Base|Business|Argument|Domain|Conflict|NotFound|RateLimitExceeded)Exception|FulfillmentFailure)";
     private static final Pattern THROW = Pattern.compile("new\\s+" + OWN_EXCEPTION + "\\(");
     private static final Pattern VALIDATION = Pattern.compile("@\\w+\\([^;{]*?\\bmessage\\s*=\\s*\"([^\"]*)\"");
     private static final Pattern STATUS_EXCEPTION = Pattern.compile("new\\s+ResponseStatusException\\([^;]*\"");
@@ -37,6 +37,25 @@ class HardcodedMessageTest {
     /** Un dato («1688», «mi-tienda.com») es una sola palabra; con espacios ya es una frase. */
     private static final Pattern PHRASE = Pattern.compile("\"[^\"]*\\p{L}\\s+\\p{L}[^\"]*\"");
     private static final Pattern CODE = Pattern.compile("(\\w+)\\.([A-Z][A-Z0-9_]+)");
+    private static final Pattern COMMENT = Pattern.compile("(?s:/\\*.*?\\*/)|(?m)^\\s*//.*$|(?m)\\s//\\s.*$");
+    /** Un enum con sus textos dentro, en los 8 idiomas. */
+    private static final Pattern TRANSLATED = Pattern
+            .compile("LocalizedText|\\bTranslations\\b|enum BrowserBlockedMessage|enum EuOperatorRole");
+    /** El registro, la causa técnica, la documentación de la API y los errores de programación. */
+    private static final String LITERAL = "\"[^\"\\\\]*+(?:\\\\.[^\"\\\\]*+)*+\"";
+    private static final String FLAT = "(?:[^()\"]++|" + LITERAL + ")*+";
+    private static final String NESTED = "(?:[^()\"]++|" + LITERAL + "|\\(" + FLAT + "\\))*+";
+    private static final Pattern NOT_FOR_PEOPLE = Pattern.compile(
+            "(?s)\\blog\\s*\\.\\w+\\(.*?\\);|\\.because\\(.*?\\);|new (?:Illegal|Unchecked|Security|AccessDenied|BadCredentials|ObjectStorage)\\w*\\(.*?\\);|ReviewImageException\\s*\\.invalid\\(.*?\\);|afterCommitEffects\\.execute\\(\"[^\"]*\"[^,]*,|@\\w+\\((?:[^()\"]++|"
+                    + LITERAL + "|\\(" + NESTED + "\\))*+\\)");
+    private static final Pattern SPANISH_PHRASE = Pattern
+            .compile("\"[^\"]*(?:[áéíóúñ¿¡]| (?:el|la|los|las|del|de|que|para|con|por|no) )[^\"]* [^\"]*\"");
+    /** Lo que ve una máquina o quien despliega: las instrucciones del asistente y la causa técnica de una excepción. */
+    private static final List<String> INTERNAL = List.of("ChatPrompt.java", "CatalogSearchTool.java", "OrdersTool.java",
+            "DeepSeekTranslationProvider.java", "DeepSeekChatProvider.java", "BaseCrudOperations.java",
+            "BaseRepository.java", "StartupSecretsValidator.java", "BusAnnouncementScheduler.java",
+            "TokenCryptoService.java", "VariantAxis.java", "ChatUseCaseImpl.java", "ObjectStorageService.java",
+            "BoundedBody.java", "WebhookProcessingException.java", "ReviewImageException.java", "ReviewPhoto.java");
     private static final Pattern PLACEHOLDER = Pattern.compile("\\{(\\d)}");
 
     @Test
@@ -97,6 +116,25 @@ class HardcodedMessageTest {
         }
         assertThat(checked).as("excepciones revisadas").isGreaterThan(300);
         assertThat(wrong).isEmpty();
+    }
+
+    @Test
+    @DisplayName("ninguna frase en español suelta en el código: vive en un enum de mensajes o en el registro")
+    void noSpanishPhraseOutsideTheMessageEnums() throws IOException {
+        List<String> found = new ArrayList<>();
+        for (Path file : SourceTree.mainJava()) {
+            String source = COMMENT.matcher(Files.readString(file)).replaceAll("");
+            if (TRANSLATED.matcher(source).find() || INTERNAL.contains(file.getFileName().toString())) {
+                continue;
+            }
+            for (String statement : NOT_FOR_PEOPLE.matcher(source).replaceAll("").split(";")) {
+                Matcher m = SPANISH_PHRASE.matcher(statement);
+                if (m.find()) {
+                    found.add(file.getFileName() + ": " + m.group());
+                }
+            }
+        }
+        assertThat(found).as("lleva el texto al enum de mensajes de su módulo").isEmpty();
     }
 
     private static List<Throw> throwsInCode() throws IOException {

@@ -3,6 +3,8 @@ package com.nx036.dropshipping.orders.infrastructure.integration.payment;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.domain.enums.PaymentClientTarget;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.PaymentEntity;
 import lombok.extern.slf4j.Slf4j;
@@ -128,7 +130,10 @@ public class PayPalGateway implements PaymentGateway {
 
         // PayPal expone `custom_id` (max 127 chars) y `invoice_id` por purchase_unit:
         // los usamos para identificar la plataforma + entidad NX036.
-        String description = platformId + " · " + (isOrder ? "order " + p.getOrderId() : "wallet recharge");
+        String description = platformId + " · "
+                + (isOrder
+                        ? OrderMessage.GATEWAY_ORDER.of(LocaleHolder.get(), p.getOrderId())
+                        : OrderMessage.GATEWAY_RECHARGE.of(LocaleHolder.get()));
         String customId = platformId + ":" + (isOrder ? "order:" + p.getOrderId() : "wallet:" + p.getId());
 
         Map<String, Object> purchase = new HashMap<>();

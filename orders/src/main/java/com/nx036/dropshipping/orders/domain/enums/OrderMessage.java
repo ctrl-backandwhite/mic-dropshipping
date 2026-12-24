@@ -119,7 +119,11 @@ public enum OrderMessage implements MessageCode {
     ORDER_REFERENCE("pedido {0}", "order {0}", "encomenda {0}", "订单 {0}", "commande {0}", "Bestellung {0}",
             "ordine {0}", "bestelling {0}"),
     WITHOUT_AMOUNT("sin importe", "no amount", "sem montante", "无金额", "sans montant", "ohne Betrag", "senza importo",
-            "geen bedrag");
+            "geen bedrag"),
+    GATEWAY_ORDER("pedido {0}", "order {0}", "encomenda {0}", "订单 {0}", "commande {0}", "Bestellung {0}", "ordine {0}",
+            "bestelling {0}"),
+    GATEWAY_RECHARGE("recarga de saldo", "balance top-up", "carregamento de saldo", "余额充值", "rechargement du solde",
+            "Guthabenaufladung", "ricarica del saldo", "saldo opwaarderen");
 
     private final LocalizedText text;
 

@@ -18,6 +18,7 @@ import com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.identity.domain.model.StreetAddress;
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.orders.domain.model.Order;
@@ -1719,12 +1720,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         int stage = (int) Math.min(5, elapsedMin / stageDur);
         String country = countryCode != null ? countryCode : "destino";
 
-        String[][] plan = {{"FORWARDED", "Envío registrado", "Shenzhen, CN", "EN_ALMACEN"},
-                {SHIPPED, "Recogido por el transportista", "Shenzhen, CN", "EN_ALMACEN"},
-                {SHIPPED, "En tránsito internacional", "Hub internacional", "EN_TRANSITO"},
-                {SHIPPED, "Llegó al país de destino", country, "EN_DESTINO"},
-                {SHIPPED, "En reparto", "Centro de distribución local", "EN_REPARTO"},
-                {"DELIVERED", "Entregado al destinatario", country, "ENTREGADO"},};
+        String lang = LocaleHolder.get();
+        String[][] plan = {{"FORWARDED", FulfillmentMessage.SHIPMENT_REGISTERED.of(lang), "Shenzhen, CN", "EN_ALMACEN"},
+                {SHIPPED, OrderMessage.PICKED_UP.of(lang), "Shenzhen, CN", "EN_ALMACEN"},
+                {SHIPPED, FourPxTrackSegment.LINEA_PRINCIPAL.description(), FulfillmentMessage.SIMULATED_HUB.of(lang),
+                        "EN_TRANSITO"},
+                {SHIPPED, FulfillmentMessage.SIMULATED_ARRIVAL.of(lang), country, "EN_DESTINO"},
+                {SHIPPED, FourPxTrackSegment.REPARTO_EN_DESTINO.description(),
+                        FulfillmentMessage.SIMULATED_LOCAL_HUB.of(lang), "EN_REPARTO"},
+                {"DELIVERED", OrderMessage.DELIVERED.of(lang), country, "ENTREGADO"},};
         List<TrackingStep> steps = new ArrayList<>();
         for (int i = 0; i <= stage; i++) {
             steps.add(new TrackingStep(OrderStatus.valueOf(plan[i][0]), plan[i][1], plan[i][2],

@@ -187,7 +187,7 @@ public enum FourPxCustomsIssue {
             "A alfândega chinesa apreendeu a mercadoria. Não se recupera: é preciso reembolsar a encomenda.",
             "中国海关已没收货物，无法追回：需为订单退款。",
             "La douane chinoise a saisi la marchandise. Elle ne sera pas récupérée : il faut rembourser la commande.",
-            "Der chinesische Zoll hat die Ware beschlagnahmt. Sie ist verloren: Die Bestellung muss erstattet werden.",
+            "Der chinesische Zoll hat die Ware beschlagnahmt. Damit ist die Ware verloren, die Bestellung muss erstattet werden.",
             "La dogana cinese ha sequestrato la merce. Non si recupera: bisogna rimborsare l'ordine.",
             "De Chinese douane heeft de goederen in beslag genomen. Ze komen niet terug: betaal de bestelling terug."),
 
@@ -209,7 +209,7 @@ public enum FourPxCustomsIssue {
             "O prestador no destino destruiu a mercadoria. A encomenda não pode ser entregue: é preciso reembolsá-la.",
             "目的地服务商已销毁货物，订单无法送达：需退款。",
             "Le prestataire à destination a détruit la marchandise. La commande ne peut pas être livrée : il faut la rembourser.",
-            "Der Dienstleister am Zielort hat die Ware vernichtet. Die Bestellung kann nicht zugestellt werden: Sie muss erstattet werden.",
+            "Der Dienstleister am Zielort hat die Ware vernichtet. Die Bestellung kann nicht zugestellt werden und muss erstattet werden.",
             "Il fornitore a destinazione ha distrutto la merce. L'ordine non si può consegnare: va rimborsato.",
             "De dienstverlener op de bestemming heeft de goederen vernietigd. De bestelling kan niet worden bezorgd: betaal haar terug.");
 

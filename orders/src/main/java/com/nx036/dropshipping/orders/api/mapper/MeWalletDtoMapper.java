@@ -65,7 +65,7 @@ public interface MeWalletDtoMapper {
     /**
      * Localiza la descripción del movimiento del wallet al idioma activo (X-Lang) a partir del texto en
      * inglés guardado. Reconoce los patrones que genera el backend: "Wallet recharge via {METHOD}",
-     * "Refund order {ORDER}" y "Order {ORDER}". Cualquier otro texto se devuelve tal cual (legado).
+     * "Refund order {ORDER}", "Order {ORDER}" y los cuatro fijos (ingreso manual, comisiones, retención y liberación). Cualquier otro texto se devuelve tal cual (legado).
      */
     default String localizedDescription(String desc) {
         if (desc == null || desc.isBlank()) {
@@ -84,7 +84,13 @@ public interface MeWalletDtoMapper {
             String order = desc.substring("Order ".length()).trim();
             return WalletTxMessage.ORDER_PAYMENT.of(lang).replace("{order}", order);
         }
-        return desc;
+        return switch (desc) {
+            case "Admin manual top-up" -> WalletTxMessage.MANUAL_TOP_UP.of(lang);
+            case "Affiliate commission payout" -> WalletTxMessage.AFFILIATE_PAYOUT.of(lang);
+            case "Hold for order" -> WalletTxMessage.HOLD.of(lang);
+            case "Release hold" -> WalletTxMessage.RELEASE.of(lang);
+            default -> desc;
+        };
     }
 
     /** Reads a string value from the payment provider-response metadata map. */

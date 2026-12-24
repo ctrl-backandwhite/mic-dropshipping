@@ -1,6 +1,8 @@
 package com.nx036.dropshipping.orders.infrastructure.integration.payment;
 
 import com.nx036.dropshipping.common.domain.enums.PaymentClientTarget;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.infrastructure.persistence.entity.PaymentEntity;
 import com.stripe.Stripe;
@@ -129,9 +131,10 @@ public class StripeGateway implements PaymentGateway {
                         ? storefrontBaseUrl + "/checkout?cancelled=1"
                         : storefrontBaseUrl + "/wallet/recharge?cancelled=1";
             }
-            String productName = isOrder
-                    ? "NX036 · order " + shortId(p.getOrderId().toString())
-                    : "NX036 · wallet recharge";
+            // Es lo que lee quien paga en la página de Stripe: va en su idioma.
+            String productName = "NX036 · " + (isOrder
+                    ? OrderMessage.GATEWAY_ORDER.of(LocaleHolder.get(), shortId(p.getOrderId().toString()))
+                    : OrderMessage.GATEWAY_RECHARGE.of(LocaleHolder.get()));
             String description = isOrder
                     ? platformId + " · order " + p.getOrderId()
                     : platformId + " · wallet recharge";

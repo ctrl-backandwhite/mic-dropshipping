@@ -154,8 +154,8 @@ public class YunFulfillmentClient {
             JsonNode response = call("getConsolidationOrderList", params);
             Outcome outcome = parseOutcome(response);
             if (!outcome.success()) {
-                throw new YunFulfillmentException("getConsolidationOrderList respondió Failure: " + outcome.reason(),
-                        false, null);
+                throw new YunFulfillmentException(FulfillmentMessage.WAREHOUSE_REJECTED.of(LocaleHolder.get(),
+                        "getConsolidationOrderList", outcome.reason()), false, null);
             }
             JsonNode data = response.path("data");
             if (data.isArray()) {
@@ -188,8 +188,8 @@ public class YunFulfillmentClient {
         }
         Outcome outcome = parseOutcome(response);
         if (!outcome.success()) {
-            throw new WarehouseUnreachableException(
-                    "getConsolidationOrderByCode respondió Failure: " + outcome.reason(), null);
+            throw new WarehouseUnreachableException(FulfillmentMessage.WAREHOUSE_REJECTED.of(LocaleHolder.get(),
+                    "getConsolidationOrderByCode", outcome.reason()), null);
         }
         return parseStatus(response.path("data"));
     }
@@ -276,12 +276,13 @@ public class YunFulfillmentClient {
             Document doc = factory.newDocumentBuilder().parse(new InputSource(new StringReader(xml)));
             NodeList nodes = doc.getElementsByTagName("response");
             if (nodes.getLength() == 0) {
-                throw new YunFulfillmentException("La respuesta del OMS no trae el elemento <response>", true, null);
+                throw new YunFulfillmentException(FulfillmentMessage.WAREHOUSE_REPLY_INCOMPLETE.of(LocaleHolder.get()),
+                        true, null);
             }
             return JSON.readTree(nodes.item(0).getTextContent());
         } catch (ParserConfigurationException | SAXException | IOException e) {
-            throw new YunFulfillmentException("La respuesta del OMS no se pudo interpretar: " + e.getMessage(), true,
-                    e);
+            throw new YunFulfillmentException(
+                    FulfillmentMessage.WAREHOUSE_REPLY_UNREADABLE.of(LocaleHolder.get(), e.getMessage()), true, e);
         }
     }
 
@@ -311,7 +312,8 @@ public class YunFulfillmentClient {
         try {
             paramsJson = JSON.writeValueAsString(params);
         } catch (JsonProcessingException e) {
-            throw new YunFulfillmentException("No se pudo serializar la petición: " + e.getMessage(), false, e);
+            throw new YunFulfillmentException(
+                    FulfillmentMessage.WAREHOUSE_REQUEST_NOT_BUILT.of(LocaleHolder.get(), e.getMessage()), false, e);
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create(stripTrailingSlash(baseUrl) + SERVICE_PATH))
                 .timeout(READ_TIMEOUT).header("Content-Type", "text/xml; charset=utf-8").POST(HttpRequest.BodyPublishers
@@ -322,19 +324,22 @@ public class YunFulfillmentClient {
             response = http.send(request, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new YunFulfillmentException("Llamada a Yunfulfillment interrumpida (" + service + ")", true, e);
+            throw new YunFulfillmentException(FulfillmentMessage.WAREHOUSE_CALL_STOPPED.of(LocaleHolder.get(), service),
+                    true, e);
         } catch (HttpConnectTimeoutException | ConnectException e) {
-            throw new YunFulfillmentException("No se pudo conectar con Yunfulfillment (" + service + ")", false, e);
+            throw new YunFulfillmentException(FulfillmentMessage.WAREHOUSE_UNREACHABLE.of(LocaleHolder.get(), service),
+                    false, e);
         } catch (IOException e) {
             // Tras enviar la petición el almacén pudo procesarla aunque la respuesta no llegara.
-            throw new YunFulfillmentException(
-                    "Se cortó la comunicación con Yunfulfillment (" + service + "): " + e.getClass().getSimpleName(),
-                    true, e);
+            throw new YunFulfillmentException(FulfillmentMessage.WAREHOUSE_CONNECTION_CUT.of(LocaleHolder.get(),
+                    service, e.getClass().getSimpleName()), true, e);
         }
         if (response.statusCode() / 100 != 2) {
             String fault = extractFault(response.body());
-            throw new YunFulfillmentException("Yunfulfillment respondió HTTP " + response.statusCode() + " (" + service
-                    + ")" + (fault == null ? "" : ": " + fault), true, null);
+            throw new YunFulfillmentException(
+                    FulfillmentMessage.WAREHOUSE_HTTP_ERROR.of(LocaleHolder.get(), response.statusCode(), service)
+                            + (fault == null ? "" : ": " + fault),
+                    true, null);
         }
         return extractResponse(response.body());
     }

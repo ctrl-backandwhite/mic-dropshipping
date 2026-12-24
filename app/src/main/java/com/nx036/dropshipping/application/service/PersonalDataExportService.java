@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.application.service;
 
+import com.nx036.dropshipping.common.domain.enums.ReportMessage;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.identity.application.port.PersonalDataExport;
 import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
@@ -44,8 +46,7 @@ public class PersonalDataExportService implements PersonalDataExport {
         User user = userRepository.getById(userId);
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("generadoEl", Instant.now().toString());
-        out.put("aviso", "Copia de los datos personales asociados a tu cuenta, entregada en cumplimiento"
-                + " de los artículos 15 y 20 del RGPD (derecho de acceso y portabilidad).");
+        out.put("aviso", ReportMessage.PERSONAL_DATA_COPY.of(LocaleHolder.get()));
         out.put("cuenta", account(user));
         out.put("direcciones", addresses(userId));
         out.put("pedidos", orders(userId));

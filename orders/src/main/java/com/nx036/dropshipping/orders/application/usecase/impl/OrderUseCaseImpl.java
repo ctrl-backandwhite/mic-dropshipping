@@ -1,6 +1,5 @@
 package com.nx036.dropshipping.orders.application.usecase.impl;
 
-import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.catalog.application.service.CustomsDataCheck;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
@@ -29,6 +28,7 @@ import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.identity.application.service.PostalCodeCheck;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserAddressEntity;
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserAddressRepository;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.messaging.application.notifications.NotificationsPublisher;

@@ -86,7 +86,7 @@ public enum OpsMessage implements MessageCode {
             "Está na caixa de denúncias de avaliações do painel de administração, onde se oculta a avaliação ou se rejeita a denúncia.",
             "该举报位于管理后台的评价举报列表，可在那里隐藏评价或驳回举报。",
             "Il figure dans la liste des avis signalés du panneau d'administration, où l'on masque l'avis ou rejette le signalement.",
-            "Sie steht in der Liste der gemeldeten Bewertungen im Adminbereich. Dort wird die Bewertung ausgeblendet oder die Meldung verworfen.",
+            "Die Meldung steht in der Liste der gemeldeten Bewertungen im Adminbereich. Dort wird die Bewertung ausgeblendet oder die Meldung verworfen.",
             "È nell'elenco delle recensioni segnalate del pannello di amministrazione, dove si nasconde la recensione o si scarta la segnalazione.",
             "Het staat in de lijst met gemelde beoordelingen van het beheerpaneel, waar je de beoordeling verbergt of de melding afwijst."),
     GATEWAY_FAILED_TITLE("la pasarela {0} ha fallado al {1}", "gateway {0} failed to {1}",
