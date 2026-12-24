@@ -91,6 +91,9 @@
         <liquibase.version>4.31.1</liquibase.version>
         <!-- ICU: pinyin de los nombres y lugares chinos en la ingesta (RomanizadorChino). -->
         <icu4j.version>79.1</icu4j.version>
+        <!-- XXE de jaxb-core (SNYK-JAVA-ORGGLASSFISHJAXB-20883142): lo cierra 4.0.10. Lo trae Hibernate;
+             quitar esta línea cuando Spring Boot fije esa versión o una posterior. -->
+        <glassfish-jaxb.version>4.0.10</glassfish-jaxb.version>
 
         <!-- ============ Versiones forzadas por seguridad (Snyk, 30-jul-2026; actualizadas 23-nov-2026)
              ============
