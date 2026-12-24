@@ -3,7 +3,7 @@ package com.nx036.dropshipping.storefront.domain.enums;
 import com.nx036.dropshipping.common.domain.enums.LocalizedText;
 import com.nx036.dropshipping.common.domain.enums.MessageCode;
 
-/** Resultado de buscar un producto por su enlace: los textos de error que ve una persona, en los 8 idiomas y en el orden de {@code Lang}. */
+/** Resultado de buscar un producto por su enlace: los textos que ve una persona, en los 8 idiomas y en el orden de {@code Lang}. */
 public enum StorefrontMessage implements MessageCode {
 
     IMPORT_URL_UNSUPPORTED(
@@ -23,7 +23,15 @@ public enum StorefrontMessage implements MessageCode {
             "Lien {0} reconnu, mais cette offre n'est pas encore au catalogue. Vous pouvez nous demander de la rechercher sur /sourcing.",
             "Link von {0} erkannt, aber dieses Angebot ist noch nicht im Katalog. Unter /sourcing kannst du es anfragen.",
             "Link di {0} riconosciuto, ma questa offerta non è ancora nel catalogo. Puoi chiederci di cercarla su /sourcing.",
-            "Link van {0} herkend, maar dit aanbod staat nog niet in de catalogus. Via /sourcing kun je het aanvragen.");
+            "Link van {0} herkend, maar dit aanbod staat nog niet in de catalogus. Via /sourcing kun je het aanvragen."),
+    HOME_TRENDING("Tendencias", "Trending now", "Tendências", "热门趋势", "Tendances", "Im Trend", "Di tendenza",
+            "Nu populair"),
+    HOME_NEWEST("Novedades", "New arrivals", "Novidades", "新品上架", "Nouveautés", "Neuheiten", "Novità", "Nieuw binnen"),
+    HOME_VIDEO("Productos con vídeo", "Products with video", "Produtos com vídeo", "视频商品", "Produits en vidéo",
+            "Produkte mit Video", "Prodotti con video", "Producten met video"),
+    HOME_TOP_SELLING("Más vendidos", "Top selling", "Mais vendidos", "热销商品", "Meilleures ventes", "Bestseller",
+            "Più venduti", "Bestverkocht"),
+    ANONYMOUS_REVIEWER("Anónimo", "Anonymous", "Anónimo", "匿名用户", "Anonyme", "Anonym", "Anonimo", "Anoniem");
 
     private final LocalizedText text;
 

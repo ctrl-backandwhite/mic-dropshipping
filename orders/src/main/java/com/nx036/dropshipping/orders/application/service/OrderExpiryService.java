@@ -2,6 +2,7 @@ package com.nx036.dropshipping.orders.application.service;
 
 import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
 import lombok.RequiredArgsConstructor;
@@ -31,7 +32,7 @@ import java.util.UUID;
 public class OrderExpiryService {
 
     /** Motivo que queda en las notas del pedido. */
-    static final String REASON = "Caducado sin pago";
+    static final String REASON = OrderMessage.EXPIRED_UNPAID.forTeam();
 
     /**
      * Pedidos como máximo por pasada. Acota el trabajo de un tick: si hay más atrasados, el resto cae en la

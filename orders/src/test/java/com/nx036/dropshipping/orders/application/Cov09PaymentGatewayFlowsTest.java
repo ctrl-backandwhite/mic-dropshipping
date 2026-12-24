@@ -577,7 +577,7 @@ class Cov09PaymentGatewayFlowsTest {
         assertThat(subject.capturePayPal(userId, paymentId).getStatus()).isEqualTo(PaymentStatus.PROCESSING);
 
         verify(walletUseCase, never()).deposit(any(), anyLong(), any(), any(), any());
-        verify(opsAlertService).paymentFailed(eq("paypal"), anyString(), anyString(), anyString());
+        verify(opsAlertService).paymentFailed(eq("paypal"), any(), anyString(), anyString());
     }
 
     @Test

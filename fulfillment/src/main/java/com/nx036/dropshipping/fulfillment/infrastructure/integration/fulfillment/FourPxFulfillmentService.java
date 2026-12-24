@@ -3,11 +3,13 @@ package com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillmen
 import com.fasterxml.jackson.databind.JsonNode;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.repository.SupplierPurchaseRepository;
 import com.nx036.dropshipping.identity.domain.model.StreetAddress;
@@ -584,9 +586,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
     @Override
     public List<FulfillmentResult> createShipments(Order order) {
         if (!isActive()) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                    "4PX no está operativo (enabled=" + enabled + ", credenciales=" + client.hasCredentials()
-                            + "). El pedido queda pendiente en vez de despacharse por otro transportista.");
+            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, FulfillmentMessage.CARRIER_NOT_OPERATIONAL
+                    .of(LocaleHolder.get(), CARRIER_NAME, enabled, client.hasCredentials()));
         }
         // Lo PRIMERO, antes de repartir y antes de llamar a nadie: el pedido lleva transportista y canal,
         // y una declaración incompleta no sale. Son cosas del PEDIDO y no de cada bulto, así que se
@@ -633,10 +634,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         if (gaps.isEmpty()) {
             return;
         }
-        throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT,
-                "El pedido " + order.getOrderNumber() + " no se puede declarar en aduana porque faltan datos"
-                        + " obligatorios del catálogo: " + String.join("; ", gaps)
-                        + ". Corrige el producto y relanza el envío.");
+        throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT, FulfillmentMessage.CUSTOMS_DATA_MISSING
+                .of(LocaleHolder.get(), order.getOrderNumber(), String.join("; ", gaps)));
     }
 
     /** El reparto del pedido en bultos, para las pruebas. */
@@ -664,7 +663,7 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         String chosen = order.getShippingChannelCode();
         if (chosen == null || chosen.isBlank()) {
             throw FulfillmentFailure.inadmissibleChannel(order.getOrderNumber(),
-                    "El pedido no anota por qué canal se cobró el envío");
+                    FulfillmentMessage.CHANNEL_MISSING.of(LocaleHolder.get()));
         }
         return chosen.trim();
     }
@@ -694,8 +693,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         FourPxResponse reply = llama(Metodo.CREAR, request);
         if (!reply.hasData()) {
             throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                    "4PX aceptó el alta del bulto " + sequenceNo + " del pedido " + order.getOrderNumber()
-                            + " pero no devolvió ningún número. Hay que consultarlo antes de volver a crearlo.");
+                    FulfillmentMessage.PARCEL_ACCEPTED_WITHOUT_NUMBER.of(LocaleHolder.get(), sequenceNo,
+                            order.getOrderNumber()));
         }
         return resultOf(reply.data(), order, parcel, sequenceNo, etaMax, canal, declaredOne, valor);
     }
@@ -721,8 +720,8 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
         String itsNumber = numeros.path("4px_tracking_no").asText("");
         String waybill = numeros.path("ds_consignment_no").asText("");
         if (itsNumber.isBlank() && waybill.isBlank()) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, "4PX no devolvió número para el bulto "
-                    + sequenceNo + " del pedido " + order.getOrderNumber() + ": " + numeros);
+            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, FulfillmentMessage.PARCEL_WITHOUT_NUMBER
+                    .of(LocaleHolder.get(), CARRIER_NAME, sequenceNo, order.getOrderNumber()) + ": " + numeros);
         }
         // El número del proveedor final —el del seguimiento de última milla— PUEDE VENIR VACÍO: lo toman
         // de forma asíncrona. Se enseña el de 4PX, que ya sirve para seguir el envío desde el preaviso, y
@@ -1217,9 +1216,9 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             String codigo = milestone.path("businessLinkCode").asText("");
             Instant when = momentOf(milestone);
             if (FourPxCustomsIssue.isIncident(codigo)) {
-                log.warn("4PX: incidencia de aduana {} — {}", codigo, FourPxCustomsIssue.explica(codigo));
+                log.warn("4PX: incidencia de aduana {} — {}", codigo, FourPxCustomsIssue.explain(codigo));
                 FourPxCustomsIssue knownOne = FourPxCustomsIssue.of(codigo);
-                incidents.add(new TrackingIncident(codigo, FourPxCustomsIssue.explica(codigo),
+                incidents.add(new TrackingIncident(codigo, FourPxCustomsIssue.explain(codigo),
                         knownOne != null && knownOne.ourFault(), milestone.path("trackingContent").asText(""), when));
                 continue;
             }
@@ -1230,13 +1229,12 @@ public class FourPxFulfillmentService implements FulfillmentProvider {
             }
             String text = milestone.path("trackingContent").asText("");
             if (text.isBlank()) {
-                text = tier != null ? tier.descripcion() : codigo;
+                text = tier != null ? tier.description() : codigo;
             }
             if (tier == FourPxTrackSegment.DEVOLUCION) {
                 incidents.add(new TrackingIncident(codigo,
-                        "4PX devuelve el paquete al origen. No se reembolsa"
-                                + " solo: hay que decidir con el comprador si se reenvía o se devuelve el dinero.",
-                        false, milestone.path("trackingContent").asText(""), when));
+                        FulfillmentMessage.PARCEL_RETURNED_TO_ORIGIN.of(LocaleHolder.get()), false,
+                        milestone.path("trackingContent").asText(""), when));
             }
             OrderStatus status = tier != null ? tier.status() : OrderStatus.FORWARDED;
             steps.add(new TrackingStep(status, text, ubicacionDe(milestone, countryCode), when,

@@ -29,6 +29,7 @@ import com.nx036.dropshipping.orders.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.orders.application.usecase.RechargeOptions;
 import com.nx036.dropshipping.orders.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
@@ -182,7 +183,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         p = paymentRepository.save(p);
 
         PaymentGateway gw = resolveGateway(method);
-        PaymentGateway.InitiateResult result = initiateOrAlert(gw, p.getId(), "recarga de saldo");
+        PaymentGateway.InitiateResult result = initiateOrAlert(gw, p.getId(), OrderMessage.OP_RECHARGE);
 
         p.setProvider(gw.providerName());
         p.setProviderRef(result.providerRef());
@@ -471,7 +472,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         } catch (RuntimeException e) {
             log.error("Cobro sobrante {} del pedido {} ({}): no se pudo devolver", p.getId(), order.getId(),
                     order.getStatus(), e);
-            opsAlertService.paymentFailed(String.valueOf(p.getProvider()), "devolver un cobro sobrante",
+            opsAlertService.paymentFailed(String.valueOf(p.getProvider()), OrderMessage.OP_RETURN_EXTRA_CHARGE,
                     order.getOrderNumber(), ErrorMessages.humanize(e));
         }
     }
@@ -556,8 +557,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
                 p.getProviderResponse() != null ? p.getProviderResponse() : Map.of());
         merged.putAll(resp);
         p.setProviderResponse(merged);
-        opsAlertService.paymentFailed("paypal", "completar la captura", String.valueOf(p.getId()),
-                "PayPal ha dejado la captura PENDIENTE. El pago no se da por cobrado hasta que la complete.");
+        opsAlertService.paymentFailed("paypal", OrderMessage.OP_COMPLETE_CAPTURE, String.valueOf(p.getId()),
+                OrderMessage.PAYPAL_CAPTURE_PENDING.forTeam());
         return paymentRepository.save(p);
     }
 
@@ -977,7 +978,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      * cobrando. Sin aviso, solo se detecta cuando alguien reclama o mirando los logs, y mientras tanto
      * se pierden ventas. El error se relanza tal cual para que el flujo de pago siga comportándose igual.
      */
-    private PaymentGateway.InitiateResult initiateOrAlert(PaymentGateway gw, UUID paymentId, String operation) {
+    private PaymentGateway.InitiateResult initiateOrAlert(PaymentGateway gw, UUID paymentId, OrderMessage operation) {
         try {
             return gw.initiate(managedEntity(paymentId));
         } catch (RuntimeException e) {
@@ -1049,7 +1050,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         p = paymentRepository.save(p);
 
         PaymentGateway gw = resolveGateway(method);
-        PaymentGateway.InitiateResult result = initiateOrAlert(gw, p.getId(), "cobro del pedido");
+        PaymentGateway.InitiateResult result = initiateOrAlert(gw, p.getId(), OrderMessage.OP_ORDER_CHARGE);
 
         p.setProvider(gw.providerName());
         p.setProviderRef(result.providerRef());
@@ -1513,39 +1514,37 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         String amount = stripeAmount(centimos, String.valueOf(data.get("currency")));
         String destination = affectedUsers(p);
         opsAlertService.chargeMoved(whatHappensToCharge(eventType, status) + " · " + destination + " · " + amount,
-                "Importe: " + amount + "\nAfecta a: " + destination + "\nCobro en Stripe: " + intentId
-                        + (refunded
-                                ? "\n\nOjo: este cobro ya lo devolvió la tienda. Responde a la disputa con esa prueba."
-                                : "")
-                        + "\n\nLa tienda no cambia nada por su cuenta: revísalo en Stripe y, si procede, congela el saldo o "
-                        + "para el envío.",
+                OrderMessage.CHARGE_MOVED.forTeam(amount) + "\n" + OrderMessage.CHARGE_AFFECTS.forTeam(destination)
+                        + "\n" + OrderMessage.CHARGE_IN_STRIPE.forTeam(intentId)
+                        + (refunded ? "\n\n" + OrderMessage.CHARGE_ALREADY_REFUNDED.forTeam() : "") + "\n\n"
+                        + OrderMessage.CHARGE_NEXT_STEP.forTeam(),
                 String.join(":", eventType, String.valueOf(data.get("id")), status, String.valueOf(centimos)));
     }
 
     private static String whatHappensToCharge(String eventType, String status) {
         return switch (eventType) {
-            case "charge.refunded" -> "devolución hecha desde Stripe";
-            case "charge.dispute.created" -> "disputa abierta, hay plazo para responder";
-            case "charge.dispute.funds_withdrawn" -> "el banco ha retirado el dinero de una disputa";
-            case "charge.dispute.funds_reinstated" -> "el dinero de una disputa ha sido devuelto a la cuenta";
+            case "charge.refunded" -> OrderMessage.STRIPE_REFUNDED.forTeam();
+            case "charge.dispute.created" -> OrderMessage.DISPUTE_CREATED.forTeam();
+            case "charge.dispute.funds_withdrawn" -> OrderMessage.DISPUTE_FUNDS_WITHDRAWN.forTeam();
+            case "charge.dispute.funds_reinstated" -> OrderMessage.DISPUTE_FUNDS_REINSTATED.forTeam();
             case "charge.dispute.closed" -> switch (status) {
-                case "won" -> "disputa ganada";
-                case "lost" -> "disputa perdida";
-                default -> "disputa cerrada (" + status + ")";
+                case "won" -> OrderMessage.DISPUTE_WON.forTeam();
+                case "lost" -> OrderMessage.DISPUTE_LOST.forTeam();
+                default -> OrderMessage.DISPUTE_CLOSED.forTeam(status);
             };
-            default -> "una disputa ha cambiado (" + status + ")";
+            default -> OrderMessage.DISPUTE_CHANGED.forTeam(status);
         };
     }
 
     private String affectedUsers(Payment p) {
         if (p == null) {
-            return "un cobro que no está en la tienda";
+            return OrderMessage.CHARGE_NOT_IN_STORE.forTeam();
         }
         if (p.getOrderId() == null) {
-            return "recarga de saldo del usuario " + p.getUserId();
+            return OrderMessage.RECHARGE_OF_USER.forTeam(p.getUserId());
         }
-        return "pedido " + orderRepository.findById(p.getOrderId()).map(Order::getOrderNumber)
-                .orElseGet(() -> p.getOrderId().toString());
+        return OrderMessage.ORDER_REFERENCE.forTeam(orderRepository.findById(p.getOrderId()).map(Order::getOrderNumber)
+                .orElseGet(() -> p.getOrderId().toString()));
     }
 
     /** Stripe da los importes en la unidad mínima de la moneda: 1983 son 19,83 EUR, pero 1983 JPY son 1983. */
@@ -1554,7 +1553,7 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
         return centimos instanceof Number n
                 ? BigDecimal.valueOf(n.longValue(), currencyRateService.decimalsOf(codigo)).toPlainString() + " "
                         + codigo
-                : "sin importe";
+                : OrderMessage.WITHOUT_AMOUNT.forTeam();
     }
 
     /**
@@ -1568,8 +1567,8 @@ public class PaymentUseCaseImpl implements PaymentUseCase {
      */
     private WebhookProcessingException webhookFailure(String provider, String eventType, Exception cause) {
         log.error("{} webhook processing failed for {}: {}", provider, eventType, cause.getMessage(), cause);
-        opsAlertService.paymentFailed(provider, "webhook " + eventType, "-",
-                cause.getMessage() != null ? cause.getMessage() : cause.toString());
+        opsAlertService.paymentFailed(provider, OrderMessage.OP_RECEIVE_WEBHOOK, "-",
+                eventType + ": " + (cause.getMessage() != null ? cause.getMessage() : cause.toString()));
         return new WebhookProcessingException(provider, eventType, cause);
     }
 

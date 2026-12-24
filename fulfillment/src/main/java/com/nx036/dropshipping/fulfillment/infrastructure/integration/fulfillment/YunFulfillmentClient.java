@@ -4,6 +4,8 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
@@ -88,7 +90,9 @@ public class YunFulfillmentClient {
         public String reason() {
             String detail = errMessage != null && !errMessage.isBlank() ? errMessage : message;
             String prefix = errCode != null && !errCode.isBlank() ? "[" + errCode + "] " : "";
-            return prefix + (detail == null || detail.isBlank() ? "el almacén respondió Failure sin motivo" : detail);
+            return prefix + (detail == null || detail.isBlank()
+                    ? FulfillmentMessage.WAREHOUSE_FAILURE_NO_REASON.of(LocaleHolder.get())
+                    : detail);
         }
     }
 

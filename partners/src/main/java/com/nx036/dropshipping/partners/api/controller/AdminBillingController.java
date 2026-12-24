@@ -2,12 +2,14 @@ package com.nx036.dropshipping.partners.api.controller;
 
 import com.nx036.dropshipping.common.api.dto.OperationResponseDtoOut;
 import com.nx036.dropshipping.common.api.dto.PageResponse;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.partners.api.AdminBillingApi;
 import com.nx036.dropshipping.partners.api.dto.in.AdminPlanUpdateDtoIn;
 import com.nx036.dropshipping.partners.api.dto.out.AdminPlanDtoOut;
 import com.nx036.dropshipping.partners.api.dto.out.AdminSubscriptionDtoOut;
 import com.nx036.dropshipping.partners.api.mapper.AdminBillingMapper;
 import com.nx036.dropshipping.partners.application.usecase.CustomerSubscriptionUseCase;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,6 +45,6 @@ public class AdminBillingController implements AdminBillingApi {
     @Override
     public ResponseEntity<OperationResponseDtoOut> updatePlan(String code, AdminPlanUpdateDtoIn body) {
         useCase.updatePlan(code, mapper.toPlanChanges(body));
-        return ResponseEntity.ok(OperationResponseDtoOut.ok("Plan updated"));
+        return ResponseEntity.ok(OperationResponseDtoOut.ok(PartnerMessage.PLAN_UPDATED.of(LocaleHolder.get())));
     }
 }

@@ -7,6 +7,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductV
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
 import com.nx036.dropshipping.common.domain.enums.EuropeanUnion;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService;
 import com.nx036.dropshipping.customs.application.service.CustomsValuationService.CustomsValuation;
@@ -14,6 +15,7 @@ import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.fulfillment.application.service.ShipmentChannel;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.identity.domain.model.StreetAddress;
 import com.nx036.dropshipping.orders.application.service.OrderDeclaration;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
@@ -124,6 +126,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
 
     /** Nombre de cara al cliente, sin exponer la marca del transportista. */
     private static final String CARRIER_NAME = "Standard Shipping";
+
+    /** Como se le nombra al equipo: el comprador ve {@link #CARRIER_NAME}. */
+    private static final String CARRIER_LABEL = "YunExpress";
 
     /** Canal de mercancía general que se ofrece en modo simulado cuando no hay uno fijado en configuración. */
     static final String CANAL_SIMULADO = "THPHR";
@@ -437,8 +442,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             // por el que despachar y no se podría crear ni un pedido de prueba. Nunca llega a pre ni pro:
             // allí la tabla de zonas es solo una reserva y NO es comprable (ver FulfillmentRouter).
             String canal = defaultChannel().isBlank() ? CANAL_SIMULADO : defaultChannel();
-            ShippingOption simulada = new ShippingOption(canal, "Simulado (sin transportista real)", amount,
-                    zn.getEtaMinDays(), zn.getEtaMaxDays());
+            ShippingOption simulada = new ShippingOption(canal,
+                    FulfillmentMessage.SIMULATED_CARRIER.of(LocaleHolder.get()), amount, zn.getEtaMinDays(),
+                    zn.getEtaMaxDays());
             return new ShippingQuote(true, zn.getCountryCode(), amount, CARRIER_NAME, CARRIER_NAME, zn.getEtaMinDays(),
                     zn.getEtaMaxDays(), zn.getZone(), List.of(simulada));
         }
@@ -892,13 +898,19 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
     /** Los datos del remitente que la API exige y no están configurados, con la variable que los pone. */
     List<String> senderGaps() {
         Map<String, String> exigidos = new LinkedHashMap<>();
-        exigidos.put("el nombre del remitente (YUNEXPRESS_SENDER_FIRST_NAME)", senderFirstName);
-        exigidos.put("el país del remitente (YUNEXPRESS_SENDER_COUNTRY)", senderCountryCode);
-        exigidos.put("la provincia del remitente (YUNEXPRESS_SENDER_PROVINCE)", senderProvince);
-        exigidos.put("la ciudad del remitente (YUNEXPRESS_SENDER_CITY)", senderCity);
-        exigidos.put("la dirección del remitente (YUNEXPRESS_SENDER_ADDRESS)", senderAddress);
-        exigidos.put("el código postal del remitente (YUNEXPRESS_SENDER_POSTAL_CODE)", senderPostalCode);
-        exigidos.put("el teléfono del remitente (YUNEXPRESS_SENDER_PHONE)", senderPhone);
+        exigidos.put(FulfillmentMessage.SENDER_FIRST_NAME.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_FIRST_NAME)",
+                senderFirstName);
+        exigidos.put(FulfillmentMessage.SENDER_COUNTRY.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_COUNTRY)",
+                senderCountryCode);
+        exigidos.put(FulfillmentMessage.SENDER_PROVINCE.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_PROVINCE)",
+                senderProvince);
+        exigidos.put(FulfillmentMessage.SENDER_CITY.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_CITY)", senderCity);
+        exigidos.put(FulfillmentMessage.SENDER_ADDRESS.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_ADDRESS)",
+                senderAddress);
+        exigidos.put(FulfillmentMessage.SENDER_POSTAL_CODE.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_POSTAL_CODE)",
+                senderPostalCode);
+        exigidos.put(FulfillmentMessage.SENDER_PHONE.of(LocaleHolder.get()) + " (YUNEXPRESS_SENDER_PHONE)",
+                senderPhone);
         return exigidos.entrySet().stream().filter(e -> e.getValue() == null || e.getValue().isBlank())
                 .map(Map.Entry::getKey).toList();
     }
@@ -1024,7 +1036,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!isActive()) {
             if (!mockAllowed()) {
                 throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                        "YunExpress no está operativo y en producción no se generan envíos simulados");
+                        FulfillmentMessage.NO_SIMULATED_SHIPMENTS.of(LocaleHolder.get(), CARRIER_LABEL, enabled,
+                                client.hasCredentials()));
             }
             // El simulado también archiva la declaración: es la única forma de probar la ficha del pedido
             // en desarrollo, y el mock está prohibido en pre/pro, así que no puede confundir a nadie.
@@ -1043,15 +1056,15 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
             throw FulfillmentFailure.of(e);
         }
         if (!response.path(SUCCESS).asBoolean(false)) {
-            throw FulfillmentFailure
-                    .from("YunExpress rechazó el bulto " + sequenceNo + " del pedido " + order.getOrderNumber() + ": "
-                            + response.path("code").asText("") + " " + response.path("msg").asText(""));
+            throw FulfillmentFailure.from(FulfillmentMessage.PARCEL_REJECTED.of(LocaleHolder.get(), CARRIER_LABEL,
+                    sequenceNo, order.getOrderNumber(),
+                    response.path("code").asText("") + " " + response.path("msg").asText("")));
         }
         JsonNode result = response.path(RESULT);
         String waybill = result.path("waybill_number").asText("");
         if (waybill.isBlank()) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, "YunExpress no devolvió guía para el bulto "
-                    + sequenceNo + " del pedido " + order.getOrderNumber());
+            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, FulfillmentMessage.PARCEL_WITHOUT_NUMBER
+                    .of(LocaleHolder.get(), CARRIER_LABEL, sequenceNo, order.getOrderNumber()));
         }
         subscribeTracking(waybill);
         return new FulfillmentResult(CARRIER_NAME, trackingOf(result, waybill), waybill, etaMax, sequenceNo,
@@ -1163,10 +1176,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (gaps.isEmpty()) {
             return;
         }
-        throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT,
-                "El pedido " + order.getOrderNumber() + " no se puede declarar en aduana porque faltan datos"
-                        + " obligatorios del catálogo: " + String.join("; ", gaps)
-                        + ". Corrige el producto y relanza el envío.");
+        throw new FulfillmentFailure(FulfillmentFailure.Kind.PERMANENT, FulfillmentMessage.CUSTOMS_DATA_MISSING
+                .of(LocaleHolder.get(), order.getOrderNumber(), String.join("; ", gaps)));
     }
 
     /**
@@ -1186,10 +1197,10 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         for (ParcelDeclaration p : parcels) {
             String who = p.sku() != null ? p.sku() : p.eName();
             if (p.mpid() == null || p.mpid().isBlank()) {
-                gaps.add("sin identificador M-PID (mpid), obligatorio en la UE: " + who);
+                gaps.add(FulfillmentMessage.MPID_MISSING.of(LocaleHolder.get(), who));
             }
             if (p.nspid() == null || p.nspid().isBlank()) {
-                gaps.add("sin identificador NS-PID (nspid), obligatorio en la UE: " + who);
+                gaps.add(FulfillmentMessage.NSPID_MISSING.of(LocaleHolder.get(), who));
             }
         }
         return gaps;
@@ -1209,8 +1220,8 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!isActive()) {
             if (!mockAllowed()) {
                 throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                        "YunExpress no está operativo (enabled=" + enabled + ", credenciales=" + client.hasCredentials()
-                                + ") y en producción no se generan envíos simulados");
+                        FulfillmentMessage.NO_SIMULATED_SHIPMENTS.of(LocaleHolder.get(), CARRIER_LABEL, enabled,
+                                client.hasCredentials()));
             }
             String hex = order.getId().toString().replace("-", "").substring(0, 12).toUpperCase();
             log.info("YunExpress mock-mode: envío simulado para pedido {} ({} líneas declaradas, {} céntimos USD, {})",
@@ -1340,14 +1351,14 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         if (!response.path(SUCCESS).asBoolean(false)) {
             // Aquí el carrier SÍ contestó: el código dice si el problema se arregla con el tiempo o si
             // hace falta que alguien cambie el canal, el peso o la declaración.
-            throw FulfillmentFailure.from("YunExpress rechazó el envío del pedido " + order.getOrderNumber() + ": "
-                    + response.path("code").asText("") + " " + response.path("msg").asText(""));
+            throw FulfillmentFailure.from(FulfillmentMessage.SHIPMENT_REJECTED.of(LocaleHolder.get(), CARRIER_LABEL,
+                    order.getOrderNumber(), response.path("code").asText("") + " " + response.path("msg").asText("")));
         }
         JsonNode result = response.path(RESULT);
         String waybill = result.path("waybill_number").asText("");
         if (waybill.isBlank()) {
-            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                    "YunExpress no devolvió número de guía para el pedido " + order.getOrderNumber() + ": " + result);
+            throw new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT, FulfillmentMessage.SHIPMENT_WITHOUT_NUMBER
+                    .of(LocaleHolder.get(), CARRIER_LABEL, order.getOrderNumber(), result));
         }
         log.info("YunExpress: envío creado pedido={} canal={} guía={}", order.getOrderNumber(), channel, waybill);
         subscribeTracking(waybill);
@@ -1589,7 +1600,7 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         String chosen = order.getShippingChannelCode();
         if (chosen == null || chosen.isBlank()) {
             throw FulfillmentFailure.inadmissibleChannel(order.getOrderNumber(),
-                    "El pedido no anota por qué canal se cobró el envío");
+                    FulfillmentMessage.CHANNEL_MISSING.of(LocaleHolder.get()));
         }
         return chosen.trim();
     }
@@ -1791,9 +1802,9 @@ public class YunExpressFulfillmentService implements FulfillmentProvider {
         for (TrackingStep step : steps) {
             if (YunExpressTrackNode.TAXES_PAYABLE.name().equals(step.code()) && step.phase() == null) {
                 // «De nuestros datos»: abre la incidencia y avisa al equipo, pero el comprador no recibe nada.
-                incidents.add(new TrackingIncident(step.code(),
-                        "La aduana reclama impuestos de un envío DDP, que ya se pagaron: revisar con YunExpress", true,
-                        step.description(), step.occurredAt()));
+                incidents.add(
+                        new TrackingIncident(step.code(), FulfillmentMessage.DDP_TAX_CLAIMED.of(LocaleHolder.get()),
+                                true, step.description(), step.occurredAt()));
                 continue;
             }
             if (step.phase() == null) {

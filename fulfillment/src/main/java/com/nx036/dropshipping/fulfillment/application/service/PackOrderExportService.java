@@ -1,7 +1,9 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.fulfillment.application.service.DispatchGroups.Group;
 import com.nx036.dropshipping.fulfillment.application.service.DispatchGroups.Parcel;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackServiceType;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.fulfillment.domain.enums.SupplierPurchaseStatus;
@@ -157,7 +159,7 @@ public class PackOrderExportService {
                 if (rows.size() >= MAX_ROWS) {
                     // No se recorta en silencio: el resto queda anotado para la siguiente tanda.
                     issues.add(new PackOrderIssue(r.order().getId(), r.order().getOrderNumber(),
-                            "Supera las " + MAX_ROWS + " órdenes por fichero; va en la siguiente tanda"));
+                            FulfillmentMessage.EXPORT_LIMIT_EXCEEDED.of(LocaleHolder.get(), MAX_ROWS)));
                     continue;
                 }
                 rows.add(g.row());
@@ -251,7 +253,7 @@ public class PackOrderExportService {
                 .toList();
         if (inForceOnes.isEmpty()) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(),
-                    "Todas las compras del pedido están canceladas"));
+                    FulfillmentMessage.ALL_PURCHASES_CANCELLED.of(LocaleHolder.get())));
             return null;
         }
         Map<UUID, UUID> linePurchase = new HashMap<>();
@@ -296,8 +298,7 @@ public class PackOrderExportService {
             boolean skipBlockedByRegistration, List<PackOrderIssue> issues) {
         if (skipBlockedByRegistration && registration != null && registration.getStatus().blocksManualExport()) {
             issues.add(new PackOrderIssue(order.getId(), order.getOrderNumber(),
-                    "Ya registrado por API en Yunfulfillment (" + registration.getStatus() + "): no se incluye en el"
-                            + " fichero para no duplicar el YT"));
+                    FulfillmentMessage.ALREADY_REGISTERED_BY_API.of(LocaleHolder.get(), registration.getStatus())));
             return true;
         }
         return false;
@@ -331,8 +332,7 @@ public class PackOrderExportService {
         }
         for (Map.Entry<UUID, Integer> e : purchasedUnits.entrySet()) {
             if (repartidas.getOrDefault(e.getKey(), 0) < e.getValue()) {
-                return "Los bultos del pedido no cubren todo lo comprado (¿falta emitir alguna guía, o el bulto no"
-                        + " guardó su contenido?): no se sabe qué va en cada YT";
+                return FulfillmentMessage.PARCELS_DO_NOT_COVER_PURCHASE.of(LocaleHolder.get());
             }
         }
         return null;
@@ -347,7 +347,7 @@ public class PackOrderExportService {
             String label = !isBlank(i.getSkuSnapshot())
                     ? i.getSkuSnapshot()
                     : (!isBlank(i.getSupplierSkuId()) ? i.getSupplierSkuId() : i.getTitleSnapshot());
-            out.put(i.getId(), isBlank(label) ? "línea" : label);
+            out.put(i.getId(), isBlank(label) ? FulfillmentMessage.LINE.of(LocaleHolder.get()) : label);
         }
         return out;
     }
@@ -358,30 +358,25 @@ public class PackOrderExportService {
         String purchases = g.purchases().stream().map(p -> p.getId().toString()).reduce((a, b) -> a + ", " + b)
                 .orElse("");
         if (g.parcels().isEmpty()) {
-            problems.add("Ninguna guía del pedido lleva la mercancía de la compra " + purchases
-                    + ": no hay YT al que reempaquetarla");
+            problems.add(FulfillmentMessage.NO_WAYBILL_FOR_PURCHASE.of(LocaleHolder.get(), purchases));
             return problems;
         }
         if (g.mixed()) {
-            problems.add("Las guías " + String.join(", ", g.guias()) + " mezclan los paquetes de "
-                    + g.purchases().size() + " proveedores (compras " + purchases
-                    + "): el almacén no hace «varios paquetes a varias YT». No"
-                    + " se registra solo; hay que rehacer el reparto o gestionarlo a mano");
+            problems.add(FulfillmentMessage.MIXED_SUPPLIERS.of(LocaleHolder.get(), String.join(", ", g.guias()),
+                    g.purchases().size(), purchases));
             return problems;
         }
         for (SupplierPurchaseEntity p : g.purchases()) {
             if (!enCola.contains(p.getId())) {
-                problems.add("La compra " + p.getId() + " ya se volcó o se registró pero otra del mismo grupo de"
-                        + " salida no: no se puede registrar a medias");
+                problems.add(FulfillmentMessage.GROUP_HALF_REGISTERED.of(LocaleHolder.get(), p.getId()));
             }
         }
         problems.addAll(purchaseProblems(g.purchases()));
         for (Parcel b : g.parcels()) {
             if (isBlank(b.waybill())) {
-                problems.add("El bulto " + b.sequenceNo() + " del pedido no tiene número YT: despáchalo en Órdenes y"
-                        + " la guía internacional se emite sola en cuanto todos sus bultos van al almacén");
+                problems.add(FulfillmentMessage.PARCEL_WITHOUT_YT.of(LocaleHolder.get(), b.sequenceNo()));
             } else if (!b.waybill().startsWith(YT_PREFIX)) {
-                problems.add("El número de seguimiento " + b.waybill() + " no parece un YT de YunExpress");
+                problems.add(FulfillmentMessage.NOT_A_YT_NUMBER.of(LocaleHolder.get(), b.waybill()));
             }
         }
         problems.addAll(warehouseProblems(g.purchases()));
@@ -408,7 +403,7 @@ public class PackOrderExportService {
         List<SupplierPurchaseEntity> pending = purchases.stream()
                 .filter(p -> p.getStatus() != SupplierPurchaseStatus.CANCELLED).toList();
         if (pending.isEmpty()) {
-            problems.add("Todas las compras del pedido están canceladas");
+            problems.add(FulfillmentMessage.ALL_PURCHASES_CANCELLED.of(LocaleHolder.get()));
             return problems;
         }
         problems.addAll(purchaseProblems(pending));
@@ -417,18 +412,16 @@ public class PackOrderExportService {
             // registrar el seguimiento chino, sino al despachar el pedido, y eso ocurre en otra
             // pantalla. Sin esta indicación el fichero no se activaba nunca y no había forma de
             // averiguar por qué.
-            problems.add("El pedido no tiene número YT: despáchalo en Órdenes y la guía "
-                    + "internacional se emite sola en cuanto todos sus bultos van al almacén");
+            problems.add(FulfillmentMessage.ORDER_WITHOUT_YT.of(LocaleHolder.get()));
         } else if (!order.getTrackingNumber().startsWith(YT_PREFIX)) {
-            problems.add("El número de seguimiento " + order.getTrackingNumber() + " no parece un YT de YunExpress");
+            problems.add(FulfillmentMessage.NOT_A_YT_NUMBER.of(LocaleHolder.get(), order.getTrackingNumber()));
         }
         problems.addAll(warehouseProblems(pending));
         return problems;
     }
 
     private static String noEsDeYunExpress(Order order) {
-        return "El pedido viaja con " + order.getShippingCarrier() + ": su re-empaquetado no se pide con"
-                + " este fichero, que es la plantilla del almacén de YunExpress";
+        return FulfillmentMessage.OTHER_CARRIER_WAREHOUSE.of(LocaleHolder.get(), order.getShippingCarrier());
     }
 
     /** Lo que el OMS rechazaría de los paquetes de entrada: seguimiento nacional ausente, cruzado o ya con orden. */
@@ -436,17 +429,16 @@ public class PackOrderExportService {
         List<String> problems = new ArrayList<>();
         for (SupplierPurchaseEntity p : pending) {
             if (isBlank(p.getDomesticTracking())) {
-                problems.add("Falta el seguimiento nacional de la compra " + p.getId()
-                        + " (el proveedor aún no ha enviado)");
+                problems.add(FulfillmentMessage.DOMESTIC_TRACKING_MISSING.of(LocaleHolder.get(), p.getId()));
             } else if (p.getDomesticTracking().startsWith(YT_PREFIX)) {
                 // Causa literal del OMS: «The domestic tracking number and the YT tracking number are
                 // registered in the wrong positions».
                 problems.add(
-                        "El seguimiento nacional " + p.getDomesticTracking() + " parece un número YT: campos cruzados");
+                        FulfillmentMessage.DOMESTIC_TRACKING_IS_YT.of(LocaleHolder.get(), p.getDomesticTracking()));
             }
             if (p.getPackOrderNo() != null) {
-                problems.add("La compra " + p.getId() + " ya tiene orden de re-empaquetado (" + p.getPackOrderNo()
-                        + "): sería un duplicado");
+                problems.add(FulfillmentMessage.ALREADY_HAS_PACK_ORDER.of(LocaleHolder.get(), p.getId(),
+                        p.getPackOrderNo()));
             }
         }
         return problems;
@@ -461,8 +453,8 @@ public class PackOrderExportService {
         if (warehouse.usableForImport()) {
             return List.of();
         }
-        return List.of("El almacén " + pending.get(0).getWarehouseCode()
-                + " no admite órdenes de re-empaquetado: usa CNCHASHAN o CNJIASHAN");
+        return List.of(FulfillmentMessage.WAREHOUSE_DOES_NOT_REPACK.of(LocaleHolder.get(),
+                pending.get(0).getWarehouseCode(), PackWarehouse.CNCHASHAN + " / " + PackWarehouse.CNJIASHAN));
     }
 
     private PackOrderRow toRow(Order order, List<SupplierPurchaseEntity> purchases) {

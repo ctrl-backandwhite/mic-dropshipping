@@ -1,7 +1,9 @@
 package com.nx036.dropshipping.shipping.application.service;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.currency.infrastructure.integration.currency.CurrencyRateService;
 import com.nx036.dropshipping.shipping.domain.enums.LineType;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingMessage;
 import com.nx036.dropshipping.shipping.domain.model.ShippingOption;
 import com.nx036.dropshipping.shipping.domain.model.ShippingQuote;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierChannelRuleEntity;
@@ -163,7 +165,8 @@ public class CarrierContractService {
         }
         int minimum = aCentimosUsd(c.getMinValue(), c.getValueCurrency());
         if (minimum > 0 && valorUsdCents < minimum) {
-            return Optional.of("mín. " + label(c.getMinValue(), c.getValueCurrency()));
+            return Optional.of(
+                    ShippingMessage.MINIMUM_VALUE.of(LocaleHolder.get(), label(c.getMinValue(), c.getValueCurrency())));
         }
         return Optional.empty();
     }

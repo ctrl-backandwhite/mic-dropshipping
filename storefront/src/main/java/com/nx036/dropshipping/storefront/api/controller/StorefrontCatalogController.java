@@ -754,10 +754,10 @@ public class StorefrontCatalogController implements StorefrontCatalogApi {
                 .stream().map(x -> productMapper.toSummary(x, lang)).toList();
 
         List<HomeSection> sections = new ArrayList<>();
-        sections.add(new HomeSection("trending", "Trending Now", trending));
-        sections.add(new HomeSection(NEWEST, "New Arrivals", newest));
-        sections.add(new HomeSection("video", "Video Products", video));
-        sections.add(new HomeSection("top_selling", "Top Selling", topSales));
+        sections.add(new HomeSection("trending", StorefrontMessage.HOME_TRENDING.of(lang), trending));
+        sections.add(new HomeSection(NEWEST, StorefrontMessage.HOME_NEWEST.of(lang), newest));
+        sections.add(new HomeSection("video", StorefrontMessage.HOME_VIDEO.of(lang), video));
+        sections.add(new HomeSection("top_selling", StorefrontMessage.HOME_TOP_SELLING.of(lang), topSales));
 
         // Hot Categories — las categorías (de CUALQUIER nivel) con más productos directos.
         // Antes solo miraba raíces, pero los productos suelen estar en subcategorías (Calzado, Ropa de

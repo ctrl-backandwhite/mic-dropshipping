@@ -479,7 +479,7 @@ class PaymentSettlementInvariantsTest {
         useCase(List.of()).confirmSucceeded(paymentId, Map.of());
 
         assertThat(p.getStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
-        verify(opsAlertService).paymentFailed(any(), anyString(), eq("NX-1"), anyString());
+        verify(opsAlertService).paymentFailed(any(), any(), eq("NX-1"), anyString());
         verify(orderEmailService, never()).paymentConfirmed(any(), any(), any(), any(), any());
     }
 

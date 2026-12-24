@@ -1,9 +1,11 @@
 package com.nx036.dropshipping.catalog.application.service;
 
 import com.nx036.dropshipping.catalog.api.dto.in.BulkProductDtoIn;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogMessage;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -33,22 +35,22 @@ public final class CustomsDataCheck {
      */
     public enum CustomsField {
 
-        ENGLISH_NAME("nombre en inglés (EName)"),
-        CHINESE_NAME("nombre en chino (CName)"),
-        HS_CODE("partida arancelaria (HSCode)"),
-        UNIT_WEIGHT("peso unitario (UnitWeight)"),
-        DECLARED_VALUE("valor declarado (UnitPrice)"),
-        ORIGIN_COUNTRY("país de origen (CountryOfOrigin)");
+        ENGLISH_NAME(CatalogMessage.FIELD_ENGLISH_NAME),
+        CHINESE_NAME(CatalogMessage.FIELD_CHINESE_NAME),
+        HS_CODE(CatalogMessage.FIELD_HS_CODE),
+        UNIT_WEIGHT(CatalogMessage.FIELD_UNIT_WEIGHT),
+        DECLARED_VALUE(CatalogMessage.FIELD_DECLARED_VALUE),
+        ORIGIN_COUNTRY(CatalogMessage.FIELD_ORIGIN_COUNTRY);
 
-        private final String label;
+        private final CatalogMessage label;
 
-        CustomsField(String label) {
+        CustomsField(CatalogMessage label) {
             this.label = label;
         }
 
         /** Cómo se nombra el dato en los mensajes que ve el administrador. */
         public String label() {
-            return label;
+            return label.of(LocaleHolder.get());
         }
     }
 
@@ -169,7 +171,7 @@ public final class CustomsDataCheck {
         for (CustomsField campo : missingOnes) {
             labels.add(campo.label());
         }
-        return whichProduct + ": falta " + String.join(", ", labels);
+        return CatalogMessage.MISSING_DATA.of(LocaleHolder.get(), whichProduct, String.join(", ", labels));
     }
 
     /** Título en inglés declarado: la traducción {@code en} del catálogo. */

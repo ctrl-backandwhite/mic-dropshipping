@@ -1,5 +1,8 @@
 package com.nx036.dropshipping.shipping.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingMessage;
+
 import java.util.List;
 
 /**
@@ -85,8 +88,8 @@ public class FulfillmentFailure extends RuntimeException {
      * cambian lo que el contrato admite, y un reintento automático solo gastaría intentos en silencio.
      */
     public static FulfillmentFailure inadmissibleChannel(String orderNumber, String detail) {
-        return new FulfillmentFailure(Kind.PERMANENT, INADMISSIBLE_CHANNEL + ": el pedido " + orderNumber
-                + " no se emite. " + detail + ". Corrige el pedido o el contrato del canal y relanza el envío.");
+        return new FulfillmentFailure(Kind.PERMANENT, ShippingMessage.CHANNEL_REJECTS_ORDER.of(LocaleHolder.get(),
+                INADMISSIBLE_CHANNEL, orderNumber, detail));
     }
 
     /**
@@ -94,9 +97,8 @@ public class FulfillmentFailure extends RuntimeException {
      * entonces TODAS las guías se rechazarían igual.
      */
     public static FulfillmentFailure senderIncomplete(String orderNumber, List<String> faltan) {
-        return new FulfillmentFailure(Kind.PERMANENT,
-                INCOMPLETE_SENDER + ": el pedido " + orderNumber + " no se emite porque falta "
-                        + String.join(", ", faltan) + ". Configúralo en el servidor y relanza el envío.");
+        return new FulfillmentFailure(Kind.PERMANENT, ShippingMessage.SENDER_INCOMPLETE.of(LocaleHolder.get(),
+                INCOMPLETE_SENDER, orderNumber, String.join(", ", faltan)));
     }
 
     /** Fallo clasificado a partir del mensaje del transportista. */

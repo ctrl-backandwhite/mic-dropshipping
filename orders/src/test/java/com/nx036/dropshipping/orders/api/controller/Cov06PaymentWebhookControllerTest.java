@@ -73,7 +73,7 @@ class Cov06PaymentWebhookControllerTest {
         ResponseEntity<String> resp = controller.stripe("{\"type\":\"x\"}", "firma");
 
         assertThat(resp.getStatusCode().value()).isEqualTo(503);
-        verify(opsAlertService).paymentFailed(eq("stripe"), anyString(), any(), anyString());
+        verify(opsAlertService).paymentFailed(eq("stripe"), any(), any(), anyString());
         verifyNoInteractions(paymentUseCase);
     }
 

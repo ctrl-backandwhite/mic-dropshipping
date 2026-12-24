@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackServiceType;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.shipping.application.service.DisjointSets;
@@ -146,7 +148,8 @@ public final class DispatchGroups {
             Map<String, Integer> byLabel = new TreeMap<>();
             int total = 0;
             for (Map.Entry<UUID, Integer> e : b.unitsPerLine().entrySet()) {
-                byLabel.merge(lineLabel.getOrDefault(e.getKey(), "línea"), e.getValue(), Integer::sum);
+                byLabel.merge(lineLabel.getOrDefault(e.getKey(), FulfillmentMessage.LINE.of(LocaleHolder.get())),
+                        e.getValue(), Integer::sum);
                 total += e.getValue();
             }
             List<String> lineas = new ArrayList<>();

@@ -4,10 +4,12 @@ import com.nx036.dropshipping.catalog.domain.enums.WarehouseStatus;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.PackOrderRow;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.ReadyGroup;
 import com.nx036.dropshipping.fulfillment.application.service.PackOrderExportService.ReadyOrder;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackOrderRegistrationStatus;
 import com.nx036.dropshipping.fulfillment.domain.enums.PackWarehouse;
 import com.nx036.dropshipping.fulfillment.domain.enums.SupplierPurchaseStatus;
@@ -268,18 +270,19 @@ public class YunfulfillmentPackOrderService {
         String incident = null;
         if (status.status() == WarehouseStatus.INCIDENCIA || !status.incidents().isEmpty()) {
             incident = status.incidents().isEmpty()
-                    ? "El almacén marcó la orden como incidencia sin detalle"
+                    ? FulfillmentMessage.WAREHOUSE_INCIDENT_NO_DETAIL.of(LocaleHolder.get())
                     : String.join("; ", status.incidents());
         }
         if (incident != null && !incident.equals(reg.getExceptionInfo())) {
-            staffNotice.avisa("Almacén: incidencia en la orden " + reg.getOrderCode(),
-                    "Pedido " + orderNumberOf(reg) + " (YT " + reg.getYtNumber() + "): " + incident);
+            String detail = incident;
+            staffNotice.notifyAdmins(lang -> FulfillmentMessage.WAREHOUSE_INCIDENT_TITLE.of(lang, reg.getOrderCode()),
+                    lang -> FulfillmentMessage.WAREHOUSE_INCIDENT_BODY.of(lang, orderNumberOf(reg), reg.getYtNumber(),
+                            detail));
         }
         reg.setExceptionInfo(incident);
         if (status.status() == WarehouseStatus.ANULADA && anterior != WarehouseStatus.ANULADA) {
-            staffNotice.avisa("Almacén: orden " + reg.getOrderCode() + " anulada",
-                    "El almacén ha descartado la orden del pedido " + orderNumberOf(reg) + " (YT " + reg.getYtNumber()
-                            + "). No se ha cancelado nada por nuestra parte: revísalo.");
+            staffNotice.notifyAdmins(lang -> FulfillmentMessage.WAREHOUSE_VOIDED_TITLE.of(lang, reg.getOrderCode()),
+                    lang -> FulfillmentMessage.WAREHOUSE_VOIDED_BODY.of(lang, orderNumberOf(reg), reg.getYtNumber()));
         }
     }
 
@@ -691,7 +694,7 @@ public class YunfulfillmentPackOrderService {
         }
         if (outcome.orderCode() == null || outcome.orderCode().isBlank()) {
             // «Success» sin número de orden: no hay nada que guardar, y repetir duplicaría. Se aclara.
-            return markUncertain(reg, "El almacén respondió Success sin order_code");
+            return markUncertain(reg, FulfillmentMessage.REGISTERED_WITHOUT_CODE.of(LocaleHolder.get()));
         }
         return markRegistered(reg, outcome.orderCode());
     }
@@ -746,7 +749,7 @@ public class YunfulfillmentPackOrderService {
         try {
             remote = client.listOrdersCreatedSince(since);
         } catch (YunFulfillmentException e) {
-            reg.setLastError(truncate("No se pudo aclarar si existe la orden: " + e.getMessage()));
+            reg.setLastError(truncate(FulfillmentMessage.RECONCILE_FAILED.of(LocaleHolder.get(), e.getMessage())));
             reg.setNextAttemptAt(Instant.now().plus(RECONCILE_EVERY));
             reg.setUpdatedAt(Instant.now());
             repository.save(reg);
@@ -764,8 +767,8 @@ public class YunfulfillmentPackOrderService {
             return;
         }
         reg.setStatus(PackOrderRegistrationStatus.FAILED);
-        reg.setLastError(truncate("La orden no llegó a crearse en el almacén; puedes reintentar. Último aviso: "
-                + (reg.getLastError() == null ? "-" : reg.getLastError())));
+        reg.setLastError(truncate(FulfillmentMessage.PACK_ORDER_NEVER_CREATED.of(LocaleHolder.get(),
+                reg.getLastError() == null ? "-" : reg.getLastError())));
         reg.setNextAttemptAt(null);
         reg.setUpdatedAt(Instant.now());
         repository.save(reg);
@@ -776,7 +779,7 @@ public class YunfulfillmentPackOrderService {
         for (PackOrderRegistrationEntity r : repository
                 .findByStatusIn(EnumSet.of(PackOrderRegistrationStatus.SUBMITTING))) {
             if (r.getClaimedAt() != null && r.getClaimedAt().isBefore(now.minus(STALE_CLAIM))) {
-                markUncertain(r, "La llamada al almacén quedó a medias (la réplica que la hizo no terminó)");
+                markUncertain(r, FulfillmentMessage.WAREHOUSE_CALL_INTERRUPTED.of(LocaleHolder.get()));
             }
         }
     }
@@ -789,8 +792,8 @@ public class YunfulfillmentPackOrderService {
         }
         List<SupplierPurchaseEntity> purchases = purchaseService.forOrder(orderId);
         return List.of(purchases.isEmpty()
-                ? "El pedido no tiene compras a proveedor"
-                : "Sin compras pendientes de registrar (ya volcadas a un .xls o con orden de re-empaquetado)");
+                ? FulfillmentMessage.ORDER_WITHOUT_PURCHASES.of(LocaleHolder.get())
+                : FulfillmentMessage.NOTHING_LEFT_TO_REGISTER.of(LocaleHolder.get()));
     }
 
     private static String truncate(String s) {

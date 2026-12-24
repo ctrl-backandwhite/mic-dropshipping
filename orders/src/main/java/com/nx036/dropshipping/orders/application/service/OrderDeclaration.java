@@ -3,6 +3,7 @@ package com.nx036.dropshipping.orders.application.service;
 import com.nx036.dropshipping.catalog.application.service.CustomsDataCheck;
 import com.nx036.dropshipping.catalog.application.service.ProductIdentifiers;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
+import com.nx036.dropshipping.catalog.domain.enums.CatalogMessage;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductVariantEntity;
@@ -10,6 +11,7 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantO
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.VariantValueTranslationEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.customs.application.service.DeclarationLine;
 import com.nx036.dropshipping.customs.application.service.DeclaredBrand;
 import com.nx036.dropshipping.customs.application.service.DutyParcel;
@@ -299,7 +301,7 @@ public class OrderDeclaration {
             String who = linea.sku() != null ? linea.sku() : linea.nameEn();
             for (CustomsDataCheck.CustomsField campo : CustomsDataCheck.missingInLine(linea.nameEn(), linea.localName(),
                     linea.tariffLine(), linea.unitWeightKg(), linea.unitAmount())) {
-                gaps.add("sin " + campo.label() + ": " + who);
+                gaps.add(CatalogMessage.WITHOUT_FIELD.of(LocaleHolder.get(), campo.label(), who));
             }
         }
         return gaps;

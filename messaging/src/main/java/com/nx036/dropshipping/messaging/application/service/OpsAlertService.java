@@ -1,5 +1,8 @@
 package com.nx036.dropshipping.messaging.application.service;
 
+import com.nx036.dropshipping.common.domain.enums.Languages;
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
+import com.nx036.dropshipping.messaging.domain.enums.OpsMessage;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.messaging.infrastructure.integration.fulfillment.CarrierErrorMessage;
 import lombok.RequiredArgsConstructor;
@@ -35,28 +38,22 @@ public class OpsAlertService {
 
     /** Qué está fallando. Define el asunto y agrupa los avisos. */
     public enum AlertKind {
-        FULFILLMENT("Envío", true),
-        PAYMENT("Pago", true),
+        FULFILLMENT(OpsMessage.KIND_FULFILLMENT),
+        PAYMENT(OpsMessage.KIND_PAYMENT),
         /** No es un fallo sino un aviso de que hay algo que moderar: el asunto no dice «Fallo de». */
-        MODERATION("Moderación", false),
+        MODERATION(OpsMessage.KIND_MODERATION),
         /** Un cobro ya hecho que cambia de manos: disputa o devolución. La pasarela funciona. */
-        CHARGE("Cobro", false);
+        CHARGE(OpsMessage.KIND_CHARGE);
 
-        private final String label;
-        private final boolean failure;
+        private final OpsMessage subject;
 
-        AlertKind(String label, boolean failure) {
-            this.label = label;
-            this.failure = failure;
-        }
-
-        public String label() {
-            return label;
+        AlertKind(OpsMessage subject) {
+            this.subject = subject;
         }
 
         /** Asunto del correo: «Fallo de envío: …» para un fallo, «Moderación: …» para un aviso. */
         String subject(String title) {
-            return failure ? "Fallo de " + label.toLowerCase() + ": " + title : label + ": " + title;
+            return subject.forTeam(title);
         }
     }
 
@@ -110,7 +107,7 @@ public class OpsAlertService {
             vars.put("title", alert.kind().subject(alert.title()));
             vars.put("preheader", alert.title());
             vars.put("body", alert.detail());
-            vars.put("footerNote", "Aviso automático de la plataforma. No hace falta responder.");
+            vars.put("footerNote", OpsMessage.AUTOMATIC_NOTICE.forTeam());
             emailQueue.enqueue(alertEmail, "[NX036] " + alert.kind().subject(alert.title()), "emails/notification",
                     vars);
             log.warn("::> [OPS-ALERT] Aviso enviado tipo={} clave={}", alert.kind(), alert.dedupeKey());
@@ -135,13 +132,12 @@ public class OpsAlertService {
 
     /** Aviso de que el transportista no ha podido crear el envío de un pedido. */
     public void fulfillmentFailed(String orderNumber, String country, int attempts, String error) {
-        String detail = "No se ha podido crear el envío del pedido " + orderNumber + " (destino " + country + ") tras "
-                + attempts + " intento(s).\n\n" + "Motivo: " + CarrierErrorMessage.humanize(error) + "\n\n"
-                + "El pedido queda pendiente en la bandeja de incidencias del panel de administración. "
-                + "Cuando corrijas la causa, usa «reintentar envío» para volver a lanzarlo." + technicalDetail(error);
+        String detail = paragraphs(OpsMessage.SHIPMENT_NOT_CREATED.forTeam(orderNumber, country, attempts),
+                OpsMessage.REASON.forTeam(CarrierErrorMessage.humanize(error, Languages.DEFAULT)),
+                OpsMessage.SHIPMENT_NOT_CREATED_NEXT_STEP.forTeam()) + technicalDetail(error);
         // El asunto lleva el PEDIDO, no la causa: es lo que identifica el aviso de un vistazo. La
         // agrupación sí usa la causa, para que una caída del carrier no mande un correo por pedido.
-        notifyFailure(new Alert(AlertKind.FULFILLMENT, "no se ha podido crear el envío del pedido " + orderNumber,
+        notifyFailure(new Alert(AlertKind.FULFILLMENT, OpsMessage.SHIPMENT_NOT_CREATED_TITLE.forTeam(orderNumber),
                 detail, "FULFILLMENT:" + causeKey(error)));
     }
 
@@ -152,11 +148,9 @@ public class OpsAlertService {
      */
     public void shipmentIncident(String orderNumber, int shipmentSequenceNo, String carrier, String code,
             String cause) {
-        String detail = "El seguimiento del bulto " + shipmentSequenceNo + " del pedido " + orderNumber
-                + " (transportista " + carrier + ") ha abierto una incidencia.\n\nCódigo: " + code + "\n\n" + cause
-                + "\n\nEstá en la bandeja de incidencias de envío del panel de administración, donde se cierra con una"
-                + " nota cuando esté resuelta. Una devolución NO reembolsa sola: lo decide el administrador.";
-        notifyFailure(new Alert(AlertKind.FULFILLMENT, "incidencia de envío en el pedido " + orderNumber, detail,
+        String detail = paragraphs(OpsMessage.SHIPMENT_INCIDENT.forTeam(shipmentSequenceNo, orderNumber, carrier),
+                OpsMessage.CODE.forTeam(code), cause, OpsMessage.SHIPMENT_INCIDENT_NEXT_STEP.forTeam());
+        notifyFailure(new Alert(AlertKind.FULFILLMENT, OpsMessage.SHIPMENT_INCIDENT_TITLE.forTeam(orderNumber), detail,
                 "SHIPMENT_INCIDENT:" + orderNumber + ":" + code));
     }
 
@@ -165,21 +159,28 @@ public class OpsAlertService {
      * siguientes de la misma reseña no mandan otro correo (están en la bandeja del panel, con su contador).
      */
     public void reviewReported(String reviewId, String productRef, String reason, String excerpt) {
-        String detail = "Un usuario ha denunciado una reseña del producto " + productRef + ".\n\nMotivo: " + reason
-                + "\n\nTexto de la reseña: «" + excerpt + "»\n\nEstá en la bandeja de denuncias de reseñas del panel "
-                + "de administración, donde se oculta la reseña o se descarta la denuncia.";
-        notifyFailure(new Alert(AlertKind.MODERATION, "reseña denunciada (" + reason + ")", detail,
+        String detail = paragraphs(OpsMessage.REVIEW_REPORTED.forTeam(productRef), OpsMessage.REASON.forTeam(reason),
+                OpsMessage.REVIEW_TEXT.forTeam(excerpt), OpsMessage.REVIEW_REPORTED_NEXT_STEP.forTeam());
+        notifyFailure(new Alert(AlertKind.MODERATION, OpsMessage.REVIEW_REPORTED_TITLE.forTeam(reason), detail,
                 "REVIEW_REPORT:" + reviewId));
     }
 
-    /** Aviso de que una pasarela de pago ha fallado. */
-    public void paymentFailed(String provider, String operation, String reference, String error) {
-        String detail = "La pasarela " + provider + " ha fallado al " + operation + ".\n\n" + "Referencia: "
-                + (reference != null ? reference : "(sin referencia)") + "\n\n"
-                + "Si el fallo persiste, los clientes no podrán completar el pago con este método."
-                + technicalDetail(error);
-        notifyFailure(new Alert(AlertKind.PAYMENT, "la pasarela " + provider + " ha fallado al " + operation, detail,
-                "PAYMENT:" + provider + ":" + operation + ":" + causeKey(error)));
+    private static String paragraphs(String... texts) {
+        return String.join("\n\n", texts);
+    }
+
+    /**
+     * Aviso de que una pasarela de pago ha fallado.
+     *
+     * @param operation qué estaba haciendo, en infinitivo: «la pasarela stripe ha fallado al iniciar el cobro»
+     */
+    public void paymentFailed(String provider, MessageCode operation, String reference, String error) {
+        String detail = paragraphs(OpsMessage.GATEWAY_FAILED.forTeam(provider, operation.forTeam()),
+                OpsMessage.REFERENCE.forTeam(reference != null ? reference : OpsMessage.WITHOUT_REFERENCE.forTeam()),
+                OpsMessage.GATEWAY_FAILED_CONSEQUENCE.forTeam()) + technicalDetail(error);
+        notifyFailure(
+                new Alert(AlertKind.PAYMENT, OpsMessage.GATEWAY_FAILED_TITLE.forTeam(provider, operation.forTeam()),
+                        detail, "PAYMENT:" + provider + ":" + operation.name() + ":" + causeKey(error)));
     }
 
     /**
@@ -202,7 +203,7 @@ public class OpsAlertService {
         if (error == null || error.isBlank()) {
             return "";
         }
-        return "\n\n— Detalle técnico (mensaje original del proveedor) —\n" + error;
+        return "\n\n" + OpsMessage.TECHNICAL_DETAIL.forTeam() + "\n" + error;
     }
 
     /**

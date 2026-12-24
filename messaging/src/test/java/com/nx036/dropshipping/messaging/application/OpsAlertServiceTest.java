@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.messaging.application;
 
+import com.nx036.dropshipping.common.domain.enums.MessageCode;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService.Alert;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService.AlertKind;
@@ -29,6 +30,18 @@ import static org.mockito.Mockito.when;
  * leerlo. Y que un fallo enviando el aviso jamás tumbe el flujo que lo originó.
  */
 class OpsAlertServiceTest {
+
+    /** La operación la nombra quien avisa, en su módulo: aquí basta con que tenga clave y texto. */
+    private enum Operation implements MessageCode {
+        CHARGE;
+
+        @Override
+        public String of(String lang) {
+            return "iniciar el cobro del pedido";
+        }
+    }
+
+    private static final Operation OPERATION = Operation.CHARGE;
 
     private EmailQueueService emailQueue;
     private OpsAlertService service;
@@ -92,14 +105,14 @@ class OpsAlertServiceTest {
     @Test
     void differentProblemsDoGenerateDifferentAlerts() {
         service.fulfillmentFailed("NX-1", "ES", 3, "02039171 Weight should not exceed 2KG");
-        service.paymentFailed("stripe", "cobro del pedido", "pay-1", "connection refused");
+        service.paymentFailed("stripe", OPERATION, "pay-1", "connection refused");
 
         verify(emailQueue, times(2)).enqueue(anyString(), anyString(), anyString(), anyMap());
     }
 
     @Test
     void paymentAlertIdentifiesGatewayAndOperation() {
-        service.paymentFailed("stripe", "cobro del pedido", "pay-1", "connection refused");
+        service.paymentFailed("stripe", OPERATION, "pay-1", "connection refused");
 
         ArgumentCaptor<String> subject = ArgumentCaptor.forClass(String.class);
         @SuppressWarnings("unchecked")

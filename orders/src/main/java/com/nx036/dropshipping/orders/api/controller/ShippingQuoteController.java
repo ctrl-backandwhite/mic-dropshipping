@@ -5,6 +5,7 @@ import com.nx036.dropshipping.currency.infrastructure.integration.currency.Curre
 import com.nx036.dropshipping.customs.application.service.CountryTaxService;
 import com.nx036.dropshipping.identity.domain.enums.PostalCodeFormat;
 import com.nx036.dropshipping.orders.application.service.CheckoutPreviewService;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.pricing.application.service.PricingService;
 import com.nx036.dropshipping.shipping.application.port.ShippingCarrier.SupportedCountry;
 import com.nx036.dropshipping.shipping.application.service.ShippingQuoteService;
@@ -271,7 +272,7 @@ public class ShippingQuoteController {
                     }
                 }
             }
-            return "Transporte estándar";
+            return OrderMessage.STANDARD_SHIPPING.of(LocaleHolder.get());
         }
     }
 

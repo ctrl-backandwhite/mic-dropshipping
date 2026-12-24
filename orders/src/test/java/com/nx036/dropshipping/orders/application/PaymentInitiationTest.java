@@ -300,6 +300,6 @@ class PaymentInitiationTest {
         assertThatThrownBy(() -> subject.initiateOrderPayment(orderId, userId, PaymentMethod.CARD, "k1"))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(opsAlertService).paymentFailed(anyString(), anyString(), anyString(), anyString());
+        verify(opsAlertService).paymentFailed(anyString(), any(), anyString(), anyString());
     }
 }

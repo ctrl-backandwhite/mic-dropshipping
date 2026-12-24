@@ -30,4 +30,13 @@ public interface MessageCode {
         }
         return text;
     }
+
+    /**
+     * El texto para el equipo de la tienda cuando no hay una persona concreta delante: el buzón de incidencias y las
+     * notas guardadas en un pedido o una comisión. Va siempre en español y no en el idioma de la petición, que es el
+     * del comprador que la hizo.
+     */
+    default String forTeam(Object... params) {
+        return of(Languages.DEFAULT, params);
+    }
 }

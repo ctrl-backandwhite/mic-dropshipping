@@ -12,6 +12,9 @@ import java.util.Set;
  */
 public final class Languages {
 
+    /** El de la plataforma cuando no consta otro. */
+    public static final String DEFAULT = "es";
+
     public static final Set<String> SOPORTADOS = Set.of("es", "en", "pt", "zh", "fr", "de", "it", "nl");
 
     private Languages() {
@@ -20,9 +23,9 @@ public final class Languages {
     /** Código de dos letras en minúsculas; el español si no hay valor o no es uno de los ocho. */
     public static String shortened(String lang) {
         if (lang == null || lang.isBlank()) {
-            return "es";
+            return DEFAULT;
         }
         String base = lang.trim().toLowerCase(Locale.ROOT).split("[-_]")[0];
-        return SOPORTADOS.contains(base) ? base : "es";
+        return SOPORTADOS.contains(base) ? base : DEFAULT;
     }
 }

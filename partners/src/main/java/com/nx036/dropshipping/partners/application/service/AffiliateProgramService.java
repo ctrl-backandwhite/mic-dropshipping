@@ -20,6 +20,7 @@ import com.nx036.dropshipping.orders.domain.model.WalletTransaction;
 import com.nx036.dropshipping.partners.api.dto.AffiliateDtos.PayoutProfileUpdateRequest;
 import com.nx036.dropshipping.partners.api.dto.AffiliateDtos.PayoutProfileView;
 import com.nx036.dropshipping.partners.domain.enums.PartnerErrorCode;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import com.nx036.dropshipping.partners.infrastructure.integration.search.AffiliateIndexer;
 import com.nx036.dropshipping.partners.infrastructure.persistence.entity.AffiliateAttributionEntity;
 import com.nx036.dropshipping.partners.infrastructure.persistence.entity.AffiliateCommissionEntity;
@@ -45,12 +46,14 @@ import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.UnaryOperator;
 import java.util.regex.Pattern;
 
 /**
@@ -148,12 +151,16 @@ public class AffiliateProgramService implements ReferralProgram {
     }
 
     /** Alerts staff (admin/operator) — used for payout requests and fraud reviews (DROP-653). */
-    private void notifyStaff(String eventType, String title, String body) {
+    private void notifyStaff(String eventType, PartnerMessage title, UnaryOperator<String> body) {
         notifyStaff(eventType, title, body, null);
     }
 
-    /** Staff alert carrying a structured {@code payload} (e.g. the full identity of a new affiliate). */
-    private void notifyStaff(String eventType, String title, String body, Map<String, Object> payload) {
+    /**
+     * Staff alert carrying a structured {@code payload} (e.g. the full identity of a new affiliate). Cada persona del
+     * equipo lo recibe en su idioma: por eso el cuerpo se redacta por idioma.
+     */
+    private void notifyStaff(String eventType, PartnerMessage title, UnaryOperator<String> body,
+            Map<String, Object> payload) {
         try {
             userRepository.findAll().stream()
                     .filter(u -> u.getRole() != null
@@ -161,7 +168,8 @@ public class AffiliateProgramService implements ReferralProgram {
                     .forEach(u -> {
                         try {
                             String lang = Languages.shortened(u.getLanguage());
-                            deliver(u, eventType, title, body, payload, ServiceNoticeLabel.AFF_CTA.of(lang), lang);
+                            deliver(u, eventType, title.of(lang), body.apply(lang), payload,
+                                    ServiceNoticeLabel.AFF_CTA.of(lang), lang);
                         } catch (RuntimeException e) {
                             log.warn("affiliate notify failed for {}: {}", u.getId(), e.getMessage());
                         }
@@ -180,7 +188,7 @@ public class AffiliateProgramService implements ReferralProgram {
         appendNamePart(sb, u.getFirstName());
         appendNamePart(sb, u.getLastName1());
         appendNamePart(sb, u.getLastName2());
-        return !sb.isEmpty() ? sb.toString() : "(sin nombre)";
+        return sb.toString();
     }
 
     private void appendNamePart(StringBuilder sb, String part) {
@@ -198,7 +206,8 @@ public class AffiliateProgramService implements ReferralProgram {
      */
     private void notifyStaffAffiliateJoined(UserEntity joiner) {
         if (joiner == null) {
-            notifyStaff("AFFILIATE_JOIN", "Nuevo afiliado", "Un cliente se ha unido al programa de afiliados.");
+            notifyStaff("AFFILIATE_JOIN", PartnerMessage.AFFILIATE_JOINED_TITLE,
+                    PartnerMessage.AFFILIATE_JOINED_UNKNOWN::of);
             return;
         }
         String fullName = composeFullName(joiner);
@@ -211,23 +220,25 @@ public class AffiliateProgramService implements ReferralProgram {
                 : null;
         String userId = joiner.getId() != null ? joiner.getId().toString() : null;
 
-        StringBuilder body = new StringBuilder("Nuevo afiliado: ").append(fullName);
-        if (email != null && !email.isBlank()) {
-            body.append(" (").append(email).append(')');
-        }
-        body.append('.');
-        if (country != null) {
-            body.append(" País: ").append(country).append('.');
-        }
-        if (company != null) {
-            body.append(" Empresa: ").append(company).append('.');
-        }
-        if (userId != null) {
-            body.append(" ID: ").append(userId).append('.');
-        }
+        UnaryOperator<String> body = lang -> {
+            String who = fullName.isBlank() ? PartnerMessage.AFFILIATE_WITHOUT_NAME.of(lang) : fullName;
+            List<String> sentences = new ArrayList<>();
+            sentences.add(PartnerMessage.AFFILIATE_JOINED.of(lang,
+                    email != null && !email.isBlank() ? who + " (" + email + ")" : who));
+            if (country != null) {
+                sentences.add(PartnerMessage.AFFILIATE_COUNTRY.of(lang, country));
+            }
+            if (company != null) {
+                sentences.add(PartnerMessage.AFFILIATE_COMPANY.of(lang, company));
+            }
+            if (userId != null) {
+                sentences.add("ID: " + userId + ".");
+            }
+            return String.join(" ", sentences);
+        };
 
         Map<String, Object> payload = new HashMap<>();
-        payload.put("name", fullName);
+        payload.put("name", fullName.isBlank() ? PartnerMessage.AFFILIATE_WITHOUT_NAME.forTeam() : fullName);
         payload.put("email", email);
         payload.put("userId", userId);
         if (country != null) {
@@ -236,7 +247,7 @@ public class AffiliateProgramService implements ReferralProgram {
         if (company != null) {
             payload.put("company", company);
         }
-        notifyStaff("AFFILIATE_JOIN", "Nuevo afiliado", body.toString(), payload);
+        notifyStaff("AFFILIATE_JOIN", PartnerMessage.AFFILIATE_JOINED_TITLE, body, payload);
     }
 
     /* ============================ Config ============================ */
@@ -542,8 +553,8 @@ public class AffiliateProgramService implements ReferralProgram {
         String status = review ? "REVIEW" : PENDING;
         commissionRepo.save(AffiliateCommissionEntity.builder().affiliateId(affiliate.getId())
                 .conversionId(conv.getId()).amountCents(amount).currency(ccy).percentage(pct).status(status)
-                .note((review ? "REVISIÓN (límite de periodo): " : "Auto: ") + pct + "% de " + subtotalCents + " "
-                        + ccy)
+                .note((review ? PartnerMessage.COMMISSION_NOTE_REVIEW : PartnerMessage.COMMISSION_NOTE_AUTOMATIC)
+                        .forTeam(PartnerMessage.COMMISSION_CALCULATION.forTeam(pct, subtotalCents, ccy)))
                 .build());
 
         boolean firstConversion = affiliate.getReferralsCount() == 0;
@@ -587,8 +598,8 @@ public class AffiliateProgramService implements ReferralProgram {
                     ServiceNoticeLabel.AFF_COMMISSION_BODY);
         }
         if (review) {
-            notifyStaff("AFFILIATE_FRAUD_REVIEW", "Comisión en revisión",
-                    "Una comisión superó el límite del periodo y quedó en revisión manual.");
+            notifyStaff("AFFILIATE_FRAUD_REVIEW", PartnerMessage.COMMISSION_REVIEW_TITLE,
+                    PartnerMessage.COMMISSION_REVIEW::of);
         }
     }
 
@@ -601,13 +612,12 @@ public class AffiliateProgramService implements ReferralProgram {
             conversionRepo.save(conv);
             commissionRepo.findByConversionId(conv.getId()).ifPresent(comm -> {
                 if ("PAID".equals(comm.getStatus())) {
-                    notifyStaff("AFFILIATE_PAID_COMMISSION_REFUNDED", "Comisión ya pagada de un pedido devuelto",
-                            "El pedido " + orderId
-                                    + " se ha devuelto y su comisión ya estaba pagada: hay que descontarla.");
+                    notifyStaff("AFFILIATE_PAID_COMMISSION_REFUNDED", PartnerMessage.PAID_COMMISSION_REFUNDED_TITLE,
+                            lang -> PartnerMessage.PAID_COMMISSION_REFUNDED.of(lang, orderId));
                 } else {
                     removeFromRequest(comm);
                     comm.setStatus(REJECTED);
-                    comm.setNote("Pedido cancelado/reembolsado");
+                    comm.setNote(PartnerMessage.COMMISSION_NOTE_ORDER_VOIDED.forTeam());
                     commissionRepo.save(comm);
                     affiliateRepo.findById(comm.getAffiliateId()).ifPresent(a -> {
                         a.setEarningsUsdCents(Math.max(0, a.getEarningsUsdCents() - comm.getAmountCents()));
@@ -664,7 +674,7 @@ public class AffiliateProgramService implements ReferralProgram {
             comm.setApprovedAt(Instant.now());
         } else {
             comm.setStatus(REJECTED);
-            comm.setNote("Rechazada en revisión anti-fraude");
+            comm.setNote(PartnerMessage.COMMISSION_NOTE_FRAUD_REJECTED.forTeam());
             affiliateRepo.findById(comm.getAffiliateId()).ifPresent(a -> {
                 a.setEarningsUsdCents(Math.max(0, a.getEarningsUsdCents() - comm.getAmountCents()));
                 affiliateRepo.save(a);
@@ -719,14 +729,15 @@ public class AffiliateProgramService implements ReferralProgram {
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliate.getId())
                 .amountCents(total).currency(currencyOf(approved, cfg)).status(REQUESTED).method(m)
-                .commissionCount(approved.size()).requestedAt(Instant.now()).note("Solicitud del afiliado")
+                .commissionCount(approved.size()).requestedAt(Instant.now())
+                .note(PartnerMessage.PAYOUT_NOTE_REQUESTED.forTeam())
                 .destHolder("BANK".equals(m) ? affiliate.getBankHolder() : null)
                 .destIban("BANK".equals(m) ? affiliate.getBankIban() : null)
                 .destBic("BANK".equals(m) ? affiliate.getBankBic() : null)
                 .destPaypalEmail("PAYPAL".equals(m) ? affiliate.getPaypalEmail() : null).build());
         linkCommissions(approved, payout);
-        notifyStaff("AFFILIATE_PAYOUT_REQUEST", "Solicitud de pago de afiliado",
-                "Un afiliado ha solicitado el pago de sus comisiones aprobadas (" + m + ").");
+        notifyStaff("AFFILIATE_PAYOUT_REQUEST", PartnerMessage.PAYOUT_REQUEST_TITLE,
+                lang -> PartnerMessage.PAYOUT_REQUEST.of(lang, m));
         return payout;
     }
 
@@ -791,7 +802,7 @@ public class AffiliateProgramService implements ReferralProgram {
         long total = approved.stream().mapToLong(AffiliateCommissionEntity::getAmountCents).sum();
         if (total <= 0) {
             payout.setStatus(REJECTED);
-            payout.setNote("Sin comisiones aprobadas que liquidar");
+            payout.setNote(PartnerMessage.PAYOUT_NOTE_NOTHING_TO_PAY.forTeam());
             return payoutRepo.save(payout);
         }
         UUID userId = affiliate.getUser().getId();
@@ -839,7 +850,7 @@ public class AffiliateProgramService implements ReferralProgram {
         }
         payout.setStatus(REJECTED);
         payout.setProcessedAt(Instant.now());
-        payout.setNote(reason != null ? reason : "Rechazado por el operador");
+        payout.setNote(reason != null ? reason : PartnerMessage.PAYOUT_NOTE_REJECTED.forTeam());
         commissionRepo.findByPayoutIdAndStatus(payoutId, APPROVED).forEach(comm -> {
             comm.setPayoutId(null); // vuelven a estar disponibles para otra solicitud
             commissionRepo.save(comm);
@@ -867,7 +878,7 @@ public class AffiliateProgramService implements ReferralProgram {
         }
         AffiliatePayoutEntity payout = payoutRepo.save(AffiliatePayoutEntity.builder().affiliateId(affiliateId)
                 .amountCents(approvedTotal).currency(currencyOf(approvedOnes, currentConfig())).status(APPROVED)
-                .method(WALLET).requestedAt(Instant.now()).note("Pago directo del operador").build());
+                .method(WALLET).requestedAt(Instant.now()).note(PartnerMessage.PAYOUT_NOTE_DIRECT.forTeam()).build());
         linkCommissions(approvedOnes, payout);
         AffiliatePayoutEntity done = executePayout(payout.getId(), null, null);
         return "PAID".equals(done.getStatus()) ? done.getAmountCents() : 0;

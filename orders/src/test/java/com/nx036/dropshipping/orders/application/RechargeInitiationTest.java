@@ -268,7 +268,7 @@ class RechargeInitiationTest {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, null, null, "k1", null))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(opsAlertService).paymentFailed(anyString(), anyString(), anyString(), anyString());
+        verify(opsAlertService).paymentFailed(anyString(), any(), anyString(), anyString());
     }
 
     // ---------------------------------------------------------------- cripto

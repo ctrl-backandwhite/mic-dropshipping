@@ -1,10 +1,14 @@
 package com.nx036.dropshipping.fulfillment.application.service;
 
+import com.nx036.dropshipping.common.domain.enums.Languages;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.PackOrderRegistrationEntity;
 import com.nx036.dropshipping.fulfillment.infrastructure.persistence.entity.SupplierPurchaseEntity;
 import com.nx036.dropshipping.identity.domain.enums.UserRole;
 import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
+import com.nx036.dropshipping.messaging.application.service.EmailFooter;
+import com.nx036.dropshipping.messaging.domain.enums.OpsMessage;
 import com.nx036.dropshipping.messaging.infrastructure.email.EmailQueueService;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.repository.OrderRepository;
@@ -61,49 +65,53 @@ public class PackOrderAlertService {
             return 0;
         }
         List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
+        int total = pending.size() + failed.size() + atRisk.size() + incidents.size() + withoutReply.size();
         Map<UUID, String> numbers = new HashMap<>();
-        StringBuilder body = new StringBuilder();
-        appendSection(body,
-                "Pendientes de enviar al almacén (más de " + registrationService.pendingAlertDays() + " días)",
-                pending.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
-                        registrationService.daysPending(r) + " días pendiente")).toList());
-        appendSection(body, "Envíos fallidos (no se reintentan solos)",
-                failed.stream().map(
-                        r -> line(numbers, r.getOrderId(), guias(r), r.getLastError() == null ? "" : r.getLastError()))
-                        .toList());
-        appendSection(body, "Bultos en riesgo de destrucción (20 días o más en el almacén sin orden)",
-                atRisk.stream()
-                        .map(p -> line(numbers, p.getOrderId(), p.getDomesticTracking(),
-                                Duration.between(p.getReceivedAt(), Instant.now()).toDays() + " días en el almacén"))
-                        .toList());
-        appendSection(body, "Incidencias en el almacén",
-                incidents.stream().map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
-        appendSection(body, "El almacén no responde a la consulta de estado (más de 6 h)",
-                withoutReply.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
-                        Duration.between(r.getCheckFailingSince(), Instant.now()).toHours() + " h sin respuesta"))
-                        .toList());
-
-        String title = "Almacén de Yunfulfillment: "
-                + (pending.size() + failed.size() + atRisk.size() + incidents.size() + withoutReply.size())
-                + " aviso(s) por revisar";
         int sent = 0;
         for (User admin : admins) {
             if (admin.getEmail() == null || admin.getEmail().isBlank()) {
                 continue;
             }
+            String lang = Languages.shortened(admin.getLanguage());
+            StringBuilder body = new StringBuilder();
+            appendSection(body, lang,
+                    FulfillmentMessage.SUMMARY_PENDING_HEADING.of(lang, registrationService.pendingAlertDays()),
+                    pending.stream().map(r -> line(numbers, r.getOrderId(), guias(r),
+                            FulfillmentMessage.SUMMARY_DAYS_PENDING.of(lang, registrationService.daysPending(r))))
+                            .toList());
+            appendSection(body, lang, FulfillmentMessage.SUMMARY_FAILED_HEADING.of(lang), failed.stream()
+                    .map(r -> line(numbers, r.getOrderId(), guias(r), r.getLastError() == null ? "" : r.getLastError()))
+                    .toList());
+            appendSection(
+                    body, lang, FulfillmentMessage.SUMMARY_AT_RISK_HEADING.of(lang), atRisk
+                            .stream().map(
+                                    p -> line(numbers, p.getOrderId(), p.getDomesticTracking(),
+                                            FulfillmentMessage.SUMMARY_DAYS_IN_WAREHOUSE.of(lang,
+                                                    Duration.between(p.getReceivedAt(), Instant.now()).toDays())))
+                            .toList());
+            appendSection(body, lang, FulfillmentMessage.SUMMARY_INCIDENTS_HEADING.of(lang), incidents.stream()
+                    .map(r -> line(numbers, r.getOrderId(), guias(r), r.getExceptionInfo())).toList());
+            appendSection(body, lang, FulfillmentMessage.SUMMARY_NO_REPLY_HEADING.of(lang), withoutReply
+                    .stream().map(
+                            r -> line(numbers, r.getOrderId(), guias(r),
+                                    FulfillmentMessage.SUMMARY_HOURS_WITHOUT_REPLY.of(lang,
+                                            Duration.between(r.getCheckFailingSince(), Instant.now()).toHours())))
+                    .toList());
+
+            String title = FulfillmentMessage.SUMMARY_TITLE.of(lang, total);
             Map<String, Object> vars = new HashMap<>();
             vars.put("title", title);
-            vars.put("preheader", "Hay pedidos del almacén que requieren tu atención");
+            vars.put("preheader", FulfillmentMessage.SUMMARY_PREHEADER.of(lang));
             vars.put("bodyHtml", body.toString());
-            vars.put("details",
-                    List.of(List.of("Pendientes de enviar", String.valueOf(pending.size())),
-                            List.of("Envíos fallidos", String.valueOf(failed.size())),
-                            List.of("Bultos en riesgo de destrucción", String.valueOf(atRisk.size())),
-                            List.of("Incidencias en el almacén", String.valueOf(incidents.size())),
-                            List.of("Sin respuesta del almacén", String.valueOf(withoutReply.size()))));
-            vars.put("footer", "NX036 · Panel de administración");
-            vars.put("footerNote", "Resumen diario. Entra en Logística → Compras para enviar o cancelar.");
-            emailQueue.enqueue(admin.getEmail(), title, "emails/notification", vars);
+            vars.put("details", List.of(
+                    List.of(FulfillmentMessage.SUMMARY_PENDING.of(lang), String.valueOf(pending.size())),
+                    List.of(FulfillmentMessage.SUMMARY_FAILED.of(lang), String.valueOf(failed.size())),
+                    List.of(FulfillmentMessage.SUMMARY_AT_RISK.of(lang), String.valueOf(atRisk.size())),
+                    List.of(FulfillmentMessage.SUMMARY_INCIDENTS_HEADING.of(lang), String.valueOf(incidents.size())),
+                    List.of(FulfillmentMessage.SUMMARY_NO_REPLY.of(lang), String.valueOf(withoutReply.size()))));
+            vars.put("footer", OpsMessage.PANEL_FOOTER.of(lang));
+            vars.put("footerNote", FulfillmentMessage.SUMMARY_FOOTER_NOTE.of(lang));
+            emailQueue.enqueue(admin.getEmail(), title, "emails/notification", EmailFooter.inLanguage(vars, lang));
             sent++;
         }
         log.info(
@@ -127,7 +135,7 @@ public class PackOrderAlertService {
                 + escape(note);
     }
 
-    private static void appendSection(StringBuilder body, String heading, List<String> lines) {
+    private static void appendSection(StringBuilder body, String lang, String heading, List<String> lines) {
         if (lines.isEmpty()) {
             return;
         }
@@ -137,7 +145,8 @@ public class PackOrderAlertService {
             body.append("<li>").append(l).append("</li>");
         }
         if (lines.size() > MAX_LINES) {
-            body.append("<li>… y ").append(lines.size() - MAX_LINES).append(" más</li>");
+            body.append("<li>").append(FulfillmentMessage.SUMMARY_MORE.of(lang, lines.size() - MAX_LINES))
+                    .append("</li>");
         }
         body.append("</ul>");
     }

@@ -386,7 +386,7 @@ class Cov05AffiliateAttributionTest {
         service.resolveReview(review.getId(), false);
 
         assertThat(review.getStatus()).isEqualTo("REJECTED");
-        assertThat(review.getNote()).contains("anti-fraude");
+        assertThat(review.getNote()).contains("contra el fraude");
         assertThat(a.getEarningsUsdCents()).isEqualTo(700);
     }
 

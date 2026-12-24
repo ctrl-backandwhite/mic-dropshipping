@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.partners.api.controller;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.identity.api.dto.in.AdminOAuthClientCreateDtoIn;
 import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientCreatedDtoOut;
 import com.nx036.dropshipping.identity.api.dto.out.AdminOAuthClientDtoOut;
@@ -11,6 +12,7 @@ import com.nx036.dropshipping.partners.api.dto.out.AdminShopConnectionDtoOut;
 import com.nx036.dropshipping.partners.api.mapper.AdminPartnerMapper;
 import com.nx036.dropshipping.partners.application.service.PartnerWebhookDispatcherService;
 import com.nx036.dropshipping.partners.application.usecase.AdminPartnerUseCase;
+import com.nx036.dropshipping.partners.domain.enums.PartnerMessage;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -87,6 +89,6 @@ public class AdminPartnerController implements AdminPartnerApi {
 
     private static AdminOAuthClientCreatedDtoOut toCreatedDtoOut(AdminOAuthClientCreated c) {
         return new AdminOAuthClientCreatedDtoOut(c.getId(), c.getClientId(), c.getClientSecret(), c.getName(),
-                "Guarda el clientSecret ahora — no se volverá a mostrar.");
+                PartnerMessage.CLIENT_SECRET_SHOWN_ONCE.of(LocaleHolder.get()));
     }
 }

@@ -246,7 +246,7 @@ class WarehouseTrackingTest {
 
         assertThat(reg.getExceptionInfo()).isEqualTo("Sin pedido: no coincide");
         // Qué se rompe: un correo al admin cada 20 minutos mientras la incidencia siga abierta.
-        verify(staffNotice, times(1)).avisa(anyString(), anyString());
+        verify(staffNotice, times(1)).notifyAdmins(any(), any());
     }
 
     @Test
@@ -255,7 +255,7 @@ class WarehouseTrackingTest {
         service.trackOrder(reg);
         theWarehouseResponds(estado(WarehouseStatus.INCIDENCIA, llegadas("SF1", null), null, null, List.of("B")));
         service.trackOrder(reg);
-        verify(staffNotice, times(2)).avisa(anyString(), anyString());
+        verify(staffNotice, times(2)).notifyAdmins(any(), any());
 
         theWarehouseResponds(estado(WarehouseStatus.PENDIENTE_DE_ENVIO, llegadas("SF1", null), null, null, List.of()));
         service.trackOrder(reg);
@@ -270,7 +270,7 @@ class WarehouseTrackingTest {
         service.trackOrder(reg);
         service.trackOrder(reg);
 
-        verify(staffNotice, times(1)).avisa(anyString(), anyString());
+        verify(staffNotice, times(1)).notifyAdmins(any(), any());
         // Qué se rompe: cancelar solos el pedido o su registro por un descarte del almacén que puede ser un error.
         verify(client, never()).cancelConsolidationOrder(anyString(), anyString());
         verify(purchaseService, never()).clearRegistrationByApi(any(), any());

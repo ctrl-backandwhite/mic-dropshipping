@@ -2,6 +2,8 @@ package com.nx036.dropshipping.fulfillment.application.service;
 
 import com.nx036.dropshipping.catalog.infrastructure.persistence.entity.ProductEntity;
 import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.ProductRepository;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.orders.domain.model.Order;
 import com.nx036.dropshipping.orders.domain.model.OrderItem;
 import com.nx036.dropshipping.shipping.application.service.CarrierContractService;
@@ -122,9 +124,10 @@ public class ShipmentChannel {
         }
         Optional<String> limite = contract.rejectionByValue(order.getShippingCarrier(), canal,
                 order.getShippingCountry(), parcel.valueCents());
-        return limite.map(l -> Verification.rejection(InadmissibleChannelReason.VALOR_FUERA_DEL_TOPE,
-                "El valor declarado del bulto (" + parcel.valueCents() + " céntimos de dólar) queda fuera del límite "
-                        + "que " + order.getShippingCarrier() + " acepta a " + order.getShippingCountry() + ": " + l))
+        return limite
+                .map(l -> Verification.rejection(InadmissibleChannelReason.VALOR_FUERA_DEL_TOPE,
+                        FulfillmentMessage.PARCEL_VALUE_OUT_OF_RANGE.of(LocaleHolder.get(), parcel.valueCents(),
+                                order.getShippingCarrier(), order.getShippingCountry(), l)))
                 .orElse(Verification.ADMISSIBLE);
     }
 
@@ -180,15 +183,15 @@ public class ShipmentChannel {
     private Verification fromOrder(Order order, String issuer) {
         if (isBlankValue(order.getShippingCarrier())) {
             return Verification.rejection(InadmissibleChannelReason.SIN_TRANSPORTISTA,
-                    "El pedido no anota qué transportista lo lleva: no se puede saber a quién pedirle la guía");
+                    FulfillmentMessage.CARRIER_MISSING.of(LocaleHolder.get()));
         }
         if (isBlankValue(order.getShippingChannelCode())) {
             return Verification.rejection(InadmissibleChannelReason.SIN_CANAL,
-                    "El pedido no anota por qué canal se cobró el envío: no se emite por un canal elegido a ciegas");
+                    FulfillmentMessage.CHANNEL_MISSING.of(LocaleHolder.get()));
         }
         if (!isBlankValue(issuer) && !issuer.trim().equalsIgnoreCase(order.getShippingCarrier().trim())) {
             return Verification.rejection(InadmissibleChannelReason.TRANSPORTISTA_DISTINTO,
-                    "El envío se cobró por " + order.getShippingCarrier() + " y lo iba a emitir " + issuer);
+                    FulfillmentMessage.CARRIER_MISMATCH.of(LocaleHolder.get(), order.getShippingCarrier(), issuer));
         }
         return Verification.ADMISSIBLE;
     }
@@ -202,14 +205,12 @@ public class ShipmentChannel {
             return Verification.ADMISSIBLE;
         }
         return Verification.rejection(InadmissibleChannelReason.MERCANCIA_NO_ADMITIDA,
-                "El canal " + canal + " de " + order.getShippingCarrier()
-                        + " no admite esta mercancía (partida, batería o canal sin regla en el contrato)");
+                FulfillmentMessage.GOODS_NOT_ADMITTED.of(LocaleHolder.get(), canal, order.getShippingCarrier()));
     }
 
     private static Verification withoutProduct(Order order) {
         return Verification.rejection(InadmissibleChannelReason.PRODUCTO_NO_LOCALIZABLE,
-                "El pedido " + order.getOrderNumber() + " tiene una línea cuyo producto ya no está en el catálogo:"
-                        + " no se puede comprobar qué lleva el bulto");
+                FulfillmentMessage.LINE_PRODUCT_GONE.of(LocaleHolder.get(), order.getOrderNumber()));
     }
 
     private Optional<ProductEntity> productOf(OrderItem linea) {

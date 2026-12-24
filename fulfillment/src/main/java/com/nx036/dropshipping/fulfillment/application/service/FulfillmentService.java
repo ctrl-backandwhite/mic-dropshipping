@@ -7,11 +7,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nx036.dropshipping.common.api.exception.BusinessException;
 import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.customs.domain.enums.TaxMode;
 import com.nx036.dropshipping.fulfillment.api.mapper.TrackingViewMapper;
 import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentErrorCode;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.domain.enums.ShipmentPhaseLabel;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
@@ -211,10 +213,8 @@ public class FulfillmentService {
             // configuración: ninguno de los dos mira qué lleva el pedido.
             recordFailure(o,
                     FulfillmentFailure.inadmissibleChannel(o.getOrderNumber(), unrecorded
-                            ? "El pedido no anota qué transportista lo lleva: no se puede saber a quién pedirle la guía"
-                            : "Se cobró por el transportista " + o.getShippingCarrier()
-                                    + ", que ahora mismo no está disponible. No se despacha por otro:"
-                                    + " habría que cobrar de nuevo. Actívalo o corrige el pedido"));
+                            ? FulfillmentMessage.CARRIER_MISSING.of(LocaleHolder.get())
+                            : FulfillmentMessage.CARRIER_UNAVAILABLE.of(LocaleHolder.get(), o.getShippingCarrier())));
             return;
         }
         // Lo que solo el transportista sabe: no puede emitir la guía mientras no tenga la mercancía
@@ -249,7 +249,7 @@ public class FulfillmentService {
         }
         if (results.isEmpty() && previousOnes.isEmpty()) {
             recordFailure(o, new FulfillmentFailure(FulfillmentFailure.Kind.TRANSIENT,
-                    "El transportista no devolvió ningún envío para el pedido " + o.getOrderNumber()));
+                    FulfillmentMessage.NO_SHIPMENT_RETURNED.of(LocaleHolder.get(), o.getOrderNumber())));
             return;
         }
         persistShipments(o, results);
@@ -278,7 +278,8 @@ public class FulfillmentService {
         // El origen es el almacén donde se reempaqueta, no la sede del transportista: Yunfulfillment
         // opera en Dongguan (CNCHASHAN). Decía Shenzhen desde antes de que existiera el almacén, cuando
         // el punto de salida era una suposición.
-        appendEvent(o.getId(), OrderStatus.FORWARDED.name(), "Envío registrado para entrega", "Dongguan, CN", "SYSTEM",
+        appendEvent(o.getId(), OrderStatus.FORWARDED.name(),
+                FulfillmentMessage.SHIPMENT_REGISTERED.of(buyerLanguage(o)), "Dongguan, CN", "SYSTEM",
                 o.getForwardedAt() != null ? o.getForwardedAt() : Instant.now(), ShipmentPhase.EN_ALMACEN);
         log.info("Fulfillment: envío {} creado para pedido {}", o.getTrackingNumber(), o.getOrderNumber());
     }
@@ -911,8 +912,11 @@ public class FulfillmentService {
         return out;
     }
 
-    /** Motivo que se le manda al transportista al anular una guía desde el panel (4PX lo exige). */
-    private static final String VOID_REASON = "Cancelado por el administrador";
+    /** El idioma de quien compró, que es quien lee los pasos del seguimiento. */
+    private String buyerLanguage(Order o) {
+        User buyer = o.getUserId() == null ? null : userRepository.getById(o.getUserId());
+        return Languages.shortened(buyer == null ? null : buyer.getLanguage());
+    }
 
     /**
      * La etiqueta del bulto, pedida al transportista y guardada en {@code label_url}. Sirve para reimprimir
@@ -946,7 +950,7 @@ public class FulfillmentService {
         OrderShipmentEntity shipment = shipmentOf(orderId, sequenceNo);
         FulfillmentProvider carrier = carriers.forTarget(o)
                 .orElseThrow(() -> new BusinessException(ShippingErrorCode.CARRIER_UNAVAILABLE));
-        if (!carrier.anulaElEnvio(parcelRefNo(o, shipment), VOID_REASON)) {
+        if (!carrier.anulaElEnvio(parcelRefNo(o, shipment), FulfillmentMessage.CANCELLED_BY_ADMIN.forTeam())) {
             throw new ConflictException(ShippingErrorCode.LABEL_NOT_CANCELLED, sequenceNo);
         }
         shipment.setLabelUrl(null);

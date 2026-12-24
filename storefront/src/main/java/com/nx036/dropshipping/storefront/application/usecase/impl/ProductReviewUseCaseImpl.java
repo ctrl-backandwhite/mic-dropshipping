@@ -14,11 +14,13 @@ import com.nx036.dropshipping.catalog.infrastructure.persistence.repository.Prod
 import com.nx036.dropshipping.common.api.exception.ConflictException;
 import com.nx036.dropshipping.common.api.exception.ErrorCode;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.identity.domain.enums.IdentityErrorCode;
 import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.identity.infrastructure.persistence.repository.UserRepository;
 import com.nx036.dropshipping.storefront.application.usecase.ProductReviewUseCase;
 import com.nx036.dropshipping.storefront.domain.enums.StorefrontErrorCode;
+import com.nx036.dropshipping.storefront.domain.enums.StorefrontMessage;
 import com.nx036.dropshipping.storefront.domain.model.StoredReviewImage;
 import com.nx036.dropshipping.storefront.domain.port.ReviewImageStore;
 import lombok.RequiredArgsConstructor;
@@ -121,7 +123,7 @@ public class ProductReviewUseCaseImpl implements ProductReviewUseCase {
                 ? author.getDisplayName()
                 : (author.getFirstName() != null && !author.getFirstName().isBlank()
                         ? author.getFirstName()
-                        : "Anónimo");
+                        : StorefrontMessage.ANONYMOUS_REVIEWER.of(LocaleHolder.get()));
         short rating = (short) Math.clamp(review.getRating(), 1, 5);
         ProductReviewEntity entity = ProductReviewEntity.builder().product(product).user(author).authorName(authorName)
                 .authorCountry(author.getCountry()).rating(rating).title(review.getTitle()).body(review.getBody())

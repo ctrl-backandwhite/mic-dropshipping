@@ -137,7 +137,7 @@ class PaymentWebhookRetryTest {
                 .isInstanceOf(WebhookProcessingException.class);
 
         // Si el fallo persiste, los reintentos también fallan: alguien tiene que enterarse.
-        verify(opsAlertService).paymentFailed(eqIgnoringNull("stripe"), anyString(), anyString(), anyString());
+        verify(opsAlertService).paymentFailed(eqIgnoringNull("stripe"), any(), anyString(), anyString());
     }
 
     @Test

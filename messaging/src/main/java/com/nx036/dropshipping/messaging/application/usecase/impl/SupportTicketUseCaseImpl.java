@@ -10,6 +10,7 @@ import com.nx036.dropshipping.messaging.application.service.LocalizedNotice;
 import com.nx036.dropshipping.messaging.application.usecase.NotificationUseCase.NoticeText;
 import com.nx036.dropshipping.messaging.application.usecase.SupportTicketUseCase;
 import com.nx036.dropshipping.messaging.domain.enums.MessagingErrorCode;
+import com.nx036.dropshipping.messaging.domain.enums.OpsMessage;
 import com.nx036.dropshipping.messaging.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
 import com.nx036.dropshipping.messaging.domain.model.SupportTicket;
@@ -150,8 +151,9 @@ public class SupportTicketUseCaseImpl implements SupportTicketUseCase {
             List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
             for (User admin : admins) {
                 notificationRepository.save(PlatformNotification.builder().userId(admin.getId())
-                        .title("Nuevo mensaje de soporte: " + ticket.getSubject()).body(snippet)
-                        .eventType("SUPPORT_MESSAGE").channel("IN_APP").build());
+                        .title(OpsMessage.SUPPORT_MESSAGE_TITLE.of(Languages.shortened(admin.getLanguage()),
+                                ticket.getSubject()))
+                        .body(snippet).eventType("SUPPORT_MESSAGE").channel("IN_APP").build());
             }
         }
     }

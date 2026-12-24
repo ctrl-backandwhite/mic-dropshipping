@@ -7,6 +7,7 @@ import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHol
 import com.nx036.dropshipping.identity.domain.enums.UserRole;
 import com.nx036.dropshipping.identity.domain.model.User;
 import com.nx036.dropshipping.identity.domain.repository.UserRepository;
+import com.nx036.dropshipping.messaging.domain.enums.OpsMessage;
 import com.nx036.dropshipping.messaging.domain.enums.ServiceNoticeLabel;
 import com.nx036.dropshipping.messaging.domain.model.PlatformNotification;
 import com.nx036.dropshipping.messaging.domain.repository.NotificationRepository;
@@ -54,9 +55,7 @@ public class ContactService {
         String cleanName = name == null ? "" : name.trim();
         String cleanSubject = subject == null ? "" : subject.trim();
 
-        String title = "Nueva solicitud de contacto" + (cleanSubject.isBlank() ? "" : ": " + cleanSubject);
-        String body = "De: " + (cleanName.isBlank() ? cleanEmail : cleanName + " <" + cleanEmail + ">") + "\n\n"
-                + cleanMessage;
+        String sender = cleanName.isBlank() ? cleanEmail : cleanName + " <" + cleanEmail + ">";
 
         Map<String, Object> payload = new HashMap<>();
         payload.put("name", cleanName);
@@ -68,11 +67,14 @@ public class ContactService {
 
         List<User> admins = userRepository.findAll().stream().filter(u -> u.getRole() == UserRole.ADMIN).toList();
         for (User admin : admins) {
-            notificationRepository.save(PlatformNotification.builder().userId(admin.getId()).title(title).body(body)
-                    .eventType("CONTACT_REQUEST").channel("IN_APP").payload(payload).build());
+            String adminLang = Languages.shortened(admin.getLanguage());
+            notificationRepository.save(
+                    PlatformNotification.builder().userId(admin.getId()).title(requestTitle(cleanSubject, adminLang))
+                            .body(OpsMessage.CONTACT_FROM.of(adminLang, sender) + "\n\n" + cleanMessage)
+                            .eventType("CONTACT_REQUEST").channel("IN_APP").payload(payload).build());
         }
 
-        notifyAdminsByEmail(admins, cleanName, cleanEmail, cleanSubject, cleanMessage, title);
+        notifyAdminsByEmail(admins, cleanName, cleanEmail, cleanSubject, cleanMessage);
         sendAcknowledgement(cleanName, cleanEmail, cleanSubject);
 
         log.info("::> [CONTACT] Solicitud de {} → notificados {} admin(s)", MaskedEmail.de(cleanEmail), admins.size());
@@ -113,27 +115,37 @@ public class ContactService {
         log.info("::> [CONTACT] Respuesta de admin enviada a {}", MaskedEmail.de(cleanEmail));
     }
 
-    private void notifyAdminsByEmail(List<User> admins, String name, String senderEmail, String subject, String message,
-            String title) {
+    /** El asunto en el idioma de quien lo lee, con el motivo que escribió la persona si lo puso. */
+    private static String requestTitle(String subject, String lang) {
+        return subject.isBlank()
+                ? OpsMessage.CONTACT_REQUEST_TITLE.of(lang)
+                : OpsMessage.CONTACT_REQUEST_TITLE_WITH_SUBJECT.of(lang, subject);
+    }
+
+    private void notifyAdminsByEmail(List<User> admins, String name, String senderEmail, String subject,
+            String message) {
         String sender = name.isBlank() ? senderEmail : name + " <" + senderEmail + ">";
         for (User admin : admins) {
             String adminEmail = admin.getEmail();
             if (adminEmail == null || adminEmail.isBlank()) {
                 continue;
             }
+            String lang = Languages.shortened(admin.getLanguage());
+            String title = requestTitle(subject, lang);
             Map<String, Object> vars = new HashMap<>();
             vars.put("title", title);
-            vars.put("preheader", "Nueva solicitud del formulario de contacto de " + sender);
+            vars.put("preheader", OpsMessage.CONTACT_PREHEADER.of(lang, sender));
             vars.put("bodyHtml", toHtml(message));
             List<List<String>> details = new ArrayList<>();
-            details.add(List.of("Nombre", name.isBlank() ? "—" : escape(name)));
+            details.add(List.of(OpsMessage.CONTACT_NAME.of(lang), name.isBlank() ? "—" : escape(name)));
             details.add(List.of("Email", escape(senderEmail)));
-            details.add(List.of("Asunto", subject.isBlank() ? "—" : escape(subject)));
+            details.add(List.of(OpsMessage.CONTACT_SUBJECT.of(lang), subject.isBlank() ? "—" : escape(subject)));
             vars.put("details", details);
-            vars.put("footer", "NX036 · Panel de administración");
-            vars.put("footerNote", "Responde a este correo para contestar directamente a " + senderEmail + ".");
+            vars.put("footer", OpsMessage.PANEL_FOOTER.of(lang));
+            vars.put("footerNote", OpsMessage.CONTACT_REPLY_NOTE.of(lang, senderEmail));
             // Reply-To = email del remitente: el admin responde desde su bandeja y le llega al usuario.
-            emailQueue.enqueue(adminEmail, senderEmail, title, "emails/notification", vars);
+            emailQueue.enqueue(adminEmail, senderEmail, title, "emails/notification",
+                    EmailFooter.inLanguage(vars, lang));
         }
     }
 

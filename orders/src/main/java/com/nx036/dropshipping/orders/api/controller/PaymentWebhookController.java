@@ -3,6 +3,7 @@ package com.nx036.dropshipping.orders.api.controller;
 import com.nx036.dropshipping.messaging.application.service.OpsAlertService;
 import com.nx036.dropshipping.orders.api.PaymentWebhookApi;
 import com.nx036.dropshipping.orders.application.usecase.PaymentUseCase;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.infrastructure.integration.payment.PayPalGateway;
 import com.stripe.exception.SignatureVerificationException;
 import com.stripe.model.Event;
@@ -54,10 +55,8 @@ public class PaymentWebhookController implements PaymentWebhookApi {
             // tarjeta se quedarían sin confirmar y nadie se enteraría. Con 5xx los reintenta durante días,
             // y en cuanto se configure el secreto entran solos.
             log.error("::> [PAYMENT] Webhook de Stripe recibido sin secreto configurado: evento NO procesado");
-            opsAlertService.paymentFailed("stripe", "recibir el webhook", null,
-                    "No hay STRIPE_WEBHOOK_SECRET configurado: los eventos de pago no se pueden verificar "
-                            + "y quedan sin procesar. Los cobros con tarjeta no se confirmarán hasta "
-                            + "configurarlo.");
+            opsAlertService.paymentFailed("stripe", OrderMessage.OP_RECEIVE_WEBHOOK, null,
+                    OrderMessage.STRIPE_WEBHOOK_SECRET_MISSING.forTeam());
             return ResponseEntity.status(503).body("webhook secret not configured");
         }
         // Sin cabecera de firma, `constructEvent(payload, null, ...)` lanza IllegalArgumentException, no

@@ -1,5 +1,6 @@
 package com.nx036.dropshipping.orders.application.usecase.impl;
 
+import com.nx036.dropshipping.identity.infrastructure.persistence.entity.UserEntity;
 import com.nx036.dropshipping.catalog.application.service.CustomsDataCheck;
 import com.nx036.dropshipping.catalog.application.service.ProductWeight;
 import com.nx036.dropshipping.catalog.domain.enums.CatalogErrorCode;
@@ -19,6 +20,7 @@ import com.nx036.dropshipping.common.api.exception.ErrorMessages;
 import com.nx036.dropshipping.common.api.exception.NotFoundException;
 import com.nx036.dropshipping.common.application.service.PricingChannelHolder;
 import com.nx036.dropshipping.common.application.service.Texts;
+import com.nx036.dropshipping.common.domain.enums.Languages;
 import com.nx036.dropshipping.common.domain.enums.PriceRuleChannel;
 import com.nx036.dropshipping.common.domain.enums.ShipmentPhase;
 import com.nx036.dropshipping.common.infrastructure.security.SecurityUtils;
@@ -51,6 +53,7 @@ import com.nx036.dropshipping.orders.application.usecase.OrderUseCase;
 import com.nx036.dropshipping.orders.application.usecase.PaymentUseCase;
 import com.nx036.dropshipping.orders.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.OrderStatus;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
@@ -1103,7 +1106,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         // El cliente ve DOS cosas: la barra de estado y el detalle del seguimiento. Cambiar solo el
         // estado dejaba la barra en «Entregado» y el detalle parado en «Envío registrado», que es
         // justo cuando alguien escribe preguntando dónde está su pedido.
-        appendManualStep(o, OrderStatus.SHIPPED, "Paquete recogido por el transportista");
+        appendManualStep(o, OrderStatus.SHIPPED, OrderMessage.PICKED_UP);
         sendOrderEmail(o, "shipped");
         notifyProgress(o, "SHIPPED");
         return publishAndEnrich(o, "order.shipped");
@@ -1120,7 +1123,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         o.setStatus(OrderStatus.DELIVERED);
         o.setDeliveredAt(Instant.now());
         o = orderRepository.save(o);
-        appendManualStep(o, OrderStatus.DELIVERED, "Entregado al destinatario");
+        appendManualStep(o, OrderStatus.DELIVERED, OrderMessage.DELIVERED);
         // Acredita al operador que entrega la comisión del 15% (CNY) y registra la operación (histórico).
         operatorCommissionService.recordDelivery(o);
         sendOrderEmail(o, "delivered");
@@ -1144,7 +1147,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         }
         // Solo lo que aún no se ha comprado: lo ya pagado al proveedor sigue en el tablero porque esa
         // mercancía existe y hay que decidir qué se hace con ella antes de que el almacén la destruya.
-        supplierPurchases.cancelUnbought(id, "Pedido cancelado por el administrador");
+        supplierPurchases.cancelUnbought(id, OrderMessage.CANCELLED_BY_ADMIN.forTeam());
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
@@ -1250,7 +1253,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         try {
             for (UUID oldOne : orderRepository.findIdsByUserIdAndStatusIn(userId, UNPAID)) {
                 if (!oldOne.equals(newOne.getId())) {
-                    cancelWithoutCharge(oldOne, "Sustituido por " + newOne.getOrderNumber());
+                    cancelWithoutCharge(oldOne, OrderMessage.REPLACED_BY.forTeam(newOne.getOrderNumber()));
                 }
             }
         } catch (RuntimeException e) {
@@ -1274,7 +1277,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
             throw new BusinessException(ErrorCode.ORDER_NOT_CHARGED).because("Order " + id + " was never charged");
         }
         stockService.restoreForOrder(o); // la venta no se concretó → devolvemos el stock descontado
-        supplierPurchases.cancelUnbought(id, "Pedido reembolsado");
+        supplierPurchases.cancelUnbought(id, OrderMessage.REFUNDED.forTeam());
         o.setStatus(OrderStatus.REFUNDED);
         o = orderRepository.save(o);
         referralProgram.rejectForOrder(o.getId()); // DROP-646: void any affiliate commission
@@ -1319,7 +1322,7 @@ public class OrderUseCaseImpl implements OrderUseCase {
         RefundData devolucion = refundCharged(o);
         stockService.restoreForOrder(o); // estaba PAID (stock ya descontado) → lo devolvemos al no concretarse
         // Sin esto la compra se quedaba en el tablero y el admin acababa comprándola en 1688.
-        supplierPurchases.cancelUnbought(orderId, "Pedido cancelado por el cliente");
+        supplierPurchases.cancelUnbought(orderId, OrderMessage.CANCELLED_BY_CUSTOMER.forTeam());
         o.setStatus(OrderStatus.CANCELLED);
         o.setCancelledAt(Instant.now());
         o = orderRepository.save(o);
@@ -1911,6 +1914,13 @@ public class OrderUseCaseImpl implements OrderUseCase {
         return "NX-" + ts + "-" + rnd;
     }
 
+    /** El idioma de quien compró, que es quien lee los pasos del seguimiento. */
+    private String buyerLanguage(Order o) {
+        return Languages.shortened(o.getUserId() == null
+                ? null
+                : userRepository.findById(o.getUserId()).map(UserEntity::getLanguage).orElse(null));
+    }
+
     /**
      * Deja constancia en el seguimiento de un paso que marcó una persona, no el transportista.
      *
@@ -1930,14 +1940,14 @@ public class OrderUseCaseImpl implements OrderUseCase {
      * informe, y sin ella el cliente ve la barra en «Entregado» y el detalle parado en «Envío registrado»
      * —que es justo cuando escribe preguntando dónde está su pedido—.
      */
-    private void appendManualStep(Order o, OrderStatus status, String description) {
+    private void appendManualStep(Order o, OrderStatus status, OrderMessage step) {
         try {
             if (alreadyReportedByCarrier(o, status)) {
                 return;
             }
             trackingRepository.save(OrderTrackingEventEntity.builder().orderId(o.getId()).status(status.name())
-                    .description(description).location(o.getShippingCountry()).source("ADMIN").occurredAt(Instant.now())
-                    .createdAt(Instant.now()).build());
+                    .description(step.of(buyerLanguage(o))).location(o.getShippingCountry()).source("ADMIN")
+                    .occurredAt(Instant.now()).createdAt(Instant.now()).build());
         } catch (RuntimeException e) {
             log.warn("No se pudo anotar el paso {} en el seguimiento del pedido {}: {}", status, o.getOrderNumber(),
                     e.getMessage());

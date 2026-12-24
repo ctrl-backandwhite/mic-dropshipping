@@ -1,5 +1,7 @@
 package com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment;
 
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
+import com.nx036.dropshipping.fulfillment.domain.enums.FulfillmentMessage;
 import com.nx036.dropshipping.fulfillment.infrastructure.integration.fulfillment.FulfillmentProvider.FulfillmentResult;
 
 import java.io.Serial;
@@ -25,7 +27,7 @@ public class PartialShipmentException extends RuntimeException {
     private final transient List<FulfillmentResult> alreadyCreatedOnes;
 
     public PartialShipmentException(List<FulfillmentResult> alreadyCreatedOnes, RuntimeException cause) {
-        super("Envío parcial: " + alreadyCreatedOnes.size() + " bulto(s) con guía antes del fallo", cause);
+        super(FulfillmentMessage.PARTIAL_SHIPMENT.of(LocaleHolder.get(), alreadyCreatedOnes.size()), cause);
         this.alreadyCreatedOnes = List.copyOf(alreadyCreatedOnes);
     }
 

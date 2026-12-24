@@ -77,7 +77,7 @@ class FourPxTrackSegmentTest {
             "FPX_Y_DS"})
     void theSixteenProblemsAreIncidents(String codigo) {
         assertThat(FourPxCustomsIssue.isIncident(codigo)).isTrue();
-        assertThat(FourPxCustomsIssue.explica(codigo)).isNotBlank();
+        assertThat(FourPxCustomsIssue.explain(codigo)).isNotBlank();
     }
 
     @Test
@@ -95,7 +95,7 @@ class FourPxTrackSegmentTest {
     void anUnknownCodeOfTheCustomsSegmentIsTreatedAsAProblem() {
         assertThat(FourPxCustomsIssue.isIncident("FPX_Q_LOQUESEA")).isTrue();
         assertThat(FourPxCustomsIssue.of("FPX_Q_LOQUESEA")).isNull();
-        assertThat(FourPxCustomsIssue.explica("FPX_Q_LOQUESEA")).contains("no tenemos catalogado");
+        assertThat(FourPxCustomsIssue.explain("FPX_Q_LOQUESEA")).contains("no tenemos catalogado");
     }
 
     @Test

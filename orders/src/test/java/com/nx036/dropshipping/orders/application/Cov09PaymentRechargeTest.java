@@ -20,6 +20,7 @@ import com.nx036.dropshipping.orders.application.service.StockService;
 import com.nx036.dropshipping.orders.application.usecase.WalletUseCase;
 import com.nx036.dropshipping.orders.application.usecase.impl.PaymentUseCaseImpl;
 import com.nx036.dropshipping.orders.domain.enums.OrderErrorCode;
+import com.nx036.dropshipping.orders.domain.enums.OrderMessage;
 import com.nx036.dropshipping.orders.domain.enums.PaymentMethod;
 import com.nx036.dropshipping.orders.domain.enums.PaymentStatus;
 import com.nx036.dropshipping.orders.domain.model.Payment;
@@ -379,7 +380,7 @@ class Cov09PaymentRechargeTest {
         assertThatThrownBy(() -> subject.initiateRecharge(userId, PaymentMethod.CARD, 5000L, "USD", null, "k1", null))
                 .isInstanceOf(IllegalStateException.class);
 
-        verify(opsAlertService).paymentFailed(eq("stripe"), eq("recarga de saldo"), anyString(), anyString());
+        verify(opsAlertService).paymentFailed(eq("stripe"), eq(OrderMessage.OP_RECHARGE), anyString(), anyString());
     }
 
     @Test

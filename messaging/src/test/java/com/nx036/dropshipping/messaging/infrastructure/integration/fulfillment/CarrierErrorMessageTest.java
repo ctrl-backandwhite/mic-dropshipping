@@ -14,23 +14,23 @@ class CarrierErrorMessageTest {
 
     @Test
     void translatesKnownCodesIntoSpanish() {
-        assertThat(
-                CarrierErrorMessage.humanize("02039171 Order rule verification failed: Weight : should not exceed 2KG"))
+        assertThat(CarrierErrorMessage
+                .humanize("02039171 Order rule verification failed: Weight : should not exceed 2KG", "es"))
                 .contains("no cumple las reglas del canal");
-        assertThat(CarrierErrorMessage.humanize("02041002 The order does not exist"))
+        assertThat(CarrierErrorMessage.humanize("02041002 The order does not exist", "es"))
                 .contains("todavía no reconoce esa guía");
-        assertThat(CarrierErrorMessage.humanize("02060015 could not recommend a suitable price"))
+        assertThat(CarrierErrorMessage.humanize("02060015 could not recommend a suitable price", "es"))
                 .contains("no ofrece tarifa");
     }
 
     @Test
     void anUnknownCodeIsNotLeftWithoutExplanation() {
-        assertThat(CarrierErrorMessage.humanize("99999999 algo nuevo")).contains("detalle técnico");
+        assertThat(CarrierErrorMessage.humanize("99999999 algo nuevo", "es")).contains("detalle técnico");
     }
 
     @Test
     void withoutMessageItDoesNotBreakEither() {
-        assertThat(CarrierErrorMessage.humanize(null)).contains("sin indicar motivo");
-        assertThat(CarrierErrorMessage.humanize("")).contains("sin indicar motivo");
+        assertThat(CarrierErrorMessage.humanize(null, "es")).contains("sin indicar motivo");
+        assertThat(CarrierErrorMessage.humanize("", "es")).contains("sin indicar motivo");
     }
 }

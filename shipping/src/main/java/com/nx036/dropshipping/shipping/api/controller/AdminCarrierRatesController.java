@@ -1,8 +1,10 @@
 package com.nx036.dropshipping.shipping.api.controller;
 
 import com.nx036.dropshipping.common.domain.enums.CountryName;
+import com.nx036.dropshipping.common.infrastructure.integration.locale.LocaleHolder;
 import com.nx036.dropshipping.shipping.application.service.CarrierRateService;
 import com.nx036.dropshipping.shipping.application.service.CarrierRateSyncService;
+import com.nx036.dropshipping.shipping.domain.enums.ShippingMessage;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.entity.CarrierRateEntity;
 import com.nx036.dropshipping.shipping.infrastructure.persistence.repository.CarrierRateRepository;
 import io.swagger.v3.oas.annotations.Operation;
@@ -132,7 +134,9 @@ public class AdminCarrierRatesController {
         int rows = syncService.refreshDestination(country.trim().toUpperCase(Locale.ROOT));
         rateService.invalida();
         return ResponseEntity.ok(new RefrescoDtoOut(rows, rows > 0 ? 1 : 0,
-                rows > 0 ? "medido" : "ningún transportista cotizó un canal utilizable para ese destino"));
+                rows > 0
+                        ? ShippingMessage.RATES_MEASURED.of(LocaleHolder.get())
+                        : ShippingMessage.NO_USABLE_CHANNEL.of(LocaleHolder.get())));
     }
 
     /**
@@ -147,7 +151,8 @@ public class AdminCarrierRatesController {
         syncService.refreshAllNow();
         List<CarrierRateEntity> rows = repository.findByActiveTrue();
         long destinations = rows.stream().map(CarrierRateEntity::getCountryCode).distinct().count();
-        return ResponseEntity.ok(new RefrescoDtoOut(rows.size(), (int) destinations, "medido"));
+        return ResponseEntity.ok(new RefrescoDtoOut(rows.size(), (int) destinations,
+                ShippingMessage.RATES_MEASURED.of(LocaleHolder.get())));
     }
 
     @Operation(summary = "Crea o corrige a mano una fila de tarifa")
